@@ -234,11 +234,14 @@ age -d -i /path/to/age-key.txt /tmp/pos_prod-YYYYMMDD-HHMMSS.dump.age > /tmp/pos
 #    ⚠️ YENİ/BOŞ SUNUCUDA: bu adımdan ÖNCE aşağıdaki "Roller" notu (roller + doğrulama),
 #    ve pg_restore'u --no-owner OLMADAN koş. Aşağıdaki --no-owner yalnız AYNI sunucuda
 #    throwaway DB'ye tatbikat içindir (sahiplik orada önemsiz).
+#    🔴 --no-acl / -x HİÇBİR restore'da VERİLMEZ (ADR-054 K5.2): tablo yetkileri ve
+#    varsayılan yetki kayıtları dökümden gelir; atılırsa mig 074'ün sıkılaştırması kaybolur.
 #    Throwaway DB'ye (aynı sunucu):
 createdb pos_prod_restore
 pg_restore --no-owner --dbname=pos_prod_restore /tmp/pos_prod.dump
-#    Veya mevcut DB üzerine (prod restore — çok dikkatli):
-#    pg_restore --clean --if-exists --no-owner --dbname=pos_prod /tmp/pos_prod.dump
+#    Veya mevcut DB üzerine (prod restore — çok dikkatli; --no-owner YOK, sahiplik migrator'da kalmalı):
+#    sudo -u postgres pg_restore --clean --if-exists --dbname=pos_prod /tmp/pos_prod.dump
+#    → ardından deploy.md §5.0 "3a) Yetki doğrulaması" sorgusu (-d pos_prod); eşleşmiyorsa API'yi açma
 
 # 4) Doğrulama sorguları
 psql -d pos_prod_restore -c "SELECT count(*) FROM orders;"
@@ -259,8 +262,11 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 > #   beklenen (prod'dan okundu 2026-11-26):  app_tenant t f -1 · cron_purger t t 4 · migrator t t -1 · postgres t t -1
 > #   (rolname rolcanlogin rolbypassrls rolconnlimit). Eşleşmiyorsa pg_restore'a GEÇME.
 > createdb -O postgres pos_prod
-> pg_restore --dbname=pos_prod /tmp/pos_prod.dump     # --no-owner YOK: tablolar migrator'da kalır,
+> pg_restore --dbname=pos_prod /tmp/pos_prod.dump     # --no-owner / --no-acl / -x YOK: tablolar migrator'da kalır,
 > #   CREATE POLICY/GRANT ... TO app_tenant satırları rol var olduğu için başarılı olur
+> # hemen sonra: deploy.md §5.0 "3a) Yetki doğrulaması" (ADR-054 K5.1) — beklenen çıktı orada;
+> #   yedek mig 074'ten eskiyse app_tenant satırları geniş görünür (beklenen) → doğrulama
+> #   pos-release deploy'dan SONRA tekrarlanır (deploy 074'ü migrator ile uygular)
 > # sonra deploy.md §12.3 A: üç rolün parolasını üret + api.env/pos-secrets.env'e yaz
 > #   (o ana dek roller parolasız → LOGIN olsa bile giriş reddedilir; açık kapı yok)
 > ```
@@ -303,7 +309,7 @@ shred -u /tmp/deploy.dump /tmp/col.csv
 
 ## 8. Restore drill (aylık — ZORUNLU)
 
-"Test edilmemiş backup = backup değil." **Ayda bir** son dump'ı throwaway DB'ye restore edip doğrula. Sonucu aşağıya işle:
+"Test edilmemiş backup = backup değil." **Ayda bir** son dump'ı throwaway DB'ye restore edip doğrula. Satır sayılarına ek olarak (2026-12'den itibaren, ADR-054 K5.4) throwaway DB'de `deploy.md` §5.0 "3a) Yetki doğrulaması" sorgusu koşulur (`-d pos_restore_drill`) ve çıktısı beklenenle **birebir** karşılaştırılır — dökümün yetkileri taşıdığının kanıtı (döküm mig 074 canlıya inmeden alındıysa `app_tenant` satırları geniş görünür; beklenen, notlara yazılır). Sonucu aşağıya işle:
 
 | Tarih | Dump dosyası | Restore OK? | orders satır | Notlar | Yapan |
 |---|---|---|---|---|---|
