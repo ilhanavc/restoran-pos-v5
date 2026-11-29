@@ -1,0 +1,409 @@
+/**
+ * ADR-054 K2.3 — catalog guard (positive allowlist).
+ *
+ * Pure function: catalog rows in → violation list out. No DB access here, so the
+ * CI test (`__tests__/catalog-guard.integration.test.ts`), the negative controls
+ * (K6.4) and the startup check M6 (K4, ADR-054 PR-2) all call the SAME checker
+ * on a snapshot read by `readCatalogSnapshot()` (`catalog-snapshot.ts`).
+ *
+ * Why a catalog check instead of changing default privileges (K2.1): the same
+ * `ALTER DEFAULT PRIVILEGES` would change the `postgres` entry in CI and the
+ * `migrator` entry in prod. The guard measures the FINAL ACL of every object, so
+ * it is independent of who created it with which default.
+ *
+ * Only the roles in `snapshot.roles` are checked (M6 passes its own pool role).
+ * Owner/superuser privileges (`postgres` in CI, `migrator` in prod) are never
+ * compared, so the expected sets are identical in every environment.
+ */
+
+export const TABLE_PRIVILEGES = [
+  'SELECT',
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+  'TRUNCATE',
+  'REFERENCES',
+  'TRIGGER',
+  'MAINTAIN',
+] as const;
+export type TablePrivilege = (typeof TABLE_PRIVILEGES)[number];
+
+export const COLUMN_PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'] as const;
+export type ColumnPrivilege = (typeof COLUMN_PRIVILEGES)[number];
+
+export const SEQUENCE_PRIVILEGES = ['USAGE', 'SELECT', 'UPDATE'] as const;
+export type SequencePrivilege = (typeof SEQUENCE_PRIVILEGES)[number];
+
+/** Privileges that must be false on EVERY table for restricted roles (K2.3 d). */
+const DANGEROUS_TABLE_PRIVILEGES: readonly TablePrivilege[] = ['TRUNCATE', 'TRIGGER', 'REFERENCES'];
+
+/** Per-role privilege lists, keyed by role name. */
+export type PrivilegesByRole<P extends string> = Readonly<Record<string, readonly P[]>>;
+
+export interface CatalogSchemaRow {
+  readonly name: string;
+  /** Roles from `snapshot.roles` that hold CREATE on this schema. */
+  readonly createRoles: readonly string[];
+}
+
+export interface CatalogTableRow {
+  /** `schema.name` */
+  readonly name: string;
+  readonly rowSecurity: boolean;
+  readonly forceRowSecurity: boolean;
+  /** `has_table_privilege` results per checked role. */
+  readonly privileges: PrivilegesByRole<TablePrivilege>;
+  /** `has_any_column_privilege` results per checked role (true also via table level). */
+  readonly columnPrivileges: PrivilegesByRole<ColumnPrivilege>;
+}
+
+export interface CatalogSequenceRow {
+  /** `schema.name` */
+  readonly name: string;
+  readonly privileges: PrivilegesByRole<SequencePrivilege>;
+}
+
+export interface CatalogViewRow {
+  /** `schema.name` */
+  readonly name: string;
+  /** `pg_class.relkind`: `v` view, `m` materialized view, `f` foreign table. */
+  readonly kind: string;
+}
+
+export interface CatalogSecurityDefinerFunctionRow {
+  /** `schema.name(argtype, …)` — e.g. `public.lock_subscription(uuid)`. */
+  readonly signature: string;
+  /** `pg_proc.proconfig` (empty when none). */
+  readonly config: readonly string[];
+  /** `proacl IS NULL` (PostgreSQL default) counts as PUBLIC EXECUTE. */
+  readonly publicExecute: boolean;
+  /** Roles granted EXECUTE, excluding PUBLIC and the function owner. */
+  readonly executeRoles: readonly string[];
+}
+
+export interface CatalogSnapshot {
+  /** Roles whose privileges were read into this snapshot. */
+  readonly roles: readonly string[];
+  readonly schemas: readonly CatalogSchemaRow[];
+  readonly tables: readonly CatalogTableRow[];
+  readonly sequences: readonly CatalogSequenceRow[];
+  readonly views: readonly CatalogViewRow[];
+  readonly securityDefinerFunctions: readonly CatalogSecurityDefinerFunctionRow[];
+}
+
+export interface CatalogGuardPolicy {
+  /** Application roles for the schema / every-table / sequence rules (K2.3 a, d, e). */
+  readonly restrictedRoles: readonly string[];
+  /** Allowed non-system schemas (K2.3 a). */
+  readonly schemas: readonly string[];
+  /** RLS-free tables with the EXACT privilege set per role; a missing role = empty set (K2.3 b, c). */
+  readonly rlsFreeTables: Readonly<Record<string, PrivilegesByRole<TablePrivilege>>>;
+  /** Sequences with the EXACT set per restricted role; unlisted sequence = empty set (K2.3 e). */
+  readonly sequences: Readonly<Record<string, PrivilegesByRole<SequencePrivilege>>>;
+  /** SECURITY DEFINER functions (signature → roles allowed to EXECUTE) (K2.3 f). */
+  readonly securityDefinerFunctions: Readonly<Record<string, readonly string[]>>;
+}
+
+/** Roles the CI test reads: the two application roles plus `app_admin` (K2.3 c). */
+export const CATALOG_GUARD_ROLES: readonly string[] = ['app_tenant', 'cron_purger', 'app_admin'];
+
+/**
+ * The allowlist. A new RLS-free table, sequence, schema or SECURITY DEFINER
+ * function needs a row here — visible in the PR diff (K2.4: `db-migration-guard`
+ * + `security-reviewer` gate).
+ */
+export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
+  restrictedRoles: ['app_tenant', 'cron_purger'],
+  schemas: ['public'],
+  rlsFreeTables: {
+    // Tenant resolution reads `tenants` before any tenant context (ADR-042/044).
+    'public.tenants': { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+    'public.pgmigrations': { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
+  },
+  sequences: {
+    'public.pgmigrations_id_seq': { app_tenant: [], cron_purger: [] },
+  },
+  securityDefinerFunctions: {},
+};
+
+export type CatalogViolationRule =
+  | 'restricted-role-missing'
+  | 'schema-not-allowlisted'
+  | 'schema-create'
+  | 'table-without-rls'
+  | 'rls-free-table-privileges'
+  | 'rls-free-table-column-privilege'
+  | 'table-dangerous-privilege'
+  | 'sequence-privileges'
+  | 'view-present'
+  | 'security-definer-not-allowlisted'
+  | 'security-definer-search-path'
+  | 'security-definer-public-execute'
+  | 'security-definer-execute-roles'
+  | 'stale-allowlist-entry';
+
+export interface CatalogViolation {
+  readonly rule: CatalogViolationRule;
+  /** Schema, `schema.table`, sequence or function signature. */
+  readonly object: string;
+  readonly role?: string;
+  /** Turkish, for test output and the M6 log line. */
+  readonly message: string;
+}
+
+/**
+ * Checks a catalog snapshot against the allowlist policy (ADR-054 K2.3 a–h).
+ * Returns an empty list when the catalog is in the expected state.
+ */
+export function checkCatalog(
+  snapshot: CatalogSnapshot,
+  policy: CatalogGuardPolicy = CATALOG_GUARD_POLICY,
+): CatalogViolation[] {
+  const restricted = snapshot.roles.filter((role) => policy.restrictedRoles.includes(role));
+  // Fail closed (security review 2026-11-29): a snapshot holding NO restricted
+  // role would pass every role-scoped rule silently. A single-role snapshot is
+  // legitimate (M6 checks each pool with its own role), so only "none" fails.
+  const missingRoles: CatalogViolation[] = (restricted.length > 0 ? [] : policy.restrictedRoles)
+    .map((role) => ({
+      rule: 'restricted-role-missing' as const,
+      object: role,
+      role,
+      message: `${role} rolü katalog görüntüsünde yok — denetim bu rolü kontrol edemedi`,
+    }));
+  return [
+    ...missingRoles,
+    ...checkSchemas(snapshot, policy, restricted),
+    ...checkTables(snapshot, policy, restricted),
+    ...checkSequences(snapshot, policy, restricted),
+    ...checkViews(snapshot),
+    ...checkSecurityDefinerFunctions(snapshot, policy),
+    ...checkStaleEntries(snapshot, policy),
+  ];
+}
+
+/** Order-insensitive exact set equality. */
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...left].every((x) => right.has(x));
+}
+
+function formatSet(values: readonly string[]): string {
+  return values.length === 0 ? '{}' : `{${[...values].sort().join(', ')}}`;
+}
+
+// K2.3 a — every non-system schema is allowlisted; restricted roles cannot CREATE.
+function checkSchemas(
+  snapshot: CatalogSnapshot,
+  policy: CatalogGuardPolicy,
+  restricted: readonly string[],
+): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const schema of snapshot.schemas) {
+    if (!policy.schemas.includes(schema.name)) {
+      out.push({
+        rule: 'schema-not-allowlisted',
+        object: schema.name,
+        message: `sistem dışı şema "${schema.name}" beyaz listede değil (yeni şema = bekçi beyaz listesine satır)`,
+      });
+    }
+    for (const role of restricted.filter((r) => schema.createRoles.includes(r))) {
+      out.push({
+        rule: 'schema-create',
+        object: schema.name,
+        role,
+        message: `${role} "${schema.name}" şemasında CREATE yetkisine sahip (tablo/fonksiyon yaratıp bekçiyi atlatabilir)`,
+      });
+    }
+  }
+  return out;
+}
+
+// K2.3 b, c, d — tables.
+function checkTables(
+  snapshot: CatalogSnapshot,
+  policy: CatalogGuardPolicy,
+  restricted: readonly string[],
+): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const table of snapshot.tables) {
+    const expected = policy.rlsFreeTables[table.name];
+    if (expected !== undefined) {
+      out.push(...checkRlsFreeTable(table, expected, snapshot.roles));
+    } else if (!(table.rowSecurity && table.forceRowSecurity)) {
+      out.push({
+        rule: 'table-without-rls',
+        object: table.name,
+        message: `${table.name} force-RLS değil (ENABLE + FORCE) ve RLS'siz tablo beyaz listesinde değil`,
+      });
+    }
+    out.push(...checkDangerousPrivileges(table, restricted));
+  }
+  return out;
+}
+
+// K2.3 c — exact table-level set + no column-level privilege beyond it.
+function checkRlsFreeTable(
+  table: CatalogTableRow,
+  expectedByRole: PrivilegesByRole<TablePrivilege>,
+  roles: readonly string[],
+): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const role of roles) {
+    const expected = expectedByRole[role] ?? [];
+    const actual = table.privileges[role] ?? [];
+    if (!sameSet(actual, expected)) {
+      out.push({
+        rule: 'rls-free-table-privileges',
+        object: table.name,
+        role,
+        message: `${role} ${table.name} yetki kümesi ${formatSet(actual)}, beklenen birebir ${formatSet(expected)}`,
+      });
+    }
+    // has_any_column_privilege is also true through the table-level grant, so
+    // only a column privilege OUTSIDE the expected table set is a violation.
+    const columnExtra = (table.columnPrivileges[role] ?? []).filter(
+      (p) => !(expected as readonly string[]).includes(p),
+    );
+    for (const privilege of columnExtra) {
+      out.push({
+        rule: 'rls-free-table-column-privilege',
+        object: table.name,
+        role,
+        message: `${role} ${table.name} üzerinde kolon düzeyi ${privilege} yetkisine sahip (tablo düzeyi kontrolü atlatır)`,
+      });
+    }
+  }
+  return out;
+}
+
+// K2.3 d — TRUNCATE bypasses RLS; TRIGGER/REFERENCES are not the app role's job.
+function checkDangerousPrivileges(
+  table: CatalogTableRow,
+  restricted: readonly string[],
+): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const role of restricted) {
+    const actual = table.privileges[role] ?? [];
+    const found = DANGEROUS_TABLE_PRIVILEGES.filter((p) => actual.includes(p));
+    if ((table.columnPrivileges[role] ?? []).includes('REFERENCES') && !found.includes('REFERENCES')) {
+      found.push('REFERENCES');
+    }
+    for (const privilege of found) {
+      out.push({
+        rule: 'table-dangerous-privilege',
+        object: table.name,
+        role,
+        message: `${role} ${table.name} üzerinde ${privilege} yetkisine sahip (TRUNCATE RLS'yi atlar; TRIGGER/REFERENCES uygulama rolünün işi değil)`,
+      });
+    }
+  }
+  return out;
+}
+
+// K2.3 e — sequences: exact set, unlisted sequence = empty set.
+function checkSequences(
+  snapshot: CatalogSnapshot,
+  policy: CatalogGuardPolicy,
+  restricted: readonly string[],
+): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const sequence of snapshot.sequences) {
+    const expectedByRole = policy.sequences[sequence.name] ?? {};
+    for (const role of restricted) {
+      const expected = expectedByRole[role] ?? [];
+      const actual = sequence.privileges[role] ?? [];
+      if (!sameSet(actual, expected)) {
+        out.push({
+          rule: 'sequence-privileges',
+          object: sequence.name,
+          role,
+          message: `${role} ${sequence.name} sequence yetki kümesi ${formatSet(actual)}, beklenen birebir ${formatSet(expected)}`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+// K2.3 g — a view runs with its OWNER's rights (BYPASSRLS migrator) → none allowed.
+function checkViews(snapshot: CatalogSnapshot): CatalogViolation[] {
+  return snapshot.views.map((view) => ({
+    rule: 'view-present' as const,
+    object: view.name,
+    message: `${view.name} görünüm/materialized view/foreign table (relkind ${view.kind}) — sistem dışı şemada yasak (gerekirse ayrı ADR: beyaz liste + security_invoker)`,
+  }));
+}
+
+// K2.3 f — SECURITY DEFINER: allowlisted, pinned search_path, no PUBLIC EXECUTE, exact EXECUTE set.
+function checkSecurityDefinerFunctions(
+  snapshot: CatalogSnapshot,
+  policy: CatalogGuardPolicy,
+): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const fn of snapshot.securityDefinerFunctions) {
+    const expected = policy.securityDefinerFunctions[fn.signature];
+    if (expected === undefined) {
+      out.push({
+        rule: 'security-definer-not-allowlisted',
+        object: fn.signature,
+        message: `SECURITY DEFINER fonksiyon ${fn.signature} beyaz listede değil`,
+      });
+    } else if (!sameSet(fn.executeRoles, expected)) {
+      out.push({
+        rule: 'security-definer-execute-roles',
+        object: fn.signature,
+        message: `${fn.signature} EXECUTE rol kümesi ${formatSet(fn.executeRoles)}, beklenen birebir ${formatSet(expected)}`,
+      });
+    }
+    // A pinned search_path must also list pg_temp LAST: otherwise pg_temp is
+    // searched first implicitly and a temp table (PUBLIC has TEMP by default)
+    // can shadow a table the function uses (security review 2026-11-29).
+    const searchPath = fn.config.find((entry) => entry.startsWith('search_path='));
+    const lastEntry = searchPath
+      ?.slice('search_path='.length)
+      .split(',')
+      .map((part) => part.trim().replace(/^"(.*)"$/, '$1'))
+      .pop();
+    if (searchPath === undefined || lastEntry !== 'pg_temp') {
+      out.push({
+        rule: 'security-definer-search-path',
+        object: fn.signature,
+        message: `${fn.signature} proconfig'te sabit search_path yok ya da pg_temp en sonda değil (SET search_path = pg_catalog, public, pg_temp zorunlu)`,
+      });
+    }
+    if (fn.publicExecute) {
+      out.push({
+        rule: 'security-definer-public-execute',
+        object: fn.signature,
+        message: `${fn.signature} PUBLIC'e EXECUTE açık (REVOKE EXECUTE … FROM PUBLIC unutulmuş; proacl NULL da açık sayılır)`,
+      });
+    }
+  }
+  return out;
+}
+
+// K2.3 h — every allowlist entry must exist in the catalog.
+function checkStaleEntries(snapshot: CatalogSnapshot, policy: CatalogGuardPolicy): CatalogViolation[] {
+  const groups: ReadonlyArray<[string, readonly string[], ReadonlySet<string>]> = [
+    ['şema', policy.schemas, new Set(snapshot.schemas.map((s) => s.name))],
+    ['RLS\'siz tablo', Object.keys(policy.rlsFreeTables), new Set(snapshot.tables.map((t) => t.name))],
+    ['sequence', Object.keys(policy.sequences), new Set(snapshot.sequences.map((s) => s.name))],
+    [
+      'SECURITY DEFINER fonksiyon',
+      Object.keys(policy.securityDefinerFunctions),
+      new Set(snapshot.securityDefinerFunctions.map((f) => f.signature)),
+    ],
+  ];
+  const out: CatalogViolation[] = [];
+  for (const [label, entries, present] of groups) {
+    for (const entry of entries.filter((e) => !present.has(e))) {
+      out.push({
+        rule: 'stale-allowlist-entry',
+        object: entry,
+        message: `bayat beyaz liste girdisi: ${label} "${entry}" katalogda yok (ya da beklenen türde değil)`,
+      });
+    }
+  }
+  return out;
+}

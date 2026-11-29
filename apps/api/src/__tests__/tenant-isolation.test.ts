@@ -10,8 +10,8 @@
  *  2. is_local=true → transaction dışında (havuzdaki client) context BOŞ döner
  *     (pool-sızıntısı yok; session-level SET kullanılmıyor).
  *  3. Geçersiz tenantId fail-fast (transaction hiç açılmaz).
- *  4. app_tenant (uygulama rolü, NOBYPASSRLS) grant kanıtı: tabloya SELECT/INSERT
- *     yetkisi var (RLS henüz kapalı → tam erişim; grant'ların doğruluğu kanıtı).
+ *  4. app_tenant (uygulama rolü, NOBYPASSRLS) grant kanıtı: RLS'siz `tenants`'ta
+ *     yalnız SELECT (ADR-054 K1 — INSERT/UPDATE/DELETE geri alındı).
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -101,15 +101,26 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await expect(withTenant(db, '', async () => 1)).rejects.toThrow(TypeError);
     });
 
-    it('app_tenant rolü grant kanıtı: tenants tablosuna SELECT/INSERT yetkisi', async () => {
+    it('app_tenant rolü grant kanıtı (ADR-054 K1): tenants yalnız SELECT, yazma yok', async () => {
       const db = ctx.db!;
-      const priv = await sql<{ can_select: boolean; can_insert: boolean }>`
+      const priv = await sql<{
+        can_select: boolean;
+        can_insert: boolean;
+        can_update: boolean;
+        can_delete: boolean;
+      }>`
         select
           has_table_privilege('app_tenant', 'public.tenants', 'SELECT') as can_select,
-          has_table_privilege('app_tenant', 'public.tenants', 'INSERT') as can_insert
+          has_table_privilege('app_tenant', 'public.tenants', 'INSERT') as can_insert,
+          has_table_privilege('app_tenant', 'public.tenants', 'UPDATE') as can_update,
+          has_table_privilege('app_tenant', 'public.tenants', 'DELETE') as can_delete
       `.execute(db);
-      expect(priv.rows[0]?.can_select).toBe(true);
-      expect(priv.rows[0]?.can_insert).toBe(true);
+      expect(priv.rows[0]).toEqual({
+        can_select: true,
+        can_insert: false,
+        can_update: false,
+        can_delete: false,
+      });
     });
 
     it('app_tenant rolü davranışsal kanıt: SET LOCAL ROLE ile SELECT çalışır (RLS yok)', async () => {
@@ -2225,6 +2236,157 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         );
       });
       expect(rows.rows[0]?.n).toBe(0);
+    });
+  },
+);
+
+/**
+ * ADR-054 K6.3 — RLS'siz platform tabloları (`tenants`, `pgmigrations`) davranış
+ * kanıtı. RLS yokken tablo yetkisi TEK sınırdır: uygulama rolü (`app_tenant`)
+ * ve BYPASSRLS `cron_purger` `tenants`'ı yalnız OKUR, `pgmigrations`'a hiç
+ * erişemez. Uygulama havuzu prod-sadık `createAppTenantPool` (connect-time
+ * `role=app_tenant`); fixture süper kullanıcı havuzuyla yazılır.
+ */
+const PT_TENANT = randomUUID();
+
+describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
+  'ADR-054 — RLS\'siz platform tablolarında en az yetki (42501)',
+  () => {
+    const pc: Partial<Ctx & { appPool: Pool; appDb: Kysely<DB> }> = {};
+
+    beforeAll(async () => {
+      pc.pool = createPool({ connectionString: DB_URL ?? '' });
+      pc.db = createKysely(pc.pool);
+      pc.appPool = createAppTenantPool(DB_URL ?? '');
+      pc.appDb = createKysely(pc.appPool);
+      await pc.db
+        .insertInto('tenants')
+        .values({
+          id: PT_TENANT,
+          name: `pt-${PT_TENANT.slice(0, 8)}`,
+          slug: `pt-${PT_TENANT.slice(0, 8)}`,
+        })
+        .execute();
+    });
+
+    afterAll(async () => {
+      await pc.appDb?.destroy();
+      if (pc.db) {
+        await pc.db.deleteFrom('tenants').where('id', '=', PT_TENANT).execute();
+        await pc.db.destroy();
+      }
+    });
+
+    const permissionDenied = { code: '42501' };
+
+    it('app_tenant havuzu: rol gerçekten app_tenant (sahte-yeşil değil)', async () => {
+      const res = await sql<{ u: string }>`select current_user as u`.execute(pc.appDb!);
+      expect(res.rows[0]?.u).toBe('app_tenant');
+    });
+
+    it('app_tenant: tenants slug ile SELECT çalışır (tenant çözümü kırılmaz)', async () => {
+      const row = await pc
+        .appDb!.selectFrom('tenants')
+        .select(['id'])
+        .where('slug', '=', `pt-${PT_TENANT.slice(0, 8)}`)
+        .executeTakeFirst();
+      expect(row?.id).toBe(PT_TENANT);
+    });
+
+    it('app_tenant: tenants INSERT → 42501', async () => {
+      const id = randomUUID();
+      await expect(
+        pc
+          .appDb!.insertInto('tenants')
+          .values({ id, name: `pt-${id.slice(0, 8)}`, slug: `pt-${id.slice(0, 8)}` })
+          .execute(),
+      ).rejects.toMatchObject(permissionDenied);
+    });
+
+    it('app_tenant: tenants UPDATE (deleted_at / ad) → 42501, satır değişmedi', async () => {
+      await expect(
+        pc
+          .appDb!.updateTable('tenants')
+          .set({ name: 'ele-gecirildi', deleted_at: null })
+          .where('id', '=', PT_TENANT)
+          .execute(),
+      ).rejects.toMatchObject(permissionDenied);
+      const row = await pc
+        .db!.selectFrom('tenants')
+        .select(['name'])
+        .where('id', '=', PT_TENANT)
+        .executeTakeFirst();
+      expect(row?.name).toBe(`pt-${PT_TENANT.slice(0, 8)}`);
+    });
+
+    it('app_tenant: tenants DELETE → 42501, satır duruyor (CASCADE kaçışı kapalı)', async () => {
+      await expect(
+        pc.appDb!.deleteFrom('tenants').where('id', '=', PT_TENANT).execute(),
+      ).rejects.toMatchObject(permissionDenied);
+      const row = await pc
+        .db!.selectFrom('tenants')
+        .select(['id'])
+        .where('id', '=', PT_TENANT)
+        .executeTakeFirst();
+      expect(row?.id).toBe(PT_TENANT);
+    });
+
+    it('app_tenant: tenants TRUNCATE → 42501', async () => {
+      await expect(sql`truncate table tenants cascade`.execute(pc.appDb!)).rejects.toMatchObject(
+        permissionDenied,
+      );
+    });
+
+    it('app_tenant: pgmigrations SELECT / INSERT / UPDATE / DELETE → 42501', async () => {
+      const db = pc.appDb!;
+      await expect(sql`select count(*) from pgmigrations`.execute(db)).rejects.toMatchObject(
+        permissionDenied,
+      );
+      await expect(sql`select name from pgmigrations limit 1`.execute(db)).rejects.toMatchObject(
+        permissionDenied,
+      );
+      await expect(
+        sql`insert into pgmigrations (name, run_on) values ('999_sahte', now())`.execute(db),
+      ).rejects.toMatchObject(permissionDenied);
+      await expect(
+        sql`update pgmigrations set run_on = now() where false`.execute(db),
+      ).rejects.toMatchObject(permissionDenied);
+      await expect(sql`delete from pgmigrations where false`.execute(db)).rejects.toMatchObject(
+        permissionDenied,
+      );
+    });
+
+    it('cron_purger: tenants SELECT çalışır, UPDATE / DELETE → 42501', async () => {
+      const db = pc.db!;
+      const seen = await db.transaction().execute(async (trx) => {
+        await sql`set local role cron_purger`.execute(trx);
+        const res = await sql<{ n: number }>`
+          select count(*)::int as n from tenants where id = ${PT_TENANT}
+        `.execute(trx);
+        return res.rows[0]?.n ?? 0;
+      });
+      expect(seen).toBe(1);
+      await expect(
+        db.transaction().execute(async (trx) => {
+          await sql`set local role cron_purger`.execute(trx);
+          await sql`update tenants set deleted_at = now() where id = ${PT_TENANT}`.execute(trx);
+        }),
+      ).rejects.toMatchObject(permissionDenied);
+      await expect(
+        db.transaction().execute(async (trx) => {
+          await sql`set local role cron_purger`.execute(trx);
+          await sql`delete from tenants where id = ${PT_TENANT}`.execute(trx);
+        }),
+      ).rejects.toMatchObject(permissionDenied);
+    });
+
+    it('cron_purger: pgmigrations SELECT → 42501', async () => {
+      await expect(
+        pc.db!.transaction().execute(async (trx) => {
+          await sql`set local role cron_purger`.execute(trx);
+          await sql`select count(*) from pgmigrations`.execute(trx);
+        }),
+      ).rejects.toMatchObject(permissionDenied);
     });
   },
 );
