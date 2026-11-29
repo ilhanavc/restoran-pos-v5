@@ -72,7 +72,7 @@ export function OrderScreenHeader({
    * metindir (tıklanamaz).
    */
   return (
-    <header className="flex items-center gap-3 border-b bg-white px-4 py-3"
+    <header className="flex min-h-[68px] items-center gap-3 border-b bg-white px-4 py-3"
       style={{ borderColor: 'var(--v3-border-subtle)' }}
     >
       <button

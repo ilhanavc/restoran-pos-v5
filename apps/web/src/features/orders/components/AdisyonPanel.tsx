@@ -130,7 +130,7 @@ export function AdisyonPanel({
         BU butona özgü bir istisnaydı, artık kardeşleriyle tutarlı 40px'te.
       */}
       <div
-        className="flex items-center justify-between gap-2 border-b px-4 py-3"
+        className="flex min-h-[68px] items-center justify-between gap-2 border-b px-4 py-3"
         style={{ borderColor: 'var(--v3-border-subtle)' }}
       >
         <div className="flex flex-col">
