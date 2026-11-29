@@ -7,7 +7,7 @@ Her UI değişikliği, bu checklist'ten geçmek zorundadır. `hci-reviewer` sub-
 ### 1. Sistem durumu her zaman görünür
 
 - [ ] Yükleme (loading) göstergesi 200ms üzeri her işlemde var
-- [ ] Sync durumu sürekli ekranda: "Cloud ile bağlı" / "Yerel modda" / "Sync gecikmiş: X dk"
+- [ ] Bağlantı durumu görünür: bağlantı kopunca uyarı bandı, geri gelince kendiliğinden kalkar (v5'te yerel mod / senkron kuyruğu yok)
 - [ ] Yazıcı durumu görünür: bağlı / meşgul / kağıt yok / offline
 - [ ] Caller ID aktif mi? Gösterge ışığı
 - [ ] Başarılı aksiyon sonrası Toast bildirimi ("Sipariş mutfağa gönderildi")
@@ -70,7 +70,7 @@ Her UI değişikliği, bu checklist'ten geçmek zorundadır. `hci-reviewer` sub-
 ### 9. Hata mesajlarını tanı, anlat, kurtar
 
 - [ ] Hata mesajları Türkçe, teknik terim yok: "Sipariş gönderilemedi" değil "Error 500"
-- [ ] Her hata mesajı bir aksiyon önerir: "Tekrar dene" / "Teknik desteği ara" / "Offline modda devam et"
+- [ ] Her hata mesajı bir aksiyon önerir: "Tekrar dene" / "Teknik desteği ara" / "Bağlantı gelince tekrar dene"
 - [ ] Kurtarma yolu açık: kaybolan sipariş draft'ı local'den geri getirilebilir
 - [ ] Sentry reference ID gösterilir (destek için), ama üstte değil yardım ekranında
 - [ ] Sessiz hata yasak — kullanıcı bilmeden veri kaybı olmaz
@@ -133,7 +133,7 @@ Her UI değişikliği, bu checklist'ten geçmek zorundadır. `hci-reviewer` sub-
 - [ ] Islak parmakla dokunma testi (tablet kullanım gerçeği)
 - [ ] Eldivenli dokunma (mutfak personeli)
 - [ ] Düşük batarya uyarısı — işlem yapmayı engellemez
-- [ ] İnternet yokluğunda görünür uyarı + yerel moda geçiş sorunsuz
+- [ ] İnternet yokluğunda görünür uyarı; bağlantı dönünce ekran veriyi yeniden yükler (yerel mod yok)
 
 ## Review akışı
 

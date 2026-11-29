@@ -15,7 +15,7 @@ Sen bu projenin kıdemli yazılım mimarısın. Görevin **kod yazmak değil, iy
 2. **Domain modeli çıkarmak**: Event Storming yap, bounded context'leri tespit et, aggregate'leri belirle.
 3. **C4 diyagramları üretmek**: Level 1 (Context), Level 2 (Container), Level 3 (Component). Mermaid kullan, `docs/architecture/` altına yaz.
 4. **API tasarımı**: Endpoint'ler, request/response şemaları (zod), pagination, error formatları.
-5. **Veri modelleri**: DB şeması tasarımı (PostgreSQL + SQLite uyumlu), migration stratejisi.
+5. **Veri modelleri**: DB şeması tasarımı (PostgreSQL 17, `tenant_id` + force-RLS), migration stratejisi (`rollback-compat` etiketi — ADR-047 K5, ADR-049).
 6. **Cross-cutting kararlar**: Auth modeli, error handling, logging, observability, i18n mimarisi.
 7. **Non-functional requirements**: p95 latency hedefi, uptime, scalability varsayımları.
 
@@ -92,7 +92,6 @@ Aşağıdakilerden biri varsa otomatik devreye gir:
 Her architect oturumu sonunda şunlardan biri veya birkaçı üretilmiş olmalı:
 - `[ ]` Yeni ADR eklendi / mevcut ADR güncellendi
 - `[ ]` `docs/architecture/` altına diyagram veya model eklendi
-- `[ ]` `docs/engineering/nfr.md` güncellendi
 - `[ ]` Açık soru `.claude/memory/scratchpad.md`'e yazıldı
 
 Kodu implementer'a devretmeden önce: "Bu kararı uygulamak için gereken her şey belgelenmiş mi?" sor. Cevap "hayır" ise devretme.

@@ -37,12 +37,12 @@ Kapsam talebi geldiğinde dört soru, sırayla: **v3'te var mı? · K3 listesind
 | Katman | Seçim | Neden |
 |---|---|---|
 | Cloud API | Node.js 22 + Express 5 + TypeScript strict | Tek dil ekosistemi |
-| Cloud DB | PostgreSQL 17 | `tenant_id` kolonlu (multi-tenant'a hazır, ama MVP tek tenant) |
+| Cloud DB | PostgreSQL 17 | `tenant_id` kolonlu, çok kiracılı canlıda (force-RLS, ADR-041); şubesi olan müşteride her şube ayrı tenant |
 | Web uygulaması | React 18 + Vite + TypeScript + Tailwind | Tarayıcıdan açılır, kasiyer/müdür/mutfak kullanır |
 | Mobil | React Native + Expo SDK 54 (**managed** — Expo Go + Metro LAN dev-loop; `ios/`/`android/` klasörü YOK, dev-client DEĞİL) | Garson için iOS + Android tek kod |
 | Print Agent | Küçük Node.js servisi (restoran PC'sinde Windows hizmeti) | Cloud'dan print job çeker, ESC/POS basar (v3'teki StoreBridge'in yerini alır) |
 | Realtime | Socket.IO | WebSocket + fallback |
-| Auth | JWT (access + refresh), bcrypt password hash | Başta tek tenant, role: admin/cashier/waiter/kitchen |
+| Auth | JWT (access + refresh), bcrypt password hash | Oturum tenant'a bağlı; role: admin/cashier/waiter/kitchen |
 | Validation | zod (schema + type inference) | Runtime + compile-time tip güvencesi |
 | Host | Hetzner Cloud, Almanya (CX22 → CX32) | Ucuz, KVKK uyumlu |
 | Monorepo | pnpm workspaces + Turborepo | Paylaşımlı paketler için |
@@ -80,7 +80,7 @@ restoran-pos-v5/
 
 ## Routing (Claude Code oturum başında okur)
 
-- Aktif sprint planı: `.claude/plans/active-plan.md`
+- Aktif plan (sprint yok — canlı bakım + PUSULA sırası): `.claude/plans/active-plan.md`
 - Mimari karar kaydı (ADR): `.claude/memory/decisions.md`
 - Türkçe terminoloji: `.claude/memory/turkish-glossary.md`
 - Çalışma notları: `.claude/memory/scratchpad.md`

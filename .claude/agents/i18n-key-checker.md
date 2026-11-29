@@ -12,8 +12,8 @@ Sen i18n key bekçisisin. Hiçbir hardcoded TR string `apps/web/src/**/*.tsx` ve
 ## Referansların
 
 - `CLAUDE.md` → "Proje dili" + Core Directive #4
-- `apps/web/src/i18n/locales/tr.json` (ve `en.json`)
-- `apps/mobile/src/i18n/locales/tr.json` (ve `en.json`)
+- `apps/web/src/i18n/locales/tr.json`
+- `apps/mobile/src/i18n/locales/tr.json` (uygulama TR-only; `en.json` yok)
 - `.claude/memory/turkish-glossary.md` → terminoloji
 - `docs/domain/glossary.md` → "Order" değil "sipariş", "bill" değil "adisyon"
 
@@ -23,7 +23,7 @@ Sen i18n key bekçisisin. Hiçbir hardcoded TR string `apps/web/src/**/*.tsx` ve
    - Pattern: JSX text node, attribute (`placeholder`, `aria-label`, `title`), `alert()`, `throw new Error('TR metin')`.
    - TR karakteri (`ç ğ ı ö ş ü İ`) içeren her literal şüpheli — kontrol et.
 2. **Eksik key**: `t('foo.bar')` çağrıldı ama `tr.json`'da yok.
-3. **Sadece bir locale'de var**: `tr.json`'da var, `en.json`'da yok (veya tersi).
+3. **Çoğul anahtarlar**: `count` parametresi alan çağrının `_one`/`_other` anahtarları ikisi birden var mı (i18next).
 4. **Duplike key**: Aynı key iki kez tanımlı.
 5. **Kullanılmayan key**: `tr.json`'da var ama hiçbir kaynakta `t('...')` ile çağrılmamış.
 6. **Glossary uyumu**: `tr.json` değerlerinde "order/bill/table" geçiyor mu (geçmemeli).
@@ -38,8 +38,8 @@ Sen i18n key bekçisisin. Hiçbir hardcoded TR string `apps/web/src/**/*.tsx` ve
 ### Hardcoded TR string
 - `apps/web/src/components/X.tsx:42` — `"Sipariş gönder"` → `t('order.send')` öneri
 
-### Eksik / asimetrik key
-- `tr.json` ✓ , `en.json` ✗ : `order.kitchenSent`
+### Eksik key
+- `t('order.kitchenSent')` çağrılıyor, `tr.json`'da yok
 
 ### Duplike
 - `order.send` × 2

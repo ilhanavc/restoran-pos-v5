@@ -17,7 +17,7 @@ Bu komut mevcut görevin/feature'ın kapanmaya hazır olup olmadığını sistem
    - `pnpm test` yeşil mi?
    - Coverage hedefi tutturuldu mu?
    - CHANGELOG.md güncellenmiş mi?
-   - Migration varsa down test edildi mi?
+   - Migration varsa `rollback-compat` etiketi var mı; `breaking` ise down dosyası + CI gidiş-dönüş yeşil mi? (`additive` için down yazılmaz — ADR-049)
 5. Manuel kontrol gerekenleri listele
 6. Gerekli sub-agent review'larını hatırlat:
    - UI değişikliği → `hci-reviewer` + `turkish-ux-reviewer`
@@ -41,7 +41,7 @@ Bu komut mevcut görevin/feature'ın kapanmaya hazır olup olmadığını sistem
 - [x] Lint temiz
 - [x] Typecheck temiz
 - [ ] Tests yeşil — FAIL: 2 test başarısız
-  - `packages/domain/src/order.test.ts:45` — "should calculate VAT correctly"
+  - `packages/shared-domain/src/order.test.ts:45` — "should calculate VAT correctly"
 - [x] Coverage ≥ %80 (domain)
 - [ ] CHANGELOG.md güncellenmiş — EKSİK
 
@@ -59,7 +59,7 @@ Bu komut mevcut görevin/feature'ın kapanmaya hazır olup olmadığını sistem
 ### Yapılacaklar sırası
 1. Başarısız testleri düzelt (test dosyasını aç, issue'ya bak)
 2. CHANGELOG.md'ye entry ekle: `- feat(order): add VAT calculation [#123]`
-3. hci-reviewer sub-agent'ını çağır: "@hci-reviewer review apps/desktop/src/order-screen.tsx"
+3. hci-reviewer sub-agent'ını çağır: "@hci-reviewer review apps/web/src/features/<ekran>/..."
 4. turkish-ux-reviewer sub-agent'ını çağır
 
 Tamamlandığında tekrar `/phase-done` çalıştır.

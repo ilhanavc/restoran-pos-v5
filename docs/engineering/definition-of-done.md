@@ -58,7 +58,7 @@ Görev türüne göre hangi checklist'in uygulanacağı değişir. Hangi tip old
 - [ ] Local'de temiz clone → `pnpm install` → `pnpm turbo run build --filter='@restoran-pos/print-agent...'` çalıştı (workspace deps)
 - [ ] `pnpm --filter @restoran-pos/print-agent test` 10+ unit test PASS
 - [ ] Türkçe karakter (CP857) encoding doğrulandı (`packages/shared-domain/src/printer/encode-cp857.ts` üzerinden — ASCII fallback YASAK)
-- [ ] TCP 9100 transport doğrulandı (USB transport PR-5b'ye kadar ertelendi)
+- [ ] Dokunulan transport doğrulandı (`apps/print-agent/src/printer/`: TCP 9100 · USB · spooler)
 
 **MSI installer / Windows servisi dokunursa (`apps/print-agent/installer/`):**
 - [ ] Lokal MSI build: `cd apps/print-agent/installer && wix build print-agent.wxs -arch x64 -out dist/print-agent-<v>.msi` (WiX v4 dotnet tool; CWD = installer/, path resolve gerek)
