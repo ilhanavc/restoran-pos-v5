@@ -165,6 +165,29 @@ sudo -u postgres psql -d pos_prod -At -c \
 # Üç ajan (grill / kasa / win32) saniyeler içinde görünmeli.
 ```
 
+**M6 açılış kontrolü (ADR-054 K4, PR-2 #854'ten beri):** API her açılışta (yalnız `NODE_ENV=production`) iki havuzun (`app` → `app_tenant`, `cron` → `cron_purger`) yetkilerini CI'daki katalog bekçisinin **aynı** fonksiyonuyla (`packages/db/src/catalog-guard.ts` `checkCatalog`) ölçer. **Süreci durdurmaz**, yalnız log + Sentry. Restart'tan sonra:
+
+```bash
+grep -h 'M6' /root/.pm2/logs/pos-api-out*.log | tail -3      # out.log — error.log'da DEĞİL (§9.1)
+```
+- `[api] M6 OK: katalog bekçisi temiz …` → beklenen; `checked` alanında iki havuz da görünmeli (`app`/`app_tenant`, `cron`/`cron_purger`).
+- `[api] M6 FAIL: katalog bekçisi ihlali (<kurallar>) …` (`level:50` + Sentry) → servis çalışmaya devam eder, **acil değil ama aynı gün bakılır**: satırın `violations` listesini oku (her biri `pool`, `rule`, `object`, varsa `role` ve Türkçe `message` taşır), ADR-054 K2.3'teki kurallarla karşılaştır. Tipik sebepler: biri elle GRANT verdi · yedekten dönüş yetkileri kaybetti ya da `074` öncesi yedekten dönülüp henüz deploy edilmedi (§5.0 3a) · yeni bir RLS'siz tablo/fonksiyon beyaz listeye eklenmeden geldi (§6). Düzeltme ileri migration ya da §5.0 3a'daki `migrator` reçetesidir; `rule` = `restricted-role-missing` ise uygulama rolünün adı değişmiştir (`api.env` bağlantı kullanıcısı).
+- `[api] M6: katalog okunamadı …` (`level:40`) → o havuz bu açılışta doğrulanamadı; bir sonraki restart'ta tekrar bak, sürerse `err` alanını oku.
+- Hiç M6 satırı yoksa: canlı sürüm PR-2 (#854) öncesidir ya da `NODE_ENV` production değildir.
+
+**Mig `074`'ün geri alınması (ADR-054 K6):** `074` `additive`'dir → down dosyası **yok** ve `pos-release rollback` onu aşar (eski sürümlerin hiçbiri bu yetkiyi kullanmıyor). Yeniden GRANT eden bir down dosyası **asla yazılmaz**. **Acil yeniden-GRANT — beklenmiyor;** tetik yalnız `out.log`'ta `tenants`/`pgmigrations` kaynaklı `42501` (*permission denied*) hatası, kök neden bulunana dek:
+```bash
+grep -h '42501' /root/.pm2/logs/pos-api-out*.log | grep -E 'tenants|pgmigrations' | tail -5
+sudo -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SET LOCAL ROLE migrator;
+GRANT INSERT, UPDATE, DELETE ON public.tenants TO app_tenant;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.pgmigrations TO app_tenant;
+COMMIT;
+SQL
+```
+Bu `074` öncesi durumun birebir aynısıdır (`arwd`). **Bedeli bilinçli:** M6 bir sonraki açılışta FAIL verir, CI bekçisi bu durumu kırmızı sayar ve **ADR-053 K2 bağımlılığı yeniden açılır → kök neden ileri migration'la kapanana dek yeni deneme (`trial`) müşterisi açılmaz.** Kayıt ADR-054'e yazılır.
+
 ℹ️ **Restart anında nginx'te 502 görmek NORMALDİR, olay değil.** `pos-api` yeniden başlarken uzun-poll yapan yazıcı ajanları (`/print/v1/jobs/next?wait=25`) ve socket.io istemcileri bağlantıyı kaybeder. Ölçüm (2026-11-05 deploy'u): restart saniyesinde **7× 502**, hemen ardından `jobs/next` üzerinde **27× 204** — ajanlar kendiliğinden toparladı, müdahale gerekmedi. Kontrol ölçütü 502'nin **varlığı değil**, restart saniyesiyle **sınırlı kalması**; sonraki dakikalarda da sürüyorsa gerçek sorun vardır.
 
 **Resmî hedef (ADR-050 K1, ürün sahibi kabulü S2):** güncelleme kesintisi **≤ 10 sn**, yalnız **bakım penceresinde (03:00–06:00 TR, S1)**, **onaylanmış sipariş/ödeme kaybı ve çift kayıt 0**. Sıfır kesinti hedef değildir (ikinci süreç gerektirir — `OPS-1`/`MIM-3`). Yarıda kalan isteğin bozulmaması düzgün kapanışla sağlanır (§11.9); `kill_timeout 8000` tanımlanana dek PM2 drenajı 1,6 sn'de keser.
@@ -232,10 +255,64 @@ age -d -i /root/age-key.txt /root/restore/pos_prod-<TS>.globals.sql.age | sudo -
 #   → backup-strategy.md §7'deki rol doğrulama sorgusu; eşleşmiyorsa DUR
 sudo -u postgres createdb -O postgres pos_prod
 age -d -i /root/age-key.txt /root/restore/pos_prod-<TS>.dump.age > /root/restore/pos_prod.dump
-sudo -u postgres pg_restore --dbname=pos_prod /root/restore/pos_prod.dump        # --no-owner YOK
+sudo -u postgres pg_restore --dbname=pos_prod /root/restore/pos_prod.dump        # --no-owner / --no-acl / -x YOK (aşağıdaki uyarı)
 sudo -u postgres psql -d pos_prod -At -c "SELECT max(name) FROM pgmigrations; SELECT max(created_at) FROM orders;"
 #   son migration = kodun beklediği · son sipariş = yedek saati (kayıp aralık bu; ürün sahibine söylenir)
 ```
+🔴 **`pg_restore`'a `--no-acl` / `-x` / `--no-owner` VERİLMEZ (ADR-054 K5.2).** Tablo yetkileri (ACL) ve varsayılan yetki kayıtları dökümün içinden gelir; `--no-acl`/`-x` onları atar, `--no-owner` tabloları `postgres`'e bırakır (sonraki migration'lar `migrator`'la `ALTER` edemez, `migrator`'ın REVOKE'u sessizce hiçbir şey yapmaz). Sıkılaştırılmış yetkiler (mig `074`: uygulama rolü `tenants`'ta yalnız okur, `pgmigrations`'ı hiç görmez) **ancak böyle** korunur.
+
+**3a) Yetki doğrulaması (ADR-054 K5.1)** — `pg_restore`'dan hemen sonra, `postgres` olarak:
+
+```bash
+sudo -u postgres psql -d pos_prod -At <<'SQL'
+SELECT r.rol, t.tbl,
+       has_table_privilege(r.rol, t.tbl, 'SELECT')   AS sel,
+       has_table_privilege(r.rol, t.tbl, 'INSERT')   AS ins,
+       has_table_privilege(r.rol, t.tbl, 'UPDATE')   AS upd,
+       has_table_privilege(r.rol, t.tbl, 'DELETE')   AS del,
+       has_table_privilege(r.rol, t.tbl, 'TRUNCATE') AS trn,
+       has_any_column_privilege(r.rol, t.tbl, 'SELECT') AS kolon_sel,
+       has_any_column_privilege(r.rol, t.tbl, 'INSERT')
+         OR has_any_column_privilege(r.rol, t.tbl, 'UPDATE') AS kolon_yaz
+  FROM (VALUES ('app_tenant'), ('cron_purger')) AS r(rol)
+ CROSS JOIN (VALUES ('public.tenants'), ('public.pgmigrations')) AS t(tbl)
+ ORDER BY 1, 2;
+SELECT has_schema_privilege('app_tenant', 'public', 'CREATE'),
+       has_schema_privilege('cron_purger', 'public', 'CREATE'),
+       (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+           AND (p.proacl IS NULL
+                OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) a
+                            WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')));
+SQL
+```
+Beklenen (DB head `074` ya da sonrası) — **birebir**:
+```
+app_tenant|public.pgmigrations|f|f|f|f|f|f|f
+app_tenant|public.tenants|t|f|f|f|f|t|f
+cron_purger|public.pgmigrations|f|f|f|f|f|f|f
+cron_purger|public.tenants|t|f|f|f|f|t|f
+f|f|0
+```
+Okuma: `tenants` yalnız SELECT (`kolon_sel` = `t` normal: tablo düzeyi SELECT kolonları da kapsar) · `pgmigrations` hiçbir şey, kolon düzeyi dahil · `public`'te tablo yaratma yetkisi yok · herkese (PUBLIC) açık `SECURITY DEFINER` fonksiyon 0.
+
+- **Yedek `074`'ten eskiyse** (yukarıdaki `max(name)` < `074_revoke_platform_table_writes`): `app_tenant` satırları `t|t|t|t|f|t|t` görünür — **beklenen**, dur değil. 5. adımdaki `pos-release deploy main` `074`'ü `migrator` ile uygular ve REVOKE o anda etkili olur; bu sorgu **deploy'dan sonra** tekrar koşulur ve yukarıdaki çıktıyı vermelidir.
+- **Head ≥ `074` ama çıktı farklıysa → DUR.** Önce sahibi gör: `sudo -u postgres psql -d pos_prod -At -c "SELECT relname, relowner::regrole FROM pg_class WHERE relname IN ('tenants','pgmigrations')"` → ikisi de `migrator` olmalı (değilse döküm `--no-owner`'la açılmıştır: §6 sahiplik reçetesi). Sonra `074`'ün ifadeleri **`migrator` kimliğiyle** elle yeniden koşulur (idempotent; REVOKE'u sahip/veren koşmazsa sessizce hiçbir şey yapmaz — ADR-054 bulgu j) ve sorgu tekrarlanır; olay ADR-051 kaydına yazılır (komut aşağıda).
+- API açıldıktan sonra ikinci kanıt: `out.log`'da `M6 OK` satırı (§4 "M6 açılış kontrolü").
+
+```bash
+# 3a DUR yolu — 074'ün ifadeleri migrator kimliğiyle (postgres SET ROLE ile, parola gerekmez)
+sudo -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SET LOCAL ROLE migrator;
+REVOKE ALL ON public.tenants FROM app_tenant;      GRANT SELECT ON public.tenants TO app_tenant;
+REVOKE ALL ON public.pgmigrations FROM app_tenant;
+REVOKE ALL ON public.tenants FROM cron_purger;     GRANT SELECT ON public.tenants TO cron_purger;
+REVOKE ALL ON public.pgmigrations FROM cron_purger;
+COMMIT;
+SQL
+```
+
 ⚠️ 26 Kasım 2026'dan **eski** bir yedekten dönülüyorsa `.globals.sql.age` yoktur → rolleri elle kur: §6 (sahiplik + default ACL), §6.1 (`migrator BYPASSRLS`), §6.1.1 (`cron_purger LOGIN … CONNECTION LIMIT 4`); `app_tenant` `LOGIN NOBYPASSRLS`.
 
 **4) Sırlar — hepsi YENİ üretilir** (eski `api.env`/`pos-secrets.env` sunucuyla gitti; §12 kuralları: sunucuda üret, ekrana basma):
@@ -307,7 +384,7 @@ certbot --nginx -d restoranpos.org -d www.restoranpos.org --redirect   # LE e-po
 systemctl list-timers | grep certbot
 ```
 
-**9) Doğrulama** — §4 doğrulaması (health · `/` · socket.io · token'sız 5 uç **401**) + §6.1'in üç `curl`'ü (no-cache · immutable · 404) + `pos-release status` + ajanlar `last_seen_at` taze (aynı `agents` satırları) + kasada bir giriş + **kâğıtta** bir mutfak ve bir kasa fişi.
+**9) Doğrulama** — §4 doğrulaması (health · `/` · socket.io · token'sız 5 uç **401**) + §6.1'in üç `curl`'ü (no-cache · immutable · 404) + `pos-release status` + 3a yetki sorgusu (deploy koşulduysa yeniden) + `out.log`'da `M6 OK` (§4) + ajanlar `last_seen_at` taze (aynı `agents` satırları) + kasada bir giriş + **kâğıtta** bir mutfak ve bir kasa fişi.
 
 **10) Caller ID** — `BRIDGE_TOKEN` yeni → §12.5 ile dükkân PC'sinde güncellenir (o ana dek arayan numara açılır penceresi çalışmaz; sipariş alınabilir).
 
@@ -461,6 +538,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
 ```
 
 (Bu ağ gelecekteki migrator-yaratımı tabloları otomatik kapsar; yine de her yeni-tablo migration'ına explicit GRANT yazmak konvansiyon kalır — repo-takipli, fresh-install-portatif.)
+
+**RLS'siz yeni tablo kuralı (ADR-054 K2.2, 2026-11-29):** yukarıdaki varsayılan yetki her yeni tabloya `app_tenant=arwd` verir — RLS'li tabloda policy korur, **RLS'siz tabloda tek sınır tablo yetkisidir**. Bu yüzden RLS'siz (force-RLS olmayan) her yeni tablonun migration'ı `REVOKE ALL ON <tablo> FROM app_tenant;` + `REVOKE ALL ON <tablo> FROM cron_purger;` + gereken **en dar** GRANT'i yazar ve tabloyu `packages/db/src/catalog-guard.ts` → `CATALOG_GUARD_POLICY.rlsFreeTables` beyaz listesine beklenen yetki kümesiyle ekler. Eklemezse CI'da katalog bekçisi (`packages/db/src/__tests__/catalog-guard.integration.test.ts`) ve prod'da açılış kontrolü M6 (§4) kırmızı verir. Aynısı yeni sequence (`sequences`), yeni şema (`schemas`) ve `SECURITY DEFINER` fonksiyon (`securityDefinerFunctions`) için geçerlidir. Emsal: mig `074` (`tenants`/`pgmigrations`). `ALTER DEFAULT PRIVILEGES`'e dokunulmaz (ADR-054 K2.1).
 
 ### 6.1 RLS bootstrap — `migrator BYPASSRLS` (ADR-041 RLS serisi ön-koşulu: 054 F2 + 055 F3a + sonraki tablolar, SUPERUSER)
 
@@ -873,8 +952,8 @@ Sayaçlar yalnız **başarılı** giriş / **biçim-geçerli** öneksiz token'da
 **Sıra:**
 
 ```bash
-cd /opt/restoran-pos/apps/api
-set -a; . /etc/restoran-pos/api.env; set +a    # TENANT_ID + DATABASE_URL birlikte gelir
+cd /srv/restoran-pos/current/apps/api           # canlı sürüm (ADR-047, 24 Kas'tan beri) — /opt ESKİ kod
+set -a; . /etc/restoran-pos/api.env; set +a    # TENANT_ID + DATABASE_URL + NODE_ENV=production birlikte gelir
 ```
 
 Bu `source` K5 bariyerinin dayanağı olan **`TENANT_ID`**'yi ve **`DATABASE_URL`**'ü (`app_tenant`, NOBYPASSRLS) getirir.
@@ -883,18 +962,36 @@ Bu `source` K5 bariyerinin dayanağı olan **`TENANT_ID`**'yi ve **`DATABASE_URL
 
 | Adım | Rol | Neden |
 |---|---|---|
-| **bootstrap** | **`migrator`** (`MIGRATOR_DATABASE_URL`) | `bootstrap-prod.ts` **`withTenant` kullanmaz**; `tenant_settings`, `users` ve `agents` force-RLS altında. `app_tenant` ile koşarsa `tenants` satırını yazdıktan sonra **ilk korumalı INSERT'te RLS politikası ihlaliyle patlar** ve işlem geri alınır |
+| **bootstrap** | **`migrator`** (`MIGRATOR_DATABASE_URL`, **zorunlu**) | `bootstrap-prod.ts` **`withTenant` kullanmaz**; `tenant_settings`, `users` ve `agents` force-RLS altında. ADR-054'ten beri (PR-2 #854) `DATABASE_URL`'e **düşmez** ve yanlış rolü **DB'ye yazmadan** reddeder; ayrıca mig `074`'ten sonra `app_tenant` `tenants`'a zaten yazamaz (`42501`) |
 | **tohumlama** | **`app_tenant`** (`DATABASE_URL`) | Script her şeyi `withTenant` içinde yazar; `app_tenant` NOBYPASSRLS olduğu için bariyer atlansa bile DB ikinci ağ olur. `migrator` **BYPASSRLS**'tir, o bağlantıda tek savunma K5 kalır |
 
 | Adım | Komut | Not |
 |---|---|---|
 | 1 | Koşum öncesi `COUNT(*)` kaydı: `areas · tables · categories · products · users` — **her iki tenant için** | Hasar tespitinin tek zemini. ⚠️ Sayımı **`sudo -u postgres psql`** ile yap (aşağıdaki doğrulama notu) |
-| 2 | `MIGRATOR_DATABASE_URL=… ./node_modules/.bin/tsx scripts/bootstrap-prod.ts --tenant-name "Demo Restoran" --slug demo --admin-email …` | `ADMIN_PASSWORD` env ile. Tenant + `tenant_settings` + admin + **ilk `agents` satırı** kurar. **Bu adımda `migrator` şart** |
+| 2 | Bootstrap — **aşağıdaki "bootstrap satırı" bloğu** (`MIGRATOR_DATABASE_URL` önekli) | `ADMIN_PASSWORD` env ile. Tenant + `tenant_settings` + admin + **ilk `agents` satırı** kurar. **Bu adımda `migrator` şart** — başka rolle betik reddeder |
 | 3 | `./node_modules/.bin/tsx scripts/seed-demo-tenant.ts --slug demo --dry-run` | Sourced `DATABASE_URL` ile (`app_tenant`). **Önce daima dry-run** — transaction gerçekten rollback eder |
 | 4 | `./node_modules/.bin/tsx scripts/seed-demo-tenant.ts --slug demo` | `DEMO_WAITER_PASSWORD` env ile; satır **boşlukla** başlasın (`HISTCONTROL=ignorespace`) |
 | 5 | Doğrulama (aşağıda) | |
 | 6 | [USER] kimlikleri Play Console *App access* + App Store Connect *Sign-In Required* alanlarına girer | |
 | 7 | **Ancak bundan sonra** canlı tenant'taki eski demo hesap devre dışı | ADR-043 K6 — ters sıra süren Play incelemesini **kırar** |
+
+**Bootstrap satırı (adım 2 — ADR-054 K3, PR-2 #854'ten beri):** betik **yalnız** `MIGRATOR_DATABASE_URL`'le bağlanır; `DATABASE_URL` (`api.env`'de `app_tenant`) yedek olarak **kullanılmaz**. `migrator` parolası yalnız `/root/pos-secrets.env`'de durur (`PG_MIGRATOR_PASSWORD`, §12.2; kalıcı env'e yazılmaz, §3) → URL o dosyadan **alt kabukta** türetilir, parola ekrana ve komut geçmişine düşmez. Yukarıdaki `cd` + `source` yapılmış kabukta, `root` olarak (satır **boşlukla** başlasın — `ADMIN_PASSWORD` geçmişe düşmesin):
+
+```bash
+ ( set -a; . /root/pos-secrets.env; set +a
+   MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+   ADMIN_PASSWORD='…' \
+   ./node_modules/.bin/tsx scripts/bootstrap-prod.ts --tenant-name "Demo Restoran" --slug demo --admin-email … )
+```
+`--dry-run` eklenirse aynı rol denetimi koşar, hiçbir şey yazılmaz. Başarıda `[bootstrap] tamam.` + `TENANT_ID=…` basılır.
+
+**Ret mesajları** — üçü de `[bootstrap] reddedildi:` ile başlar, çıkış kodu `1`, **DB'ye hiçbir şey yazılmamıştır**:
+
+| Mesaj | Anlamı | Yapılacak |
+|---|---|---|
+| `… MIGRATOR_DATABASE_URL tanımlı değil — veritabanına hiç bağlanılmadı.` | Önek unutuldu ya da alt kabuk dışında koşuldu. Betik DB'ye **bağlanmadı** | Yukarıdaki bloğu aynen koş |
+| `… bağlı rol "app_tenant" BYPASSRLS değil — hiçbir şey yazılmadı.` | URL yanlış kullanıcıyı gösteriyor (çoğunlukla `DATABASE_URL` değeri kopyalandı). Bağlandı, rolü sordu, yazmadan çıktı | URL'deki kullanıcı `migrator` olmalı |
+| `… bağlı rol "postgres" süper kullanıcı — production'da bootstrap yalnız migrator rolüyle koşar; hiçbir şey yazılmadı` | `NODE_ENV=production` iken süper kullanıcıyla bağlanıldı (ör. `sudo -u postgres` peer bağlantısı) | `migrator` ile koş. Süper kullanıcı yalnız dev/test'te kabul edilir |
 
 **Şifreler:** her ikisi de env ile çalışma anında verilir; repoya/ADR'ye/commit'e/sohbete **yazılmaz** (ADR-031 Amd4 K8).
 
