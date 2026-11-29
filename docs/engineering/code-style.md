@@ -28,15 +28,7 @@ Her source file:
 4. Ana export
 5. Helper fonksiyonlar (private)
 
-Paket yapısı (Clean Architecture):
-```
-packages/domain/src/<context>/
-  ├── entities/        ← Aggregate root'lar (Order, Menu, Customer)
-  ├── value-objects/   ← Money, TableNumber, PhoneNumber
-  ├── events/          ← OrderPlaced, PaymentReceived
-  ├── policies/        ← İş kuralları (discount policy, tax policy)
-  └── repositories/    ← Interface'ler (impl yok, sadece abstract)
-```
+Paket yapısı: pure domain kodu `packages/shared-domain/src/` altında, konu başına düz dosya (`order.ts`, `money.ts`, `tax.ts`, …) + alt klasör gerektiğinde (`printer/`, `auth/`); her dosyanın yanında `<ad>.test.ts`. Framework (Express, React, RN) import edilmez.
 
 ## TypeScript tipleri
 
@@ -71,7 +63,7 @@ Formatlayıcı: `formatTRY(2475)` → `"24,75 ₺"`
 
 - Tüm iç temsil: UTC ISO string veya epoch millis
 - Formatlama: saat dilimi aware, `Intl.DateTimeFormat` ile TR locale
-- DB'de: `TIMESTAMPTZ` (PostgreSQL) / `TEXT ISO` (SQLite)
+- DB'de: `TIMESTAMPTZ` (PostgreSQL)
 
 ## Error handling
 
@@ -103,10 +95,10 @@ Formatlayıcı: `formatTRY(2475)` → `"24,75 ₺"`
 
 - Absolute path: `@/domain/order`, `@/ui/Button`
 - Relative path sadece aynı klasör içinde: `./helpers`
-- Circular dependency: CI ile engellenir (madge)
+- Circular dependency yasak (araçla zorlanmıyor — review'da bakılır)
 
 ## Lint config
 
 - ESLint: `@typescript-eslint/recommended-type-checked`, `eslint-plugin-import`, `eslint-plugin-promise`, `eslint-plugin-unicorn`
 - Prettier: 100 karakter, 2 space, single quote, trailing comma
-- Husky + lint-staged ile commit öncesi otomatik
+- Commit öncesi hook yok (Husky kurulu değil); kontrol CI'da (`ci` required check)

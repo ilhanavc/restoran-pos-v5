@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo '> Hatirlatma: ADR once, kod sonra. Definition of Done olmadan bitti yok. Kapsam kilidi: v5 MVPde yoksa v5.1 backloguna.'"
+            "command": "echo '> Hatirlatma: ADR once, kod sonra. Definition of Done olmadan bitti yok. Kapsam kapisi (ADR-046): v3 kapsaminda mi / K3 listesinde mi / hedef-degil listesinde mi (evetse RED) / PUSULA sirasi geldi mi.'"
           }
         ]
       }

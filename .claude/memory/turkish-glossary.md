@@ -20,9 +20,9 @@ Tam sözlük: `docs/domain/glossary.md`. Bu dosya Claude Code'un hızlı erişim
 
 ## Personel rolleri
 
-Kod: `OWNER`, `MANAGER`, `CASHIER`, `WAITER`, `BUSBOY`, `CHEF`, `BARTENDER`
+Kod (`packages/shared-types/src/auth.ts`): `admin`, `cashier`, `waiter`, `kitchen`
 
-UI: Patron, Müdür, Kasiyer, Garson, Komi, Şef, Barmen
+Alan dilindeki diğer unvanlar (kodda rol karşılığı yok): Patron, Müdür, Komi, Şef, Barmen
 
 ## Yasak ifadeler (UI)
 
@@ -42,8 +42,8 @@ Kaynak: `turkish-ux-reviewer` kapısı (2026-11-06, ADR-044 PR-1). Ton kuralı: 
 ## i18n key konvansiyonu
 
 - Namespace: `<module>.<action>` → `order.sendToKitchen`
-- Param: ICU MessageFormat → `order.total: "Toplam: {amount, number, currency}"`
-- Pluralization: ICU plural → `table.count: "{count, plural, one {# masa} other {# masa}}"`
+- Param: i18next interpolasyonu → `order.total: "Toplam: {{amount}}"`
+- Çoğul: i18next `_one` / `_other` ekleri → `table.count_one`, `table.count_other` (`{{count}}`); `count` adı çoğul anahtarı tetikler
 
 Dosyalar: **`apps/web/src/i18n/locales/tr.json`** (web) · **`apps/mobile/src/i18n/locales/tr.json`** (mobil).
 ⚠️ Bu satır 2026-11-06'ya kadar *`packages/i18n/locales/tr.json`* diyordu — **öyle bir paket yok** (`packages/` altında `db`, `shared-domain`, `shared-types` var). Yol koddan doğrulanıp düzeltildi.

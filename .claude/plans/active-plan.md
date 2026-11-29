@@ -4,11 +4,11 @@
 > Tüm faz roadmap'i: `docs/project-charter.md` → "Faz Roadmap". **Oturum geçmişi ve detay: `docs/context-anchor.md` §2** (tek giriş kapısı).
 > Mimari kararlar: `.claude/memory/decisions.md`.
 
-**Son güncelleme:** 2026-11-17 (Session 151 kapanışı) — yalnız "Neredeyiz" bölümü. ⚠️ Aşağıdaki "Açık iş (2026-10-17)" ve "Sıradaki program" bölümleri **o tarihin kaydıdır**; dosyanın kendi kuralı (faz değişince tam yenileme) Dalga A sonrası için borçtur — tam yenileme **ayrı iş**.
+**Son güncelleme:** 2026-11-29 — yalnız bu üst iki işaretçi. ⚠️ Aşağıdaki "Neredeyiz" (17 Kas) ve "Açık iş (2026-10-17)" bölümleri **tarihsel kayıttır**; oradaki yayın reçetesi (`git pull` + `pm2 restart`) 2026-11-24'ten beri geçersiz — yayın `pos-release deploy main` (`docs/ops/deploy.md` §11).
 
 > ⚠️ **Bu dosya S104'ten S139'a kadar güncellenmeden kaldı** (35 oturum) ve "SIRADAKİ (S105)" diyordu. S139'un bayatlık denetiminde yakalandı ve gerçeğe oturtuldu. Eski içerik git history'de; o dönemin anlatımı çapa §2'de.
 
-> 🧭 **2026-11-26 (Session 154 kapanışı) — GÜNCEL DURUM BURADA, aşağısı 17 Kas kaydı.** Faz 3 (Dalga A–D) 17 Kas'ta bitti. Yol haritası artık **PUSULA** (`docs/roadmap-v51-coklu-sube.md`): Katman 0 ✅ · Katman 1 ✅ (ADR-045, ADR-047) · Katman 2: VERI-2 ✅ (ADR-049) · OPS-12 ✅ kod/doküman (ADR-050; prod ölçümü Ocak 2027) · OPS-1 = ADR-051 Accepted, gündüz işleri bitti, kalanı [USER] (UptimeRobot · IONOS · geçici sunucu tatbikatı) · OPS-9/OPS-2b karar bekliyor (ADR-048). **Sıradaki:** PR #842 birleştirme (onay) → gece yayını (çapa §2 S154 listesi). Bu dosyanın tam yenilemesi hâlâ ayrı iş.
+> 🧭 **Güncel durum için:** `docs/context-anchor.md` §2 (oturum kaydı) + PUSULA (`docs/roadmap-v51-coklu-sube.md`). Son kabul edilen ADR'ler: ADR-053 (abonelik durumu ve kilit) · ADR-054 (RLS'siz platform tablolarında en az yetki). Bu dosyanın tam yenilemesi (tek aktif iş + DoD durumu) ayrı iş.
 
 ## Neredeyiz
 

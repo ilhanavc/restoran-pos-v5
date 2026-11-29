@@ -1,11 +1,11 @@
 ---
 name: turkish-restaurant-domain
-description: Use for Turkish restaurant-specific business rules, e-Fatura/e-Arşiv integration, yazarkasa (fiscal printer) integration, Yemeksepeti/Getir/Trendyol Yemek platform integrations, and Turkish tax regulations.
+description: Use for Turkish restaurant business rules — KDV, kuver/garsoniye, ikram, iskonto, vardiya, servis bedeli, ödeme yöntemleri, belge türleri. Also background for e-Fatura/e-Arşiv and yazarkasa (ADR-046 "hedef değil" for the restaurant's own sales — a build request goes to scope-guard) and Yemeksepeti/Getir/Trendyol (in scope, last in PUSULA; needs its own ADR).
 ---
 
 # Türkiye Restoran Domain Know-How
 
-> **v5 MVP kapsam notu**: Bu skill'in **KDV, kuver/garsoniye, ikram, iskonto, vardiya** bölümleri MVP'de aktif kullanımda. **e-Fatura/e-Arşiv, yazarkasa (ÖKC), Yemeksepeti/Getir/Trendyol** bölümleri **v5.1+ için referans** — MVP'de uygulanmaz. Project charter'da açıkça non-goal. Kapsam büyümesi teklifi geldiğinde önce ADR, sonra implementasyon.
+> **Kapsam notu (ADR-046, 2026-11-15)**: **KDV, kuver/garsoniye, ikram, iskonto, vardiya** bölümleri aktif kullanımda. **e-Fatura/e-Arşiv ve yazarkasa (ÖKC)** restoranın satışları için **hedef değil** — yalnız alan bilgisi; uygulanmaz, talep gelirse `scope-guard` → RED. **Yemeksepeti/Getir/Trendyol** hedefte ama sırası en sonda (PUSULA Katman 4 / Faz 6) — kendi ADR'si olmadan kod yazılmaz.
 
 Türkiye pazarında restoran POS'u çalıştırmanın temel unsurları.
 
@@ -212,7 +212,7 @@ Patron (Tenant owner)
 - Fiş: 5 yıl
 - Fatura: 10 yıl
 - Z raporu: 5 yıl
-- Müşteri verisi: KVKK kapsamında (opt-in'e göre 6 ay - 5 yıl)
+- Müşteri verisi: KVKK kapsamında — v5'te Caller ID ham telefonu 30 gün (ADR-016, `caller-id-bridge` skill'i); diğer süreler kendi ADR'sinde
 
 ## Servis bedeli
 

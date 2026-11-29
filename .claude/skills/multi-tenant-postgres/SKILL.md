@@ -5,9 +5,7 @@ description: Use when designing, migrating, or querying the multi-tenant Postgre
 
 # Multi-Tenant PostgreSQL
 
-> **v5 notu**: MVP'de tek tenant (ID: 1) var. Ama DB şeması ve kod **çoklu tenant'a hazır** olarak yazılır. Bu şekilde v5.1'de multi-tenant açılması 2-3 gün işe düşer, 2-3 hafta değil. Aşağıdaki tüm ilkeler MVP'de uygulanır; farkı yalnızca fiiliyatta tek tenant değerinin kullanılmasıdır.
->
-> v5 MVP'de **Branch yok** — tek şube. `branch_id` kolonu şimdilik eklenmez; v5.2'de eklenecekse yeni migration'la gelir.
+> **v5 notu (güncel)**: Sistem çok kiracılı canlıda — tablolar force-RLS (ADR-041), tenant id'leri UUID. **Şube (`branch_id`) yok**: şubesi olan müşteride her şube ayrı tenant (ADR-046); aşağıdaki örneklerdeki `branch_id` kolonları bu yüzden uygulanmaz. Tek doğru kaynak `packages/db/src/withTenant.ts` + ADR-041/ADR-054; bu skill özet.
 
 Bu proje shared DB + tenant_id pattern'ini Row Level Security (RLS) ile birleştirir. Her satır `tenant_id` ile sahiplendirilir, policy'ler cross-tenant erişimi engeller.
 
@@ -86,45 +84,11 @@ CREATE POLICY orders_tenant_isolation_insert ON orders
 
 ### Uygulama katmanı — connection setup
 
-```typescript
-// Her request başında tenant context ayarla
-import { Pool, PoolClient } from 'pg';
+Uygulama yalnız `packages/db/src/withTenant.ts`'i kullanır: tek transaction açar, **ilk statement** `set_config('app.current_tenant_id', $tenantId, true)` (transaction-local) olur. **Session-level `SET` / `SET app.current_tenant_id` YASAK** — havuza dönen bağlantı bir sonraki isteğe kirli tenant context'iyle gider (cross-tenant sızıntı). Kendi `withTenant`'ını yazma; `tenantId` yalnız JWT'den türeyen `req.tenantId`'den gelir.
 
-async function withTenant<T>(
-  pool: Pool,
-  tenantId: string,
-  fn: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('SET app.current_tenant_id = $1', [tenantId]);
-    return await fn(client);
-  } finally {
-    await client.query('RESET app.current_tenant_id');
-    client.release();
-  }
-}
+### Roller (gerçek)
 
-// Kullanım
-await withTenant(pool, req.user.tenantId, async (client) => {
-  const result = await client.query('SELECT * FROM orders WHERE status = $1', ['open']);
-  return result.rows;
-});
-```
-
-### Super-admin bypass (rapor, migration için)
-
-```sql
--- Role bazlı bypass
-CREATE ROLE app_user;
-CREATE ROLE app_superadmin;
-
--- Normal user RLS'e tabi
--- Superadmin BYPASS RLS
-ALTER ROLE app_superadmin BYPASSRLS;
-```
-
-Production uygulaması `app_user` rolüyle bağlanır. Migration ve support tool'ları `app_superadmin` rolüyle.
+Roller `packages/db/migrations/` içinde tanımlı: `app_tenant` (uygulama bağlantısı, RLS'e tabi), `migrator` (migration sahibi ve grant veren), `cron_purger` (purge işleri), `app_admin`. Yetki değişikliği ADR ister (ADR-054: RLS'siz platform tablolarında en az yetki). Uygulama bağlantısına `BYPASSRLS` verilmez.
 
 ## Tenant context kaybolma tehlikesi
 
@@ -269,5 +233,5 @@ Bu tarz query'ler asla application context'inde çalışmaz.
 - ❌ Tenant context olmadan query çalıştırmak
 - ❌ `tenant_id` kolonu olmayan yeni tablo eklemek (intermediate tablolar hariç)
 - ❌ Cross-tenant JOIN (RLS bunu zaten engeller, ama yazmak bile hata göstergesi)
-- ❌ `app_user` dışında bir role ile application bağlantısı
+- ❌ `app_tenant` dışında bir role ile application bağlantısı
 - ❌ RLS policy'siz tablo deploy etmek

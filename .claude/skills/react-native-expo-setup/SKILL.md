@@ -1,13 +1,13 @@
 ---
 name: react-native-expo-setup
-description: Use when setting up, configuring, or building the mobile app (apps/mobile). Covers Expo SDK 54 managed workflow, Expo Go + Metro LAN dev-loop (no dev-client), cloud API + Socket.IO architecture (no native modules, no local DB), and the EAS release pipeline (Android APK sideload + iOS ad-hoc — ADR-031 Amd1).
+description: Use when setting up, configuring, or building the mobile app (apps/mobile). Covers Expo SDK 54 managed workflow, Expo Go + Metro LAN dev-loop (no dev-client), cloud API + Socket.IO architecture (no native modules, no local DB), and the EAS release pipeline (build + EAS Update OTA — ADR-031 Amd1/Amd2, `docs/ops/mobile-release.md`).
 ---
 
 # React Native + Expo — apps/mobile (SEVK EDİLEN GERÇEKLİK)
 
 Garson uygulaması. **Tek doğruluk kaynakları:** ADR-025 (kickoff) · ADR-026 + Amd1/Amd2 (UI kuralları + resync + bağlantı-göstergesi) · ADR-027 (operasyonel terminal) · ADR-031 Amd1 (iOS pilot) · `docs/ops/mobile-release.md` (dağıtım runbook'u). Bu skill onların özetidir — çelişki görürsen ADR kazanır.
 
-> ⚠️ Bu dosyanın eski sürümü hiç inşa edilmemiş bir mimariyi (mDNS "ana bilgisayar" keşfi, PIN girişi, lokal SQLite, expo-router, landscape, TestFlight/OTA) anlatıyordu — S98'de sevk edilen durumla eşitlendi. O kavramların HİÇBİRİ v5'te yok.
+> ⚠️ Bu dosyanın eski sürümü hiç inşa edilmemiş bir mimariyi (mDNS "ana bilgisayar" keşfi, PIN girişi, lokal SQLite, expo-router, landscape) anlatıyordu — S98'de sevk edilen durumla eşitlendi. O kavramların HİÇBİRİ v5'te yok.
 
 ## Mimari (ne VAR, ne YOK)
 
@@ -36,8 +36,8 @@ Garson uygulaması. **Tek doğruluk kaynakları:** ADR-025 (kickoff) · ADR-026 
 ## Dağıtım (ADR-031 + Amd1; ayrıntı: `mobile-release.md`)
 
 - **Android:** EAS production build → **APK sideload** (`eas build --platform android --profile production`); **AYNI keystore** (EAS'ta, kasada yedek) — üstüne-kurulum veri korur. Link elle yazdırma → **QR ile teslim** (elle yazılan link BUILD_NOT_FOUND verdi, S97 dersi). `appVersionSource: "remote"` → versionCode/buildNumber EAS'ta otomatik.
-- **iOS:** **EAS ad-hoc/internal** (Amd1; Store/TestFlight pilot-dışı, OTA/expo-updates YOK): Apple Developer üyeliği → `eas device:create` (UDID) → `eas build --platform ios --profile production` → install-link/QR (runbook §11). Mac gerekmez.
-- Rollout gerçeği: JS değişikliği canlı cihaza **ancak yeni build'le** biner (Expo Go dev'de anında).
+- **iOS:** **EAS ad-hoc/internal** (Amd1; OTA sonradan açıldı — Amd2, `mobile-release.md` §9.2; mağaza durumu için runbook'a bak): Apple Developer üyeliği → `eas device:create` (UDID) → `eas build --platform ios --profile production` → install-link/QR (runbook §11). Mac gerekmez.
+- Rollout gerçeği: JS + varlık değişikliği **EAS Update (OTA)** ile iner (`eas update --channel production`, `mobile-release.md` §9.2); native paket / izin / SDK / ikon değişikliği yine yeni build ister. OTA'dan önce `eas channel:view` ile kanal→branch eşleşmesini doğrula.
 
 ## Bilinen tuzaklar (yaşanmış)
 

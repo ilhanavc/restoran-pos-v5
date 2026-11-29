@@ -29,7 +29,7 @@ Her commit mesajı:
 
 **Type'lar**: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `build`, `ci`, `perf`, `style`
 
-**Scope örnekleri**: `domain/order`, `api/menu`, `desktop/printer`, `mobile/waiter`, `sync`, `db`
+**Scope örnekleri**: `api`, `web`, `mobile`, `print-agent`, `caller-bridge`, `db`, `ops`, `adr`
 
 **Breaking change**: footer'da `BREAKING CHANGE: <açıklama>`
 
@@ -37,7 +37,7 @@ Her commit mesajı:
 ```
 feat(domain/order): support split check across multiple customers
 
-fix(desktop/printer): handle utf-8 codepage on escpos printers
+fix(print-agent): handle cp857 codepage on escpos printers
 
 chore(deps): bump express to 5.0.1
 ```
@@ -92,8 +92,7 @@ Her PR şu başlıkları içerir:
 
 ## Semver ve release
 
-- `packages/*` paketlerinde [Changesets](https://github.com/changesets/changesets)
-- `apps/*` için tag bazlı: `desktop@1.2.3`, `mobile@1.2.3`, `api@1.2.3`
+- API/web yayını `pos-release` sürüm id'siyle (ADR-047, `docs/ops/deploy.md` §11); print-agent `print-agent-v*` tag'iyle (MSI workflow); mobil EAS build/OTA (`docs/ops/mobile-release.md`). Changesets kurulu değil
 - Major bump → mutlaka ADR
 - Pre-release: `1.2.3-beta.1` (pilot için)
 

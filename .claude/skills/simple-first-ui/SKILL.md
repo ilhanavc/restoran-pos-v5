@@ -1,4 +1,9 @@
-# Skill: simple-first-ui
+---
+name: simple-first-ui
+description: Admin/ayar ekranı (işletme, kullanıcı, yazıcı, menü, salon) tasarlarken veya gözden geçirirken kullan — iki seviyeli ayar (basit/gelişmiş) ve sıfır-yapılandırma ilk kurulum ilkeleri. Gate versiyonu docs/hci/pos-checklist.md "Basit UI & Sıfır Yapılandırma".
+---
+
+# Simple-first UI
 
 > Detaylı tasarım rehberi — her admin/ayar ekranında referans al.
 > Gate versiyonu `docs/hci/pos-checklist.md` → "Basit UI & Sıfır Yapılandırma" bölümünde.
@@ -17,7 +22,7 @@ Her ayar formu iki katman taşır:
 
 ## Uygulama Kapsamı
 
-v5.0 MVP'deki tüm admin ekranları: Ayarlar (işletme, kullanıcı, yazıcı), Menü editörü, Salon bölgesi editörü, Kullanıcı yönetimi.
+Tüm admin ekranları: Ayarlar (işletme, kullanıcı, yazıcı), Menü editörü, Salon bölgesi editörü, Kullanıcı yönetimi.
 
 ## Tasarım Soruları (her ekran için sor)
 
@@ -31,11 +36,3 @@ v5.0 MVP'deki tüm admin ekranları: Ayarlar (işletme, kullanıcı, yazıcı), 
 - "Fiziksel cihaz seçimi" dropdown'ı ilk ekranda → kullanıcı ne seçeceğini bilmiyor
 - IP:port manuel giriş → hata kaynağı, zero-config ile ortadan kalkar
 - "StoreBridge aktif değil ya da yapılandırılmamış" uyarısı → teknik jargon, kullanıcı anlamıyor
-
-## TODO (Phase 0 Görev 2 bittikten sonra doldur)
-
-- [ ] Yazıcı basit mod şablonu — gerçek Figma/mockup
-- [ ] Zero-config LAN tarama akış diyagramı
-- [ ] v3 pain-points.md'den gelen anti-örneklerin tam listesi
-- [ ] Kullanıcı yönetimi basit mod örneği
-- [ ] Menü editörü basit mod örneği

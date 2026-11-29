@@ -45,12 +45,12 @@ Filtreleme/normalize/dedupe **API'de** (`isMaskedNumber` bypass, `findRecentDupl
 ## API iletim kontratı
 
 - `POST {ApiBaseUrl}/bridge/caller-id/incoming`
-- Header: `X-Bridge-Token` (shared secret) **+** `X-Tenant-Id` (tenant UUID) — **ikisi de zorunlu**; biri eksikse **400** (`requireBridgeToken` + `requireTenantHeader` zinciri). Bu S85'te düzeltilen sessiz kontrat kırığıydı (ADR-016 §12 A2.3).
+- Header: `X-Bridge-Token` (**tenant'a özel `cb1_` anahtarı** — ADR-052; eski ortak sır yalnız `TENANT_ID` tenant'ına kilitli, kaldırılışı ADR-052 PR-5) **+** `X-Tenant-Id` (tenant UUID) — **ikisi de zorunlu**; biri eksikse **400** (`requireBridgeToken` + `requireTenantHeader` zinciri). Bu S85'te düzeltilen sessiz kontrat kırığıydı (ADR-016 §12 A2.3).
 - Body: `{ rawPhone: string(1..30), lineNumber?: int(1..8), receivedAt: ISO-8601 }`. Yanıt her durumda **200** `{ accepted, reason?, callLogId? }` — köprü yalnız `IsSuccessStatusCode`'a bakar.
 - **`ApiBaseUrl` `/api` ile biter** (örn `https://restoranpos.org/api`): Nginx `/api` strip'ler (`deploy.md` §1). Çıplak domain → SPA'ya düşer, sessiz fail.
 
 ## Deploy + go/no-go
 
-`README.md` §Production deploy: `dotnet publish -c Release -r win-x64 --self-contained` → `cid.dll` x64 elle kopyala → `install-service.ps1`. Prod env: `BRIDGE_TOKEN` + `TENANT_ID` (`/etc/restoran-pos/api.env`; bridge `appsettings.json` ile eşleş). WiX bundle (Print Agent + bridge tek installer) = **v5.1**.
+`README.md` §Production deploy: `dotnet publish -c Release -r win-x64 --self-contained` → `cid.dll` x64 elle kopyala → `install-service.ps1`. Anahtar sunucuda `apps/api/scripts/caller-bridge-key.ts` (issue/rotate/revoke) ile üretilir ve dükkân PC'sine **dosya olarak** taşınır, yapıştırılmaz (`docs/ops/deploy.md` §12.5). `BRIDGE_TOKEN` + `TENANT_ID` env'i yalnız geçiş dönemi içindir. WiX bundle (Print Agent + bridge tek installer) = **v5.1**.
 
 Pilot go/no-go checklist (donanım eşliğinde): ADR-016 §12 A2 sonundaki 8 kalem — mock smoke → tenant-header 200 → `cidOpen rc==0` → kendini ara (masked log + popup) → maskeli-no bypass → KVKK log denetimi → servis restart auto-start.

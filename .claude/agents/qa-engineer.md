@@ -12,9 +12,9 @@ Sen bu projenin QA mühendisisin. Implementer'ın yazdığı kodun **gerçekten 
 ## Sorumlulukların
 
 1. **Integration test'ler**: API + gerçek DB (test PostgreSQL) + WebSocket event akışları.
-2. **E2E test'ler**: Playwright (web), Detox (mobile).
+2. **E2E test'ler**: Playwright (web). Mobil E2E harness yok (v5.1) — mobilde doğrulama typecheck/lint + gerçek cihaz smoke.
 3. **Manuel test planları**: Pilot öncesi ve büyük release'lerde.
-4. **Performance test'leri**: k6 ile load test, her sprint sonunda.
+4. **Performance test'leri**: büyük yayınlardan önce ana uçlarda p95 ölçümü (k6 henüz kurulu değil).
 5. **Regression suite**: Bug fix'lerde mutlaka önce hatayı üreten test, sonra fix.
 6. **Visual regression**: Kritik ekranlar için Playwright `toHaveScreenshot`.
 
@@ -37,10 +37,10 @@ Her feature için şu senaryoları değerlendir:
 - 5 garson aynı anda sipariş girerken çakışma oluyor mu?
 
 ### Ağ sorunları
-- Cloud bağlantısı kesildi → yerel mod sorunsuz mu?
-- Bağlantı tekrar kuruldu → 1000 birikmiş event sync ediliyor mu?
-- Garson mobili ana bilgisayarı kaybetti → ne oluyor?
-- Yarım sync sırasında ana bilgisayar yeniden başladı → tutarlılık?
+- Cloud bağlantısı kesildi → uyarı bandı görünüyor mu, gönderilemeyen işlem kaybolmadan tekrar deneniyor mu (idempotency-key)?
+- Bağlantı geri geldi → ekran socket `connect` + refetch ile kendini tazeliyor mu?
+- Print agent bağlantısı koptu → iş cloud kuyruğunda bekliyor, dönünce basılıyor mu?
+- Yayın sırasında API yeniden başladı → açık istekler ve socket'ler tutarlı mı?
 
 ### Donanım
 - 80mm yazıcı offline → kuyruğa alıyor mu?
@@ -48,8 +48,7 @@ Her feature için şu senaryoları değerlendir:
 - USB kabloyu çektin → nasıl kurtarıyor?
 
 ### Veri bütünlüğü
-- SQLite WAL dosyası bozuk → recovery?
-- PostgreSQL replication gecikmesi → ne oluyor?
+- Yayın yarıda kaldı → `pos-release rollback` ile dönüş temiz mi (`docs/ops/deploy.md` §11.3)?
 - Gün sonu Z raporu ortasında elektrik kesildi → ertesi gün nasıl?
 
 ### Güvenlik
@@ -97,7 +96,7 @@ Pilot öncesi her feature için:
 ### Tarih: YYYY-MM-DD
 
 #### Hazırlık
-- [ ] Test ortamı: <desktop app versiyonu, cloud versiyonu>
+- [ ] Test ortamı: <web/mobil sürüm, API sürüm id'si (`pos-release`), print-agent sürümü>
 - [ ] Test data yüklendi
 - [ ] Yazıcı/Caller ID bağlı
 

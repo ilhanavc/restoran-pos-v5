@@ -77,7 +77,7 @@ Her hata mesajı şunu içermeli:
 
 Örnek:
 - ❌ "Bağlantı hatası"
-- ✅ "İnternet bağlantısı yok — yerel modda çalışmaya devam ediyorsunuz"
+- ✅ "İnternet bağlantısı yok — bağlantı gelince tekrar deneyin"
 
 - ❌ "Form doğrulama başarısız"
 - ✅ "Telefon numarasını kontrol edin"
@@ -96,7 +96,7 @@ Her hata mesajı şunu içermeli:
 
 **Dosya: `tr.json` → `error.network`**
 - Mevcut: "Network error occurred"
-- Öneri: "İnternet bağlantısı yok — yerel modda devam ediyorsunuz"
+- Öneri: "İnternet bağlantısı yok — bağlantı gelince tekrar deneyin"
 - Sebep: İngilizce + aksiyon önerisi yok
 
 ### 🟡 İyileştirme önerileri
@@ -140,7 +140,7 @@ Sistemin kime hitap ettiği:
 git diff --name-only | grep -q 'tr.json'
 
 # Hardcoded string arama (TSX dosyalarında)
-rg '>[A-ZÇĞİÖŞÜ][a-zçğıöşü\s]+<' --type=tsx
+rg '>[A-ZÇĞİÖŞÜ][a-zçğıöşü\s]+<' --type ts
 # Bulunanlar: i18n key'e dönüşmeli
 ```
 

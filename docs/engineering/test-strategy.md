@@ -19,10 +19,10 @@ Orantılar rehber, katı kural değil. Ama **domain layer %80+ unit coverage zor
 |---|---|---|
 | Unit | Vitest | Hızlı, ESM-native, Jest uyumlu API |
 | Integration (API) | Vitest + Supertest + test PostgreSQL | Test container veya docker-compose |
-| E2E (web) | Playwright | Chrome + Firefox + WebKit |
+| E2E (web) | Playwright | Chromium (required check: `Playwright Smoke (Chromium)`) |
 | E2E (mobile) | _v5.1 — henüz kurulmadı_ | Aday: Detox/Maestro (iOS simulator + Android emulator). Mobil şu an yalnız Vitest unit/integration (5 test). DD TEST-2 — stack iddiası gerçekle hizalandı. |
-| Visual regression | Playwright `toHaveScreenshot` | Kritik ekranlar |
-| Load/stress | k6 | Cloud API endpoint'leri |
+| Visual regression | _henüz kurulmadı_ | Aday: Playwright `toHaveScreenshot` (kritik ekranlar) |
+| Load/stress | _henüz kurulmadı_ | Aday: k6 (Cloud API endpoint'leri) |
 
 ## Ne test edilir?
 
@@ -33,7 +33,7 @@ Orantılar rehber, katı kural değil. Ama **domain layer %80+ unit coverage zor
 - Pure helper'lar (formatTRY, parsePhoneNumber)
 
 ### Unit test yazma
-- React component'leri (Storybook + visual test yeter)
+- React component'leri (Storybook yok; davranışı E2E/integration ile doğrula)
 - Trivial getter/setter
 - Framework'ün kendisi (Express route handler shell'i)
 
@@ -86,10 +86,7 @@ Her PR'da:
 Main'e merge öncesi:
 - E2E smoke test suite
 
-Nightly (schedule'lı):
-- Full E2E suite
-- Visual regression
-- Security scan (npm audit, trivy)
+Nightly (schedule'lı): _henüz yok_ — full E2E, visual regression ve security scan (npm audit, trivy) planlı; bugün yalnız PR ve merge akışları koşar.
 
 ## Flaky test politikası
 
@@ -105,7 +102,7 @@ Nightly (schedule'lı):
 
 ## Performance test'i
 
-Her sprint sonunda:
+Büyük yayınlardan önce (sprint yok):
 - Cloud API: p50/p95/p99 latency ölçümü ana endpoint'ler için
 - Web app: cold load → sipariş ekranı interaktif süresi
 - Mobile app: ilk sipariş girişi click → mutfağa iletim süresi
