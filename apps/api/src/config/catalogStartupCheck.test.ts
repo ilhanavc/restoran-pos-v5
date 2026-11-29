@@ -1,0 +1,222 @@
+/**
+ * M6 (ADR-054 K4) — startup catalog check.
+ *
+ * Unit: fake role/snapshot readers, real `checkCatalog()` (the SAME pure
+ * checker as CI — K2.3 i). Integration (DATABASE_URL, pos_test / CI): the real
+ * app_tenant and cron_purger pools after all migrations → zero violations.
+ */
+
+import { describe, it, expect, vi, afterAll } from 'vitest';
+import type { QueryExecutorProvider } from 'kysely';
+import { createKysely, type CatalogSnapshot } from '@restoran-pos/db';
+import { runStartupCatalogCheck, type CatalogCheckLogger } from './catalogStartupCheck.js';
+import { createAppTenantPool } from '../__tests__/helpers/appTenantPool.js';
+import { createCronPurgerPool } from '../__tests__/helpers/cronPurgerPool.js';
+
+const FAKE_DB = {} as QueryExecutorProvider;
+
+function cleanSnapshot(role: string): CatalogSnapshot {
+  return {
+    roles: [role],
+    schemas: [{ name: 'public', createRoles: [] }],
+    tables: [
+      {
+        name: 'public.tenants',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { [role]: ['SELECT'] },
+        columnPrivileges: { [role]: ['SELECT'] },
+      },
+      {
+        name: 'public.pgmigrations',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { [role]: [] },
+        columnPrivileges: { [role]: [] },
+      },
+      {
+        name: 'public.orders',
+        rowSecurity: true,
+        forceRowSecurity: true,
+        privileges: { [role]: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
+        columnPrivileges: { [role]: ['SELECT', 'INSERT', 'UPDATE'] },
+      },
+    ],
+    sequences: [{ name: 'public.pgmigrations_id_seq', privileges: { [role]: [] } }],
+    views: [],
+    securityDefinerFunctions: [],
+  };
+}
+
+function fakeLogger(): CatalogCheckLogger & {
+  error: ReturnType<typeof vi.fn>;
+  warn: ReturnType<typeof vi.fn>;
+  info: ReturnType<typeof vi.fn>;
+} {
+  return { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+}
+
+describe('runStartupCatalogCheck (unit)', () => {
+  it('temiz katalog → error yok, Sentry yok, tek info', async () => {
+    const logger = fakeLogger();
+    const captureError = vi.fn();
+    await runStartupCatalogCheck(
+      [
+        { name: 'app', db: FAKE_DB },
+        { name: 'cron', db: FAKE_DB },
+      ],
+      {
+        logger,
+        captureError,
+        readCurrentRole: vi.fn().mockResolvedValueOnce('app_tenant').mockResolvedValueOnce('cron_purger'),
+        readSnapshot: (_db, roles) => Promise.resolve(cleanSnapshot(roles[0] ?? '')),
+      },
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
+    expect(logger.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('her havuzun snapshot\'ı KENDİ rolüyle okunur', async () => {
+    const readSnapshot = vi.fn((_db: QueryExecutorProvider, roles: readonly string[]) =>
+      Promise.resolve(cleanSnapshot(roles[0] ?? '')),
+    );
+    await runStartupCatalogCheck(
+      [
+        { name: 'app', db: FAKE_DB },
+        { name: 'cron', db: FAKE_DB },
+      ],
+      {
+        logger: fakeLogger(),
+        captureError: vi.fn(),
+        readCurrentRole: vi.fn().mockResolvedValueOnce('app_tenant').mockResolvedValueOnce('cron_purger'),
+        readSnapshot,
+      },
+    );
+    expect(readSnapshot.mock.calls.map((c) => c[1])).toEqual([['app_tenant'], ['cron_purger']]);
+  });
+
+  it('ihlal (iki havuzda) → TEK error log, kural adları + havuz, TEK Sentry olayı, reject yok', async () => {
+    const logger = fakeLogger();
+    const captureError = vi.fn();
+    const dirty = (role: string): CatalogSnapshot => {
+      const base = cleanSnapshot(role);
+      return {
+        ...base,
+        tables: base.tables.map((t) =>
+          t.name === 'public.tenants'
+            ? { ...t, privileges: { [role]: ['SELECT', 'UPDATE', 'DELETE'] } }
+            : t.name === 'public.orders'
+              ? { ...t, privileges: { [role]: ['SELECT', 'TRUNCATE'] } }
+              : t,
+        ),
+      };
+    };
+    await expect(
+      runStartupCatalogCheck(
+        [
+          { name: 'app', db: FAKE_DB },
+          { name: 'cron', db: FAKE_DB },
+        ],
+        {
+          logger,
+          captureError,
+          readCurrentRole: vi.fn().mockResolvedValueOnce('app_tenant').mockResolvedValueOnce('cron_purger'),
+          readSnapshot: (_db, roles) => Promise.resolve(dirty(roles[0] ?? '')),
+        },
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    const [payload, message] = logger.error.mock.calls[0] as [
+      { count: number; violations: Array<{ pool: string; rule: string; role?: string }> },
+      string,
+    ];
+    expect(message).toContain('M6 FAIL');
+    expect(message).toContain('rls-free-table-privileges');
+    expect(message).toContain('table-dangerous-privilege');
+    expect(payload.violations.map((v) => `${v.pool}:${v.role}:${v.rule}`).sort()).toEqual([
+      'app:app_tenant:rls-free-table-privileges',
+      'app:app_tenant:table-dangerous-privilege',
+      'cron:cron_purger:rls-free-table-privileges',
+      'cron:cron_purger:table-dangerous-privilege',
+    ]);
+    expect(payload.count).toBe(4);
+    expect(captureError).toHaveBeenCalledTimes(1);
+    expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it('havuzun rolü kısıtlı rol değilse (ör. postgres) fail-closed → restricted-role-missing alarmı', async () => {
+    const logger = fakeLogger();
+    await runStartupCatalogCheck([{ name: 'app', db: FAKE_DB }], {
+      logger,
+      captureError: vi.fn(),
+      readCurrentRole: () => Promise.resolve('postgres'),
+      readSnapshot: (_db, roles) => Promise.resolve(cleanSnapshot(roles[0] ?? '')),
+    });
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(logger.error.mock.calls[0]?.[1]).toContain('restricted-role-missing');
+  });
+
+  it('okuyucu hata fırlatırsa → warn, error/Sentry yok, reject yok; diğer havuz yine denetlenir', async () => {
+    const logger = fakeLogger();
+    const captureError = vi.fn();
+    await expect(
+      runStartupCatalogCheck(
+        [
+          { name: 'app', db: FAKE_DB },
+          { name: 'cron', db: FAKE_DB },
+        ],
+        {
+          logger,
+          captureError,
+          readCurrentRole: vi.fn().mockResolvedValueOnce('app_tenant').mockResolvedValueOnce('cron_purger'),
+          readSnapshot: vi
+            .fn()
+            .mockRejectedValueOnce(new Error('connection terminated'))
+            .mockResolvedValueOnce(cleanSnapshot('cron_purger')),
+        },
+      ),
+    ).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn.mock.calls[0]?.[0]).toEqual({ pool: 'app', err: 'connection terminated' });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(captureError).not.toHaveBeenCalled();
+    expect(logger.info).toHaveBeenCalledTimes(1);
+  });
+});
+
+const DATABASE_URL = process.env['DATABASE_URL'];
+
+describe.skipIf(DATABASE_URL === undefined)('runStartupCatalogCheck (entegrasyon, gerçek roller)', () => {
+  const appDb = createKysely(createAppTenantPool(DATABASE_URL ?? ''));
+  const cronDb = createKysely(createCronPurgerPool(DATABASE_URL ?? ''));
+
+  afterAll(async () => {
+    await appDb.destroy();
+    await cronDb.destroy();
+  });
+
+  it('app_tenant + cron_purger havuzları, bütün migration\'lardan sonra → sıfır ihlal', async () => {
+    const logger = fakeLogger();
+    const captureError = vi.fn();
+    await runStartupCatalogCheck(
+      [
+        { name: 'app', db: appDb },
+        { name: 'cron', db: cronDb },
+      ],
+      { logger, captureError },
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.error.mock.calls).toEqual([]);
+    expect(captureError).not.toHaveBeenCalled();
+    expect(logger.info).toHaveBeenCalledTimes(1);
+    expect(logger.info.mock.calls[0]?.[0]).toEqual({
+      checked: [
+        { pool: 'app', role: 'app_tenant' },
+        { pool: 'cron', role: 'cron_purger' },
+      ],
+    });
+  });
+});
