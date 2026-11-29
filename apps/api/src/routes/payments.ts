@@ -27,6 +27,7 @@ import { domainError } from '../errors.js';
 import { writeAudit } from '../audit/writeAudit.js';
 import { emitToTenant } from '../realtime/emit.js';
 import { enqueueBillJob } from '../print/enqueue-bill-job.js';
+import { enqueuePackingJob } from '../print/enqueue-packing-job.js';
 import { logger } from '../logger.js';
 
 export interface PaymentsRouterDeps {
@@ -221,16 +222,35 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
         // Bill verisi enqueueBillJob tek-fetch'inden gelir (ADR-027 Amd1);
         // müşteri PII SELECT bile edilmez — kasa fişi PII-safe (KVKK). Order
         // kesin var (ödeme az önce onun üstüne yazıldı) → dönüş yok sayılır.
+        //
+        // Canlı bug fix (2026-11-29): paket siparişte bu yol da masa
+        // adisyonunu basıyordu (30 günde 16 fiş). `POST /orders/:id/print-bill`
+        // ile aynı ayrım (2026-07-27 düzeltmesi, ADR-032 Amd3): dine_in →
+        // adisyon, diğerleri → paket fişi. Kullanıcı açıkça "Öde + Yazdır"
+        // seçtiği için trigger 'manual' (ADR-045 K5: otomatik kapalı olsa da basar).
         if (shouldPrintBill && !replayed) {
           try {
-            // ADR-041 F3a — enqueueBillJob orders okur → withTenant context.
-            await withTenant(deps.db, tenantId, (trx) =>
-              enqueueBillJob(trx, {
-                orderId: payment.order_id,
-                tenantId,
-                actorUserId,
-              }),
-            );
+            // ADR-041 F3a — enqueue helper'ları orders okur → withTenant context.
+            await withTenant(deps.db, tenantId, async (trx) => {
+              const order = await trx
+                .selectFrom('orders')
+                .select(['order_type'])
+                .where('tenant_id', '=', tenantId)
+                .where('id', '=', payment.order_id)
+                .executeTakeFirst();
+              return order === undefined || order.order_type === 'dine_in'
+                ? enqueueBillJob(trx, {
+                    orderId: payment.order_id,
+                    tenantId,
+                    actorUserId,
+                  })
+                : enqueuePackingJob(trx, {
+                    orderId: payment.order_id,
+                    tenantId,
+                    actorUserId,
+                    trigger: 'manual',
+                  });
+            });
           } catch (printErr) {
             // Fire-and-forget: fiş basımı ödemeyi ETKİLEMEZ. Sessiz + log
             // (writeAudit DEĞİL — 'bill_render_failed' kapalı AuditEventType

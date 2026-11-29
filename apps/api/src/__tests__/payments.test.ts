@@ -213,6 +213,7 @@ describe.skipIf(DB_URL === undefined)('POST /payments (PR-7a, ADR-014)', () => {
       .where('tenant_id', '=', TENANT_ID)
       .execute();
     await db.deleteFrom('orders').where('tenant_id', '=', TENANT_ID).execute();
+    await db.deleteFrom('customers').where('tenant_id', '=', TENANT_ID).execute();
     await db
       .deleteFrom('order_no_counters')
       .where('tenant_id', '=', TENANT_ID)
@@ -552,6 +553,76 @@ describe.skipIf(DB_URL === undefined)('POST /payments (PR-7a, ADR-014)', () => {
       .executeTakeFirstOrThrow();
     expect(order.status).toBe('open');
     expect(await countBillJobs(orderId)).toBe(1);
+  });
+
+  /** Bu order için 'bill' print_job'larının meta.variant değerleri (yoksa 'bill'). */
+  async function billJobVariants(orderId: string): Promise<string[]> {
+    const rows = await ctx.db!
+      .selectFrom('print_jobs')
+      .select(['payload', 'created_at'])
+      .where('tenant_id', '=', TENANT_ID)
+      .orderBy('created_at')
+      .execute();
+    return rows
+      .map((r) => r.payload as unknown as { kind?: string; meta?: { orderId?: string; variant?: string } })
+      .filter((p) => p.kind === 'bill' && p.meta?.orderId === orderId)
+      .map((p) => p.meta?.variant ?? 'bill');
+  }
+
+  it('canlı bug 2026-11-29: dine_in pay_and_print → masa adisyonu (variant yok)', async () => {
+    await freeTable();
+    const { orderId } = await createOrderWithItems(ctx.app!, ctx.adminToken!, 1);
+    const res = await request(ctx.app!)
+      .post('/payments')
+      .set('Authorization', `Bearer ${ctx.cashierToken!}`)
+      .send({
+        orderId,
+        paymentType: 'cash',
+        paymentScope: 'full',
+        amountCents: PRODUCT_PRICE,
+        idempotencyKey: randomUUID(),
+        operation: 'pay_and_print_close',
+      });
+    expect(res.status).toBe(201);
+    expect(await billJobVariants(orderId)).toEqual(['bill']);
+  });
+
+  it('canlı bug 2026-11-29: takeaway pay_and_print → PAKET fişi (variant packing), masa adisyonu değil', async () => {
+    const customerId = randomUUID();
+    await ctx.db!
+      .insertInto('customers')
+      .values({ id: customerId, tenant_id: TENANT_ID, full_name: 'Paket Müşterisi', is_blacklisted: false })
+      .execute();
+    const created = await request(ctx.app!)
+      .post('/orders')
+      .set('Authorization', `Bearer ${ctx.adminToken!}`)
+      .send({
+        type: 'takeaway',
+        customerId,
+        plannedPaymentType: 'cash',
+        items: [{ productId: PRODUCT_ID, quantity: 1 }],
+      });
+    expect(created.status).toBe(201);
+    const orderId = created.body.data.id as string;
+    // Sipariş açılışındaki otomatik paket fişi (varsa) — ödemeden önceki sayı.
+    const before = await billJobVariants(orderId);
+
+    const res = await request(ctx.app!)
+      .post('/payments')
+      .set('Authorization', `Bearer ${ctx.cashierToken!}`)
+      .send({
+        orderId,
+        paymentType: 'cash',
+        paymentScope: 'full',
+        amountCents: PRODUCT_PRICE,
+        idempotencyKey: randomUUID(),
+        operation: 'pay_and_print_close',
+      });
+    expect(res.status).toBe(201);
+    const after = await billJobVariants(orderId);
+    // Ödeme tam bir fiş ekler ve o fiş paket fişidir.
+    expect(after).toHaveLength(before.length + 1);
+    expect(after[after.length - 1]).toBe('packing');
   });
 
   it('PR-7c opt-in negatif: pay → 0 bill print_job', async () => {
