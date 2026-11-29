@@ -11,12 +11,19 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, afterAll } from 'vitest';
 import bcrypt from 'bcryptjs';
 import { createPool, createKysely } from '@restoran-pos/db';
+import { createAppTenantPool } from '../src/__tests__/helpers/appTenantPool.js';
 import {
   parseCliArgs,
   bootstrapProd,
+  assertBypassRlsRole,
+  resolveMigratorConnectionString,
+  BootstrapRefusedError,
   BOOTSTRAP_FINGERPRINT,
   type BootstrapOptions,
 } from './bootstrap-prod.js';
@@ -80,7 +87,138 @@ describe('parseCliArgs', () => {
   });
 });
 
+describe('resolveMigratorConnectionString (ADR-054 K3.1)', () => {
+  it('MIGRATOR_DATABASE_URL yoksa reddeder — DATABASE_URL yedek olarak KULLANILMAZ', () => {
+    const env = { DATABASE_URL: 'postgresql://app_tenant@127.0.0.1:5432/pos' };
+    expect(() => resolveMigratorConnectionString(env)).toThrow(BootstrapRefusedError);
+    expect(() => resolveMigratorConnectionString(env)).toThrow(
+      'MIGRATOR_DATABASE_URL tanımlı değil',
+    );
+  });
+
+  it('boş MIGRATOR_DATABASE_URL de yok sayılır', () => {
+    expect(() => resolveMigratorConnectionString({ MIGRATOR_DATABASE_URL: '  ' })).toThrow(
+      BootstrapRefusedError,
+    );
+  });
+
+  it('MIGRATOR_DATABASE_URL varsa onu döner (DATABASE_URL olsa bile)', () => {
+    expect(
+      resolveMigratorConnectionString({
+        MIGRATOR_DATABASE_URL: 'postgresql://migrator@127.0.0.1:5432/pos',
+        DATABASE_URL: 'postgresql://app_tenant@127.0.0.1:5432/pos',
+      }),
+    ).toBe('postgresql://migrator@127.0.0.1:5432/pos');
+  });
+});
+
 const DATABASE_URL = process.env.DATABASE_URL;
+
+describe.skipIf(DATABASE_URL === undefined)('assertBypassRlsRole (ADR-054 K3.2)', () => {
+  it('süper kullanıcı (dev/test) kabul edilir', async () => {
+    const db = createKysely(createPool({ connectionString: DATABASE_URL! }));
+    try {
+      await expect(assertBypassRlsRole(db)).resolves.toBeUndefined();
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it("production'da süper kullanıcı reddedilir (postgres BYPASSRLS'e de sahip olsa bile)", async () => {
+    const db = createKysely(createPool({ connectionString: DATABASE_URL! }));
+    const previous = process.env['NODE_ENV'];
+    process.env['NODE_ENV'] = 'production';
+    try {
+      await expect(assertBypassRlsRole(db)).rejects.toThrow('süper kullanıcı');
+    } finally {
+      if (previous === undefined) delete process.env['NODE_ENV'];
+      else process.env['NODE_ENV'] = previous;
+      await db.destroy();
+    }
+  });
+
+  it('app_tenant reddedilir (rol adı mesajda)', async () => {
+    const db = createKysely(createAppTenantPool(DATABASE_URL!));
+    try {
+      await expect(assertBypassRlsRole(db)).rejects.toThrow(BootstrapRefusedError);
+      await expect(assertBypassRlsRole(db)).rejects.toThrow('"app_tenant" BYPASSRLS değil');
+    } finally {
+      await db.destroy();
+    }
+  });
+});
+
+/**
+ * CLI uçtan uca (ADR-054 K6.3): betik gerçek süreç olarak koşar — main()'in
+ * sıralaması (bağlantı/ön-uçuş yazmadan önce) ancak böyle kanıtlanır.
+ */
+// Each case spawns a tsx process (~5 s on Windows) → own timeout.
+describe.skipIf(DATABASE_URL === undefined)('bootstrap-prod CLI (ADR-054 K3)', { timeout: 60_000 }, () => {
+  const require = createRequire(import.meta.url);
+  const TSX_CLI = require.resolve('tsx/cli');
+  const SCRIPT = fileURLToPath(new URL('./bootstrap-prod.ts', import.meta.url));
+  const RUN_ID = randomUUID().slice(0, 8);
+  const SLUG = `bootstrap-vitest-cli-${RUN_ID}`;
+  const ARGS = ['--tenant-name', 'Vitest CLI', '--slug', SLUG, '--admin-email', 'cli@vitest.test'];
+
+  const pool = createPool({ connectionString: DATABASE_URL! });
+  const db = createKysely(pool);
+
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  function runCli(env: Record<string, string>, extraArgs: readonly string[] = []) {
+    // Only the env we pass: the parent's DATABASE_URL/MIGRATOR_DATABASE_URL must
+    // not leak in and mask the missing-variable case.
+    const baseEnv: Record<string, string> = {};
+    for (const key of ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE']) {
+      const value = process.env[key];
+      if (value !== undefined) baseEnv[key] = value;
+    }
+    return spawnSync(process.execPath, [TSX_CLI, SCRIPT, ...ARGS, ...extraArgs], {
+      env: { ...baseEnv, ADMIN_PASSWORD: 'cok-gizli-parola', ...env },
+      encoding: 'utf8',
+      timeout: 30_000,
+    });
+  }
+
+  async function tenantCount(): Promise<number> {
+    const row = await db
+      .selectFrom('tenants')
+      .select(db.fn.countAll().as('n'))
+      .where('slug', '=', SLUG)
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  }
+
+  it('MIGRATOR_DATABASE_URL yok (DATABASE_URL var) → çıkış 1, hiç bağlanmaz, satır yok', async () => {
+    const r = runCli({ DATABASE_URL: DATABASE_URL! });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('MIGRATOR_DATABASE_URL tanımlı değil');
+    expect(r.stdout).not.toContain('[bootstrap] tamam');
+    expect(await tenantCount()).toBe(0);
+  });
+
+  it('app_tenant rolüyle → ön-uçuş reddi, tenants satır sayısı değişmez', async () => {
+    const url = new URL(DATABASE_URL!);
+    url.searchParams.set('options', '-c role=app_tenant');
+    const r = runCli({ MIGRATOR_DATABASE_URL: url.toString() });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"app_tenant" BYPASSRLS değil');
+    expect(r.stderr).not.toContain('fatal');
+    expect(await tenantCount()).toBe(0);
+  });
+
+  it('süper kullanıcıyla --dry-run → çıkış 0, raporlar, yazmaz', async () => {
+    const r = runCli({ MIGRATOR_DATABASE_URL: DATABASE_URL! }, ['--dry-run']);
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('[bootstrap] tamam (DRY-RUN');
+    expect(r.stdout).toContain('tenant: OLUŞTURULDU');
+    expect(await tenantCount()).toBe(0);
+  });
+});
 
 describe.skipIf(DATABASE_URL === undefined)('bootstrapProd (entegrasyon)', () => {
    

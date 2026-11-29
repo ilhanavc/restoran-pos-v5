@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { initSentry } from './observability/sentry.js';
+import { initSentry, captureError } from './observability/sentry.js';
 import { currentReleaseId } from './observability/release.js';
 import { createGracefulShutdown } from './shutdown.js';
 import { createServer } from 'node:http';
@@ -18,6 +18,7 @@ import { logger } from './logger.js';
 import { assertAuthConfig } from './config/authConfig.js';
 import { assertReceiptTextConfig } from './config/receiptTextConfig.js';
 import { assertTenantResolution } from './config/tenantResolutionGuard.js';
+import { runStartupCatalogCheck } from './config/catalogStartupCheck.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -207,6 +208,18 @@ if (process.env['NODE_ENV'] === 'production' && cronDb !== null) {
       process.exit(1);
     }
   })();
+}
+
+// M6 (ADR-054 K4) — katalog bekçisi, her havuz kendi rolüyle (app → app_tenant,
+// cron → cron_purger). YALNIZ ALARM: ihlalde tek logger.error + Sentry, süreç
+// ÇIKMAZ ve listen'i beklemez (fire-and-forget; fonksiyon reject etmez).
+// M4/M5 gibi yalnız prod: dev/test'te app pool süper kullanıcıdır, sinyal üretmez.
+// Gerekçe ve fail-closed rol kuralı: config/catalogStartupCheck.ts
+if (process.env['NODE_ENV'] === 'production') {
+  void runStartupCatalogCheck(
+    [{ name: 'app', db }, ...(cronDb !== null ? [{ name: 'cron', db: cronDb }] : [])],
+    { logger, captureError },
+  );
 }
 
 // ADR-042 K4 — tenant çözümü açılış guard'ı (eski M6 sunset guard'ın yerine).

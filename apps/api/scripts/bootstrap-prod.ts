@@ -21,7 +21,10 @@
  *     --admin-email admin@example.com [--admin-username admin] \
  *     [--timezone Europe/Istanbul] [--dry-run]
  *
- * Bağlantı: MIGRATOR_DATABASE_URL ?? DATABASE_URL (seed.ts ile aynı öncelik).
+ * Bağlantı: YALNIZ MIGRATOR_DATABASE_URL (ADR-054 K3). DATABASE_URL yedeği
+ * kaldırıldı: prod api.env'deki DATABASE_URL `app_tenant`'tır, yani yedek
+ * öneki unutan operatörü yanlış role düşürürdü. Yazmadan önce rol ön-uçuşu:
+ * bağlı rol BYPASSRLS (ya da dev/test'te süper kullanıcı) değilse çıkar.
  * Çıktıdaki TENANT_ID değeri /etc/restoran-pos/api.env'e eklenir (ADR-031 K4
  * DoD: env TENANT_ID = bootstrap tenant UUID eşleşmesi).
  */
@@ -29,6 +32,7 @@
 import { randomUUID } from 'node:crypto';
 import process from 'node:process';
 import bcrypt from 'bcryptjs';
+import { sql } from 'kysely';
 import { createPool, createKysely } from '@restoran-pos/db';
 import {
   generateAgentApiKey,
@@ -233,20 +237,78 @@ export async function bootstrapProd(
   return result;
 }
 
+/** Operator-facing refusal: printed without a stack, exit code 1 (ADR-054 K3). */
+export class BootstrapRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BootstrapRefusedError';
+  }
+}
+
+/**
+ * ADR-054 K3.1 — the CLI connects ONLY through MIGRATOR_DATABASE_URL. There is
+ * deliberately no DATABASE_URL fallback: on the prod server DATABASE_URL is the
+ * `app_tenant` role (finding g), so a fallback picks the wrong role exactly
+ * when the operator forgets the prefix. Called before any connection is made.
+ */
+export function resolveMigratorConnectionString(env: NodeJS.ProcessEnv): string {
+  const url = env['MIGRATOR_DATABASE_URL'];
+  if (url === undefined || url.trim() === '') {
+    throw new BootstrapRefusedError(
+      '[bootstrap] reddedildi: MIGRATOR_DATABASE_URL tanımlı değil — veritabanına hiç bağlanılmadı. ' +
+        'Bootstrap yalnız migrator rolüyle koşar; DATABASE_URL (app_tenant) yedek olarak KULLANILMAZ. ' +
+        'Komutu MIGRATOR_DATABASE_URL=… önekiyle yeniden koş (docs/ops/deploy.md §10.3, bootstrap satırı).',
+    );
+  }
+  return url;
+}
+
+/**
+ * ADR-054 K3.2 — role preflight before the first write. `bootstrapProd()`
+ * itself does not use `withTenant`, so it needs a role that bypasses RLS
+ * (`migrator`); a superuser is tolerated for dev/test. After mig 074 an
+ * `app_tenant` run would fail anyway with 42501 on the tenants INSERT — this
+ * check only makes the refusal clean and explicit, before any statement.
+ */
+export async function assertBypassRlsRole(db: Db): Promise<void> {
+  const result = await sql<{ role: string; rolbypassrls: boolean; rolsuper: boolean }>`
+    select current_user::text as role, r.rolbypassrls, r.rolsuper
+      from pg_roles r
+     where r.rolname = current_user
+  `.execute(db);
+  const row = result.rows[0];
+  // Superuser is refused in production: the documented runner there is
+  // `migrator` (ADR-054 K3, security review 2026-11-29). `postgres` also has
+  // BYPASSRLS, so the superuser case must be checked on its own. Outside
+  // production (dev/test DBs are created by `postgres`) a superuser is fine.
+  const superuserRefused = process.env['NODE_ENV'] === 'production' && row?.rolsuper === true;
+  if (superuserRefused) {
+    throw new BootstrapRefusedError(
+      `[bootstrap] reddedildi: bağlı rol "${row.role}" süper kullanıcı — production'da bootstrap yalnız migrator rolüyle koşar; hiçbir şey yazılmadı ` +
+        '(docs/ops/deploy.md §10.3, bootstrap satırı).',
+    );
+  }
+  if (row === undefined || !(row.rolbypassrls || row.rolsuper)) {
+    const role = row?.role ?? 'bilinmiyor';
+    throw new BootstrapRefusedError(
+      `[bootstrap] reddedildi: bağlı rol "${role}" BYPASSRLS değil — hiçbir şey yazılmadı. ` +
+        'Bootstrap yalnız migrator rolüyle koşar; MIGRATOR_DATABASE_URL migrator kullanıcısını göstermeli ' +
+        '(docs/ops/deploy.md §10.3, bootstrap satırı).',
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2));
 
-  const connectionString =
-    process.env.MIGRATOR_DATABASE_URL ?? process.env.DATABASE_URL;
-  if (connectionString === undefined) {
-    console.error('[bootstrap] missing env: MIGRATOR_DATABASE_URL veya DATABASE_URL set edilmeli');
-    process.exit(1);
-  }
+  const connectionString = resolveMigratorConnectionString(process.env);
 
   const pool = createPool({ connectionString });
   const db = createKysely(pool);
 
   try {
+    await assertBypassRlsRole(db);
+
     const result = await bootstrapProd(db, {
       ...args,
       ...(process.env.ADMIN_PASSWORD === undefined
@@ -283,7 +345,11 @@ async function main(): Promise<void> {
 const isDirectRun = process.argv[1]?.endsWith('bootstrap-prod.ts') === true;
 if (isDirectRun) {
   main().catch((err: unknown) => {
-    console.error('[bootstrap] fatal:', err);
+    if (err instanceof BootstrapRefusedError) {
+      console.error(err.message);
+    } else {
+      console.error('[bootstrap] fatal:', err);
+    }
     process.exit(1);
   });
 }
