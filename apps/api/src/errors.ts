@@ -304,6 +304,10 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   // ADR-004 Amd14 K1 — `/unrevoke` revoke ile simetrik: zaten aktif bir
   // yaziciyi geri almaya calismak 409 verir ("geri aldim" yanilgisi yok).
   PRINTER_NOT_REVOKED: 'error.printer.notRevoked',
+  // ADR-053 K3.8 — 403 on a write while the tenant's subscription is `locked`
+  // (`SUBSCRIPTION_LOCKED_ERROR_CODE`, shared-types). The gate that throws it
+  // and the web/mobile Turkish texts arrive with PR-2 / PR-5.
+  SUBSCRIPTION_LOCKED: 'error.subscription.locked',
 };
 
 /**

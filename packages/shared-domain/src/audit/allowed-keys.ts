@@ -420,6 +420,28 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   'caller_bridge.key_issued': ['bridge_key_id'],
   'caller_bridge.key_rotated': ['bridge_key_id', 'valid_until', 'affected_key_count'],
   'caller_bridge.key_revoked': ['bridge_key_id', 'affected_key_count'],
+  // ADR-053 K7 — subscription lifecycle. `tenant_id` is the audit row's own
+  // column; no personal data (no IBAN, name, e-mail — K6.2 rejects an IBAN-like
+  // reference before it gets here). Money only as integer kuruş (`amount_cents`).
+  // `operator` + `via: 'ops_script'` identify the manual change (S6 has no
+  // platform identity yet; `actor_user_id` is NULL). The mig 075 backfill
+  // writes `created` with `via: 'migration'`.
+  //   locked → written INSIDE `lock_subscription()` (mig 075); its keys are
+  //            asserted against this list by a DB test.
+  'subscription.created': ['status', 'trial_ends_at', 'via', 'operator'],
+  'subscription.trial_extended': ['before', 'after', 'days', 'via', 'operator'],
+  'subscription.payment_recorded': [
+    'amount_cents',
+    'method',
+    'reference',
+    'paid_until_before',
+    'paid_until_after',
+    'via',
+    'operator',
+  ],
+  'subscription.locked': ['reason', 'forced', 'open_order_count', 'due_at'],
+  'subscription.unlocked': ['to', 'trial_ends_at', 'paid_until', 'via', 'operator'],
+  'subscription.complimentary_set': ['status_before', 'reason', 'via', 'operator'],
   // ADR-032 Amd2 K3/K11 — istasyon atama diff'i. PII yok: station_kind enum
   // (kitchen|grill), category id'leri UUID (PII değil). added = bu istasyona
   // alınan; removed = taban istasyona (NULL) dönen. count'lar UI onay özeti için.

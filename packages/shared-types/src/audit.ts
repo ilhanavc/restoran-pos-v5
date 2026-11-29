@@ -197,6 +197,18 @@ export const AuditEventTypeSchema = z.enum([
   'caller_bridge.key_issued',
   'caller_bridge.key_rotated',
   'caller_bridge.key_revoked',
+  // ADR-053 K7 — subscription lifecycle. No DB migration for the names
+  // (`event_type` is a PATTERN check, snake_case mandatory). `subscription.locked`
+  // is written by the DB function `lock_subscription()` (mig 075), the others
+  // by the ops script / bootstrap (PR-4); `subscription.created` also by the
+  // mig 075 backfill. Payload allow-list in `shared-domain/audit/allowed-keys.ts`
+  // (integer kuruş, dates, reason codes — no personal data).
+  'subscription.created',
+  'subscription.trial_extended',
+  'subscription.payment_recorded',
+  'subscription.locked',
+  'subscription.unlocked',
+  'subscription.complimentary_set',
 ]);
 export type AuditEventType = z.infer<typeof AuditEventTypeSchema>;
 

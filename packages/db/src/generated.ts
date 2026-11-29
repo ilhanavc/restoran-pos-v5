@@ -538,6 +538,32 @@ export interface TenantSettings {
   updated_at: Generated<Timestamp>;
 }
 
+export interface TenantSubscriptions {
+  created_at: Generated<Timestamp>;
+  /**
+   * trial_expired | paid_period_expired; yalnız status = locked iken dolu (CHECK).
+   */
+  lock_reason: string | null;
+  /**
+   * Kilidin konduğu an; yalnız status = locked iken dolu (CHECK). Yalnız lock_subscription() yazar.
+   */
+  locked_at: Timestamp | null;
+  /**
+   * Ödenmiş dönemin bitişi: kapsanan son günün bitişi (tenant saat diliminde ertesi günün yerel gece yarısı), trial_ends_at ile aynı kural (ADR-053 K1.3). Ek tolerans yok (K9-AS5).
+   */
+  paid_until: Timestamp | null;
+  /**
+   * trial = 15 günlük deneme (trial_ends_at dolu) · active = ödenmiş dönem (paid_until dolu) · locked = yumuşak kilit, yazma kapalı, okuma açık (locked_at + lock_reason dolu) · complimentary = süresiz ücretsiz iç hesap, süpürme ASLA dokunmaz. Durum saklanır, istek anında tarihten türetilmez (ADR-053 K1.1).
+   */
+  status: string;
+  tenant_id: string;
+  /**
+   * Deneme bitişi: kayıt günü 1. gün, 15. günün bitişi = tenant saat diliminde 16. günün yerel gece yarısı (ADR-053 K1.3 / S5). Kilit bundan sonraki ilk sessiz saatte (yerel 04:00-06:59) konur.
+   */
+  trial_ends_at: Timestamp | null;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface Users {
   created_at: Generated<Timestamp>;
   email: string | null;
@@ -578,6 +604,7 @@ export interface DB {
   refresh_tokens: RefreshTokens;
   tables: Tables;
   tenant_settings: TenantSettings;
+  tenant_subscriptions: TenantSubscriptions;
   tenants: Tenants;
   users: Users;
 }

@@ -2022,7 +2022,13 @@
       "printer_registration_key_rotated": "Yazıcı kayıt anahtarı değiştirildi",
       "caller_bridge_key_issued": "Arayan numara köprü anahtarı verildi",
       "caller_bridge_key_rotated": "Arayan numara köprü anahtarı değiştirildi",
-      "caller_bridge_key_revoked": "Arayan numara köprü anahtarı iptal edildi"
+      "caller_bridge_key_revoked": "Arayan numara köprü anahtarı iptal edildi",
+      "subscription_created": "Abonelik kaydı oluşturuldu",
+      "subscription_trial_extended": "Deneme süresi uzatıldı",
+      "subscription_payment_recorded": "Abonelik ödemesi kaydedildi",
+      "subscription_locked": "Hesap kilitlendi",
+      "subscription_unlocked": "Hesap kilidi açıldı",
+      "subscription_complimentary_set": "Hesap ücretsiz iç hesap olarak işaretlendi"
     }
   }
 }

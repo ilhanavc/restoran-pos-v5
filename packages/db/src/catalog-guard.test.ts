@@ -47,13 +47,27 @@ function cleanSnapshot(): CatalogSnapshot {
         privileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
       },
+      {
+        name: 'public.tenant_subscriptions',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+        columnPrivileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+      },
       rlsTable('public.orders'),
     ],
     sequences: [
       { name: 'public.pgmigrations_id_seq', privileges: { app_tenant: [], cron_purger: [], app_admin: [] } },
     ],
     views: [],
-    securityDefinerFunctions: [],
+    securityDefinerFunctions: [
+      {
+        signature: 'public.lock_subscription(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+      },
+    ],
   };
 }
 
@@ -199,7 +213,7 @@ describe('checkCatalog (ADR-054 K2.3)', () => {
       ...CATALOG_GUARD_POLICY,
       schemas: ['public', 'gone_schema'],
       sequences: { ...CATALOG_GUARD_POLICY.sequences, 'public.gone_seq': {} },
-      securityDefinerFunctions: { 'public.gone_fn()': [] },
+      securityDefinerFunctions: { ...CATALOG_GUARD_POLICY.securityDefinerFunctions, 'public.gone_fn()': [] },
     };
     expect(checkCatalog(s, policy).map((v) => [v.rule, v.object])).toEqual([
       ['stale-allowlist-entry', 'gone_schema'],

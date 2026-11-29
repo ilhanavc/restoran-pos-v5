@@ -119,11 +119,18 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // Tenant resolution reads `tenants` before any tenant context (ADR-042/044).
     'public.tenants': { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
     'public.pgmigrations': { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
+    // ADR-053 K2 (mig 075): subscription state, read by the app's lock cache and by
+    // the sweep's candidate list. No direct write for anyone but migrator — the only
+    // write path for cron_purger is `lock_subscription(uuid)` below.
+    'public.tenant_subscriptions': { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
   },
   sequences: {
     'public.pgmigrations_id_seq': { app_tenant: [], cron_purger: [] },
   },
-  securityDefinerFunctions: {},
+  securityDefinerFunctions: {
+    // ADR-053 K2/K4 (mig 075): trial/active → locked only; app_tenant must not call it.
+    'public.lock_subscription(uuid)': ['cron_purger'],
+  },
 };
 
 export type CatalogViolationRule =
