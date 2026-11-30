@@ -986,7 +986,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    */
   router.post(
     '/:id/print-bill',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 closes an existing bill
     authorize(['admin', 'cashier', 'waiter']),
     validateParams(idParamSchema),
     validateBody(PrintBillRequestSchema),
@@ -1081,7 +1081,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    */
   router.patch(
     '/:id/takeaway-stage',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 closes an existing bill (delivered writes the payment)
     // ADR-039 Amendment 2 K5 — uç 4 role AÇILDI (waiter + kitchen eklendi).
     // Gerekçe: mobil Mutfak ekranındaki Paket sekmesinde aşama butonlarına
     // garson ve mutfak da basabilir (ürün sahibi kararı, S130).
@@ -1230,7 +1230,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    */
   router.post(
     '/:id/cancel',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 closes an existing bill
     authorize(['admin', 'cashier', 'waiter']),
     validateParams(idParamSchema),
     validateBody(cancelOrderBodySchema),

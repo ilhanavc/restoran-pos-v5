@@ -758,7 +758,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
   // uuid-param sanılır.
   router.delete(
     '/bulk',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK erasure (data controller's right)
     authorize(['admin']),
     validateBody(BulkDeleteRequestSchema),
     async (req: Request, res: Response, next: NextFunction) => {
@@ -1086,7 +1086,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
   // PATCH /customers/:id
   router.patch(
     '/:id',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK rectification
     // ADR-039 K2 — kasiyer paritesi: garson müşteri alanında kasiyerin
     // yapabildiği her şeyi yapar. `['admin']`-only uçlar (import/export/bulk/
     // blacklist) DOKUNULMADAN kalır (K2.3).
@@ -1269,7 +1269,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
   // DELETE /customers/:id/phones/:phoneId
   router.delete(
     '/:id/phones/:phoneId',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK erasure
     // ADR-039 K2 — kasiyer paritesi: garson müşteri alanında kasiyerin
     // yapabildiği her şeyi yapar. `['admin']`-only uçlar (import/export/bulk/
     // blacklist) DOKUNULMADAN kalır (K2.3).
@@ -1461,7 +1461,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
   // DELETE /customers/:id/addresses/:addressId
   router.delete(
     '/:id/addresses/:addressId',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK erasure
     // ADR-039 K2 — kasiyer paritesi: garson müşteri alanında kasiyerin
     // yapabildiği her şeyi yapar. `['admin']`-only uçlar (import/export/bulk/
     // blacklist) DOKUNULMADAN kalır (K2.3).

@@ -108,6 +108,36 @@ const NO_AUTHORIZE = new Set<string>([
   'users.ts PATCH /:id/password',
 ]);
 
+/**
+ * ADR-053 K3.3 — the CLOSED list of writes that stay open while the tenant's
+ * subscription is `locked` (`authenticate(secret, { allowWhenLocked: true })`).
+ * The set of routes carrying the marker must EQUAL this list: an extra marker
+ * (silently widening the lock) and a missing one (bill can't be closed) are
+ * both red. Changing it needs an ADR-053 amendment.
+ */
+const LOCKED_WRITE_ALLOWLIST = new Set<string>([
+  // close an existing bill (K3.3; `delivered` stage writes the payment)
+  'payments.ts POST /',
+  'payments.ts POST /:paymentId/void',
+  'orders.ts POST /:id/cancel',
+  'orders.ts POST /:id/print-bill',
+  'orders.ts PATCH /:id/takeaway-stage',
+  // account security
+  'users.ts PATCH /:id/password',
+  'users.ts DELETE /:id',
+  // a leaked print-agent key must stay revocable (ADR-053 K3.3 Amd, security review 2026-11-30)
+  'printers.ts POST /:id/revoke',
+  // KVKK — the restaurant's erasure / rectification duties (security SF3)
+  'customers/index.ts DELETE /bulk',
+  'customers/index.ts PATCH /:id',
+  'customers/index.ts DELETE /:id/phones/:phoneId',
+  'customers/index.ts DELETE /:id/addresses/:addressId',
+]);
+
+function hasAllowWhenLocked(r: RouteReg): boolean {
+  return /\bauthenticate\s*\([^)]*\ballowWhenLocked\s*:\s*true\b/.test(r.call);
+}
+
 function id(r: RouteReg): string {
   return `${r.file} ${r.method.toUpperCase()} ${r.path}`;
 }
@@ -142,7 +172,23 @@ describe('route yetkilendirme kapsamı (DD GUV-1)', () => {
 
   it('allowlist girdileri gerçek route kayıtlarına işaret eder (bayat-istisna guard)', () => {
     const real = new Set(routes.map(id));
-    const stale = [...PUBLIC_ALLOWLIST, ...NO_AUTHORIZE].filter((e) => !real.has(e));
+    const stale = [...PUBLIC_ALLOWLIST, ...NO_AUTHORIZE, ...LOCKED_WRITE_ALLOWLIST].filter(
+      (e) => !real.has(e),
+    );
     expect(stale).toEqual([]);
+  });
+
+  it('ADR-053 K3.3: routes marked allowWhenLocked == LOCKED_WRITE_ALLOWLIST (no extra, none missing)', () => {
+    const marked = routes.filter(hasAllowWhenLocked).map(id).sort();
+    expect(marked).toEqual([...LOCKED_WRITE_ALLOWLIST].sort());
+  });
+
+  it('ADR-053 K3.3: allowWhenLocked appears only inside those route registrations (no indirection)', () => {
+    // A marker hidden in a shared variable (`const open = authenticate(s, {
+    // allowWhenLocked: true })`) would escape the per-route equality above.
+    const totalMarkers = listRouteFiles()
+      .map((rel) => readFileSync(fileURLToPath(new URL(`../routes/${rel}`, import.meta.url)), 'utf8'))
+      .reduce((n, src) => n + (src.match(/\ballowWhenLocked\b/g)?.length ?? 0), 0);
+    expect(totalMarkers).toBe(LOCKED_WRITE_ALLOWLIST.size);
   });
 });

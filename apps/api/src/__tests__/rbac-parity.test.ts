@@ -304,6 +304,7 @@ const EXEMPT_FILES: readonly string[] = [
   'attribute-groups.ts', // authorize([...READ_ROLES]) spread — literal-parse edilmez
   'auth.ts', // rol-dışı: login/refresh (authenticate, authorize yok)
   'print-jobs.ts', // Print Agent JWT (requireAgentJwt, authorize yok)
+  'subscription.ts', // ADR-053 K8.1 — admin-only read of the platform subscription state; no matrix action
   'index.ts', // root router aggregator
 ];
 

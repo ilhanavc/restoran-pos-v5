@@ -36,6 +36,7 @@ import { requireBridgeAuth } from '../../middleware/bridge-token.js';
 import { isMaskedNumber } from '../../utils/caller-id.js';
 import { domainError, AUTH_MESSAGE_KEYS } from '../../errors.js';
 import { logger } from '../../logger.js';
+import { subscriptionCache } from '../../subscriptions/cache.js';
 
 export interface CallerIdRouterDeps {
   db: Kysely<DB>;
@@ -261,6 +262,14 @@ export function bridgeCallerIdRouter(deps: CallerIdRouterDeps): ExpressRouter {
     validateBody(BridgeIncomingCallSchema),
     async (req: Request, res: Response, _next: NextFunction) => {
       const tenantId = req.tenantId!;
+      // ADR-053 K3.7 (ADR-052 K1.7 hook) — a locked tenant gets no new call
+      // log and no popup; 200 so the bridge does not retry (it ignores `reason`).
+      if (subscriptionCache.isLocked(tenantId)) {
+        res
+          .status(200)
+          .json({ accepted: false, reason: 'subscription_locked', callLogId: null });
+        return;
+      }
       try {
         const normalized = normalizePhoneTr(req.body.rawPhone);
         if (normalized === '') {

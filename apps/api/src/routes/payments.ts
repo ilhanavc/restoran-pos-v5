@@ -58,7 +58,7 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
 
   router.post(
     '/',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 closes an existing bill
     authorize(['admin', 'cashier', 'waiter']),
     // ADR-014 §10 Karar 10.10 — Idempotency-Key HTTP header desteği.
     // Body'de yoksa header'dan al; iki yol da kabul (HTTP standart paritesi).
@@ -519,7 +519,7 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
    */
   router.post(
     '/:paymentId/void',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 closes an existing bill
     authorize(['admin', 'cashier']),
     validateBody(PaymentVoidRequestSchema),
     async (req: Request, res: Response, next: NextFunction) => {

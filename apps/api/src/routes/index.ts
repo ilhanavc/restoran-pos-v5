@@ -40,3 +40,5 @@ export { printersRouter } from './printers.js';
 export type { PrintersRouterDeps } from './printers.js';
 export { auditLogsRouter } from './audit-logs.js';
 export type { AuditLogsRouterDeps } from './audit-logs.js';
+export { subscriptionRouter } from './subscription.js';
+export type { SubscriptionRouterDeps } from './subscription.js';

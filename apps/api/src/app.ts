@@ -27,6 +27,7 @@ import {
   printJobsRouter,
   printersRouter,
   auditLogsRouter,
+  subscriptionRouter,
 } from './routes';
 import { errorHandler } from './middleware/errorHandler.js';
 // ADR-006 §2 Amendment (2026-11-05) — her router `mount()` üzerinden eklenir.
@@ -235,6 +236,9 @@ export function buildApp(opts: BuildAppOptions): Express {
     '/audit-logs',
     auditLogsRouter({ db: opts.db, accessSecret: opts.accessSecret }),
   );
+
+  // ADR-053 K8.1 — own tenant's subscription state (admin; web banner, PR-5).
+  mount(app, '/subscription', subscriptionRouter({ db: opts.db, accessSecret: opts.accessSecret }));
 
   // ADR-006 §2 — must be last; tüm route'lardan sonra
   app.use(errorHandler);
