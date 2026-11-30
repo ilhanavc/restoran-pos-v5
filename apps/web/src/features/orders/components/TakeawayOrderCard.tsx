@@ -366,7 +366,9 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
           <div
             style={{
               fontSize: 19,
-              lineHeight: 1.18,
+              // 1.18 clipped descenders (ğ, y, ş) under overflow:hidden:
+              // box 22.4px vs 24px text rect for Plus Jakarta Sans 19px.
+              lineHeight: 1.32,
               fontWeight: 850,
               color: 'var(--text-primary)',
               overflow: 'hidden',
