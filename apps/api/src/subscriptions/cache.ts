@@ -1,5 +1,16 @@
 import type { SubscriptionStatus } from '@restoran-pos/shared-types';
 
+/**
+ * Comparison key for a tenant uuid (security review 2026-11-30). Postgres's
+ * `::uuid` accepts upper case, `{…}` braces and missing hyphens, so a
+ * `TENANT_ID` written that way passes the startup guard yet would not equal
+ * the DB's canonical text — and the live-tenant belts (K3.6 gate, K4.7 sweep)
+ * would silently miss it. Both belts compare through this key.
+ */
+export function tenantIdKey(tenantId: string): string {
+  return tenantId.replace(/[{}-]/g, '').toLowerCase();
+}
+
 /** One `tenant_subscriptions` row as far as the gate needs it. */
 export interface SubscriptionStatusRow {
   readonly tenantId: string;
@@ -46,7 +57,9 @@ export class SubscriptionCache {
    * without a row and before the first load (K3.5 fail-open).
    */
   isLocked(tenantId: string): boolean {
-    if (tenantId === this.#liveTenantId) return false;
+    if (this.#liveTenantId !== null && tenantIdKey(tenantId) === tenantIdKey(this.#liveTenantId)) {
+      return false;
+    }
     return this.#statuses?.get(tenantId) === 'locked';
   }
 

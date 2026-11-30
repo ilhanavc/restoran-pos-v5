@@ -20,7 +20,7 @@ import cron, { type ScheduledTask } from 'node-cron';
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
 import { logger as defaultLogger } from '../logger.js';
-import { subscriptionCache, type SubscriptionCache } from '../subscriptions/cache.js';
+import { subscriptionCache, tenantIdKey, type SubscriptionCache } from '../subscriptions/cache.js';
 
 /** K4.1 — every hour at :10 (03:30 `ttl-cleanup` never collides). */
 export const SUBSCRIPTION_SWEEP_SCHEDULE = '0 10 * * * *';
@@ -104,7 +104,7 @@ export async function runSubscriptionSweep(
 ): Promise<SubscriptionSweepResult> {
   const log = deps.logger ?? defaultLogger;
   const cache = deps.cache ?? subscriptionCache;
-  const live = deps.liveTenantId?.toLowerCase() ?? null;
+  const live = deps.liveTenantId === null ? null : tenantIdKey(deps.liveTenantId);
   const result: SubscriptionSweepResult = {
     candidates: 0,
     locked: 0,
@@ -119,7 +119,7 @@ export async function runSubscriptionSweep(
   result.candidates = candidates.length;
 
   for (const tenantId of candidates) {
-    if (tenantId.toLowerCase() === live) {
+    if (tenantIdKey(tenantId) === live) {
       result.skipped += 1;
       const message =
         '[subscription-sweep] Canlı işletme (TENANT_ID) kilit adayı çıktı — süpürme dokunmadı (ADR-053 K4.7)';

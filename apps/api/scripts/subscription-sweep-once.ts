@@ -26,6 +26,9 @@ import {
   listSweepCandidates,
   runSubscriptionSweep,
 } from '../src/cron/subscription-sweep.js';
+import { tenantIdKey } from '../src/subscriptions/cache.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function main(): Promise<void> {
   const dryRun = process.argv.includes('--dry-run');
@@ -50,15 +53,30 @@ async function main(): Promise<void> {
       return;
     }
 
+    // A mistyped TENANT_ID would silently disable the live-tenant belt (K4.7):
+    // it must name an existing, not soft-deleted tenant (security review 2026-11-30).
+    if (!UUID_RE.test(liveTenantId)) {
+      console.error('TENANT_ID geçerli bir uuid değil — reddedildi.');
+      process.exitCode = 1;
+      return;
+    }
+    const liveRow = await sql<{ ok: number }>`
+      SELECT 1 AS ok FROM tenants WHERE id = ${liveTenantId}::uuid AND deleted_at IS NULL`.execute(db);
+    if (liveRow.rows.length === 0) {
+      console.error('TENANT_ID hiçbir işletmeyi göstermiyor — canlı işletme korunamaz, reddedildi.');
+      process.exitCode = 1;
+      return;
+    }
+
     if (dryRun) {
       const candidates = await listSweepCandidates(db);
       const missingRows = await countTenantsWithoutSubscription(db);
-      const live = liveTenantId.toLowerCase();
+      const live = tenantIdKey(liveTenantId);
       console.log(
         JSON.stringify(
           {
             mode: 'dry-run',
-            candidates: candidates.map((id) => ({ tenantId: id, liveTenant: id.toLowerCase() === live })),
+            candidates: candidates.map((id) => ({ tenantId: id, liveTenant: tenantIdKey(id) === live })),
             missingRows,
           },
           null,

@@ -86,7 +86,8 @@ async function statusOf(tenantId: string): Promise<{ status: string; locked_at: 
 function newDeps(cache: SubscriptionCache) {
   return {
     db: must('cronDb'),
-    liveTenantId: T_LIVE.toUpperCase(), // env value case must not matter
+    // Postgres accepts this spelling of a uuid; the belt must still match it.
+    liveTenantId: `{${T_LIVE.toUpperCase().replace(/-/g, '')}}`,
     cache,
     logger: { info: vi.fn(), error: vi.fn() },
     captureError: vi.fn(),
