@@ -14,6 +14,7 @@ import { buildMostRecentPendingCall } from './realtime/pending-caller-replay.js'
 import { resolveCallerStationUserId } from './realtime/caller-station-lookup.js';
 import { startTtlCleanup } from './cron/ttl-cleanup.js';
 import { startRetentionWatchdog } from './cron/retention-watchdog.js';
+import { startSubscriptionSweep } from './cron/subscription-sweep.js';
 import { startSubscriptionCacheRefresher } from './subscriptions/cache-refresher.js';
 import { logger } from './logger.js';
 import { assertAuthConfig } from './config/authConfig.js';
@@ -324,9 +325,12 @@ if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {
     // (K5): izler `tenant_id IS NULL` ve mig 063'ün SELECT policy'si NULL'ı
     // dışlıyor → app_tenant ile sürekli yanlış alarm üretirdi.
     cronTasks.push(startRetentionWatchdog({ pool: cronPool, db: cronDb }));
+    // ADR-053 K4 — hourly subscription sweep (:10). Same cron_purger pool: its
+    // only write path is lock_subscription(); TENANT_ID is never passed to it.
+    cronTasks.push(startSubscriptionSweep({ db: cronDb, liveTenantId: tenantId, captureError }));
   } else {
     logger.warn(
-      '[api] TTL-cleanup cron VE retention watchdog BAŞLATILMADI: CRON_DATABASE_URL yok. audit_logs/call_logs/print_jobs retention KOŞMUYOR ve bunu bildirecek alarm da YOK (ADR-041 Amd5 K2 + Amd6 K5).',
+      '[api] TTL-cleanup cron, retention watchdog VE abonelik süpürmesi BAŞLATILMADI: CRON_DATABASE_URL yok. audit_logs/call_logs/print_jobs retention KOŞMUYOR, süresi dolan abonelik kilitlenmiyor ve bunu bildirecek alarm da YOK (ADR-041 Amd5 K2 + Amd6 K5, ADR-053 K4).',
     );
   }
 }

@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — abonelik süpürmesi: süresi dolan işletmeyi gece sessiz saatinde kilitler (ADR-053 PR-3, 2026-11-30)
+
+Yeni saatlik görev `cron/subscription-sweep.ts` (her saat :10, `cron_purger` havuzu; `DISABLE_CRON`/`CRON_DATABASE_URL` kuralı TTL temizliğiyle aynı): vadesi geçmiş `trial`/`active` satırları listeler ve her biri için `lock_subscription()` çağırır — sessiz saat, açık adisyon, + 24 saat üst sınırı ve denetim kaydı fonksiyonun içinde (PR-1). `TENANT_ID` (canlı restoran) fonksiyona **hiç** gönderilmez; aday çıkarsa `logger.error` + Sentry. Kilit konunca bu süreçteki kapı önbelleği 30 sn beklemeden hemen `locked` olur. Ertelenen kilit `subscription.lock_deferred` satırı yazar; her koşum tek özet satırı (`candidates/locked/deferred/forced/skipped/failed`). Günde bir (04:10 İstanbul) abonelik satırı olmayan işletme sayısı > 0 ise `logger.error` + Sentry (K4.8). Elle tek koşum: `scripts/subscription-sweep-once.ts` (`--dry-run` salt-okur; yalnız `cron_purger` rolüyle ve `TENANT_ID` verilmişse çalışır). Prod'da davranış değişmez: aday yok (bütün satırlar `complimentary`).
+
 ### Eklendi — abonelik kapısı: kilitli işletmede yazma reddi + 30 sn önbellek + `GET /subscription` (ADR-053 PR-2, 2026-11-30)
 
 `authenticate()` JWT'den hemen sonra abonelik kapısını çalıştırır: işletme `locked` ise `GET`/`HEAD`/`OPTIONS` geçer, diğer her yöntem handler'a ulaşmadan **403 `SUBSCRIPTION_LOCKED`**. Açık kalan yazmalar kapalı liste (K3.3): adisyon kapatma beşlisi (`POST /payments`, ödeme iptali, sipariş iptali, adisyon bas, paket aşaması), şifre değiştirme, kullanıcı silme ve dört KVKK ucu (`DELETE /customers/bulk`, `PATCH /customers/:id`, telefon/adres silme) — rota üzerinde `authenticate(secret, { allowWhenLocked: true })` işaretiyle; `route-auth-coverage.test.ts` `LOCKED_WRITE_ALLOWLIST` eşitliği + dolaylı kullanım sayacı sapmayı kırmızıya çevirir.
