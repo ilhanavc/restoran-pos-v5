@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS public.tenant_subscriptions (
 DROP TRIGGER IF EXISTS tenant_subscriptions_set_updated_at ON public.tenant_subscriptions;
 CREATE TRIGGER tenant_subscriptions_set_updated_at
   BEFORE UPDATE ON public.tenant_subscriptions
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 -- RLS bilinçli olarak YOK (ADR-053 K2 "RLS duruşu") — güvence yetki düzeyinde.
 REVOKE ALL ON public.tenant_subscriptions FROM app_tenant;
