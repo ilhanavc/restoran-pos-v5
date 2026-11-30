@@ -22042,6 +22042,7 @@ Sıra kilidi: **1 → 2 → 3 → 4 → 5.** PR-1 tek başına yayınlanabilir v
    |---|---|---|
    | Önbellek hiç yüklenemedi (açılışta DB hatası) | **İzin ver** + `logger.error` (Sentry), tazeleyici denemeye devam eder | |
    | Tazeleme hata verdi | **Son bilinen değer** kalır + `logger.error` (dakikada en fazla 1) | |
+   | Tazeleme takıldı (10 sn'den uzun yanıt yok) — *Amd 2026-11-30, PR-2 security-reviewer* | **Son bilinen değer** kalır + `logger.error` + Sentry (dakikada en fazla 1, takılma sürdükçe tekrar); takılan sorgu **bırakılmaz**, üstüne yenisi açılmaz | Uygulama havuzunda sorgu/bağlantı zaman aşımı yok (`connection.ts`, `max` 10): takılan sorgu iptal edilemez, her tikte yenisini açmak havuzu tüketip tüm istekleri durdururdu. Önceden takılma sessizdi — açılan kilit kapıya hiç ulaşmaz, log da düşmezdi |
    | Tenant'ın abonelik satırı yok | **İzin ver** + günlük alarm (K4.8) | bulgu m: test paketi + S1 unutursa servisi kesmesin. ⚠️ `tenants` satırı silinirse CASCADE ile buraya düşülür → K2 "Bağımlılık" |
    | Satır `locked` | **Reddet** (kasıtlı) | Ürün kararı K9-AS4 |
    | Süpürme koşamadı | Kimse kilitlenmez + `logger.error` | |
@@ -22101,6 +22102,7 @@ Sıra kilidi: **1 → 2 → 3 → 4 → 5.** PR-1 tek başına yayınlanabilir v
 ### K9 — İşletme başına kota (K10 S4)
 
 1. **İstek kotası:** yalnız **`trial`** tenant'larda, K3 kapısında **tenant anahtarlı** bir yazma limiter'ı (bellek içi, tek süreç). `active`/`complimentary` **sınırlanmaz** — canlı restoranın yoğun saatini bir kota hatası durdurmamalı. Değer PR-2'de **ölçümle** konur: `dilan-pide`'nin prod log'larındaki en yoğun dakikanın yazma sayısı × 5 (*Doğrulanmamış:* o sayı; ölçülmeden değer yazılmaz). Aşımda mevcut 429 zarfı.
+   - **Amd (2026-11-30, PR-2 security-reviewer):** K9.1 PR-2'den **PR-4'e** (ödeme betiği) taşındı — PR-2'de kod YOK. Gerekçe: değer ölçümle konacak (yukarıda) ve bugün `trial` tenant yok (iki tenant `complimentary`), yani sınırlanacak kimse yok. **Bağlayıcı:** K9.1 self-servis kayıt (S1) internete açılmadan ÖNCE canlıda olmalı; S1 ADR'si bunu ön koşul olarak sayar.
 2. **Veri kotası:** bugün sayıya bağlanmaz. Gerekçe: tek plan; kötüye kullanım vektörü kayıt (S1) ve tekrar kayıtla bedava deneme; mevcut gövde sınırı 10 MB (`app.ts:74`). **Bağlayıcı devir:** S1 ADR'si internete açılmadan önce tenant başına satır/boyut eşiğini sayıyla koyar; ölçüm noktası bu ADR'nin süpürmesidir (tenant başına günlük sayım satırı orada eklenebilir).
 
 ### Alternatifler

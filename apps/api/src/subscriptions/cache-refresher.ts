@@ -9,6 +9,14 @@ export const SUBSCRIPTION_CACHE_REFRESH_MS = 30_000;
 /** ADR-053 K3.5 — a failing refresh logs at most once per this window. */
 export const SUBSCRIPTION_CACHE_ERROR_LOG_INTERVAL_MS = 60_000;
 
+/**
+ * A refresh still unsettled after this long is reported as stalled (security
+ * review 2026-11-30). The pool has no statement/query/connect timeout, so a
+ * hung query would otherwise freeze the cache silently: an unlock would never
+ * reach the gate and nothing would be logged.
+ */
+export const SUBSCRIPTION_CACHE_STALL_MS = 10_000;
+
 interface RefresherLogger {
   info(obj: object, msg: string): void;
   error(obj: object, msg: string): void;
@@ -104,6 +112,7 @@ export function startSubscriptionCacheRefresher(
   // In-flight guard (security review 2026-11-30): a slow/hung DB must not
   // stack refreshes, and an older result must not land after a newer one.
   let inFlight: Promise<void> | null = null;
+  let inFlightSince = 0;
 
   async function runRefresh(): Promise<void> {
     const seq = cache.snapshotSeq();
@@ -118,16 +127,32 @@ export function startSubscriptionCacheRefresher(
 
   function refresh(): Promise<void> {
     if (inFlight !== null) return inFlight;
+    inFlightSince = now();
     inFlight = runRefresh().finally(() => {
       inFlight = null;
     });
     return inFlight;
   }
 
-  const firstLoad = refresh();
-  const timer = setInterval(() => {
+  // A stalled refresh is reported, NOT abandoned: the hung query cannot be
+  // cancelled and holds a connection of the shared app pool (max 10), so
+  // starting a new one each tick would drain the pool and stop every request.
+  // The last known map stays in force (K3.5) and the alarm repeats, rate-limited.
+  function tick(): void {
+    if (inFlight !== null) {
+      const stalledMs = now() - inFlightSince;
+      if (stalledMs >= SUBSCRIPTION_CACHE_STALL_MS) {
+        reportError(
+          new Error(`Abonelik tazelemesi ${Math.round(stalledMs / 1000)} sn'dir yanıt vermiyor (takıldı)`),
+        );
+      }
+      return;
+    }
     void refresh();
-  }, opts.intervalMs ?? SUBSCRIPTION_CACHE_REFRESH_MS);
+  }
+
+  const firstLoad = refresh();
+  const timer = setInterval(tick, opts.intervalMs ?? SUBSCRIPTION_CACHE_REFRESH_MS);
   // The cache must never keep a finished process alive on its own.
   timer.unref();
 
