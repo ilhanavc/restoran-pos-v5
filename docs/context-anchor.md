@@ -16,6 +16,22 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ## 2. Şimdi neredeyiz
 
+**Session 155 (2026-11-26 → 2026-11-30) — 🚀 servis içi yayın (26 Kas 17:18) · 🏁 ADR-052 Caller ID tenant anahtarı CANLIDA (K7 C) · ✅ ADR-053 abonelik + ✅ ADR-054 en az yetki Accepted · PR-1'ler main'de, canlıda DEĞİL · 🔜 ADR-053 PR-2 #859 AÇIK.**
+
+> ### ⏸️ 30 Kasım akşamı burada DURDUK — sıradaki: #859 incele/birleştir + GECE YAYINI
+>
+> 🔜 **#859 açık** (`feat/adr-053-subscription-gate`): `authenticate()` içinde abonelik kapısı (kilitli tenant yazamaz → 403 `SUBSCRIPTION_LOCKED`; okuma açık), 30 sn bellek önbelleği, fail-open, `TENANT_ID` asla kilitlenmez, `allowWhenLocked` kapalı listesi **12** (yazıcı anahtarı iptali eklendi → ADR-053 K3.3 amendment), `GET /subscription`. Bugün kilitli tenant YOK → davranış değişmez. Hedefli testler + tsc + eslint yerelde yeşil; tam takımda yalnız router sayacı (düzeltildi) + bilinen dalgalı `ttl-cleanup`. Birleştirme ürün sahibi onayı bekliyor.
+> 🔜 **main'de olup prod'da OLMAYANLAR (gece yayını 03:00–06:00, oturum otomatik kipte DEĞİL):** #852 mig 074 (`app_tenant` `tenants`'ta yalnız SELECT) · #854 bootstrap yalnız migrator + M6 açılış kontrolü · #856 "Öde + Yazdır" pakette paket fişi · #857 paket kartı isim kırpması + başlık çizgisi · #858 mig 075 `tenant_subscriptions` · (+#859 birleşirse; 074+075 ondan önce ya da aynı gece). **Kabul:** log'da `[api] M6 OK` · `deploy.md` 3a yetki sorgusu (`app_tenant` `tenants`: yalnız SELECT) · ilk paket "Öde + Yazdır" paket fişi basar · iki tenant `complimentary`.
+> ⏳ **[USER] bekleyen:** ① dükkân PC'sinde `C:\caller-bridge-gecis` + `.ps1` sil, `D:\caller-bridge-gecis` boşalt ② ADR-052 PR-5 (eski `BRIDGE_TOKEN` kaldırma) en erken **5 Ara** ③ UptimeRobot · IONOS · ADR-048 kararı · fırın yazıcısı (S154'ten) ④ prompt-audit orta bulgular F03/F04 kararı ⑤ ADR-054 kontrol listesi satır #2 #3 #7 + #6 (ajan dosyası, sahip onayı).
+
+> ✅ **26 Kas yayını:** canlı `20261126T141852Z-98a3391` (#827…#842), servis saatinde `--servis-icinde`, ürün sahibi riski kabul etti (emsal değil), geçiş 7 sn.
+> ✅ **ADR-052 (#844–#849):** tenant'a bağlı `cb1_` köprü anahtarı (SHA-256, mig 073) + tenant başı hız sınırı · eski `BRIDGE_TOKEN` yalnız `TENANT_ID`'ye kilitli, ham telefon/token log'dan çıktı · anahtar betiği (issue/rotate/revoke) + runbook · dükkânda canlı geçiş (K7 C) yapıldı.
+> ✅ **ADR-053 (#850, #858):** abonelik durumu trial/active/locked/complimentary · `lock_subscription()` SECURITY DEFINER, `search_path pg_catalog, public, pg_temp` · süpürme 04–07. Sırada PR-3 (süpürme), PR-4 (ödeme betiği; `operator`, `reference` K6.2, `FOR UPDATE`, K9.1 deneme hız sınırı prod ölçümüyle).
+> ✅ **ADR-054 (#851–#855):** canlıda ölçülen açık — `app_tenant` RLS'siz `tenants`'ta UPDATE+DELETE'e sahipti → mig 074 REVOKE + katalog bekçisi (`catalog-guard.ts`) + bootstrap yalnız migrator (prod'da süper kullanıcı RED) + runbook (`pg_restore --no-acl` YASAK).
+> ✅ **#856 fiş:** 29 Kas 13:07:36 fişi — paket siparişte "Öde + Yazdır" masa adisyonu basıyordu (30 günde 16 fiş) · **#857** paket kartı alt harf kırpması + başlık çizgisi hizası · **#853** ajan talimatlarındaki bayat/çelişen satırlar.
+> 🗂️ **Not edilmiş, açılmamış:** `GET /customers` page/limit olmadan 500 (önceden var) · `docs/engineering/local-dev.md` hâlâ Docker anlatıyor (yerelde Windows'a kurulu PG kullanılıyor) · takip: katalog bekçisine rol üyeliği (`pg_auth_members`) + M6 sorgu zaman aşımı.
+> 🔎 **Dersler:** `void sorgu()` sorguyu ATMAZ → negatif kontrolde çağrıyı gerçekten sil · süper kullanıcı BYPASSRLS taşır → prod'da açıkça reddet · runbook'tan blok çıkarırken yanlış bloğu (ALTER OWNER) prod'a koşmadan önce oku · başka dalın bayat `shared-types` dist'i web testini kırar → `tsc -p .` ile yeniden derle.
+
 **Session 154 (2026-11-25 → 2026-11-26) — 🏁 OPS-12 / ADR-050 kod+doküman BİTTİ (PR-1..4) · ✅ ADR-051 (OPS-1 yedek sunucu) Accepted + PR-1a/1b/3/4 · ✅ "Tahsil Edilecek" masa + paket (#841) · 🔴 paket teslimde fazla tahsilat düzeltmesi PR #842 AÇIK.**
 
 > ### ⏸️ 26 Kasım öğleden sonra burada DURDUK — sıradaki: #842'yi birleştir + GECE YAYINI
