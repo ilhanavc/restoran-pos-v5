@@ -21,9 +21,15 @@
  *
  * The API notices a change on its next cache refresh (≤ 30 s, ADR-053 K3.4).
  *
- * Usage (from apps/api):
- *   MIGRATOR_DATABASE_URL='postgresql://migrator:…' TENANT_ID=<uuid> \
- *     ./node_modules/.bin/tsx scripts/subscription.ts <mode> --tenant-id <uuid> --operator <ad> …
+ * Unknown, misspelt or repeated flags are refused (a typo'd `--dry-run` must
+ * never turn into a real write).
+ *
+ * Usage (from apps/api) — in production load api.env first, so NODE_ENV and
+ * TENANT_ID are set (NODE_ENV=production is what refuses a superuser):
+ *   ( set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+ *     MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+ *     ./node_modules/.bin/tsx scripts/subscription.ts <mode> --tenant-id <uuid> --operator <ad> … )
+ *   Full runbook: docs/ops/deploy.md §13.
  */
 import process from 'node:process';
 import { sql } from 'kysely';
@@ -74,11 +80,44 @@ function parseIntStrict(flag: string, raw: string): number {
   return Number(raw);
 }
 
+/** Value flags per mode; `--dry-run` (no value) is allowed for every mode but `status`. */
+const VALUE_FLAGS: Record<Mode, readonly string[]> = {
+  status: ['--tenant-id'],
+  'extend-trial': ['--tenant-id', '--operator', '--days'],
+  'record-payment': ['--tenant-id', '--operator', '--until', '--amount-cents', '--method', '--reference'],
+  unlock: ['--tenant-id', '--operator', '--to', '--days', '--until'],
+  'set-complimentary': ['--tenant-id', '--operator', '--reason'],
+};
+
+/**
+ * Security review 2026-11-30: an unknown, misspelt (`--dryrun`, `–dry-run`)
+ * or repeated flag is REFUSED — otherwise a typo'd dry-run silently writes.
+ */
+function assertKnownFlags(mode: Mode, argv: readonly string[]): void {
+  const allowed = VALUE_FLAGS[mode];
+  const seen = new Set<string>();
+  for (let i = 1; i < argv.length; i += 1) {
+    const token = argv[i] ?? '';
+    if (token === '--dry-run' && mode !== 'status') {
+      if (seen.has(token)) refuse('--dry-run iki kez verilmiş.');
+      seen.add(token);
+      continue;
+    }
+    if (!allowed.includes(token)) {
+      refuse(`Tanınmayan argüman "${token}" (${mode} için geçerli: ${[...allowed, ...(mode === 'status' ? [] : ['--dry-run'])].join(' ')}) — hiçbir şey yapılmadı.`);
+    }
+    if (seen.has(token)) refuse(`${token} iki kez verilmiş.`);
+    seen.add(token);
+    i += 1; // skip the value (presence is checked by get())
+  }
+}
+
 export function parseSubscriptionArgs(argv: readonly string[]): SubscriptionCommand {
   const mode = argv[0];
   if (mode === undefined || !(MODES as readonly string[]).includes(mode)) {
     refuse(`Kip şunlardan biri olmalı: ${MODES.join(' | ')}.`);
   }
+  assertKnownFlags(mode as Mode, argv);
   const get = (flag: string): string | undefined => {
     const i = argv.indexOf(flag);
     if (i === -1) return undefined;
@@ -214,7 +253,9 @@ const isDirectRun = process.argv[1]?.endsWith('subscription.ts') === true;
 if (isDirectRun) {
   main().catch((err: unknown) => {
     if (err instanceof SubscriptionRefusedError || err instanceof BootstrapRefusedError) {
-      console.error(`[subscription] reddedildi: ${err.message}`);
+      // The shared role checks word their messages for bootstrap; keep one prefix.
+      const message = err.message.replace(/^\[bootstrap\] reddedildi: /, '');
+      console.error(`[subscription] reddedildi: ${message}`);
     } else {
       console.error('[subscription] hata:', err instanceof Error ? err.message : String(err));
     }

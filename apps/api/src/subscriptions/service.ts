@@ -53,6 +53,11 @@ export type ComplimentaryReasonCode = (typeof COMPLIMENTARY_REASON_CODES)[number
 
 export const MAX_EXTEND_DAYS = 30;
 export const MAX_REFERENCE_LENGTH = 64;
+/**
+ * A paid period may end at most this many days ahead (security review
+ * 2026-11-30): a typo like 2072 for 2027 must not give decades for free.
+ */
+export const MAX_PAID_AHEAD_DAYS = 400;
 /** Upper bound for one recorded payment (≈ 1 M TL) — catches a lira/kuruş mix-up. */
 export const MAX_AMOUNT_CENTS = 100_000_000;
 
@@ -69,19 +74,55 @@ export function assertOperatorHandle(operator: string): void {
   }
 }
 
-/** Anything that looks like an IBAN: 2 letters, 2 digits, 10-30 alphanumerics (spaces ignored). */
-const IBAN_LIKE_RE = /[A-Z]{2}\d{2}[A-Z0-9]{10,30}/i;
-const REFERENCE_RE = /^[\p{L}\p{N} ._\/#:-]+$/u;
+/** Turkish IBAN shape (ADR-053 K6.2 names it): refused even without a valid checksum. */
+const TR_IBAN_RE = /TR\d{24}/i;
+
+/** ISO 13616 check: the rearranged number mod 97 must be 1. */
+function ibanChecksumOk(candidate: string): boolean {
+  const rearranged = (candidate.slice(4) + candidate.slice(0, 4)).toUpperCase();
+  let remainder = 0;
+  for (const ch of rearranged) {
+    const value = ch >= 'A' && ch <= 'Z' ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const digit of value) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
+
+/**
+ * Does the separator-free reference CONTAIN an IBAN? Any window that starts
+ * with 2 letters + 2 digits, is 15–34 alphanumerics long and passes the
+ * mod-97 check. A shape-only rule refused ordinary receipt numbers like
+ * `EFT-20261201-4471` ("FT20…"); the checksum keeps real IBANs out without that.
+ */
+function containsIban(compact: string): boolean {
+  if (TR_IBAN_RE.test(compact)) return true;
+  const upper = compact.toUpperCase();
+  for (let start = 0; start + 15 <= upper.length; start += 1) {
+    if (!/^[A-Z]{2}\d{2}/.test(upper.slice(start, start + 4))) continue;
+    for (let len = 15; len <= 34 && start + len <= upper.length; len += 1) {
+      const window = upper.slice(start, start + len);
+      if (/^[A-Z0-9]+$/.test(window) && ibanChecksumOk(window)) return true;
+    }
+  }
+  return false;
+}
+/**
+ * ASCII only, NO spaces (security review 2026-11-30): a receipt/transaction
+ * number, not prose — blocks "Ahmet Yılmaz havale" and full-width digits.
+ */
+const REFERENCE_RE = /^[A-Za-z0-9._\/#:-]+$/;
+/** Separators stripped before the IBAN check, so `TR33-0006-…` cannot slip through. */
+const REFERENCE_SEPARATORS_RE = /[._\/#:-]/g;
 
 /** K6.2 — receipt reference: ≤ 64 chars, plain characters, never an IBAN. */
 export function assertReference(reference: string): void {
   const trimmed = reference.trim();
   if (trimmed === '' || trimmed.length > MAX_REFERENCE_LENGTH || !REFERENCE_RE.test(trimmed)) {
     throw new SubscriptionRefusedError(
-      `--reference zorunlu; en çok ${MAX_REFERENCE_LENGTH} karakter, yalnız harf/rakam/boşluk ve . _ / # : - işaretleri.`,
+      `--reference zorunlu; en çok ${MAX_REFERENCE_LENGTH} karakter, yalnız İngilizce harf/rakam ve . _ / # : - işaretleri (boşluk yok; ör. EFT-20261201-4471).`,
     );
   }
-  if (IBAN_LIKE_RE.test(trimmed.replace(/\s+/g, ''))) {
+  if (containsIban(trimmed.replace(REFERENCE_SEPARATORS_RE, ''))) {
     throw new SubscriptionRefusedError(
       '--reference IBAN gibi görünüyor — IBAN/ad gibi kişisel veri yazılmaz, yalnız dekont/işlem numarası (ADR-053 K6.2).',
     );
@@ -186,6 +227,14 @@ function assertFuture(end: Date, ctx: ChangeContext, what: string): void {
   if (end.getTime() <= ctx.now.getTime()) {
     throw new SubscriptionRefusedError(
       `${what} (${end.toISOString()}) geçmişte kalıyor — bir sonraki süpürme yeniden kilitlerdi; hiçbir şey yazılmadı (ADR-053 K6.1).`,
+    );
+  }
+}
+
+function assertNotTooFar(end: Date, ctx: ChangeContext): void {
+  if (end.getTime() > ctx.now.getTime() + MAX_PAID_AHEAD_DAYS * 86_400_000) {
+    throw new SubscriptionRefusedError(
+      `--until en çok ${MAX_PAID_AHEAD_DAYS} gün ileri olabilir (${end.toISOString()} verildi) — yıl yanlış yazılmış olabilir; hiçbir şey yazılmadı.`,
     );
   }
 }
@@ -362,6 +411,7 @@ export async function recordPayment(
     throw new SubscriptionRefusedError('--until YYYY-MM-DD biçiminde geçerli bir tarih olmalı.');
   }
   assertFuture(after, ctx, 'Ödenen dönemin bitişi');
+  assertNotTooFar(after, ctx);
   if (row.status === 'active' && row.paidUntil !== null && after.getTime() <= row.paidUntil.getTime()) {
     throw new SubscriptionRefusedError(
       `Yeni dönem sonu mevcut dönem sonundan (${row.paidUntil.toISOString()}) sonra olmalı — dönem kısaltılamaz.`,
@@ -429,6 +479,7 @@ export async function unlock(
       throw new SubscriptionRefusedError('--until YYYY-MM-DD biçiminde geçerli bir tarih olmalı.');
     }
     assertFuture(paidUntil, ctx, 'Dönem sonu');
+    assertNotTooFar(paidUntil, ctx);
   }
   await trx
     .updateTable('tenant_subscriptions')

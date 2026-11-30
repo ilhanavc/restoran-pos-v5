@@ -36,7 +36,7 @@ describe('parseSubscriptionArgs', () => {
   it('parses record-payment with integer kuruş', () => {
     const cmd = parseSubscriptionArgs([
       'record-payment', '--tenant-id', T, '--operator', 'ilhan', '--until', '2027-01-31',
-      '--amount-cents', '150000', '--method', 'transfer', '--reference', 'EFT 2026-12-01 #4471',
+      '--amount-cents', '150000', '--method', 'transfer', '--reference', 'EFT-20261201-#4471',
     ]);
     expect(cmd).toMatchObject({ mode: 'record-payment', amountCents: 150000, dryRun: false });
   });
@@ -72,6 +72,18 @@ describe('parseSubscriptionArgs', () => {
     expect(
       parseSubscriptionArgs(['extend-trial', '--tenant-id', T, '--operator', 'ilhan', '--days', '3', '--dry-run']),
     ).toMatchObject({ dryRun: true });
+  });
+
+  it('a misspelt / unknown / repeated flag is REFUSED — a typo never turns a dry-run into a write', () => {
+    const base = ['extend-trial', '--tenant-id', T, '--operator', 'ilhan', '--days', '3'];
+    for (const typo of ['--dryrun', '–dry-run', '--dry_run', '--force']) {
+      expect(() => parseSubscriptionArgs([...base, typo])).toThrow('Tanınmayan argüman');
+    }
+    expect(() => parseSubscriptionArgs([...base, '--tenant-id', randomUUID()])).toThrow('iki kez');
+    expect(() => parseSubscriptionArgs([...base, '--dry-run', '--dry-run'])).toThrow('iki kez');
+    expect(() => parseSubscriptionArgs(['status', '--tenant-id', T, '--dry-run'])).toThrow('Tanınmayan argüman');
+    // A flag valid for another mode is still unknown here.
+    expect(() => parseSubscriptionArgs([...base, '--amount-cents', '100'])).toThrow('Tanınmayan argüman');
   });
 });
 
@@ -230,8 +242,13 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
 
     // ── record-payment ────────────────────────────────────────────────────
 
-    it('IBAN-shaped reference → refused, unchanged (K6.2)', async () => {
-      for (const reference of ['TR33 0006 1005 1978 6457 8413 26', 'tr330006100519786457841326']) {
+    it('IBAN-shaped reference → refused, unchanged — also with dashes/dots between groups (K6.2)', async () => {
+      for (const reference of [
+        'tr330006100519786457841326',
+        'TR33-0006-1005-1978-6457-8413-26',
+        'DE89.3704.0044.0532.0130.00',
+        'TR33/0006/1005/1978/6457/8413/26',
+      ]) {
         await expectRefusedUnchanged(
           T_PLOCK,
           {
@@ -241,6 +258,42 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
           'IBAN',
         );
       }
+    });
+
+    it('ordinary receipt numbers are NOT mistaken for an IBAN', async () => {
+      const { assertReference } = await import('../src/subscriptions/service.js');
+      for (const ok of ['EFT-20261201-4471', 'FAST/202612011234567890', 'HVL#99812233', 'DK-2026-12-01:0042']) {
+        expect(() => assertReference(ok)).not.toThrow();
+      }
+    });
+
+    it('reference with spaces / a name / non-ASCII digits → refused, unchanged (K6.2)', async () => {
+      for (const reference of ['TR33 0006 1005 1978 6457 8413 26', 'Ahmet Yılmaz havale', '１２３４５']) {
+        await expectRefusedUnchanged(
+          T_PLOCK,
+          {
+            mode: 'record-payment', tenantId: T_PLOCK, operator: 'ilhan', until: localDate(30),
+            amountCents: 150000, method: 'transfer', reference, dryRun: false,
+          },
+          '--reference zorunlu',
+        );
+      }
+    });
+
+    it('--until more than 400 days ahead (2072 for 2027) → refused, unchanged', async () => {
+      await expectRefusedUnchanged(
+        T_PLOCK,
+        {
+          mode: 'record-payment', tenantId: T_PLOCK, operator: 'ilhan', until: localDate(401),
+          amountCents: 150000, method: 'transfer', reference: 'EFT-9', dryRun: false,
+        },
+        'en çok 400 gün',
+      );
+      await expectRefusedUnchanged(
+        T_PLOCK,
+        { mode: 'unlock', tenantId: T_PLOCK, operator: 'ilhan', to: 'active', until: '2072-01-31', dryRun: false },
+        'en çok 400 gün',
+      );
     });
 
     it('--dry-run really rolls back (no row change, no audit)', async () => {
@@ -256,14 +309,14 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
     it('record-payment on a paid lock → active + unlocked in one step; audit carries integer kuruş + reference', async () => {
       await run({
         mode: 'record-payment', tenantId: T_PLOCK, operator: 'ilhan', until: localDate(30),
-        amountCents: 150000, method: 'transfer', reference: 'EFT 2026-12-01 #4471', dryRun: false,
+        amountCents: 150000, method: 'transfer', reference: 'EFT-20261201-#4471', dryRun: false,
       });
       expect(await row(T_PLOCK)).toMatchObject({ status: 'active', locked_at: null, lock_reason: null });
       const [payload] = await audit(T_PLOCK, 'subscription.payment_recorded');
       expect(payload).toMatchObject({
         amount_cents: 150000,
         method: 'transfer',
-        reference: 'EFT 2026-12-01 #4471',
+        reference: 'EFT-20261201-#4471',
         via: 'ops_script',
         operator: 'ilhan',
       });

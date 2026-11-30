@@ -52,6 +52,7 @@ export const BOOTSTRAP_FINGERPRINT = 'bootstrap-initial';
 const BCRYPT_COST = 12;
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CliArgs {
   tenantName: string;
@@ -186,10 +187,19 @@ export async function bootstrapProd(
         .executeTakeFirst();
       let createdSubscription = false;
       if (existingSubscription === undefined) {
+        // The very first bootstrap runs before TENANT_ID exists, so it may be
+        // unset; when it IS set it must be a uuid, or the live-tenant barrier
+        // (K6.3) would compare against garbage (security review 2026-11-30).
+        const liveTenantId = process.env['TENANT_ID'] ?? '';
+        if (liveTenantId !== '' && !UUID_RE.test(liveTenantId)) {
+          throw new BootstrapRefusedError(
+            '[bootstrap] reddedildi: TENANT_ID tanımlı ama geçerli bir uuid değil — canlı işletme bariyeri çalışamaz; hiçbir şey yazılmadı.',
+          );
+        }
         const ctx: ChangeContext = {
           operator: opts.operator,
           via: 'bootstrap',
-          liveTenantId: process.env['TENANT_ID'] ?? '',
+          liveTenantId,
           now: new Date(),
         };
         if (opts.subscription === 'trial') {
