@@ -38,6 +38,13 @@ describe('SubscriptionCache (ADR-053 K3.4-K3.6)', () => {
     expect(cache.isLocked(LIVE)).toBe(false);
   });
 
+  it('live-tenant belt matches any uuid spelling Postgres accepts (braces, upper case, no hyphens)', () => {
+    const cache = new SubscriptionCache();
+    cache.setLiveTenantId(`{${LIVE.toUpperCase().replace(/-/g, '')}}`);
+    cache.replaceAll([{ tenantId: LIVE, status: 'locked' }], cache.snapshotSeq());
+    expect(cache.isLocked(LIVE)).toBe(false);
+  });
+
   it('markLocked bites immediately, even before the first load (sweep hook, N2)', () => {
     const cache = new SubscriptionCache();
     cache.markLocked(A);
