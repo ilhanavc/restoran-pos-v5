@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — abonelik durumu tablosu + kilidi koyan tek DB fonksiyonu + saf gün hesabı (ADR-053 PR-1, 2026-11-29)
+
+Mig **075** (additive; ADR'deki `074` → `075`, ADR-054 K1.6): RLS'siz `tenant_subscriptions` (uygulama rolleri yalnız SELECT) + `cron_purger`'ın tek yazma yolu `lock_subscription(uuid)` (`SECURITY DEFINER`, sabit `search_path`); var olan her tenant `complimentary` — prod davranışı değişmez. `shared-types`/`shared-domain`: abonelik durum şeması, `SUBSCRIPTION_LOCKED`, altı `subscription.*` denetim olayı, gün sayımı ve kilit kuralları (saf fonksiyon).
+
 ### Eklendi — yazıcı güncellemesi artık script'te: sıralı, doğrulamalı, otomatik geri alınabilir (ADR-044 PR-3, 2026-11-07)
 
 Bugüne kadar yeni bir print-agent sürümü elle kuruluyordu: servisi durdur, exe'yi kopyala, başlat — üç servis için üç kez, sırası ve doğrulaması operatörün hafızasında. `apps/print-agent/installer/update-agents.ps1` bu yordamı koda gömüyor: SHA256 + boyut ön kontrolü → üç servisi durdur → `.bak` yedeği → kopyala → **kopyayı SHA256 ile doğrula** → servisleri **sırayla** başlat (IZGARA → FIRIN → KASA) → biri kalkmazsa **kalanları hiç başlatma ve otomatik geri al**. `-DryRun` planı yazar ve hiçbir şeye dokunmaz; `-Rollback` `.bak`'tan döner.

@@ -35,6 +35,14 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         columnPrivileges: { [role]: [] },
       },
       {
+        // ADR-053 mig 075 — allowlisted RLS-free table (SELECT for both pool roles).
+        name: 'public.tenant_subscriptions',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { [role]: ['SELECT'] },
+        columnPrivileges: { [role]: ['SELECT'] },
+      },
+      {
         name: 'public.orders',
         rowSecurity: true,
         forceRowSecurity: true,
@@ -44,7 +52,14 @@ function cleanSnapshot(role: string): CatalogSnapshot {
     ],
     sequences: [{ name: 'public.pgmigrations_id_seq', privileges: { [role]: [] } }],
     views: [],
-    securityDefinerFunctions: [],
+    securityDefinerFunctions: [
+      {
+        signature: 'public.lock_subscription(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+      },
+    ],
   };
 }
 

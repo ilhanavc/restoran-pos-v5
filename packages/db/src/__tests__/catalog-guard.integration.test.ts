@@ -37,6 +37,13 @@ const MIGRATION_074 = join(
   'migrations',
   '074_revoke_platform_table_writes.sql',
 );
+const MIGRATION_075 = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+  '075_create_tenant_subscriptions.sql',
+);
 
 class RollbackSignal extends Error {
   constructor(readonly snapshot: CatalogSnapshot) {
@@ -85,13 +92,26 @@ function migrationSelfCheck(): string {
   return match[0];
 }
 
-async function runSelfCheckAfter(statements: readonly string[]): Promise<void> {
+/** Migration 075's self-check = its LAST `DO` block (the first one transfers ownership). */
+function migration075SelfCheck(): string {
+  const blocks = readFileSync(MIGRATION_075, 'utf8').match(/^DO \$\$[\s\S]*?^\$\$;/gm) ?? [];
+  const last = blocks.at(-1);
+  if (last === undefined || !last.includes('ADR-053')) {
+    throw new Error('self-check DO block not found in migration 075');
+  }
+  return last;
+}
+
+async function runSelfCheckAfter(
+  statements: readonly string[],
+  selfCheck: () => string = migrationSelfCheck,
+): Promise<void> {
   try {
     await db()
       .transaction()
       .execute(async (trx) => {
         for (const statement of statements) await sql.raw(statement).execute(trx);
-        await sql.raw(migrationSelfCheck()).execute(trx);
+        await sql.raw(selfCheck()).execute(trx);
         throw new RollbackSignal({
           roles: [],
           schemas: [],
@@ -143,6 +163,43 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
 
   it('migration 074 self-check passes on the migrated catalog', async () => {
     await expect(runSelfCheckAfter([])).resolves.toBeUndefined();
+  });
+
+  it('migrated catalog (ADR-053 mig 075): tenant_subscriptions {SELECT} only, lock_subscription pinned + EXECUTE cron_purger only', async () => {
+    const snapshot = await readCatalogSnapshot(db(), CATALOG_GUARD_ROLES);
+    const subs = snapshot.tables.find((t) => t.name === 'public.tenant_subscriptions');
+    expect(subs?.rowSecurity).toBe(false);
+    for (const role of CATALOG_GUARD_ROLES) {
+      expect(subs?.privileges[role], role).toEqual(['SELECT']);
+      expect(subs?.columnPrivileges[role], role).toEqual(['SELECT']);
+    }
+    expect(snapshot.securityDefinerFunctions).toEqual([
+      {
+        signature: 'public.lock_subscription(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+      },
+    ]);
+  });
+
+  it('migration 075 self-check passes on the migrated catalog', async () => {
+    await expect(runSelfCheckAfter([], migration075SelfCheck)).resolves.toBeUndefined();
+  });
+
+  it('migration 075 self-check RAISEs on a write grant / app_tenant EXECUTE / unpinned search_path', async () => {
+    await expect(
+      runSelfCheckAfter(['GRANT UPDATE ON public.tenant_subscriptions TO app_tenant'], migration075SelfCheck),
+    ).rejects.toThrow(/ADR-053: abonelik şeması.*app_tenant public\.tenant_subscriptions üzerinde UPDATE/);
+    await expect(
+      runSelfCheckAfter(['GRANT UPDATE (status) ON public.tenant_subscriptions TO cron_purger'], migration075SelfCheck),
+    ).rejects.toThrow(/cron_purger public\.tenant_subscriptions üzerinde kolon düzeyi UPDATE/);
+    await expect(
+      runSelfCheckAfter(['GRANT EXECUTE ON FUNCTION public.lock_subscription(uuid) TO app_tenant'], migration075SelfCheck),
+    ).rejects.toThrow(/app_tenant lock_subscription\(uuid\) çağırabiliyor/);
+    await expect(
+      runSelfCheckAfter(['ALTER FUNCTION public.lock_subscription(uuid) RESET search_path'], migration075SelfCheck),
+    ).rejects.toThrow(/search_path sabit değil/);
   });
 
   describe('K6.4 negative controls (rolled back)', () => {
@@ -258,7 +315,10 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     // (i)/(j) allowlist the function in a test policy so ONLY the rule under test fires.
     const secdefPolicy: CatalogGuardPolicy = {
       ...CATALOG_GUARD_POLICY,
-      securityDefinerFunctions: { 'public.nc_secdef(integer)': ['cron_purger'] },
+      securityDefinerFunctions: {
+        ...CATALOG_GUARD_POLICY.securityDefinerFunctions,
+        'public.nc_secdef(integer)': ['cron_purger'],
+      },
     };
 
     it('(i) SECURITY DEFINER without pinned search_path → search-path violation', async () => {
@@ -299,7 +359,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
         [
           "CREATE FUNCTION public.nc_secdef(x integer) RETURNS integer LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS 'SELECT x'",
         ],
-        { ...CATALOG_GUARD_POLICY, securityDefinerFunctions: { 'public.nc_secdef(integer)': [] } },
+        {
+          ...CATALOG_GUARD_POLICY,
+          securityDefinerFunctions: {
+            ...CATALOG_GUARD_POLICY.securityDefinerFunctions,
+            'public.nc_secdef(integer)': [],
+          },
+        },
       );
       expect(v).toEqual([
         expect.objectContaining({ rule: 'security-definer-public-execute' }),
@@ -315,6 +381,33 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
         expect.objectContaining({
           rule: 'security-definer-not-allowlisted',
           object: 'public.nc_secdef(integer)',
+        }),
+      ]);
+    });
+
+    it('ADR-053: cron_purger column UPDATE (status) on tenant_subscriptions → column violation', async () => {
+      const v = await violationsAfter([
+        'GRANT UPDATE (status) ON public.tenant_subscriptions TO cron_purger',
+      ]);
+      expect(v).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-column-privilege',
+          object: 'public.tenant_subscriptions',
+          role: 'cron_purger',
+          message: expect.stringContaining('kolon düzeyi UPDATE'),
+        }),
+      ]);
+    });
+
+    it('ADR-053: GRANT EXECUTE lock_subscription TO app_tenant → execute-roles violation', async () => {
+      const v = await violationsAfter([
+        'GRANT EXECUTE ON FUNCTION public.lock_subscription(uuid) TO app_tenant',
+      ]);
+      expect(v).toEqual([
+        expect.objectContaining({
+          rule: 'security-definer-execute-roles',
+          object: 'public.lock_subscription(uuid)',
+          message: expect.stringContaining('{app_tenant, cron_purger}'),
         }),
       ]);
     });
