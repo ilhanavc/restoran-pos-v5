@@ -337,7 +337,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
   router.delete(
     '/:id',
     userDeleteLimiter,
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 account security: cut a leaving employee's access
     authorize(['admin']),
     validateParams(idParamSchema),
     async (req: Request, res: Response, next: NextFunction) => {
@@ -417,7 +417,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
   router.patch(
     '/:id/password',
     passwordChangeLimiter,
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 account security
     validateParams(idParamSchema),
     validateBody(UserPasswordChangeSchema),
     async (req: Request, res: Response, next: NextFunction) => {

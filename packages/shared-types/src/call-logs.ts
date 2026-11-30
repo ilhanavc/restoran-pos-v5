@@ -65,7 +65,8 @@ export type BridgeIncomingCall = z.infer<typeof BridgeIncomingCallSchema>;
  */
 export const BridgeIncomingCallResponseSchema = z.object({
   accepted: z.boolean(),
-  reason: z.enum(['ok', 'masked_bypass', 'duplicate', 'invalid']).optional(),
+  // ADR-053 K3.7 — 'subscription_locked': tenant locked, nothing written (the .NET bridge ignores `reason`).
+  reason: z.enum(['ok', 'masked_bypass', 'duplicate', 'invalid', 'subscription_locked']).optional(),
   callLogId: z.string().uuid().nullable().optional(),
 });
 export type BridgeIncomingCallResponse = z.infer<typeof BridgeIncomingCallResponseSchema>;

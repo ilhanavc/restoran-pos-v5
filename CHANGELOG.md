@@ -8,6 +8,12 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — abonelik kapısı: kilitli işletmede yazma reddi + 30 sn önbellek + `GET /subscription` (ADR-053 PR-2, 2026-11-30)
+
+`authenticate()` JWT'den hemen sonra abonelik kapısını çalıştırır: işletme `locked` ise `GET`/`HEAD`/`OPTIONS` geçer, diğer her yöntem handler'a ulaşmadan **403 `SUBSCRIPTION_LOCKED`**. Açık kalan yazmalar kapalı liste (K3.3): adisyon kapatma beşlisi (`POST /payments`, ödeme iptali, sipariş iptali, adisyon bas, paket aşaması), şifre değiştirme, kullanıcı silme ve dört KVKK ucu (`DELETE /customers/bulk`, `PATCH /customers/:id`, telefon/adres silme) — rota üzerinde `authenticate(secret, { allowWhenLocked: true })` işaretiyle; `route-auth-coverage.test.ts` `LOCKED_WRITE_ALLOWLIST` eşitliği + dolaylı kullanım sayacı sapmayı kırmızıya çevirir.
+
+Karar istek başına DB'ye gitmez: süreç içi önbellek açılışta ve 30 sn'de bir tek `SELECT` ile tazelenir (`cronTasks`'ta, düzgün kapanış durdurur; `DISABLE_CRON` kapatmaz). Arıza kipi **fail-open**: ilk yükleme hatası → herkese izin, tazeleme hatası → son bilinen değer; ikisi de `logger.error` + Sentry (dakikada en fazla 1). Satırı olmayan işletme → izin. `TENANT_ID` (canlı restoran) durumdan bağımsız hiç reddedilmez; satırı `complimentary` değilse açılışta alarm. Süpürme (PR-3) için `subscriptionCache.markLocked()` kancası kilidi anında uygular. Caller ID köprüsü kilitli işletmede `200 { accepted: false, reason: 'subscription_locked' }` döner, çağrı kaydı yazmaz. Yeni `GET /subscription` (yalnız admin): `{ status, trialEndsAt, paidUntil, lockPending, daysLeft }`, satır yoksa `null`. Prod'da davranış değişmez (bütün satırlar `complimentary`). K9.1 deneme kotası bu PR'da **yok** — değeri prod ölçümü istiyor.
+
 ### Eklendi — abonelik durumu tablosu + kilidi koyan tek DB fonksiyonu + saf gün hesabı (ADR-053 PR-1, 2026-11-29)
 
 Mig **075** (additive; ADR'deki `074` → `075`, ADR-054 K1.6): RLS'siz `tenant_subscriptions` (uygulama rolleri yalnız SELECT) + `cron_purger`'ın tek yazma yolu `lock_subscription(uuid)` (`SECURITY DEFINER`, sabit `search_path`); var olan her tenant `complimentary` — prod davranışı değişmez. `shared-types`/`shared-domain`: abonelik durum şeması, `SUBSCRIPTION_LOCKED`, altı `subscription.*` denetim olayı, gün sayımı ve kilit kuralları (saf fonksiyon).

@@ -576,7 +576,7 @@ export function printersRouter(deps: PrintersRouterDeps): ExpressRouter {
    */
   router.post(
     '/:id/revoke',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 Amd (2026-11-30): revoking a leaked print-agent key is account security
     authorize(['admin']),
     validateParams(idParamSchema),
     validateBody(PrinterRevokeRequestSchema),

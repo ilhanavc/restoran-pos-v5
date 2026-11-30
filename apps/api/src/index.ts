@@ -14,6 +14,7 @@ import { buildMostRecentPendingCall } from './realtime/pending-caller-replay.js'
 import { resolveCallerStationUserId } from './realtime/caller-station-lookup.js';
 import { startTtlCleanup } from './cron/ttl-cleanup.js';
 import { startRetentionWatchdog } from './cron/retention-watchdog.js';
+import { startSubscriptionCacheRefresher } from './subscriptions/cache-refresher.js';
 import { logger } from './logger.js';
 import { assertAuthConfig } from './config/authConfig.js';
 import { assertReceiptTextConfig } from './config/receiptTextConfig.js';
@@ -303,6 +304,11 @@ httpServer.listen(port, () => {
 
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.
 const cronTasks: Array<{ stop: () => unknown }> = [];
+
+// ADR-053 K3.4 — subscription gate cache (app pool, one SELECT every 30 s). Always
+// on: it is enforcement, not housekeeping, so DISABLE_CRON does not switch it off.
+// Fail-open on DB errors (K3.5); `tenantId` (TENANT_ID) is never refused (K3.6).
+cronTasks.push(startSubscriptionCacheRefresher({ db, liveTenantId: tenantId, logger, captureError }));
 
 // ADR-002 §13 — TTL cleanup cron. Test ortamında ve DISABLE_CRON=1 ile devre dışı.
 if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {

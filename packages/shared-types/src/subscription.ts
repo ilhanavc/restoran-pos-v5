@@ -23,3 +23,20 @@ export type SubscriptionLockReason = z.infer<typeof SubscriptionLockReasonSchema
  * client reads the reason from `GET /subscription` (K8, PR-2).
  */
 export const SUBSCRIPTION_LOCKED_ERROR_CODE = 'SUBSCRIPTION_LOCKED' as const;
+
+/**
+ * ADR-053 K8.1 — `GET /subscription` (admin) body: `{ data: { subscription } }`,
+ * `subscription` is `null` when the tenant has no row (allowed, K3.5).
+ *
+ * - `lockPending`  period over, the night sweep has not locked yet (display only)
+ * - `daysLeft`     local calendar days left including today; `null` for
+ *                  `locked` / `complimentary` (nothing is due)
+ */
+export const SubscriptionSummarySchema = z.object({
+  status: SubscriptionStatusSchema,
+  trialEndsAt: z.string().datetime().nullable(),
+  paidUntil: z.string().datetime().nullable(),
+  lockPending: z.boolean(),
+  daysLeft: z.number().int().nonnegative().nullable(),
+});
+export type SubscriptionSummary = z.infer<typeof SubscriptionSummarySchema>;
