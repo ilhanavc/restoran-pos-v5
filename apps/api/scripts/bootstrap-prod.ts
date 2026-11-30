@@ -19,6 +19,7 @@
  *   ADMIN_PASSWORD='...' ./node_modules/.bin/tsx scripts/bootstrap-prod.ts \
  *     --tenant-name "Restoran Adı" --slug restoran-adi \
  *     --admin-email admin@example.com [--admin-username admin] \
+ *     --subscription trial|complimentary [--reason demo|…] --operator <kısa ad> \
  *     [--timezone Europe/Istanbul] [--dry-run]
  *
  * Bağlantı: YALNIZ MIGRATOR_DATABASE_URL (ADR-054 K3). DATABASE_URL yedeği
@@ -34,6 +35,7 @@ import process from 'node:process';
 import bcrypt from 'bcryptjs';
 import { sql } from 'kysely';
 import { createPool, createKysely } from '@restoran-pos/db';
+import { createTrial, setComplimentary, type ChangeContext } from '../src/subscriptions/service.js';
 import {
   generateAgentApiKey,
   hashAgentApiKey,
@@ -57,6 +59,12 @@ export interface CliArgs {
   adminEmail: string;
   adminUsername: string;
   timezone: string;
+  /** ADR-053 K6.4 — required, no default: every new customer is a conscious choice. */
+  subscription: 'trial' | 'complimentary';
+  /** Required with `complimentary` (K7 enum code). */
+  complimentaryReason?: string;
+  /** Operator handle for the `subscription.created` audit row (K7). */
+  operator: string;
   dryRun: boolean;
 }
 
@@ -85,6 +93,20 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   if (adminEmail === undefined || !adminEmail.includes('@')) {
     throw new Error('--admin-email zorunlu ve geçerli bir e-posta olmalı');
   }
+  const subscription = get('--subscription');
+  if (subscription !== 'trial' && subscription !== 'complimentary') {
+    throw new Error(
+      '--subscription zorunlu: trial (15 gün deneme) ya da complimentary (ücretsiz iç hesap) — varsayılan yok (ADR-053 K6.4)',
+    );
+  }
+  const complimentaryReason = get('--reason');
+  if (subscription === 'complimentary' && complimentaryReason === undefined) {
+    throw new Error('--subscription complimentary için --reason zorunlu (reference_customer | demo | goodwill | other)');
+  }
+  const operator = get('--operator');
+  if (operator === undefined) {
+    throw new Error('--operator zorunlu (abonelik kaydını açan kişinin kısa adı, ör. ilhan)');
+  }
 
   return {
     tenantName: tenantName.trim(),
@@ -92,6 +114,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     adminEmail: adminEmail.trim().toLowerCase(),
     adminUsername: get('--admin-username') ?? 'admin',
     timezone: get('--timezone') ?? 'Europe/Istanbul',
+    subscription,
+    ...(complimentaryReason === undefined ? {} : { complimentaryReason }),
+    operator,
     dryRun: argv.includes('--dry-run'),
   };
 }
@@ -103,7 +128,7 @@ export interface BootstrapOptions extends CliArgs {
 
 export interface BootstrapResult {
   tenantId: string;
-  created: { tenant: boolean; settings: boolean; admin: boolean; agent: boolean };
+  created: { tenant: boolean; settings: boolean; subscription: boolean; admin: boolean; agent: boolean };
   /** Yalnız agents satırı BU koşumda oluşturulduysa döner — bir kez göster. */
   agentApiKey?: string;
 }
@@ -150,6 +175,30 @@ export async function bootstrapProd(
         .executeTakeFirst();
       const createdSettings =
         Number(settingsInsert.numInsertedOrUpdatedRows ?? 0n) > 0;
+
+      // 2b) ADR-053 K6.4 — subscription row, same transaction. An existing row
+      //     is never touched (re-runs stay idempotent; changes go through
+      //     scripts/subscription.ts).
+      const existingSubscription = await trx
+        .selectFrom('tenant_subscriptions')
+        .select(['tenant_id'])
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      let createdSubscription = false;
+      if (existingSubscription === undefined) {
+        const ctx: ChangeContext = {
+          operator: opts.operator,
+          via: 'bootstrap',
+          liveTenantId: process.env['TENANT_ID'] ?? '',
+          now: new Date(),
+        };
+        if (opts.subscription === 'trial') {
+          await createTrial(trx, tenantId, ctx);
+        } else {
+          await setComplimentary(trx, tenantId, opts.complimentaryReason ?? '', ctx);
+        }
+        createdSubscription = true;
+      }
 
       // 3) admin kullanıcı — doğal anahtar: (tenant_id, username)
       const existingAdmin = await trx
@@ -212,6 +261,7 @@ export async function bootstrapProd(
         created: {
           tenant: createdTenant,
           settings: createdSettings,
+          subscription: createdSubscription,
           admin: createdAdmin,
           agent: createdAgent,
         },
@@ -321,6 +371,7 @@ async function main(): Promise<void> {
     console.log(
       `[bootstrap] tenant: ${result.created.tenant ? 'OLUŞTURULDU' : 'mevcut'} · ` +
         `settings: ${result.created.settings ? 'OLUŞTURULDU' : 'mevcut'} · ` +
+        `abonelik: ${result.created.subscription ? `OLUŞTURULDU (${args.subscription})` : 'mevcut (dokunulmadı)'} · ` +
         `admin: ${result.created.admin ? 'OLUŞTURULDU' : 'mevcut'} · ` +
         `agent: ${result.created.agent ? 'OLUŞTURULDU' : 'mevcut'}`,
     );
