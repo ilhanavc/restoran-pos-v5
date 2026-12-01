@@ -287,7 +287,10 @@ export function printersRouter(deps: PrintersRouterDeps): ExpressRouter {
         )) as AgentRow[];
 
         // 2) Kuyruk derinliği: kind × (queued|failed). queued = queued+retry
-        //    (basılmayı bekleyen), failed = başarısız (operatör sinyali).
+        //    (basılmayı bekleyen), failed = son 24 saatte `cancelled` olan iş
+        //    (operatör sinyali). ADR-004 Amd15 PR-4: API hiçbir işi `failed`'a
+        //    geçirmez (sonuç ucu retry/cancelled yazar) → `failed` saymak çipi
+        //    daima 0 bırakıyordu. 24 sa penceresi uyarı şeridiyle (K2) aynı.
         //
         //    Amd4 K5 — HEDEFLİ İŞ (target_agent_id dolu) yalnız HEDEF yazıcının
         //    derinliğine sayılır: aynı kind'ı beyan eden diğer yazıcılar onu
@@ -308,11 +311,14 @@ export function printersRouter(deps: PrintersRouterDeps): ExpressRouter {
           }>`
           SELECT payload->>'kind' AS kind,
                  target_agent_id,
-                 CASE WHEN status = 'failed' THEN 'failed' ELSE 'queued' END AS bucket,
+                 CASE WHEN status = 'cancelled' THEN 'failed' ELSE 'queued' END AS bucket,
                  COUNT(*)::int AS cnt
           FROM print_jobs
           WHERE tenant_id = ${tenantId}
-            AND status IN ('queued', 'retry', 'failed')
+            AND (
+              status IN ('queued', 'retry')
+              OR (status = 'cancelled' AND updated_at > now() - interval '24 hours')
+            )
           GROUP BY 1, 2, 3
         `.execute(trx),
         );
@@ -321,7 +327,7 @@ export function printersRouter(deps: PrintersRouterDeps): ExpressRouter {
         //
         // 🔴 Yukarıdaki `jobRows`'tan TÜRETİLEMEZ — denemek sessizce yanlış
         // sayı verir. İki fark var:
-        //   • bucket: `jobRows` `queued|retry|failed` çeker; burada gereken
+        //   • bucket: `jobRows` `queued|retry|cancelled(24 sa)` çeker; burada gereken
         //     küme `queued|printing|retry`. `printing` dahil (yarı yolda kalan
         //     iş de yetim kalır), `failed` değil (terminal, `purgePrintJobs`
         //     siler → yetim kalmaz).
@@ -406,7 +412,10 @@ export function printersRouter(deps: PrintersRouterDeps): ExpressRouter {
           : [...queueByKind.keys()]
               .filter((k) => {
                 const d = queueByKind.get(k)!;
-                return (d.queued > 0 || d.failed > 0) && !coveredKinds.has(k);
+                // Only WAITING work is orphaned. `failed` now counts terminal
+                // cancelled jobs (Amd15 PR-4) — nothing can claim them, so they
+                // must not light the orphan strip.
+                return d.queued > 0 && !coveredKinds.has(k);
               })
               .sort();
 

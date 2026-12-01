@@ -8,6 +8,14 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — kasa ekranında "Mutfağa gitmeyen fiş var" şeridi (ADR-004 Amd15 PR-3, 2026-12-01)
+
+Yönetici ve kasiyer ekranında ana sütunun üstünde kırmızı, kalıcı şerit (modal değil, odak çalmaz, sipariş girişini engellemez): başlık + fiş adedi; her satırda sipariş no · masa (bölge) ya da "Paket" · Fırın/Izgara · iptal fişiyse "İptal fişi" · saat · "Tekrar bas" (siparişi iptal edilmiş sıradan fişte gizli; basarken "Basılıyor…"). Tekrar basılıp yine düşen fişte "Tekrar basıldı, yine basılamadı" notu. 3'ten fazla satır "+N daha" ile katlanır. Tek "Gördüm" yalnız ekrandaki fişleri kapatır. Liste `print_alerts.changed` olayında, soket yeniden bağlanınca ve 60 sn'de bir tazelenir. Teknik hata metni gösterilmez. Yeni hata metinleri: `PRINT_ALERT_NOT_REPRINTABLE`, `PRINT_ALERT_RATE_LIMITED`, `PRINT_JOB_NOT_FOUND`.
+
+### Düzeltildi — Yazıcılar sayfasındaki "N başarısız iş" çipi daima 0'dı (ADR-004 Amd15 PR-4, 2026-12-01)
+
+Çip `failed` durumunu sayıyordu ama API hiçbir işi `failed`'a geçirmez (sonuç ucu `retry`/`cancelled` yazar). Artık son 24 saatte `cancelled` olan işleri sayar. Yetim kuyruk uyarısı yalnız bekleyen (`queued`/`retry`) işlere bakmaya devam eder — iptal edilmiş iş bekleyen iş değildir.
+
 ### Eklendi — basılamayan mutfak fişi uyarısı, sunucu tarafı (ADR-004 Amd15 PR-2, 2026-12-01)
 
 Yeni `/print-alerts` uçları (yalnız yönetici + kasiyer): `GET` son 24 saatte son kez düşmüş, henüz "Gördüm" denmemiş fırın/ızgara fişlerini (iptal fişleri dahil) sipariş no + masa/bölge ile en yeni önce listeler — müşteri bilgisi ve fiş içeriği yanıtta yok; `POST /acknowledge` yalnız gönderilen fişleri kapatır, tekrar basış zararsız; `POST /:jobId/reprint` aynı fiş içeriğiyle tek yeni iş açar, çift tıklama ya da iki kasiyer aynı anda bassa da tek fiş çıkar (kullanıcı başına dakikada 30). Ajan bir mutfak fişini son kez "basamadım" dediğinde, "Gördüm" ve "Tekrar bas" sonrasında kasa/müdür ekranlarına `print_alerts.changed` haberi gider. Ekrandaki şerit PR-3'te gelir.
