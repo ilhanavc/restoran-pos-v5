@@ -1454,7 +1454,9 @@
     "ENTITY_TYPE_REQUIRED": "Kayıt aramak için önce nesne tipini seçin.",
     "INVALID_DATE_RANGE": "Başlangıç tarihi bitiş tarihinden sonra olamaz.",
     "REPORT_TOO_LARGE": "Kayıt sayısı çok yüksek. Lütfen tarih aralığını daraltıp tekrar deneyin.",
-    "_unknown": "Beklenmeyen hata oluştu"
+    "_unknown": "Beklenmeyen hata oluştu",
+    "SUBSCRIPTION_LOCKED": "Hesap kilitli — yeni işlem için ödeme gerekiyor.",
+    "TRIAL_RATE_LIMITED": "Deneme sürümünde işlem sınırına ulaşıldı. Bir dakika sonra tekrar deneyin."
   },
   "caller": {
     "incomingCall": "Gelen Arama",
@@ -2029,6 +2031,16 @@
       "subscription_locked": "Hesap kilitlendi",
       "subscription_unlocked": "Hesap kilidi açıldı",
       "subscription_complimentary_set": "Hesap ücretsiz iç hesap olarak işaretlendi"
+    }
+  },
+  "subscription": {
+    "banner": {
+      "trialEnding": "Deneme süreniz {{daysLeft}} gün sonra bitiyor.",
+      "lockTonight": "Deneme süreniz bitti. Hesap bu gece servis sonunda kilitlenecek.",
+      "locked": "Hesap kilitli. Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilirsiniz. Yeni sipariş için ödeme gerekiyor.",
+      "contact": "Ödeme için: {{contact}}",
+      "close": "Kapat",
+      "contactFallback": "Ödeme için yazılım sağlayıcınızla iletişime geçin."
     }
   }
 }

@@ -7,6 +7,7 @@ import { useSidebarStore } from '../../store/sidebar';
 import { api } from '../../lib/api';
 import { disconnectSocket } from '../../lib/socket';
 import { Sidebar } from './Sidebar';
+import { SubscriptionBanner } from '../../features/subscription/SubscriptionBanner';
 
 interface AppShellProps {
   children: ReactNode;
@@ -67,7 +68,12 @@ export function AppShell({ children }: AppShellProps) {
         onClose={() => setSidebarOpen(false)}
       />
       <main className="h-screen flex flex-col">
-        {children}
+        <SubscriptionBanner />
+        {/* ADR-053 PR-5 HCI: pages size themselves to h-screen; with a banner on
+            top they would be clipped by the root overflow-hidden (Order screen's
+            pay/send buttons). This column takes the remaining height and scrolls
+            only when a banner is shown — without one it is exactly the old main. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </main>
     </div>
   );

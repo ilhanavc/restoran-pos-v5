@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — web abonelik şeridi + kilit/kota hata metinleri (ADR-053 PR-5, 2026-12-01)
+
+Yönetici ekranında ana sütunun üstünde ince şerit (modal değil, servisi kesmez): son 3 gün "Deneme süreniz N gün sonra bitiyor." · süre bittiyse "bu gece servis sonunda kilitlenecek" (ikisi kapatılabilir) · kilitliyse kırmızı, **kapatılamaz** şerit + iletişim satırı. İletişim bilgisi kodda değil, sunucu ayarı `SUPPORT_PHONE` / `SUPPORT_EMAIL` (`GET /subscription` artık `support` da döner); ayar yoksa "yazılım sağlayıcınızla iletişime geçin" yedeği. 403 `SUBSCRIPTION_LOCKED` gelince şerit hemen tazelenir; ekranlar `error.SUBSCRIPTION_LOCKED` / `error.TRIAL_RATE_LIMITED` Türkçe metinlerini mevcut hata yolundan gösterir. Sayfa içeriği şeridin altında kalan yüksekliğe sığar, gerekirse kayar (1366×768'de doğrulandı; sipariş ekranı iskeletin dışında, şerit orada yok). Mobil metinler PR-5b'de.
+
 ### Eklendi — deneme işletmesine dakikalık yazma kotası (ADR-053 PR-4b / K9.1, 2026-12-01)
 
 `authenticate()` içinde, abonelik kilidinin hemen arkasında: işletme `trial` ise her yazma (`GET/HEAD/OPTIONS` dışı) tenant başına bir dakikalık sabit pencerede sayılır; **51.** yazma **429 `TRIAL_RATE_LIMITED`** + `Retry-After` döner, handler'a ulaşmaz (pencere başına bir `logger.warn`). Değer ölçümle: prod nginx log'larında canlı restoranın en yoğun dakikası 10 yazma (15 gün) × 5 = **50/dk**. `active` / `complimentary` / canlı işletme (`TENANT_ID`) **hiç** sayılmaz; okuma sayılmaz. Bellek içi, tek süreç (`subscriptions/trial-write-limiter.ts`). Prod'da davranış değişmez: deneme işletmesi yok. Türkçe ekran metni PR-5'te.
