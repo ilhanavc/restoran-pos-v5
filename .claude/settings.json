@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
-  "model": "claude-opus-4-7",
+  "model": "opus",
   "attribution": {
     "commit": ""
   },
@@ -38,7 +38,9 @@
       "Bash(curl * | sh)",
       "Bash(wget * | sh)",
       "Write(.env)",
-      "Write(.env.*)"
+      "Write(.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)"
     ]
   },
   "hooks": {
@@ -56,11 +58,11 @@
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "command": "git commit",
         "hooks": [
           {
             "type": "command",
-            "command": "echo '> Commit check: Conventional Commits formati? type(scope): summary'"
+            "command": "echo '> Commit check: Conventional Commits formati? type(scope): summary'",
+            "if": "Bash(git commit *)"
           }
         ]
       },
@@ -69,7 +71,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/prod-db-guard.cjs"
+            "command": "node .claude/hooks/prod-db-guard.cjs",
+            "onFailure": "block"
           },
           {
             "type": "command",
@@ -103,5 +106,6 @@
   },
   "env": {
     "NODE_OPTIONS": "--max-old-space-size=4096"
-  }
+  },
+  "effortLevel": "high"
 }
