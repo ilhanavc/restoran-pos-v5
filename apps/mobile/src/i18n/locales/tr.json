@@ -424,5 +424,12 @@
       "embedded": "yerleşik paket",
       "update": "güncelleme"
     }
+  },
+  "subscription": {
+    "lockedTitle": "Hesap kilitli",
+    "lockedMessage": "İşletmenin aboneliği bittiği için bu işlem yapılamıyor. İşletme yöneticinize haber verin.",
+    "rateLimitedTitle": "Çok sık işlem",
+    "rateLimitedMessage": "Çok sık işlem yapıldı. 1 dakika sonra tekrar deneyin.",
+    "ok": "Tamam"
   }
 }
