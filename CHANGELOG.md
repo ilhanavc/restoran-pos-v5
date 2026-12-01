@@ -8,9 +8,9 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Mimari — ADR-055 self-servis işletme kaydı (S1) **Proposed** (2026-12-01)
+### Mimari — ADR-055 self-servis işletme kaydı (S1) **Accepted** (2026-12-01; ilk etap, rakip incelemesiyle değişebilir)
 
-İki adımlı kayıt (başvuru → e-posta bağlantısı → işletme açılır; işletme + ayar + yönetici + `trial` + onay kaydı tek transaction'da), yazma yolu yalnız `EXECUTE` taşıyan ayrı `app_signup` rolü + iki `SECURITY DEFINER` fonksiyon (ADR-054), işletme kodu sistem üretir, ilk yazıcı anahtarı kayıtta verilmez, deneme veri kotası (K9.2) taslağı, kendi sunucumuzda bot koruması, kayıt bayrakla **kapalı** doğar — önce davetli pilot, 13 satırlık açılış kapısı. S2 e-posta doğrulama ön koşul (e-posta altyapısı bugün yok). Ürün sahibine 8 soru; cevaplar gelmeden kod yok.
+İki adımlı kayıt (başvuru → e-posta bağlantısı → işletme açılır; işletme + ayar + yönetici + `trial` + onay kaydı tek transaction'da), yazma yolu yalnız `EXECUTE` taşıyan ayrı `app_signup` rolü + iki `SECURITY DEFINER` fonksiyon (ADR-054), işletme kodu sistem üretir, ilk yazıcı anahtarı kayıtta verilmez, deneme veri kotası (K9.2) taslağı, kendi sunucumuzda bot koruması, kayıt bayrakla **kapalı** doğar — önce davetli pilot, 13 satırlık açılış kapısı. S2 e-posta doğrulama ön koşul (e-posta altyapısı bugün yok). Ürün sahibi 8 soruyu önerilerle kabul etti (değişebilir).
 
 ### Eklendi — garson uygulamasında kilit/kota uyarısı (ADR-053 PR-5b, 2026-12-01)
 

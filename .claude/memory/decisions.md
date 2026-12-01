@@ -22372,7 +22372,7 @@ Sıra: **0 → 1 → 2 → 3 → 4**; **PR-1, ADR-053 PR-1'den önce** (K1.6 sı
 
 ## ADR-055: Self-servis işletme kaydı (ADR-046 K3-S1) — **iki adımlı kayıt** (başvuru → e-posta bağlantısı → işletme açılır), yazma yolu **iki `SECURITY DEFINER` fonksiyon + yalnız `EXECUTE` taşıyan ayrı `app_signup` rolü**, deneme satırı işletmeyle **aynı transaction'da**; işletme kodu **sistem üretir**; ilk yazıcı anahtarı kayıtta **verilmez**; kayıt **bayrakla kapalı** doğar, önce **davetli pilot**, kapı listesi tamamlanınca herkese
 
-- **Durum**: Proposed
+- **Durum**: Accepted (2026-12-01 — ürün sahibi S1-S8'i önerilen şıklarla kabul etti; **"ilk etap için; hepsi değişebilir — rakip incelemesine göre yeni kararlar alınabilir"**. Değişiklik amendment ile yapılır.)
 - **Tarih**: 2026-12-01
 - **İlişki**: **ADR-046 K3-S1** (bu ADR'nin kalemi) · **K10 S1 satırı** (rate limit + bot koruması olmadan internete açılmaz · deneme sıfırlama kötüye kullanımı · veri minimizasyonu) + K10 **sıra notu** (`OPS-9`/`OPS-2b` S1'den önce) · **K6** (sözleşme, KVKK metinleri, faturalandırma — kod dışı ön koşul) · K9-AS2 (her şube ayrı hesap) · **ADR-053** K5.2 (deneme aynı transaction'da) · K9.1 (deneme yazma kotası, canlı) · **K9.2 (veri kotası sayısı bu ADR'ye devredildi)** · K3.5/K4.8 (satır yok → açık + alarm) · **ADR-054** Kapsam dışı "S1'e bağlayıcı kısıt" + SF-i (fonksiyon şartları) + K2.3 f (bekçi) · ADR-042 (işletme kodu = `tenants.slug`; çözüm kapsam seçer, yetki vermez) · ADR-044 (yazıcı kayıt anahtarı `pk2_`, ops betiği) · ADR-052 (köprü anahtarı `cb1_`) · ADR-050 (sır rotasyonu envanteri) · ADR-002 §14 (rate limit; e-posta/IP log'a yazılmaz)
 - **Bu ADR ne DEĞİL:** e-posta gönderim altyapısı ve doğrulama bağlantısının genel tasarımı (**S2**, kendi ADR'si — bu ADR yalnız S1'in ondan **asgari** ihtiyacını yazar, K4) · şifre sıfırlama (**S3**) · onay kaydının tablo/değiştirilemezlik tasarımı (**S8**) · 2FA (**S9**) · tahsilat (**S5**) · platform ekranı (**S6**) · tanıtım sitesi (ADR-046 K3: POS deposuna girmez) · mobil (garson) uygulamada kayıt (**yok** — kayıt yalnız web).
@@ -22535,6 +22535,8 @@ Bayrağı açmak **[USER]** işidir (prod yazma — [[feedback_prod_write_needs_
 - **H — Veri kotasında siparişi de sert sınırlamak.** Red: gerçek deneme restoranının servisini keser (öncelik #3); alarm yeter.
 
 ### Ürün sahibine sorular (Accepted için cevap şart)
+
+> ✅ **Cevaplar (2026-12-01, ürün sahibi):** S1-S8 **önerilen şıklarla aynen** kabul — "bunları kabul ediyorum ama hepsi için de değişebilir; diğer rakipleri inceleyip yeni kararlar da alabiliriz, ilk etapta mantıklı". Rakip incelemesi (paralel kulvar) bir karara dokunursa o madde amendment'la değişir; o güne dek aşağıdaki öneriler bağlayıcıdır.
 
 **S1 — Kayıt olurken müşteriden neleri isteyelim?** — **Öneri: yalnız işletme adı, e-posta ve şifre** (+ sözleşme ve gizlilik metnini okudum kutuları). Ad-soyad, telefon, adres sorulmaz; fatura bilgisi ödeme sırasında alınır. **Neden:** ne kadar az bilgi istersek o kadar çok kişi formu bitirir ve elimizde koruma yükümlülüğü olan kişisel bilgi o kadar azdır.
 
