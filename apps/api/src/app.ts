@@ -26,6 +26,7 @@ import {
   kdsRouter,
   printJobsRouter,
   printersRouter,
+  printAlertsRouter,
   auditLogsRouter,
   subscriptionRouter,
 } from './routes';
@@ -218,6 +219,8 @@ export function buildApp(opts: BuildAppOptions): Express {
       db: opts.db,
       agentSecret: opts.agentSecret,
       tenantId: opts.tenantId,
+      // ADR-004 Amd15 K7 — `print_alerts.changed` when a kitchen job is lost.
+      ...(opts.io !== undefined ? { io: opts.io } : {}),
     }),
   );
 
@@ -228,6 +231,17 @@ export function buildApp(opts: BuildAppOptions): Express {
     app,
     '/printers',
     printersRouter({ db: opts.db, accessSecret: opts.accessSecret }),
+  );
+
+  // ADR-004 Amd15 — lost kitchen ticket alerts (admin + cashier, user JWT).
+  mount(
+    app,
+    '/print-alerts',
+    printAlertsRouter({
+      db: opts.db,
+      accessSecret: opts.accessSecret,
+      ...(opts.io !== undefined ? { io: opts.io } : {}),
+    }),
   );
 
   // ADR-037 — denetim günlüğü okuma ekranı (yalnız admin, salt-okuma).

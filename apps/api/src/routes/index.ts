@@ -37,6 +37,8 @@ export {
 } from './print-jobs.js';
 export type { PrintJobsRouterDeps } from './print-jobs.js';
 export { printersRouter } from './printers.js';
+export { printAlertsRouter } from './print-alerts.js';
+export type { PrintAlertsRouterDeps } from './print-alerts.js';
 export type { PrintersRouterDeps } from './printers.js';
 export { auditLogsRouter } from './audit-logs.js';
 export type { AuditLogsRouterDeps } from './audit-logs.js';

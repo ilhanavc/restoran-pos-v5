@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — basılamayan mutfak fişi uyarısı, sunucu tarafı (ADR-004 Amd15 PR-2, 2026-12-01)
+
+Yeni `/print-alerts` uçları (yalnız yönetici + kasiyer): `GET` son 24 saatte son kez düşmüş, henüz "Gördüm" denmemiş fırın/ızgara fişlerini (iptal fişleri dahil) sipariş no + masa/bölge ile en yeni önce listeler — müşteri bilgisi ve fiş içeriği yanıtta yok; `POST /acknowledge` yalnız gönderilen fişleri kapatır, tekrar basış zararsız; `POST /:jobId/reprint` aynı fiş içeriğiyle tek yeni iş açar, çift tıklama ya da iki kasiyer aynı anda bassa da tek fiş çıkar (kullanıcı başına dakikada 30). Ajan bir mutfak fişini son kez "basamadım" dediğinde, "Gördüm" ve "Tekrar bas" sonrasında kasa/müdür ekranlarına `print_alerts.changed` haberi gider. Ekrandaki şerit PR-3'te gelir.
+
 ### Mimari — ADR-004 Amendment 15 basılamayan mutfak fişi uyarısı **Accepted** (2026-12-01)
 
 Prod ölçümü: 14 günde 94 mutfak fişi FIRIN yazıcısına ulaşılamadığı (`TCP timeout`) için 3 denemeden sonra `cancelled` oldu ve kayıp **sessizdi**. Karar: fırın + ızgara fişi son kez düşünce kasa/müdür ekranında kalıcı tek şerit (sipariş no + masa), **"Tekrar bas"** (aynı fiş içeriğiyle tek yeni iş, çift tıklamaya dayanıklı) ve **"Gördüm"**; additive migration (`acknowledged_at`, `acknowledged_by_user_id`, `reprint_job_id`); realtime haber + açılış/yeniden bağlanma/60 sn yedek yoklama. Yazıcılar sayfasındaki daima 0 gösteren "başarısız iş" sayısı da düzeltilecek. Mobil yok. Kod henüz yazılmadı (PR-1…PR-4).
