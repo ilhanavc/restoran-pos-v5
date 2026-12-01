@@ -22398,7 +22398,7 @@ Sıra: **0 → 1 → 2 → 3 → 4**; **PR-1, ADR-053 PR-1'den önce** (K1.6 sı
 | (k) | Kodda tespit: `audit_logs` force-RLS, INSERT policy'si `tenant_id` NULL'a izin vermez → **işletme açılmadan önceki** olaylar (başvuru, ret) denetim izine yazılamaz, yalnız log'a | `063_rls_audit_logs.sql:114-152` |
 | (l) | Kodda tespit: roller migration'da `NOLOGIN` doğar, giriş + parola ops'ta verilir (`cron_purger` emsali) | `000_init.sql:13-28` |
 | (m) | Kodda tespit: son migration `075` → bu ADR'nin migration'ı **`076`** (implementer koddan yeniden sayar) | `packages/db/migrations/` |
-| (n) | *Doğrulanmamış:* canlı restoranın tablo başına satır sayıları (K9.2 için) ve web uygulamasında kimliksiz rota düzeni → **PR-0** salt-okuma | — |
+| (n) | ~~*Doğrulanmamış:* canlı restoranın tablo başına satır sayıları (K9.2 için) ve web uygulamasında kimliksiz rota düzeni → **PR-0** salt-okuma~~ ✅ **PR-0 (2026-12-01):** satır sayıları ölçüldü → K7 tablosu · kimliksiz rotalar `apps/web/src/router.tsx` `routes` dizisinde `ProtectedRoute` DIŞINDA tek satır (`/login`, `/privacy` emsali) → `/kayit`, `/kayit/dogrula` aynı düzende · `rotate-agent-key.ts` hiç anahtarı olmayan işletmede **çalıştırılarak** denendi (yerel `pos_test`): `keysBefore 0 → affectedKeyCount 0, tek canlı pk2_ anahtar` → K10 ilk-anahtar yolu düzeltme istemez (PR-6'da ek iş yok) · sıradaki migration **076** | — |
 
 ### Kapsam kapısı (ADR-046 K4)
 
@@ -22480,11 +22480,13 @@ Sıra: **0 → 1 → 2 → 3 → 4**; **PR-1, ADR-053 PR-1'den önce** (K1.6 sı
 
    | Tablo | Deneme sınırı | Aşımda |
    |---|---|---|
-   | Müşteri (`customers`) | 5.000 | 403 `TRIAL_QUOTA_EXCEEDED` (yalnız ekleme/içe aktarma) |
+   | Müşteri (`customers`) | ~~5.000~~ → **5.500** | 403 `TRIAL_QUOTA_EXCEEDED` (yalnız ekleme/içe aktarma) |
    | Ürün (`products`) | 1.000 | 403 aynı |
    | Kullanıcı (`users`) | 30 | 403 aynı |
-   | Masa (`tables`) | 150 | 403 aynı |
-   | Sipariş (15 gün) | 15.000 | **yalnız alarm** (Sentry) |
+   | Masa (`tables`) | ~~150~~ → **200** | 403 aynı |
+   | Sipariş (15 gün) | ~~15.000~~ → **3.500** | **yalnız alarm** (Sentry) |
+
+   > 📏 **PR-0 ölçümü (2026-12-01, prod salt-okuma, `dilan-pide`, veri 2026-07-04'ten beri):** müşteri **1.746** (×3 = 5.238 → **5.500**) · ürün **98** (×3 = 294 → alt taban **1.000**) · kullanıcı **6** (×3 = 18 → alt taban **30**) · masa **60** (×3 = **180** → **200**; taslaktaki 150 canlı restoranın 3 katının ALTINDAYDI) · kategori 10 · sipariş toplam 4.999, en yoğun 15 gün **1.075** (×3 = 3.225 → alarm **3.500**; taslaktaki 15.000 hiç çalmazdı), en yoğun gün 94. Sayılar artık ölçülmüş — "Doğrulanmamış" kalktı.
 
 3. **Uygulama:** sert sınırlar tek yardımcıyla (`assertTrialQuota(trx, tenantId, kind)`, aynı transaction'da `count(*)`, yalnız `trial`) beş ekleme ucunda; uç listesi `TRIAL_QUOTA_ROUTES` eşitlik testiyle kilitli (ADR-053 `LOCKED_WRITE_ALLOWLIST` deseni — unutulan uç KIRMIZI). Sipariş alarmı ADR-053 süpürmesine **günlük tek sayım** olarak eklenir (ölçüm noktası K9.2'nin önerdiği yer). `active`/`complimentary` sınırsız. Ürün sahibi ops betiğiyle deneme hesabını `active` yapınca sınır kalkar.
 
