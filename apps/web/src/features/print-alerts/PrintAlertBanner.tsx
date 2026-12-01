@@ -32,9 +32,11 @@ export function PrintAlertBanner() {
   const hiddenCount = alerts.length - PRINT_ALERT_VISIBLE_ROWS;
   const visible = isExpanded ? alerts : alerts.slice(0, PRINT_ALERT_VISIBLE_ROWS);
 
+  // Only the rows actually on screen: folded rows the cashier never saw stay
+  // open and move up (K4 — "yalnız istemcinin gördüğü id'ler").
   const handleAcknowledge = (): void => {
     acknowledge.mutate(
-      alerts.map((alert) => alert.jobId),
+      visible.map((alert) => alert.jobId),
       { onError: (err) => toast.error(getErrorMessage(err)) },
     );
   };
@@ -59,7 +61,8 @@ export function PrintAlertBanner() {
           {t('printAlert.acknowledge')}
         </button>
       </div>
-      <ul className="mt-2 space-y-1 pl-8">
+      {/* Bounded so an expanded list (up to 50 rows) never pushes order entry off screen. */}
+      <ul className="mt-2 max-h-[40vh] space-y-2 overflow-y-auto pl-8">
         {visible.map((alert) => (
           <PrintAlertRow key={alert.jobId} alert={alert} />
         ))}
@@ -109,6 +112,9 @@ function PrintAlertRow({ alert }: { alert: PrintAlertDto }) {
           <p className="text-[13px] text-red-700">{t('printAlert.reprintFailedAgain')}</p>
         )}
       </div>
+      {!alert.reprintable && (
+        <p className="shrink-0 text-red-700">{t('printAlert.orderCancelled')}</p>
+      )}
       {alert.reprintable && (
         <button
           type="button"
@@ -123,7 +129,7 @@ function PrintAlertRow({ alert }: { alert: PrintAlertDto }) {
   );
 }
 
-/** "Masa 5 (Bahçe)" for dine-in, "Paket" for takeaway/delivery, nothing if unknown. */
+/** "Masa 5 (Bahçe)" for dine-in (the snapshot already holds the full table name), "Paket" for takeaway/delivery, nothing if unknown. */
 function placeLabel(alert: PrintAlertDto, t: TFunction): string | null {
   if (alert.orderType === 'takeaway' || alert.orderType === 'delivery') {
     return t('printAlert.takeaway');

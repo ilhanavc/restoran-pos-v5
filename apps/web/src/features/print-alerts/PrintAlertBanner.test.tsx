@@ -242,6 +242,7 @@ describe('PrintAlertBanner — rows', () => {
 
     const rows = Array.from(container.querySelectorAll('li'));
     expect(rows[0]?.querySelector('button')).toBeNull();
+    expect(rows[0]?.textContent).toContain(t('printAlert.orderCancelled'));
     expect(rows[1]?.querySelector('button')?.textContent).toBe(t('printAlert.reprint'));
   });
 
@@ -259,7 +260,7 @@ describe('PrintAlertBanner — rows', () => {
 });
 
 describe('PrintAlertBanner — actions', () => {
-  it('"Gördüm" sends exactly the listed ids (folded ones included), once on a double click', async () => {
+  it('"Gördüm" sends only the rows on screen (folded ones stay open), once on a double click', async () => {
     const alerts = [buildAlert(), buildAlert(), buildAlert(), buildAlert()];
     respond(alerts);
     let resolvePost: (value: unknown) => void = () => undefined;
@@ -275,19 +276,17 @@ describe('PrintAlertBanner — actions', () => {
     await flush(1);
 
     expect(apiPost).toHaveBeenCalledTimes(1);
-    expect(apiPost).toHaveBeenCalledWith('/print-alerts/acknowledge', {
-      jobIds: alerts.map((alert) => alert.jobId),
-    });
+    const shown = alerts.slice(0, 3).map((alert) => alert.jobId);
+    expect(apiPost).toHaveBeenCalledWith('/print-alerts/acknowledge', { jobIds: shown });
 
-    respond([]);
+    // The folded 4th alert was never seen: it stays and moves up.
+    respond(alerts.slice(3));
     await act(async () => {
-      resolvePost({
-        data: { data: { acknowledgedJobIds: alerts.map((a) => a.jobId) } },
-      });
+      resolvePost({ data: { data: { acknowledgedJobIds: shown } } });
       await Promise.resolve();
     });
     await flush();
-    expect(container.innerHTML).toBe('');
+    expect(container.querySelectorAll('li')).toHaveLength(1);
   });
 
   it('"Tekrar bas" posts the row job id, shows "Basılıyor…" while pending, toasts on success', async () => {
