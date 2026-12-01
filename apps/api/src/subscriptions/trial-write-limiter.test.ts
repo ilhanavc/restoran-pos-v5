@@ -37,6 +37,9 @@ describe('authenticate() trial write quota', () => {
   app.post('/w', authenticate(SECRET), (_req, res) => {
     res.sendStatus(201);
   });
+  app.post('/kvkk', authenticate(SECRET, { allowWhenLocked: true }), (_req, res) => {
+    res.sendStatus(204);
+  });
   app.get('/r', authenticate(SECRET), (_req, res) => {
     res.sendStatus(200);
   });
@@ -78,6 +81,12 @@ describe('authenticate() trial write quota', () => {
     expect(over.status).toBe(429);
     expect(over.body.error.code).toBe(TRIAL_RATE_LIMITED_ERROR_CODE);
     expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('allowWhenLocked writes share the same quota (deliberate, ADR-053 K9.1 amendment)', async () => {
+    await writes(TRIAL, TRIAL_WRITES_PER_MINUTE);
+    const kvkk = await request(app).post('/kvkk').set('Authorization', auth(TRIAL)).send({});
+    expect(kvkk.status).toBe(429);
   });
 
   it('reads are never counted or limited', async () => {
