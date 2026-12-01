@@ -416,6 +416,14 @@ export interface Pgmigrations {
 
 export interface PrintJobs {
   /**
+   * ADR-004 Amendment 15: basılamayan iş uyarısının kapatıldığı an ("Gördüm" ya da "Tekrar bas"). NULL = uyarı açık (yalnız status=cancelled işler için anlamlı).
+   */
+  acknowledged_at: Timestamp | null;
+  /**
+   * ADR-004 Amendment 15: uyarıyı kapatan kullanıcı. Kullanıcı silinirse NULL olur, acknowledged_at korunur (all-or-none CHECK bilinçli olarak YOK).
+   */
+  acknowledged_by_user_id: string | null;
+  /**
    * ADR-004 Amendment 1: print job deneme sayacı. printing→failed transition'ında +1; queued→printing ve printing→success değişmez. CHECK 0..100 (sonsuz retry guard).
    */
   attempts: Generated<number>;
@@ -426,6 +434,10 @@ export interface PrintJobs {
    */
   last_error: string | null;
   payload: Generated<Json>;
+  /**
+   * ADR-004 Amendment 15: bu iş için "Tekrar bas" ile açılan yeni işin id'si; idempotensi anahtarı (dolu ise ikinci tekrar bas yeni iş açmaz).
+   */
+  reprint_job_id: string | null;
   /**
    * ADR-004 Amendment 3: retry backoff zamanı. printing→retry transition'ında now()+10s*2^(attempts-1); claim sorgusu retry_at<=now() olunca job'u yeniden printing alır (lazy requeue). queued ve terminal (success/cancelled) durumda NULL.
    */
