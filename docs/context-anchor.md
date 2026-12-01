@@ -16,6 +16,18 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ## 2. Şimdi neredeyiz
 
+**Session 156 (2026-11-30 → 2026-12-01) — ✅ ADR-053 PR-2 #859 · PR-3 #861 · PR-4 #862 birleşti · 🔄 PR-4b #863 açık (deneme yazma kotası) · ⏳ HİÇBİRİ canlıda değil — gece yayını bekliyor.**
+
+> ### ⏸️ 1 Aralık sabahı burada DURDUK — sıradaki: GECE YAYINI (+ #863 birleşirse)
+>
+> 🔜 **main'de olup prod'da OLMAYANLAR (gece 03:00–06:00, oturum otomatik kipte DEĞİL; 04:00–04:30 unattended-upgrades'ten kaçın):** #852 mig 074 (`app_tenant` `tenants`'ta yalnız SELECT) · #854 bootstrap yalnız migrator + M6 · #856 paket "Öde + Yazdır" paket fişi · #857 paket kartı/başlık çizgisi · #858 mig 075 `tenant_subscriptions` · **#859** abonelik kapısı (`authenticate()` + 30 sn önbellek + `GET /subscription`) · **#861** saatlik süpürme (`cron/subscription-sweep.ts`) · **#862** ops betiği (`scripts/subscription.ts`, `bootstrap --subscription` zorunlu) · (+**#863** deneme kotası birleşirse). Migration'lar 074 + 075 aynı gece.
+> ✅ **Kabul kontrolleri (yayından hemen sonra, gece beklenmez):** log'da `[api] M6 OK` · `deploy.md` 3a yetki sorgusu (`app_tenant` `tenants`: yalnız SELECT) · `tenant_subscriptions`'ta iki satır, ikisi `complimentary` · log'da `[subscription-sweep] scheduled` · `scripts/subscription-sweep-once.ts --dry-run` → aday listesi **boş** (`deploy.md` §13.4) · `scripts/subscription.ts status --tenant-id <canlı>` → `complimentary`, `liveTenant: true` · ilk paket "Öde + Yazdır" paket fişi basar.
+> 🔎 **Bu oturumun bulguları (güvenlik incelemeleri, hepsi PR içinde kapatıldı):** takılan önbellek tazelemesi sessizdi → 10 sn'de alarm (havuzda zaman aşımı YOK, sorgu bırakılmaz) · `{…}`/büyük harf/tiresiz `TENANT_ID` iki canlı-işletme kemerini kaçırıyordu → `tenantIdKey()` · ops betiğinde yanlış yazılmış `--dry-run` **gerçek yazıyordu** → bayrak allowlist'i · tireli IBAN geçiyordu → ayraç silme + mod-97 (yalnız biçim kuralı sıradan dekont no'yu reddediyordu) · `--until` üst sınırı yoktu → 400 gün.
+> 📏 **K9.1 ölçümü (prod salt-okur, 1 Ara):** canlı restoranın en yoğun dakikası 10 yazma (15 gün nginx) → deneme kotası 50/dk.
+> 🗂️ **Sırada:** ADR-053 PR-5 web abonelik şeridi + `SUBSCRIPTION_LOCKED`/`TRIAL_RATE_LIMITED` Türkçe metinleri (web + mobil) · sonra Katman 3'ün sıradaki kalemi **self-servis kayıt (S1)** — kendi ADR'si; K9.1 canlıda olmadan internete açılmaz.
+> ⏳ **[USER] bekleyen:** S155 listesi aynen (dükkân PC temizliği · ADR-052 PR-5 ≥ 5 Ara · UptimeRobot · IONOS · ADR-048 · F03/F04 · ADR-054 kontrol satırları).
+> 🔎 **Ders:** yerel PostgreSQL servissiz; makine uyuyunca kapanır → test dosyası "bağlantı reddedildi" ile **tamamen atlanır**, özet satırı yine "passed" sayısı gösterir — `Test Files` satırındaki `failed`'ı oku ([[feedback_test_output_grep_hides_file_failure]]).
+
 **Session 155 (2026-11-26 → 2026-11-30) — 🚀 servis içi yayın (26 Kas 17:18) · 🏁 ADR-052 Caller ID tenant anahtarı CANLIDA (K7 C) · ✅ ADR-053 abonelik + ✅ ADR-054 en az yetki Accepted · PR-1'ler main'de, canlıda DEĞİL · 🔜 ADR-053 PR-2 #859 AÇIK.**
 
 > ### ⏸️ 30 Kasım akşamı burada DURDUK — sıradaki: #859 incele/birleştir + GECE YAYINI
