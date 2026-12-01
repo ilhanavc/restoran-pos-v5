@@ -16,9 +16,17 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ## 2. Şimdi neredeyiz
 
-**Session 156 (2026-11-30 → 2026-12-01) — ✅ ADR-053 PR-2 #859 · PR-3 #861 · PR-4 #862 birleşti · PR-4b #863 (deneme yazma kotası) birleşti · 🚀 HEPSİ CANLIDA (1 Ara 08:03 TR, servis-içi) · ✅ PR-5 #867 web şeridi + 🚀 2. yayın 09:38 · 🛠️ #866 Claude Code yapılandırması.**
+**Session 156 (2026-11-30 → 2026-12-01) — ✅ ADR-053 PR-2 #859 · PR-3 #861 · PR-4 #862 birleşti · PR-4b #863 (deneme yazma kotası) birleşti · 🚀 HEPSİ CANLIDA (1 Ara 08:03 TR, servis-içi) · ✅ PR-5 #867 web şeridi + 🚀 2. yayın 09:38 · 🛠️ #866 Claude Code yapılandırması · ✅ PR-5b #869 mobil uyarı (OTA YOK) · ✅ ADR-055 S1 kayıt **Accepted** (#870) + PR-0 ölçüm · 📝 ADR-056 S2 e-posta **Proposed** (6 soru).**
 
-> ### ⏸️ 1 Aralık sabahı burada DURDUK — iki yayın yapıldı; sıradaki: ADR-053 PR-5b (mobil hata metni), sonra Katman 3 S1 self-servis kayıt ADR'si
+> ### ⏸️ 1 Aralık öğleden sonra OTURUM KAPANDI — sıradaki (sırayla)
+>
+> 1. 🔴 **Mutfak yazıcısı (S157'nin ilk işi, salt-okumayla başla):** 27 Kas'tan beri her gün mutfak fişlerinin bir kısmı `TCP timeout` ile 3 denemeden sonra `cancelled` (27: 5 · 28: 13 · 29: 8 · 30: 8); **1 Ara'da 5/5 başarısız** (0 başarılı) — `target_agent_id` boş. **Yayından kaynaklanmıyor** (önceki günlerde de var). Hangi istasyon/IP olduğu ölçülmedi (yazıcı tablosunun adı `printers` değil — `\dt` ile bul). Ürün sahibine sor: mutfaktan fiş çıkıyor mu?
+> 2. **ADR-056 (S2 e-posta) soruları S1-S6** ürün sahibine (öneri: Brevo · `bildirim@posta.restoranpos.org`, yanıt destek adresine · DNS'i ürün sahibi Namecheap'te ekler · ücretsiz katman, ~20 €'ya kadar sormadan · deneme bitiyor e-postası 3 gün önce + kilit sabahı · kayıt bildirimi destek adresine) → Accepted → kod.
+> 3. **ADR-055 PR-1** (mig 076: `app_signup` rolü + iki SECURITY DEFINER fonksiyon) — S2'den bağımsız, beklemeden yapılabilir. PR-0 ölçümüyle kota: müşteri 5.500 · ürün 1.000 · kullanıcı 30 · masa 200 · 15 gün sipariş alarmı 3.500.
+> 4. **[USER] Fırat'ın iPhone'u:** Ayarlar → sürüm satırı `0.0.1` ise eski elle kurulum (Ağustos'tan beri donmuş) → App Store'dan "Güncelle/Yükle". Tüm OTA'lar runtime `1.0.0`; son iOS güncellemesi `01a1d9a1…` (14 Kas). Diğer garson telefonlarına da bakılsın.
+> 5. **PR-5b OTA:** önce gerçek cihazda (iOS, sheet açıkken) uyarı görünüyor mu → sonra `eas update --channel production` + `eas channel:view` (docs/ops/mobile-release.md).
+>
+> ✅ **Dükkân açılış kabulü (14:39):** üç ajan taze · yayından sonra 2 paket "Öde + Yazdır" işi, **ikisi de paket fişi** ve `success` → #856 düzeltmesi canlıda doğrulandı.
 >
 > 🚀 **2. YAYIN 1 Ara 09:38 TR** (servis-içi, restoran kapalı: açık adisyon 0, ajan 0): canlı `20261201T063815Z-864a48a` ← `20261201T050325Z-5836a7c`, migration yok, 8 sn. `api.env`'e `SUPPORT_PHONE` / `SUPPORT_EMAIL` eklendi (yedek `api.env.bak-20261201-support`; değerler depoda YOK). Kabul ✅: canlı web paketinde `subscription:locked` · API süreci `SUPPORT_*` okuyor · error log temiz.
 > 🛠️ **#866 (Claude Code yapılandırması, resmi belgelere göre):** `CLAUDE.md` `@import docs/...` geçersizdi → 5 standart dosyası (DoD dahil) **hiç yüklenmiyordu**, artık `@docs/...` · model `opus` takma adı + proje `effortLevel: high` · commit kancası `if: Bash(git commit *)` · kanca yolları `$CLAUDE_PROJECT_DIR` (göreli yol yüzünden `prod-db-guard` alt klasörden koşulan komutlarda **sessizce çalışmıyordu**; `onFailure: block` bunu ortaya çıkardı) · `Read(**/.env)` yasak · `.claude/rules/ui.md` (yalnız web/mobil dosyalarında yüklenir — çalıştığı doğrulandı). `settings.local.json`'dan 83 sır içeren izin kuralı silindi.
