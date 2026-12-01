@@ -308,6 +308,9 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   // (`SUBSCRIPTION_LOCKED_ERROR_CODE`, shared-types). The gate that throws it
   // and the web/mobile Turkish texts arrive with PR-2 / PR-5.
   SUBSCRIPTION_LOCKED: 'error.subscription.locked',
+  // ADR-053 K9.1 — 429 when a TRIAL tenant exceeds its per-minute write quota
+  // (`authenticate()`); Turkish web/mobile text arrives with PR-5, like the above.
+  TRIAL_RATE_LIMITED: 'error.subscription.trialRateLimited',
 };
 
 /**

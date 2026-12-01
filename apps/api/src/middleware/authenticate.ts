@@ -3,6 +3,11 @@ import { SUBSCRIPTION_LOCKED_ERROR_CODE } from '@restoran-pos/shared-types';
 import { verifyAccessToken } from '../auth/jwt';
 import { domainError } from '../errors.js';
 import { subscriptionCache } from '../subscriptions/cache.js';
+import { TRIAL_WRITES_PER_MINUTE, trialWriteLimiter } from '../subscriptions/trial-write-limiter.js';
+import { logger } from '../logger.js';
+
+/** ADR-053 K9.1 — 429 for a trial tenant over its per-minute write quota. */
+export const TRIAL_RATE_LIMITED_ERROR_CODE = 'TRIAL_RATE_LIMITED';
 
 export interface AuthUser {
   userId: string;
@@ -75,6 +80,22 @@ export function authenticate(
     ) {
       next(domainError(SUBSCRIPTION_LOCKED_ERROR_CODE, 403));
       return;
+    }
+    // ADR-053 K9.1 — trial tenants get a per-minute write quota (memory only;
+    // `active`/`complimentary`/live tenant never counted).
+    if (!READ_METHODS.has(req.method) && subscriptionCache.isTrial(user.tenantId)) {
+      const decision = trialWriteLimiter.take(user.tenantId);
+      if (decision !== 'allowed') {
+        if (decision === 'limited_first') {
+          logger.warn(
+            { tenantId: user.tenantId, limit: TRIAL_WRITES_PER_MINUTE },
+            '[subscription] Deneme işletmesi dakikalık yazma kotasını aştı (ADR-053 K9.1)',
+          );
+        }
+        res.setHeader('Retry-After', String(trialWriteLimiter.retryAfterSeconds(user.tenantId)));
+        next(domainError(TRIAL_RATE_LIMITED_ERROR_CODE, 429));
+        return;
+      }
     }
     next();
   };
