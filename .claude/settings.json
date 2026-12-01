@@ -71,12 +71,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/prod-db-guard.cjs",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/prod-db-guard.cjs\"",
             "onFailure": "block"
           },
           {
             "type": "command",
-            "command": "node .claude/hooks/migration-guard-reminder.cjs"
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/migration-guard-reminder.cjs\""
           }
         ]
       }
@@ -87,7 +87,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/ui-review-reminder.cjs"
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/ui-review-reminder.cjs\""
           }
         ]
       }
