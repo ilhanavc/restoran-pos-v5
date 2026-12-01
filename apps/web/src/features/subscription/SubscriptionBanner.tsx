@@ -28,9 +28,11 @@ export function SubscriptionBanner() {
         <Lock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p>{t('subscription.banner.locked')}</p>
-          {contact !== '' && (
-            <p className="mt-1 text-[13px] text-red-700">{t('subscription.banner.contact', { contact })}</p>
-          )}
+          <p className="mt-1 text-[13px] text-red-700">
+            {contact !== ''
+              ? t('subscription.banner.contact', { contact })
+              : t('subscription.banner.contactFallback')}
+          </p>
         </div>
       </div>
     );

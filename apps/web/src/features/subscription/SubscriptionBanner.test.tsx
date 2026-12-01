@@ -120,13 +120,13 @@ describe('SubscriptionBanner', () => {
     expect(container.querySelector('button')).toBeNull();
   });
 
-  it('locked without server contact config → no contact line', async () => {
+  it('locked without server contact config → a fallback line still says whom to contact', async () => {
     respond(sub({ status: 'locked' }), null);
     render();
     await flush();
 
     expect(container.textContent).toContain(t('subscription.banner.locked'));
-    expect(container.textContent).not.toContain(t('subscription.banner.contact', { contact: '' }).trim());
+    expect(container.textContent).toContain(t('subscription.banner.contactFallback'));
   });
 
   it('trial ending (2 days) → status banner with the count; the close button hides it', async () => {

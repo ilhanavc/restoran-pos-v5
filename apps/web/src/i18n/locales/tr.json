@@ -1455,8 +1455,8 @@
     "INVALID_DATE_RANGE": "Başlangıç tarihi bitiş tarihinden sonra olamaz.",
     "REPORT_TOO_LARGE": "Kayıt sayısı çok yüksek. Lütfen tarih aralığını daraltıp tekrar deneyin.",
     "_unknown": "Beklenmeyen hata oluştu",
-    "SUBSCRIPTION_LOCKED": "Hesap kilitli — bu işlem yapılamıyor.",
-    "TRIAL_RATE_LIMITED": "Deneme hesabında kısa sürede çok fazla işlem yapıldı. Bir dakika sonra tekrar deneyin."
+    "SUBSCRIPTION_LOCKED": "Hesap kilitli — yeni işlem için ödeme gerekiyor.",
+    "TRIAL_RATE_LIMITED": "Deneme sürümünde işlem sınırına ulaşıldı. Bir dakika sonra tekrar deneyin."
   },
   "caller": {
     "incomingCall": "Gelen Arama",
@@ -2035,11 +2035,12 @@
   },
   "subscription": {
     "banner": {
-      "trialEnding": "Deneme sürenizin bitmesine {{daysLeft}} gün kaldı.",
-      "lockTonight": "Deneme süreniz bitti. Hesabınız bu gece servis bittikten sonra kilitlenecek.",
-      "locked": "Hesabınız kilitli. Geçmiş siparişlere ve raporlara bakabilir, verinizi indirebilirsiniz. Yeni sipariş açmak için ödeme gerekiyor.",
-      "contact": "Ödeme ve hesabı açmak için: {{contact}}",
-      "close": "Uyarıyı kapat"
+      "trialEnding": "Deneme süreniz {{daysLeft}} gün sonra bitiyor.",
+      "lockTonight": "Deneme süreniz bitti. Hesap bu gece servis sonunda kilitlenecek.",
+      "locked": "Hesap kilitli. Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilirsiniz. Yeni sipariş için ödeme gerekiyor.",
+      "contact": "Ödeme için: {{contact}}",
+      "close": "Kapat",
+      "contactFallback": "Ödeme için yazılım sağlayıcınızla iletişime geçin."
     }
   }
 }
