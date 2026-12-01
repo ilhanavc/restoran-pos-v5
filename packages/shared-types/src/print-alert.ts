@@ -44,6 +44,12 @@ export const PrintAlertDtoSchema = z.object({
   failedAt: z.string().datetime(),
   lastError: z.string().nullable(),
   reprintOf: z.string().uuid().nullable(),
+  /**
+   * `false` when the order was cancelled after this ordinary ticket was lost:
+   * printing it now would cook a cancelled order (product owner, 2026-12-01).
+   * Cancel tickets stay reprintable — losing one is what causes the waste.
+   */
+  reprintable: z.boolean(),
 });
 export type PrintAlertDto = z.infer<typeof PrintAlertDtoSchema>;
 

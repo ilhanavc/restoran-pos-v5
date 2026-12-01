@@ -270,6 +270,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
             failedAt: expect.any(String) as string,
             lastError: 'TCP timeout',
             reprintOf: null,
+            reprintable: true,
           },
         ]);
         // K4 — no ticket bytes on the wire.
@@ -530,6 +531,36 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           .where('tenant_id', '=', TENANT_A)
           .executeTakeFirstOrThrow();
         expect(Number(count.n)).toBe(3);
+      });
+
+      it('refuses the ordinary ticket of a since-cancelled order but still reprints its cancel ticket', async () => {
+        const orderTicket = await insertJob();
+        const cancelTicket = await insertJob({
+          meta: { orderId: ORDER_A, orderNo: 17, variant: 'order-cancel' },
+        });
+        await ctx.db!.updateTable('orders').set({ status: 'cancelled' }).where('id', '=', ORDER_A).execute();
+        try {
+          const list = await listAlerts(adminA());
+          const byId = new Map<string, { reprintable: boolean }>(
+            list.body.data.alerts.map((a: { jobId: string; reprintable: boolean }) => [a.jobId, a]),
+          );
+          expect(byId.get(orderTicket)?.reprintable).toBe(false);
+          expect(byId.get(cancelTicket)?.reprintable).toBe(true);
+
+          const refused = await request(ctx.app!)
+            .post(`/print-alerts/${orderTicket}/reprint`)
+            .set('Authorization', adminA());
+          expect(refused.status).toBe(409);
+          expect(refused.body.error.code).toBe('PRINT_ALERT_NOT_REPRINTABLE');
+
+          const allowed = await request(ctx.app!)
+            .post(`/print-alerts/${cancelTicket}/reprint`)
+            .set('Authorization', adminA());
+          expect(allowed.status).toBe(200);
+          expect(allowed.body.data.created).toBe(true);
+        } finally {
+          await ctx.db!.updateTable('orders').set({ status: 'open' }).where('id', '=', ORDER_A).execute();
+        }
       });
 
       it("returns 404 for another tenant's job or an unknown id and creates nothing", async () => {

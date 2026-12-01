@@ -61,6 +61,7 @@ interface AlertRow {
   last_error: string | null;
   order_no: number | null;
   order_type: string | null;
+  order_status: string | null;
   table_code_snapshot: string | null;
   area_name_snapshot: string | null;
 }
@@ -70,6 +71,7 @@ interface ReprintLockRow {
   kind: string | null;
   has_bytes: boolean;
   within_window: boolean;
+  is_cancelled_order_ticket: boolean;
   reprint_job_id: string | null;
 }
 
@@ -127,11 +129,12 @@ export function printAlertsRouter(deps: PrintAlertsRouterDeps): ExpressRouter {
                    pj.last_error,
                    o.order_no,
                    o.order_type,
+                   o.status::text AS order_status,
                    o.table_code_snapshot,
                    o.area_name_snapshot
             FROM print_jobs pj
             LEFT JOIN LATERAL (
-              SELECT order_no, order_type, table_code_snapshot, area_name_snapshot
+              SELECT order_no, order_type, status, table_code_snapshot, area_name_snapshot
               FROM orders
               WHERE orders.tenant_id = pj.tenant_id
                 AND orders.id = CASE
@@ -249,10 +252,23 @@ export function printAlertsRouter(deps: PrintAlertsRouterDeps): ExpressRouter {
                    -- created_at, not updated_at: acknowledging bumps updated_at
                    -- (trigger) and must not extend the reprint window.
                    created_at > now() - interval '24 hours' AS within_window,
+                   -- Product owner (2026-12-01): an ordinary ticket of an order
+                   -- cancelled meanwhile must not be printed (it would be cooked).
+                   -- Cancel tickets (meta.variant item-cancel/order-cancel) stay
+                   -- reprintable.
+                   (
+                     COALESCE(payload->'meta'->>'variant', 'order') = 'order'
+                     AND EXISTS (
+                       SELECT 1 FROM orders o
+                       WHERE o.tenant_id = print_jobs.tenant_id
+                         AND o.status = 'cancelled'
+                         AND o.id::text = payload->'meta'->>'orderId'
+                     )
+                   ) AS is_cancelled_order_ticket,
                    reprint_job_id
             FROM print_jobs
             WHERE id = ${oldJobId} AND tenant_id = ${tenantId}
-            FOR UPDATE
+            FOR UPDATE OF print_jobs
           `.execute(trx);
           const row = locked.rows[0];
           if (row === undefined) {
@@ -265,7 +281,8 @@ export function printAlertsRouter(deps: PrintAlertsRouterDeps): ExpressRouter {
             row.status !== 'cancelled' ||
             !isKitchenStation(row.kind) ||
             !row.has_bytes ||
-            !row.within_window
+            !row.within_window ||
+            row.is_cancelled_order_ticket
           ) {
             throw domainError(PRINT_ALERT_NOT_REPRINTABLE_ERROR_CODE, 409);
           }
@@ -329,6 +346,8 @@ function rowToAlertDto(row: AlertRow): PrintAlertDto | null {
     failedAt: row.updated_at.toISOString(),
     lastError: row.last_error,
     reprintOf: meta.reprintOf,
+    // Mirrors the reprint guard (`is_cancelled_order_ticket`).
+    reprintable: !(meta.variant === 'order' && row.order_status === 'cancelled'),
   };
 }
 
