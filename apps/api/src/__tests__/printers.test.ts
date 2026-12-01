@@ -356,7 +356,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         lastSeenAt: new Date(),
       });
       await insertJob('grill', 'queued');
-      await insertJob('grill', 'failed');
+      await insertJob('grill', 'cancelled');
       await insertCategory({ kitchenPrint: true, printStation: 'grill' });
       await insertCategory({ kitchenPrint: true, printStation: 'grill' });
 
@@ -367,6 +367,39 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(printer.assignedCategoryCount).toBe(2);
       expect(printer.queueDepths).toEqual([
         { kind: 'grill', queued: 1, failed: 1 },
+      ]);
+    });
+
+    it('failed kovası = son 24 saatte cancelled olan işler (ADR-004 Amd15 PR-4)', async () => {
+      // API hiçbir işi `failed`'a geçirmez (sonuç ucu retry/cancelled yazar);
+      // çip `failed` saydığı sürece daima 0 kalıyordu. Kayıp iş = cancelled.
+      const kitchenId = await insertAgent({
+        declaredKinds: ['kitchen'],
+        lastSeenAt: new Date(),
+      });
+      await insertJob('kitchen', 'cancelled');
+      await insertJob('kitchen', 'cancelled');
+      await insertJob('kitchen', 'retry');
+      // 24 saatten eski iptal: sayılmaz (dünkü kayıp bugünün sinyali değil).
+      await ctx.db!
+        .insertInto('print_jobs')
+        .values({
+          id: randomUUID(),
+          tenant_id: TENANT_ID,
+          status: 'cancelled',
+          payload: { kind: 'kitchen' },
+          updated_at: new Date(Date.now() - 25 * 60 * 60_000),
+        })
+        .execute();
+      // Başarılı iş hiçbir kovaya girmez.
+      await insertJob('kitchen', 'success');
+
+      const res = await getPrinters(ctx.adminToken!);
+      const printer = res.body.data.printers.find(
+        (p: { id: string }) => p.id === kitchenId,
+      );
+      expect(printer.queueDepths).toEqual([
+        { kind: 'kitchen', queued: 1, failed: 2 },
       ]);
     });
 
@@ -382,6 +415,19 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
 
       const res = await getPrinters(ctx.adminToken!);
       expect(res.body.data.orphanKinds).toContain('grill');
+    });
+
+    it('yetim kuyruk YOK: yalnız iptal (cancelled) grill işi + çevrimiçi grill yazıcı YOK', async () => {
+      // Amd15 PR-4: failed kovası artık cancelled sayıyor; terminal iş bekleyen
+      // iş değildir → yetim şeridini yakmamalı.
+      await insertAgent({
+        declaredKinds: ['grill'],
+        lastSeenAt: new Date(Date.now() - 10 * 60_000),
+      });
+      await insertJob('grill', 'cancelled');
+
+      const res = await getPrinters(ctx.adminToken!);
+      expect(res.body.data.orphanKinds).not.toContain('grill');
     });
 
     it('yetim kuyruk YOK: grill işi var + çevrimiçi grill yazıcı VAR', async () => {

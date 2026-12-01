@@ -1456,7 +1456,10 @@
     "REPORT_TOO_LARGE": "Kayıt sayısı çok yüksek. Lütfen tarih aralığını daraltıp tekrar deneyin.",
     "_unknown": "Beklenmeyen hata oluştu",
     "SUBSCRIPTION_LOCKED": "Hesap kilitli — yeni işlem için ödeme gerekiyor.",
-    "TRIAL_RATE_LIMITED": "Deneme sürümünde işlem sınırına ulaşıldı. Bir dakika sonra tekrar deneyin."
+    "TRIAL_RATE_LIMITED": "Deneme sürümünde işlem sınırına ulaşıldı. Bir dakika sonra tekrar deneyin.",
+    "PRINT_ALERT_NOT_REPRINTABLE": "Bu fiş tekrar basılamaz. Mutfağa sözlü iletin.",
+    "PRINT_ALERT_RATE_LIMITED": "Çok sık tekrar basıldı. Bir dakika sonra tekrar deneyin.",
+    "PRINT_JOB_NOT_FOUND": "Fiş bulunamadı. Liste güncellendi."
   },
   "caller": {
     "incomingCall": "Gelen Arama",
@@ -2042,5 +2045,25 @@
       "close": "Kapat",
       "contactFallback": "Ödeme için yazılım sağlayıcınızla iletişime geçin."
     }
+  },
+  "printAlert": {
+    "title": "Mutfağa gitmeyen fiş var",
+    "count": "{{jobCount}} fiş",
+    "orderNo": "Sipariş #{{orderNo}}",
+    "table": "Masa {{table}}",
+    "tableWithArea": "Masa {{table}} ({{area}})",
+    "takeaway": "Paket",
+    "station": {
+      "kitchen": "Fırın",
+      "grill": "Izgara"
+    },
+    "cancelTicket": "İptal fişi",
+    "reprint": "Tekrar bas",
+    "reprinting": "Basılıyor…",
+    "reprintSent": "Fiş yeniden yazıcıya gönderildi",
+    "reprintFailedAgain": "Tekrar basıldı, yine basılamadı",
+    "acknowledge": "Gördüm",
+    "more": "+{{jobCount}} daha",
+    "less": "Daha az göster"
   }
 }
