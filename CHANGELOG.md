@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Mimari — ADR-004 Amendment 15 basılamayan mutfak fişi uyarısı **Accepted** (2026-12-01)
+
+Prod ölçümü: 14 günde 94 mutfak fişi FIRIN yazıcısına ulaşılamadığı (`TCP timeout`) için 3 denemeden sonra `cancelled` oldu ve kayıp **sessizdi**. Karar: fırın + ızgara fişi son kez düşünce kasa/müdür ekranında kalıcı tek şerit (sipariş no + masa), **"Tekrar bas"** (aynı fiş içeriğiyle tek yeni iş, çift tıklamaya dayanıklı) ve **"Gördüm"**; additive migration (`acknowledged_at`, `acknowledged_by_user_id`, `reprint_job_id`); realtime haber + açılış/yeniden bağlanma/60 sn yedek yoklama. Yazıcılar sayfasındaki daima 0 gösteren "başarısız iş" sayısı da düzeltilecek. Mobil yok. Kod henüz yazılmadı (PR-1…PR-4).
+
 ### Mimari — ADR-055 self-servis işletme kaydı (S1) **Accepted** (2026-12-01; ilk etap, rakip incelemesiyle değişebilir)
 
 İki adımlı kayıt (başvuru → e-posta bağlantısı → işletme açılır; işletme + ayar + yönetici + `trial` + onay kaydı tek transaction'da), yazma yolu yalnız `EXECUTE` taşıyan ayrı `app_signup` rolü + iki `SECURITY DEFINER` fonksiyon (ADR-054), işletme kodu sistem üretir, ilk yazıcı anahtarı kayıtta verilmez, deneme veri kotası (K9.2) taslağı, kendi sunucumuzda bot koruması, kayıt bayrakla **kapalı** doğar — önce davetli pilot, 13 satırlık açılış kapısı. S2 e-posta doğrulama ön koşul (e-posta altyapısı bugün yok). Ürün sahibi 8 soruyu önerilerle kabul etti (değişebilir).

@@ -14271,6 +14271,116 @@ Kullanıcı: "canlıda 8 numaraya son girilen siparişin fişleri çıkmış mı
 
 ---
 
+## ADR-004 Amendment 15 — Basılamayan mutfak fişi uyarısı: kasa/müdür ekranında kalıcı şerit + "Tekrar bas" + "Gördüm"
+
+- **Durum**: **Accepted** (2026-12-01, ürün sahibi onayı — S157)
+- **Tarih**: 2026-12-01 (Session 157)
+- **İlişki**: **ADR-004 §Amendment 1/3** (3 deneme → `cancelled`; `FAILED_ATTEMPTS_CEILING = 3`, `print-jobs.ts:243`) · **Amd6** (print-once — iş-id bazlı; yeni iş = yeni id) · **Amd13** (`last_error`; K4 "UI yok" kararını **bu amendment daraltır**) · **ADR-032 Amd1** (`kitchen`/`grill` istasyon fişleri, `KITCHEN_STATION_KINDS`) · **ADR-010 §11.3/§11.6** (tek emit yolu, invalidate-only olay deseni) + **DD MIM-8** (yeniden bağlanınca yeniden çek) · **ADR-041** (force-RLS, `withTenant`) · **ADR-047 K5 / ADR-049** (`rollback-compat` etiketi).
+- **Neden amendment (yeni ADR değil):** emsal **Amd3** — *"kapsam kilidi CLAUDE.md §6, ADR-gerekçeli defect fix"*. Yeni özellik değil, mevcut yazdırma kuyruğunun **sessiz arızasının görünür kılınması**. Gerekçe `docs/hci/pos-checklist.md` §1 *"Yazıcı durumu görünür"* ve §9 *"Sessiz hata yasak — kullanıcı bilmeden veri kaybı olmaz"*. **ADR-046 kapısı:** v3'te var mı → yazıcı hatası kullanıcıya bildiriliyordu (davranış; ayrıntı doğrulanmadı); K3'te mi → hayır, ama satılabilir ürünün sağlamlık zemini; "Hedef değil"de mi → **hayır** (e-Fatura/QR/sadakat/çok şube değil); PUSULA sırası → canlı restoranda ölçülmüş veri kaybı = "kendi restoranım hiçbir işin kurbanı olmaz" ilkesi, sıra beklemez.
+
+### Bağlam (prod ölçümü, salt-okuma, 2026-12-01)
+
+- Mutfak fişlerini (`payload.kind='kitchen'`) yalnız **FIRIN** ajanı çekiyor. Ajan çevrimiçi; yazıcısı saatlerce süren bloklarda erişilemiyor (`last_error='TCP timeout'`). 3 deneme (~62 sn) sonra iş `cancelled`.
+- **14 günde 94 iptal iş**; 27 Kas 11:43–17:59 arası mutfak fişlerinin **tamamı** kayboldu; 1 Ara'da 5/5.
+- **Kayıp sessiz.** Dükkânda kimseye söylenmiyor. Mevcut tek sinyaller yönetici Yazıcılar sayfasında (`PrintersPage.tsx`) ve hiçbiri bu durumu yakalamıyor:
+  - **Kodda tespit:** "{{count}} başarısız iş" çipi `status = 'failed'` sayar (`printers.ts:311-315`), ama API'de bir işi `failed`'a geçiren **hiçbir yol yok** — sonuç ucu `failed` raporunu `retry` ya da `cancelled`'a çevirir (`print-jobs.ts:598-607`). Yani çip yapısal olarak **daima 0**; iptal işler oraya hiç düşmez.
+  - Yetim-iş şeridi (`orphanKinds`) yalnız o türü çeken **çevrimiçi ajan yokken** yanar; burada ajan çevrimiçi → hiç yanmaz.
+- Kök neden (yazıcı ağ bağlantısı) bu amendment'ın konusu **değil** — ayrı saha teşhisi. Bu amendment, kök neden ne olursa olsun **kaybın fark edilmesini** garanti eder.
+
+### Ürün sahibi kararları (2026-12-01, yeniden açılmaz)
+
+1. Uyarıyı **kasa/müdür web ekranı** (`apps/web`) görür. Garson mobil uygulaması **sonraki ayrı adım**.
+2. Uyarı **hangi siparişin** (sipariş no + masa/paket) basılmadığını gösterir, **"Tekrar bas"** düğmesi vardır, **biri "Gördüm" diyene kadar kalır**.
+3. Uyarı yalnız iş **nihai olarak `cancelled`** olunca (3 deneme, ~1 dk) çıkar; ilk hatada değil.
+
+### Kararlar
+
+**K1 — Kapsanan fişler: istasyon fişleri (`kitchen` + `grill`), iptal fişleri dahil.** Kapsam `payload->>'kind' IN KITCHEN_STATION_KINDS`. İptal fişi (`enqueue-cancel-job.ts`, `meta.variant`) de aynı türleri kullanır ve dahildir — kaybolan iptal fişi "iptal edilen yemek pişirildi" demektir. **`bill` (adisyon, paket/kurye fişi, test fişi) KAPSAM DIŞI:** kasa fişini kasiyer kendi tetikler ve yazıcının başındadır, basılmaması anında fiziksel olarak fark edilir; mutfak fişinde ise isteyen ile yazıcı farklı odadadır — sessizliğin kaynağı budur. İleride gerekirse aynı mekanizmaya tür eklemek tek satırdır (sorgu filtresi).
+
+**K2 — Uyarı listesi = sorgu, ayrı tablo yok.** Bir uyarı, şu koşulu sağlayan `print_jobs` satırıdır: `status='cancelled'` ∧ tür K1'de ∧ `acknowledged_at IS NULL` ∧ `updated_at > now() - interval '24 hours'`. **24 saat penceresi** iki işi birden görür: (a) yayın anında mevcut 94 eski iptal iş şeride **dökülmez** (backfill/veri güncellemesi gerekmez); (b) dün kaybolmuş bir fişin "Tekrar bas"ı anlamsızdır (yemek çoktan çıktı/çıkmadı). Ayrı `print_alerts` tablosu reddedildi: aynı gerçeğin ikinci kopyası olurdu ve iki kaynak senkron tutulmak zorunda kalırdı.
+
+**K3 — Şema (tek additive migration, numara: birleşme anındaki ilk boş numara — 076 ADR-055 PR-1'e ayrılmış).** `print_jobs`'a üç nullable kolon + bir kısmi indeks:
+- `acknowledged_at timestamptz NULL` — "Gördüm" ya da "Tekrar bas" anı.
+- `acknowledged_by_user_id uuid NULL REFERENCES users(id) ON DELETE SET NULL` — kim kapattı. **"Hepsi dolu ya da hepsi boş" CHECK'i KONMAZ** (kullanıcı silinince SET NULL o CHECK'i kırar — bilinen tuzak).
+- `reprint_job_id uuid NULL REFERENCES print_jobs(id) ON DELETE SET NULL` — bu iş için üretilen yeni işin id'si; idempotensi anahtarı (K5).
+- Kısmi indeks: `(tenant_id, updated_at) WHERE status = 'cancelled' AND acknowledged_at IS NULL`. Tablo 30 günlük retention ile küçük → `CONCURRENTLY` gerekmez (karar db-migration-guard'ın).
+- Etiket beklentisi `-- rollback-compat: additive` (etiketi **db-migration-guard** belirler, ADR-047 K5). Eski sürüm kolonları görmez; geri dönüşte veri kaybı yok. Down yazılmaz (ADR-049).
+- RLS: kolon eklemek mevcut force-RLS politikalarını değiştirmez; tüm yeni sorgular `withTenant` içinde. Ayrı denetim (`audit_logs`) satırı **yazılmaz**: aktör + zaman satırın kendisinde, işlem para/PII/yetki değiştirmiyor; yeni audit olay türü dört dosyalık zincir (shared-types enum + iki uygulama) maliyeti gerekçesiz.
+
+**K4 — Uç noktalar (yeni router `/print-alerts`, kullanıcı JWT'si, rol `admin` + `cashier`).**
+- `GET /print-alerts` → `{ data: { alerts: PrintAlertDto[] } }`, en yeni önce, en çok 50. `PrintAlertDto` = `{ jobId, kind, variant ('order'|'item-cancel'|'order-cancel'), orderId, orderNo, orderType, tableLabel, areaLabel, failedAt, lastError }`. Masa/bölge `meta.orderId` üzerinden `orders.table_code_snapshot` / `area_name_snapshot` join'iyle gelir (meta bugün masa etiketi taşımıyor — **Kodda tespit:** `enqueue-kitchen-job.ts:281-289`). **Müşteri adı/telefonu ve `bytesBase64` yanıta GİRMEZ** (KVKK minimizasyonu; istemcinin bayta ihtiyacı yok). `lastError` yalnız kısa teknik ipucu, UI'da "Gelişmiş" arkasında değil — hiç gösterilmez; destek için DTO'da durur.
+- `POST /print-alerts/acknowledge` body `{ jobIds: uuid[] (1..50) }` → yalnız **istemcinin gördüğü** id'leri kapatır (`UPDATE … WHERE id = ANY($ids) AND acknowledged_at IS NULL`). Arada gelen yeni uyarı bu sayede yanlışlıkla kapanmaz. İkinci basış no-op (200).
+- `POST /print-alerts/:jobId/reprint` → K5. Hız sınırı kullanıcı başına 30/dk (çift tıklama + öfkeli tekrar).
+- Rol: `kitchen` rolü **görmez** — ürün sahibi kararı 1; mutfak KDS'i ayrıca sipariş kalemlerini gösteriyor. `waiter` mobil → sonraki adım.
+
+**K5 — "Tekrar bas" = aynı baytlarla YENİ iş, eski iş kapanır; tek transaction, idempotent.**
+- Tek `withTenant` tx'i: (1) `SELECT … FOR UPDATE` eski satır; `status='cancelled'` ve tür K1'de değilse 409 `PRINT_ALERT_NOT_REPRINTABLE`. (2) `reprint_job_id` **doluysa** yeni iş üretilmez, mevcut `reprint_job_id` 200 ile döner (çift tıklama / iki kasiyer aynı anda → ikinci istek satır kilidinde bekler, sonra dolu görür). (3) Boşsa `print_jobs`'a yeni satır: `status='queued'`, `attempts=0`, aynı `payload.kind`, **aynı `bytesBase64`**, `meta` kopyası + `meta.reprintOf = <eski id>`, eski `target_agent_id` korunur. (4) Eski satıra `reprint_job_id`, `acknowledged_at = now()`, `acknowledged_by_user_id` yazılır → uyarı listeden düşer.
+- **Neden yeniden render değil, aynı bayt:** mutfağın görmesi gereken, sipariş **o anda** gönderilen içeriktir (yalnız o turun kalemleri — S103 kuralı, `enqueue-kitchen-job.ts:69-80`). Yeniden render, sonradan eklenmiş/iptal edilmiş kalemleri karıştırıp **çift pişirme** riski doğurur.
+- **Neden eski işi `queued`'a geri çevirmek değil:** terminal durumu geri açmak durum makinesini (Amd1) ve Amd6 print-once izini bozar; "bu iş bir kez kayboldu" bilgisi silinir.
+- **"ORJİNAL DEĞİL" damgası UYGULANMAZ.** HCI §3'ün damga kuralı *zaten basılmış* fişin ikinci kopyası içindir. `cancelled` = ajan 3 kez "basamadım" dedi (`TCP timeout`) → kâğıt hiç çıkmadı; tekrar bas **ilk fiziksel kopyadır**. Damga ayrıca yeniden render gerektirirdi (raster bayt, Amd9). Kalan dürüst risk: ajan bastı ama "başarısız" raporladı → çift fiş; bu Amd6'nın zaten kabul ettiği yüzeydir ve mutfak için kayıptan ehvendir.
+- **Yazıcı hâlâ kapalıysa:** yeni iş de ~1 dk sonra `cancelled` olur → **yeni bir uyarı satırı** (aynı şeritte). Bu doğru davranış: "tekrar bastım" deyip yine kaybolması sessiz olmamalı. Spam önlemi K6'dadır (tek şerit, satır sayısı), modal yığılmaz. Satırda `meta.reprintOf` doluysa "Tekrar basıldı, yine basılamadı" alt notu gösterilir → kullanıcı döngüde olduğunu anlar ve sözlü iletmeye geçer.
+
+**K6 — Görünüm: AppShell'de tek, kalıcı, kapatılamaz-ama-engellemeyen şerit.**
+- Yer: `AppShell.tsx`, `SubscriptionBanner` emsali (yalnız `admin`/`cashier` oturumunda render). **Modal YOK, odak çalmaz, sipariş girişini engellemez** (yoğun saat).
+- İçerik: başlık *"Mutfağa gitmeyen fiş var"* + adet; her satır: sipariş no · masa (bölge) ya da "Paket" · istasyon (Fırın/Izgara) · iptal fişiyse "İptal fişi" etiketi · saat · **"Tekrar bas"**. 3 satırdan fazlası "+N daha" ile katlanır (açılır). Şerit altında tek **"Gördüm"** (o an listelenen tüm id'ler).
+- Renk kırmızı (hata) + ikon + metin (renk tek ayırt edici değil — WCAG). Animasyon yok. Ses yok (bu amendment'ta; ses ayrı ürün kararı).
+- Metinler i18n: `printAlert.title`, `printAlert.count` (çoğul için `jobCount` adı — i18next `count` tuzağı), `printAlert.station.kitchen|grill`, `printAlert.cancelTicket`, `printAlert.takeaway`, `printAlert.reprint`, `printAlert.reprinting`, `printAlert.reprintFailedAgain`, `printAlert.acknowledge`, `printAlert.more`, `error.PRINT_ALERT_NOT_REPRINTABLE`. Son metinler turkish-ux-reviewer'da kesinleşir.
+
+**K7 — Web uyarıyı nasıl öğrenir: invalidate-only olay + sorgu tek doğru kaynak.**
+- Sunucu, durum `cancelled`'a geçtiği **anda** (`print-jobs.ts` sonuç ucu, UPDATE başarılı ve `nextStatus === 'cancelled'` ve tür K1'de) ve `acknowledge`/`reprint` sonrasında `print_alerts.changed` olayını **`emitToRole` ile `admin` ve `cashier` odalarına** yollar (`tenant:{id}:role:{role}` — mevcut handshake odaları, yeni oda yok). Yük yalnız `{ event_id, tenant_id, emitted_at }`; istemci parse etmez, `['printAlerts']` sorgusunu geçersiz kılar (`tables.changed` emsali). Emit fire-and-forget (ADR-010 Amd K4) — sonuç ucunun ajana dönüşünü asla bozmaz.
+- **Telafi (olay kaybolursa):** (a) şerit mount'unda GET (sonradan açılan ekran görür — kalıcılık DB'de); (b) socket `connect` olayında yeniden çek (MIM-8 deseni); (c) `refetchInterval: 60 sn` emniyet ağı — tek indeksli sorgu, ucuz; bu amendment'ın tüm amacı sessizliği bitirmek olduğu için olay yoluna tek başına güvenilmez; (d) mevcut 15 dk `PeriodicRefresh`.
+- Yeni olay adı shared-types `RealtimeEventName` + `ServerToClientEvents` + zod şemasına eklenir (iki uygulamanın derlemesi — bilinen dalga etkisi; mobil bu olayı dinlemez).
+
+**K8 — Retention.** Uyarı penceresi (24 sa) 30 günlük `purgePrintJobs`'un çok içinde; çakışma yok. `reprint_job_id` FK'si `ON DELETE SET NULL` → eski/yeni iş farklı günlerde silinse de purge kırılmaz (purge `print_jobs`'u kendine referanslı FK ile siler; integration testi bunu kanıtlar).
+
+### Reddedilen alternatifler
+
+- **İlk hatada uyarı** — ürün sahibi reddetti (kısa ağ hıçkırıkları gereksiz alarm üretir; retry zaten iyileştiriyor).
+- **Garson mobil uygulamasında şimdi** — ertelendi (karar 1); mobil OTA + cihaz denemesi döngüsü ayrı iş.
+- **E-posta/SMS/push bildirimi** — kapsam dışı (yeni harici servis, dükkânda anında işe yaramaz).
+- **Modal/diyalog** — yoğun saatte sipariş girişini keser; birden çok fiş modal yığını yapar.
+- **Yalnız polling (olaysız)** — 60 sn gecikme bazen kabul edilir ama mevcut realtime altyapısı bedava; ikisi birlikte.
+- **Ayrı `print_alerts` tablosu** — aynı gerçeğin kopyası (K2).
+- **Eski işi `queued`'a geri al** — durum makinesi + print-once izi bozulur (K5).
+- **Yeniden render ederek bas** — çift pişirme riski (K5).
+- **`kitchen` rolüne de göster** — ürün sahibi kararı kasa/müdür; KDS ayrı yüzey.
+- **`bill` türlerini de kapsa** — kasiyer zaten yazıcının başında (K1).
+
+### Sonuçlar
+
+- (+) Kayıp mutfak fişi en geç ~1 dk + ağ gecikmesiyle kasada görünür; biri "Gördüm" diyene kadar kalır — sessiz kayıp biter.
+- (+) Tek tıkla yeniden basım, çift tıklamaya/iki kasiyere karşı idempotent; yeni şema yalnız additive.
+- (+) Ajan/exe/MSI **değişmez** (cutover sıfır); mobil OTA yok.
+- (−) Yazıcı uzun süre kapalıysa şerit kalabalıklaşır (katlanır liste ile sınırlanır); kök neden (FIRIN yazıcı ağı) ayrıca çözülmeli.
+- (−) Ajan basıp yanlış "başarısız" raporlarsa tekrar bas çift fiş üretebilir (Amd6'nın kabul ettiği yüzey).
+- (−) 60 sn polling her açık kasa sekmesinden dakikada 1 hafif sorgu ekler.
+
+### PR planı (küçük, sıralı)
+
+1. **PR-1 (db):** migration (K3) + codegen. Kapı: **db-migration-guard** (etiket + FK + indeks).
+2. **PR-2 (api + shared-types):** `/print-alerts` router (GET/acknowledge/reprint) + sonuç ucunda emit + `print_alerts.changed` şeması. Kapı: **security-reviewer** (yeni kullanıcı ucu, rol kapısı, PII minimizasyonu, hız sınırı).
+3. **PR-3 (web):** AppShell şeridi + sorgu/olay/yeniden-bağlanma + i18n. Kapı: **hci-reviewer** (önce `docs/hci/exceptions.md` — web fare-öncelikli) + **turkish-ux-reviewer** + i18n-key-checker.
+4. **PR-4 (çip düzeltmesi — ürün sahibi onayladı, S1):** PrintersPage "başarısız iş" çipinin `cancelled`'ı sayması.
+
+### Testler (zorunlu)
+
+- **Integration (api, `app_tenant` rolüyle — prod-sadık RLS):** 3. başarısız rapor → iş `cancelled` + uyarı GET'te görünür + emit yapıldı; `bill` türü uyarıya **girmez**; 24 saatten eski iptal **girmez**; başka tenant'ın uyarısı **görünmez** ve onaylanamaz/basılamaz (404); `acknowledge` yalnız verilen id'leri kapatır; **reprint idempotensi** — paralel iki istek → tek yeni iş, ikisi aynı `reprintJobId`; reprint sonrası yeni iş aynı `bytesBase64` + `meta.reprintOf`; yeni iş de `cancelled` olursa yeni uyarı çıkar; `waiter`/`kitchen` rolü 403; purge eski+yeni işi FK hatasız siler.
+- **Negatif kontrol:** emit'i kaldırınca olay testi kırmızı olmalı (çağrıyı **sil**, `void`'la değil).
+- **Web (Vitest):** şerit yalnız admin/cashier'da; "Gördüm" listelenen id'leri gönderir; çift tıklamada tek istek; socket `connect`'te yeniden çekme.
+- **E2E (Playwright smoke):** seed'de bir `cancelled` mutfak işi → şerit görünür → "Gördüm" → kaybolur.
+
+### Yayın
+
+API + web birlikte, restoran **kapalıyken** (`pos-release deploy`); önce migration. Ajan exe/MSI, mobil OTA **yok**. Yayın sonrası doğrulama: bir sonraki gerçek `cancelled` mutfak işinde kasa ekranında şeridi gör; `SELECT count(*) FROM print_jobs WHERE status='cancelled' AND acknowledged_at IS NULL AND updated_at > now()-interval '24 hours'` (tenant context'iyle) ekranla aynı.
+
+### Ürün sahibi kararı (S1 — kapandı)
+
+- **S1:** PrintersPage'deki "N başarısız iş" çipi bugün daima 0 (kodda tespit, yukarıda). **Karar (2026-12-01): düzeltilir** — PR-4 kapsamda; çip son 24 saatte `cancelled` olan işleri sayar.
+
+<!-- ADR-004 Amendment 15 ACCEPTED (S1 = PR-4 yapılır) (2026-12-01, S157) — BASILAMAYAN MUTFAK FİŞİ UYARISI. Prod: 14 günde 94 cancelled mutfak işi, FIRIN TCP timeout, kayıp SESSİZ. Kodda tespit: PrintersPage "başarısız iş" çipi status='failed' sayıyor ama API hiç 'failed' yazmıyor (retry/cancelled) → daima 0; orphan şeridi ajan çevrimiçiyken yanmaz. KARARLAR: K1 kitchen+grill (iptal fişi dahil), bill HARİÇ. K2 uyarı=sorgu (cancelled ∧ ack NULL ∧ son 24 sa), ayrı tablo yok, backfill yok. K3 additive mig: acknowledged_at, acknowledged_by_user_id (FK SET NULL, all-or-none CHECK YOK), reprint_job_id (self-FK SET NULL) + kısmi indeks; audit_logs YOK. K4 /print-alerts GET/acknowledge(jobIds)/:id/reprint, admin+cashier, PII+bytes yanıtta YOK, 30/dk. K5 tekrar bas = AYNI bayt YENİ iş, FOR UPDATE + reprint_job_id idempotensi, eski iş ack'lenir; ORJİNAL DEĞİL damgası YOK (kâğıt hiç çıkmadı); yine düşerse yeni uyarı + "yine basılamadı" notu. K6 AppShell tek kalıcı şerit, modal yok, katlanır liste, tek Gördüm. K7 print_alerts.changed invalidate-only emitToRole admin+cashier + mount GET + connect refetch + 60 sn polling. K8 retention çakışmaz. PR: db → api → web → çip (S1 onaylandı). -->
+
+---
+
 ## ADR-032 Amendment 1 — Mutfak İstasyon Yönlendirmesi (fırın/ızgara ayrı kağıt fişi; agent render-kontratı DEĞİŞMEZ)
 
 - **Durum**: **Accepted (2026-07-20)** — ürün sahibi İlhan kararı. **Kod S100'de sevk edildi** (PR #405, main `3e706e9`, migration head **048**); **prod'a HENÜZ İNMEDİ** (prod `b335212`) ve **hiçbir kategori ataması yapılmadı** → sahadaki davranış bugün hâlâ tek mutfak hattıdır. Denetim: 6 lens + çürütme süzgeci + eksik-avı (52 bulgu → 20 çürütüldü → 32 kaldı; **1 BLOKER** = exe teslim yolu, K7'ye işlendi). Bulgular K4/K5/K6/K7/K8/K9/K10/K11 metinlerine işlendi; **K13–K16 yeni karar** olarak eklendi. Aynı gün onaylanan üç açık madde: **K1 slug = `grill`** · **K11 gate-fallback = bölünmeyi kapat, cutover devam** · **K9 takvim = kademeli plan**.
