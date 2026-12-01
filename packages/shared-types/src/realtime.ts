@@ -35,7 +35,10 @@ export type RealtimeEventName =
   // Invalidate-only: client payload'ı parse etmez, yalnız katalog query'lerini
   // invalidate eder (admin ürün/kategori değişiklikleri order event üretmez).
   | 'products.changed' // products router CRUD (created/updated/deleted)
-  | 'categories.changed'; // menu router CRUD (created/updated/deleted/products_reordered)
+  | 'categories.changed' // menu router CRUD (created/updated/deleted/products_reordered)
+  // ADR-004 Amendment 15 K7 — lost kitchen ticket alert list changed.
+  // Invalidate-only, admin + cashier role rooms: client refetches ['printAlerts'].
+  | 'print_alerts.changed'; // job → cancelled (K1 kinds), acknowledge, reprint
 
 /**
  * Tüm realtime event payload'larının zorunlu base alanları (ADR-010 §11.2).
@@ -262,6 +265,18 @@ export type CategoriesChangedPayload = z.infer<
   typeof CategoriesChangedPayloadSchema
 >;
 
+/**
+ * ADR-004 Amendment 15 K7 — `print_alerts.changed`: a kitchen-station job just
+ * became `cancelled`, or an alert was acknowledged / reprinted. **Invalidate-
+ * only**: the client does not parse it, it only invalidates `['printAlerts']`
+ * (the `GET /print-alerts` query stays the single source of truth). The payload
+ * is just the ADR-010 §11.2 base meta — nothing about the order travels here.
+ */
+export const PrintAlertsChangedPayloadSchema = RealtimeEventBaseSchema;
+export type PrintAlertsChangedPayload = z.infer<
+  typeof PrintAlertsChangedPayloadSchema
+>;
+
 export interface ServerToClientEvents {
   'system.hello': (payload: SystemHelloPayload) => void;
   'caller.incoming': (payload: IncomingCallEvent) => void;
@@ -283,6 +298,8 @@ export interface ServerToClientEvents {
   // ADR-010 §11.6 Amendment 3 (2026-07-01) — menü admin-CRUD katalog sync.
   'products.changed': (payload: ProductsChangedPayload) => void;
   'categories.changed': (payload: CategoriesChangedPayload) => void;
+  // ADR-004 Amendment 15 K7 — lost kitchen ticket alert (admin + cashier).
+  'print_alerts.changed': (payload: PrintAlertsChangedPayload) => void;
   // Phase 3'te genişleyecek: 'tables.statusChanged', 'payments.recorded', vs.
 }
 

@@ -8,6 +8,7 @@ import {
 } from 'express';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
+import type { Server as IoServer } from 'socket.io';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
@@ -21,11 +22,13 @@ import {
   AgentRegisterRequestSchema,
   JobResultRequestSchema,
   PrintJobKindSchema,
+  isKitchenStation,
   parseAgentVersionParam,
   type PrintJobKind,
 } from '@restoran-pos/shared-types';
 import { AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
 import { requireAgentJwt } from '../middleware/print-agent-auth.js';
+import { emitPrintAlertsChanged } from '../print/print-alerts-emit.js';
 
 /**
  * Print Agent endpoints — ADR-004 §6 Soru #6.
@@ -89,6 +92,11 @@ export interface PrintJobsRouterDeps {
    * Boot guard: `config/tenantResolutionGuard.ts`.
    */
   tenantId: string;
+  /**
+   * ADR-004 Amd15 K7 — Socket.IO server for `print_alerts.changed` when a
+   * kitchen-station job turns `cancelled`. `undefined` → no emit (tests).
+   */
+  io?: IoServer;
 }
 
 const DEFAULT_WAIT_SECONDS = 5;
@@ -640,6 +648,16 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
 
         const updatedRow = updated.rows[0];
         if (updatedRow !== undefined) {
+          // ADR-004 Amd15 K7 — a kitchen-station ticket was just lost for good:
+          // wake the admin/cashier alert strip. Only on THIS transition (the
+          // idempotent repeat above does not re-emit). Fire-and-forget — the
+          // agent's response never depends on it.
+          if (
+            updatedRow.status === 'cancelled' &&
+            isKitchenStation(updatedRow.payload['kind'])
+          ) {
+            emitPrintAlertsChanged(deps.io, tenantId);
+          }
           res.status(200).json({ job: rowToJobDto(updatedRow) });
           return;
         }

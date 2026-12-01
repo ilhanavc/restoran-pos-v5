@@ -305,6 +305,7 @@ const EXEMPT_FILES: readonly string[] = [
   'auth.ts', // rol-dışı: login/refresh (authenticate, authorize yok)
   'print-jobs.ts', // Print Agent JWT (requireAgentJwt, authorize yok)
   'subscription.ts', // ADR-053 K8.1 — admin-only read of the platform subscription state; no matrix action
+  'print-alerts.ts', // ADR-004 Amd15 K4 — admin+cashier lost-ticket alerts; no matrix action (role test in print-alerts.test.ts)
   'index.ts', // root router aggregator
 ];
 
