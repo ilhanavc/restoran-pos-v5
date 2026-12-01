@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — garson uygulamasında kilit/kota uyarısı (ADR-053 PR-5b, 2026-12-01)
+
+Mobilde merkezi hata eşleme olmadığı için ortak `MutationCache.onError`: bir yazma `SUBSCRIPTION_LOCKED` ya da `TRIAL_RATE_LIMITED` ile reddedilirse **telefonun kendi uyarısı** ("Hesap kilitli — İşletmenin aboneliği bittiği için bu işlem yapılamıyor. İşletme yöneticinize haber verin." / "Çok sık işlem — … 1 dakika sonra tekrar deneyin.") çıkar; kod başına 30 sn'de en çok bir kez. Uygulama içi bildirim değil, çünkü o RN Modal'ların arkasında kalıyor; iOS'ta açılış animasyonunu beklemek için kısa gecikmeyle sunulur. Ekranın kendi satır içi hatası yerinde kalır. Garson şerit görmez (ADR K8.3). Yayın: EAS Update (OTA).
+
 ### Eklendi — web abonelik şeridi + kilit/kota hata metinleri (ADR-053 PR-5, 2026-12-01)
 
 Yönetici ekranında ana sütunun üstünde ince şerit (modal değil, servisi kesmez): son 3 gün "Deneme süreniz N gün sonra bitiyor." · süre bittiyse "bu gece servis sonunda kilitlenecek" (ikisi kapatılabilir) · kilitliyse kırmızı, **kapatılamaz** şerit + iletişim satırı. İletişim bilgisi kodda değil, sunucu ayarı `SUPPORT_PHONE` / `SUPPORT_EMAIL` (`GET /subscription` artık `support` da döner); ayar yoksa "yazılım sağlayıcınızla iletişime geçin" yedeği. 403 `SUBSCRIPTION_LOCKED` gelince şerit hemen tazelenir; ekranlar `error.SUBSCRIPTION_LOCKED` / `error.TRIAL_RATE_LIMITED` Türkçe metinlerini mevcut hata yolundan gösterir. Sayfa içeriği şeridin altında kalan yüksekliğe sığar, gerekirse kayar (1366×768'de doğrulandı; sipariş ekranı iskeletin dışında, şerit orada yok). Mobil metinler PR-5b'de.

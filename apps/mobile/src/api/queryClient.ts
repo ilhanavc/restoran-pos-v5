@@ -1,5 +1,5 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query';
-import { Alert } from 'react-native';
+import { Alert, InteractionManager } from 'react-native';
 import i18n from 'i18next';
 import { SubscriptionAlertGate } from './subscriptionAlert';
 
@@ -10,14 +10,22 @@ import { SubscriptionAlertGate } from './subscriptionAlert';
  * The screen's own inline error still shows; this only explains why.
  */
 const subscriptionAlertGate = new SubscriptionAlertGate();
+const ALERT_PRESENT_DELAY_MS = 350;
 
 const mutationCache = new MutationCache({
   onError: (error) => {
     const alert = subscriptionAlertGate.decide(error, Date.now());
     if (alert === null) return;
-    Alert.alert(i18n.t(alert.titleKey), i18n.t(alert.messageKey), [
-      { text: i18n.t('subscription.ok') },
-    ]);
+    // iOS may drop an Alert presented while an RN Modal (sheet) is still
+    // animating (HCI review, PR-5b): wait for running interactions plus a short
+    // beat before presenting.
+    InteractionManager.runAfterInteractions(() => {
+      setTimeout(() => {
+        Alert.alert(i18n.t(alert.titleKey), i18n.t(alert.messageKey), [
+          { text: i18n.t('subscription.ok') },
+        ]);
+      }, ALERT_PRESENT_DELAY_MS);
+    });
   },
 });
 

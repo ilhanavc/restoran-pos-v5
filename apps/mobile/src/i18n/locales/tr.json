@@ -427,9 +427,9 @@
   },
   "subscription": {
     "lockedTitle": "Hesap kilitli",
-    "lockedMessage": "Bu işlem yapılamıyor. Lütfen işletme yöneticinize başvurun.",
-    "rateLimitedTitle": "İşlem sınırı",
-    "rateLimitedMessage": "Deneme sürümünde işlem sınırına ulaşıldı. Bir dakika sonra tekrar deneyin.",
+    "lockedMessage": "İşletmenin aboneliği bittiği için bu işlem yapılamıyor. İşletme yöneticinize haber verin.",
+    "rateLimitedTitle": "Çok sık işlem",
+    "rateLimitedMessage": "Çok sık işlem yapıldı. 1 dakika sonra tekrar deneyin.",
     "ok": "Tamam"
   }
 }
