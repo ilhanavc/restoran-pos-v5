@@ -88,11 +88,11 @@ restoran-pos-v5/
 
 ## Standartlar
 
-@import docs/engineering/code-style.md
-@import docs/engineering/test-strategy.md
-@import docs/engineering/git-workflow.md
-@import docs/engineering/definition-of-done.md
-@import docs/hci/pos-checklist.md
+@docs/engineering/code-style.md
+@docs/engineering/test-strategy.md
+@docs/engineering/git-workflow.md
+@docs/engineering/definition-of-done.md
+@docs/hci/pos-checklist.md
 
 ## Compact davranışı
 
