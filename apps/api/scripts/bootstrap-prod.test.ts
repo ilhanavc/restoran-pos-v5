@@ -36,6 +36,10 @@ describe('parseCliArgs', () => {
     'test-restoran',
     '--admin-email',
     'a@b.co',
+    '--subscription',
+    'trial',
+    '--operator',
+    'ilhan',
   ];
 
   it('zorunlu argümanları parse eder + default\'ları uygular', () => {
@@ -46,8 +50,25 @@ describe('parseCliArgs', () => {
       adminEmail: 'a@b.co',
       adminUsername: 'admin',
       timezone: 'Europe/Istanbul',
+      subscription: 'trial',
+      operator: 'ilhan',
       dryRun: false,
     });
+  });
+
+  it('ADR-053 K6.4: --subscription zorunlu, varsayılanı yok; complimentary --reason ister; --operator zorunlu', () => {
+    const noSub = BASE.slice(0, 6);
+    expect(() => parseCliArgs([...noSub, '--operator', 'ilhan'])).toThrow('--subscription zorunlu');
+    expect(() => parseCliArgs([...noSub, '--subscription', 'active', '--operator', 'ilhan'])).toThrow(
+      '--subscription zorunlu',
+    );
+    expect(() => parseCliArgs([...noSub, '--subscription', 'complimentary', '--operator', 'ilhan'])).toThrow(
+      '--reason zorunlu',
+    );
+    expect(() => parseCliArgs([...noSub, '--subscription', 'trial'])).toThrow('--operator zorunlu');
+    const comp = parseCliArgs([...noSub, '--subscription', 'complimentary', '--reason', 'demo', '--operator', 'ilhan']);
+    expect(comp.subscription).toBe('complimentary');
+    expect(comp.complimentaryReason).toBe('demo');
   });
 
   it('opsiyonelleri ve --dry-run\'ı alır', () => {
@@ -68,21 +89,23 @@ describe('parseCliArgs', () => {
     expect(() => parseCliArgs(BASE.slice(2))).toThrow('--tenant-name');
   });
 
+  const SUB = ['--subscription', 'trial', '--operator', 'ilhan'];
+
   it('geçersiz slug\'ı reddeder (büyük harf / tire ile bitiş)', () => {
     expect(() =>
-      parseCliArgs(['--tenant-name', 'X', '--slug', 'Büyük', '--admin-email', 'a@b.co']),
+      parseCliArgs(['--tenant-name', 'X', '--slug', 'Büyük', '--admin-email', 'a@b.co', ...SUB]),
     ).toThrow('--slug');
     expect(() =>
-      parseCliArgs(['--tenant-name', 'X', '--slug', 'biten-', '--admin-email', 'a@b.co']),
+      parseCliArgs(['--tenant-name', 'X', '--slug', 'biten-', '--admin-email', 'a@b.co', ...SUB]),
     ).toThrow('--slug');
   });
 
   it('geçersiz e-postayı reddeder + e-postayı küçük harfe çevirir', () => {
     expect(() =>
-      parseCliArgs(['--tenant-name', 'X', '--slug', 'x', '--admin-email', 'yok']),
+      parseCliArgs(['--tenant-name', 'X', '--slug', 'x', '--admin-email', 'yok', ...SUB]),
     ).toThrow('--admin-email');
     expect(
-      parseCliArgs(['--tenant-name', 'X', '--slug', 'x', '--admin-email', 'A@B.CO']).adminEmail,
+      parseCliArgs(['--tenant-name', 'X', '--slug', 'x', '--admin-email', 'A@B.CO', ...SUB]).adminEmail,
     ).toBe('a@b.co');
   });
 });
@@ -159,7 +182,18 @@ describe.skipIf(DATABASE_URL === undefined)('bootstrap-prod CLI (ADR-054 K3)', {
   const SCRIPT = fileURLToPath(new URL('./bootstrap-prod.ts', import.meta.url));
   const RUN_ID = randomUUID().slice(0, 8);
   const SLUG = `bootstrap-vitest-cli-${RUN_ID}`;
-  const ARGS = ['--tenant-name', 'Vitest CLI', '--slug', SLUG, '--admin-email', 'cli@vitest.test'];
+  const ARGS = [
+    '--tenant-name',
+    'Vitest CLI',
+    '--slug',
+    SLUG,
+    '--admin-email',
+    'cli@vitest.test',
+    '--subscription',
+    'trial',
+    '--operator',
+    'vitest',
+  ];
 
   const pool = createPool({ connectionString: DATABASE_URL! });
   const db = createKysely(pool);
@@ -235,6 +269,8 @@ describe.skipIf(DATABASE_URL === undefined)('bootstrapProd (entegrasyon)', () =>
     adminEmail: 'patron@vitest.test',
     adminUsername: 'admin',
     timezone: 'Europe/Istanbul',
+    subscription: 'trial',
+    operator: 'vitest',
     dryRun: false,
     adminPassword: 'cok-gizli-parola',
   };
@@ -251,15 +287,34 @@ describe.skipIf(DATABASE_URL === undefined)('bootstrapProd (entegrasyon)', () =>
       await db.deleteFrom('agents').where('tenant_id', 'in', ids).execute();
       await db.deleteFrom('users').where('tenant_id', 'in', ids).execute();
       await db.deleteFrom('tenant_settings').where('tenant_id', 'in', ids).execute();
+      await db.deleteFrom('audit_logs').where('tenant_id', 'in', ids).execute();
+      // tenant_subscriptions goes with ON DELETE CASCADE.
       await db.deleteFrom('tenants').where('id', 'in', ids).execute();
     }
     await db.destroy();
   });
 
-  it('fresh koşum: tenant + settings + admin + agent oluşturur, key döner', async () => {
+  it('fresh koşum: tenant + settings + abonelik + admin + agent oluşturur, key döner', async () => {
     const r = await bootstrapProd(db, OPTS);
 
-    expect(r.created).toEqual({ tenant: true, settings: true, admin: true, agent: true });
+    expect(r.created).toEqual({ tenant: true, settings: true, subscription: true, admin: true, agent: true });
+
+    // ADR-053 K6.4 — same transaction: a 15-day trial + its `subscription.created` audit row.
+    const sub = await db
+      .selectFrom('tenant_subscriptions')
+      .select(['status', 'trial_ends_at'])
+      .where('tenant_id', '=', r.tenantId)
+      .executeTakeFirstOrThrow();
+    expect(sub.status).toBe('trial');
+    expect(sub.trial_ends_at).not.toBeNull();
+    const created = await db
+      .selectFrom('audit_logs')
+      .select(['payload'])
+      .where('tenant_id', '=', r.tenantId)
+      .where('event_type', '=', 'subscription.created')
+      .execute();
+    expect(created).toHaveLength(1);
+    expect(created[0]?.payload).toMatchObject({ status: 'trial', via: 'bootstrap', operator: 'vitest' });
     expect(r.agentApiKey).toBeDefined();
 
     // API key register kontratı: pk_<tenantIdShort8>_... + bcrypt.compare true
@@ -298,7 +353,7 @@ describe.skipIf(DATABASE_URL === undefined)('bootstrapProd (entegrasyon)', () =>
     const { adminPassword: _omit, ...rest } = OPTS;
     const r = await bootstrapProd(db, rest);
 
-    expect(r.created).toEqual({ tenant: false, settings: false, admin: false, agent: false });
+    expect(r.created).toEqual({ tenant: false, settings: false, subscription: false, admin: false, agent: false });
     expect(r.agentApiKey).toBeUndefined();
 
     const agentCount = await db
@@ -313,6 +368,7 @@ describe.skipIf(DATABASE_URL === undefined)('bootstrapProd (entegrasyon)', () =>
     const r = await bootstrapProd(db, { ...OPTS, slug: SLUG_DRY, dryRun: true });
 
     expect(r.created.tenant).toBe(true); // "oluşturulACAKtı"
+    expect(r.created.subscription).toBe(true);
     const inDb = await db
       .selectFrom('tenants')
       .select(['id'])

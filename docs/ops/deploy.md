@@ -981,7 +981,8 @@ Bu `source` K5 bariyerinin dayanağı olan **`TENANT_ID`**'yi ve **`DATABASE_URL
  ( set -a; . /root/pos-secrets.env; set +a
    MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
    ADMIN_PASSWORD='…' \
-   ./node_modules/.bin/tsx scripts/bootstrap-prod.ts --tenant-name "Demo Restoran" --slug demo --admin-email … )
+   ./node_modules/.bin/tsx scripts/bootstrap-prod.ts --tenant-name "Demo Restoran" --slug demo --admin-email … \
+     --subscription complimentary --reason demo --operator ilhan )
 ```
 `--dry-run` eklenirse aynı rol denetimi koşar, hiçbir şey yazılmaz. Başarıda `[bootstrap] tamam.` + `TENANT_ID=…` basılır.
 
@@ -1711,3 +1712,50 @@ Sonra §12.4 yeniden. JWT dönüşü kimseyi çıkarmaz (aynı sessiz yenileme).
 **Sonuç:** kapı açıldı (§12.3 B). Prod'daki gerçek süre: restart ≈ 7 sn + ajanın geri çekilme adımı (en kötü ≈ 9 sn) → yazıcı başına ≈ 15 sn kesinti, gece penceresinde. **Ön koşul:** kayıt anahtarı geçerli — 2026-11-25'te canlı anahtar `df6c2e0a` süresiz. Prod ölçümü ilk gerçek rotasyon gecesinde §12.8'e yazılır.
 
 **Yan bulgu (tatbikat sırasında):** dizüstündeki eski ajan yapılandırması (`%PROGRAMDATA%\restoran-pos\print-agent.json`, yazıcı `192.168.1.100:9100`) `PRINT_AGENT_CONFIG_PATH` verilmezse **env'deki yazıcıyı ezer**. İlk denemede ajan `pos_dev`'deki haziran tarihli 2 deneme fişini aldı; o adreste yazıcı olmadığı için `TCP timeout` → hiçbir şey basılmadı, iki iş `failed` oldu. Ders: yerel ajan denemesi **ayrı DB + açık `PRINT_AGENT_CONFIG_PATH`** ile yapılır.
+
+## 13. Abonelik işlemleri (ADR-053 K6)
+
+Platform ekranı (S6) gelene kadar bir işletmenin aboneliğini **elle** değiştirmenin **tek** yolu `apps/api/scripts/subscription.ts`. Kilidi koyan saatlik süpürmedir (§13.4); bu betik kilit **koymaz**, yalnız açar/uzatır/işaretler. Her değişiklik `audit_logs`'a `subscription.*` satırı yazar; API değişikliği **≤ 30 sn** içinde görür (önbellek).
+
+### 13.1 Nasıl koşulur
+
+`/srv/restoran-pos/current/apps/api` içinde, `root` olarak, bootstrap ile aynı kalıp (§10.3 bootstrap satırı): betik **yalnız** `MIGRATOR_DATABASE_URL` ile bağlanır, `TENANT_ID` (canlı restoran) **zorunlu** ve var olan bir işletmeyi göstermeli — yoksa yazmadan reddeder.
+
+```bash
+ ( set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+   MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+   ./node_modules/.bin/tsx scripts/subscription.ts status --tenant-id <uuid> )
+```
+
+Önce **her zaman** `status`, değiştiren kiplerde önce **`--dry-run`** (işlem gerçekten geri alınır), sonra aynı komut `--dry-run`'sız.
+
+### 13.2 Kipler
+
+| İş | Komut (`… scripts/subscription.ts` sonrası) | Kural |
+|---|---|---|
+| Durumu gör (salt-okur) | `status --tenant-id <uuid>` | — |
+| Denemeyi uzat | `extend-trial --tenant-id <uuid> --days N --operator ilhan` | N 1–30. Süren denemede bitiş N gün ileri; süresi dolmuş/deneme kilitli işletmede **bugünden** N gün ve kilit açılır. Ödeme kilidinde **ret** (→ havale işaretle) |
+| Havale/EFT alındı | `record-payment --tenant-id <uuid> --until YYYY-MM-DD --amount-cents N --method transfer --reference EFT-20261201-4471 --operator ilhan` | `--until` = ödenen **son gün** (o günün sonuna kadar açık), en çok **400 gün** ileri. Tutar **kuruş, tam sayı** (1.500,00 TL → `150000`). Referans **boşluksuz** dekont/işlem no (harf, rakam, `. _ / # : -`). Kilitliyse aynı adımda açar. Dönem kısaltılamaz |
+| Kilidi ödemesiz aç (jest/düzeltme) | `unlock --tenant-id <uuid> --to trial --days N --operator ilhan` · `unlock … --to active --until YYYY-MM-DD …` | Yalnız kilitli işletmede |
+| Ücretsiz iç hesap | `set-complimentary --tenant-id <uuid> --reason reference_customer\|demo\|goodwill\|other --operator ilhan` | Satırı yoksa oluşturur |
+
+**Betiğin reddettikleri (hiçbir şey yazılmaz, çıkış `1`, mesaj `[subscription] reddedildi:` ile başlar):** **tanınmayan, yanlış yazılmış ya da iki kez verilmiş bayrak** (`--dryrun`, belgeden kopyalanan uzun tireli `–dry-run` dahil — yanlış yazılmış bir deneme kipi asla gerçek yazmaya dönüşmez) · sonuçtaki süre **geçmişte** kalıyorsa (bir sonraki süpürme yeniden kilitlerdi) · hedef **canlı restoran** (`TENANT_ID`) ve kip onu `complimentary` dışına çıkarıyorsa — zorlama seçeneği **yok** · `--reference` bir IBAN içeriyorsa (araya tire/nokta konsa bile), boşluk ya da Türkçe harf içeriyorsa veya 64 karakteri aşıyorsa (dekont **numarası** yazılır; IBAN/ad yazılmaz — kişisel veri) · `--until` 400 günden ileriyse (yıl yanlış yazılmış olabilir) · `--amount-cents` ondalık/virgüllü · `--operator` kısa ad değilse (kişi adı-soyadı yazılmaz) · rol `migrator` değilse.
+
+### 13.3 Yeni müşteri
+
+`bootstrap-prod.ts` artık **`--subscription trial|complimentary`** ister (varsayılan yok), `complimentary` için `--reason`, ikisi için `--operator`. Abonelik satırı işletmeyle **aynı işlemde** açılır; betik tekrar koşulursa var olan satıra dokunmaz.
+
+⚠️ ADR-053 K2 bağımlılığı: `trial` açan kipler (`bootstrap --subscription trial`, `extend-trial`, `unlock --to trial`) ancak mig **074** (ADR-054, `app_tenant` `tenants`'ta yalnız SELECT) canlıdayken kullanılır. Yayından sonra §3a yetki sorgusuyla doğrula.
+
+### 13.4 Süpürme ve teşhis
+
+- Saatlik süpürme (`cron/subscription-sweep.ts`, her saat :10) vadesi geçmiş işletmeyi **o işletmenin** gece 04:00–06:59'unda, açık adisyon yokken kilitler; açık adisyon kilidi en çok **bir gece** erteler. Log: `subscription.locked` · `subscription.lock_deferred` · her koşumda `[subscription-sweep] Koşum tamam`.
+- **Yayından sonra gece beklenmez** — elle tek koşum, önce salt-okur:
+
+```bash
+ ( set -a; . /etc/restoran-pos/api.env; set +a
+   ./node_modules/.bin/tsx scripts/subscription-sweep-once.ts --dry-run )
+```
+  (`CRON_DATABASE_URL` + `TENANT_ID` `api.env`'den gelir; betik yalnız `cron_purger` rolüyle çalışır.) Bugün aday listesi **boş** olmalı (bütün satırlar `complimentary`).
+- "Kilitli mi?" sorusu: `status --tenant-id <uuid>` · ya da salt-okur SQL `SELECT tenant_id, status, trial_ends_at, paid_until, locked_at, lock_reason FROM tenant_subscriptions ORDER BY status;`
+- Kilitli işletme: okuma (raporlar, geçmiş, CSV) açık; yeni sipariş/ayar **403 `SUBSCRIPTION_LOCKED`**; açık adisyonu kapatma (ödeme, iptal, adisyon bas, paket aşaması), şifre değiştirme, KVKK silme/düzeltme ve yazıcı anahtarı iptali **açık**.
