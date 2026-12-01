@@ -16,9 +16,12 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ## 2. Şimdi neredeyiz
 
-**Session 156 (2026-11-30 → 2026-12-01) — ✅ ADR-053 PR-2 #859 · PR-3 #861 · PR-4 #862 birleşti · PR-4b #863 (deneme yazma kotası) birleşti · 🚀 HEPSİ CANLIDA (1 Ara 08:03 TR, servis-içi).**
+**Session 156 (2026-11-30 → 2026-12-01) — ✅ ADR-053 PR-2 #859 · PR-3 #861 · PR-4 #862 birleşti · PR-4b #863 (deneme yazma kotası) birleşti · 🚀 HEPSİ CANLIDA (1 Ara 08:03 TR, servis-içi) · ✅ PR-5 #867 web şeridi + 🚀 2. yayın 09:38 · 🛠️ #866 Claude Code yapılandırması.**
 
-> ### ⏸️ 1 Aralık sabahı burada DURDUK — yayın yapıldı; sıradaki: ADR-053 PR-5 (web abonelik şeridi + TR metinler)
+> ### ⏸️ 1 Aralık sabahı burada DURDUK — iki yayın yapıldı; sıradaki: ADR-053 PR-5b (mobil hata metni), sonra Katman 3 S1 self-servis kayıt ADR'si
+>
+> 🚀 **2. YAYIN 1 Ara 09:38 TR** (servis-içi, restoran kapalı: açık adisyon 0, ajan 0): canlı `20261201T063815Z-864a48a` ← `20261201T050325Z-5836a7c`, migration yok, 8 sn. `api.env`'e `SUPPORT_PHONE` / `SUPPORT_EMAIL` eklendi (yedek `api.env.bak-20261201-support`; değerler depoda YOK). Kabul ✅: canlı web paketinde `subscription:locked` · API süreci `SUPPORT_*` okuyor · error log temiz.
+> 🛠️ **#866 (Claude Code yapılandırması, resmi belgelere göre):** `CLAUDE.md` `@import docs/...` geçersizdi → 5 standart dosyası (DoD dahil) **hiç yüklenmiyordu**, artık `@docs/...` · model `opus` takma adı + proje `effortLevel: high` · commit kancası `if: Bash(git commit *)` · kanca yolları `$CLAUDE_PROJECT_DIR` (göreli yol yüzünden `prod-db-guard` alt klasörden koşulan komutlarda **sessizce çalışmıyordu**; `onFailure: block` bunu ortaya çıkardı) · `Read(**/.env)` yasak · `.claude/rules/ui.md` (yalnız web/mobil dosyalarında yüklenir — çalıştığı doğrulandı). `settings.local.json`'dan 83 sır içeren izin kuralı silindi.
 >
 > 🚀 **YAYIN YAPILDI 1 Ara 08:03 TR** (servis saatinde `--servis-icinde`, ürün sahibi "şu anda deploy" — restoran kapalıydı: açık adisyon 0, son 30 dk sipariş 0, dükkân ajanları dün 20:13'ten beri kapalı; emsal değil): canlı `20261201T050325Z-5836a7c`, önceki `20261128T113305Z-cee3077` · yedek `Result=success` · mig 074 + 075 uygulandı · geçiş + kontrol **7 sn** · eski süreç `Kapanış tamam` (58 ms, forced=false). **Kabul (hepsi ✅):** `[api] M6 OK` (app_tenant + cron_purger) · 3a: `app_tenant` `tenants` = yalnız `SELECT` · `tenant_subscriptions` 2 satır, `demo` + `dilan-pide` ikisi `complimentary` · `[subscription-sweep] scheduled` · `subscription-sweep-once.ts --dry-run` → aday **0**, satırsız tenant **0** · `subscription.ts status` canlı → `complimentary`, `liveTenant: true` · error log temiz. ⏳ **Kalan (dükkân açılınca):** üç ajanın `last_seen_at` tazelenmesi + ilk paket "Öde + Yazdır" paket fişi.
 >
