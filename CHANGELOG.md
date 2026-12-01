@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Mimari — ADR-055 self-servis işletme kaydı (S1) **Proposed** (2026-12-01)
+
+İki adımlı kayıt (başvuru → e-posta bağlantısı → işletme açılır; işletme + ayar + yönetici + `trial` + onay kaydı tek transaction'da), yazma yolu yalnız `EXECUTE` taşıyan ayrı `app_signup` rolü + iki `SECURITY DEFINER` fonksiyon (ADR-054), işletme kodu sistem üretir, ilk yazıcı anahtarı kayıtta verilmez, deneme veri kotası (K9.2) taslağı, kendi sunucumuzda bot koruması, kayıt bayrakla **kapalı** doğar — önce davetli pilot, 13 satırlık açılış kapısı. S2 e-posta doğrulama ön koşul (e-posta altyapısı bugün yok). Ürün sahibine 8 soru; cevaplar gelmeden kod yok.
+
 ### Eklendi — garson uygulamasında kilit/kota uyarısı (ADR-053 PR-5b, 2026-12-01)
 
 Mobilde merkezi hata eşleme olmadığı için ortak `MutationCache.onError`: bir yazma `SUBSCRIPTION_LOCKED` ya da `TRIAL_RATE_LIMITED` ile reddedilirse **telefonun kendi uyarısı** ("Hesap kilitli — İşletmenin aboneliği bittiği için bu işlem yapılamıyor. İşletme yöneticinize haber verin." / "Çok sık işlem — … 1 dakika sonra tekrar deneyin.") çıkar; kod başına 30 sn'de en çok bir kez. Uygulama içi bildirim değil, çünkü o RN Modal'ların arkasında kalıyor; iOS'ta açılış animasyonunu beklemek için kısa gecikmeyle sunulur. Ekranın kendi satır içi hatası yerinde kalır. Garson şerit görmez (ADR K8.3). Yayın: EAS Update (OTA).
