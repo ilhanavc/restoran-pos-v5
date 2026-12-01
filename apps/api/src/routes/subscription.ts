@@ -20,6 +20,24 @@ import { resolveTenantTimezone } from './reports/tz.js';
 export interface SubscriptionRouterDeps {
   db: Kysely<DB>;
   accessSecret: string;
+  /** Test seam; production reads `SUPPORT_PHONE` / `SUPPORT_EMAIL` from env. */
+  support?: SupportContact | null;
+}
+
+/**
+ * ADR-053 K8.2 / S3 — who a locked customer contacts to pay and unlock. Server
+ * config, not code (changing it needs no release); never an IBAN. `null` when
+ * neither variable is set → the web banner hides the contact line.
+ */
+export interface SupportContact {
+  phone: string | null;
+  email: string | null;
+}
+
+export function readSupportContact(env: NodeJS.ProcessEnv): SupportContact | null {
+  const phone = env['SUPPORT_PHONE']?.trim() || null;
+  const email = env['SUPPORT_EMAIL']?.trim() || null;
+  return phone === null && email === null ? null : { phone, email };
 }
 
 /**
@@ -29,11 +47,13 @@ export interface SubscriptionRouterDeps {
  * the gate follows within 30 s). `tenant_subscriptions` has no RLS and
  * `app_tenant` may SELECT it; the WHERE pins the row to the JWT's tenant.
  *
- * Body: `{ data: { subscription: SubscriptionSummary | null } }` — `null` when
- * the tenant has no row (K3.5: such a tenant is allowed, so no banner).
+ * Body: `{ data: { subscription: SubscriptionSummary | null, support } }` —
+ * `subscription` is `null` when the tenant has no row (K3.5: such a tenant is
+ * allowed, so no banner); `support` is the K8.2 contact line or `null`.
  */
 export function subscriptionRouter(deps: SubscriptionRouterDeps): ExpressRouter {
   const router = Router();
+  const support = deps.support !== undefined ? deps.support : readSupportContact(process.env);
 
   router.get(
     '/',
@@ -49,7 +69,7 @@ export function subscriptionRouter(deps: SubscriptionRouterDeps): ExpressRouter 
           .executeTakeFirst();
         const parsed = row === undefined ? null : SubscriptionStatusSchema.safeParse(row.status);
         if (row === undefined || parsed === null || !parsed.success) {
-          res.status(200).json({ data: { subscription: null } });
+          res.status(200).json({ data: { subscription: null, support } });
           return;
         }
         const state: SubscriptionStateInput = {
@@ -66,7 +86,7 @@ export function subscriptionRouter(deps: SubscriptionRouterDeps): ExpressRouter 
           lockPending: isLockPending(state, now),
           daysLeft: subscriptionDaysLeft(state, now, timeZone),
         };
-        res.status(200).json({ data: { subscription } });
+        res.status(200).json({ data: { subscription, support } });
       } catch (err) {
         next(err);
       }

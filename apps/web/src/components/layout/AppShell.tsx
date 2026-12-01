@@ -7,6 +7,7 @@ import { useSidebarStore } from '../../store/sidebar';
 import { api } from '../../lib/api';
 import { disconnectSocket } from '../../lib/socket';
 import { Sidebar } from './Sidebar';
+import { SubscriptionBanner } from '../../features/subscription/SubscriptionBanner';
 
 interface AppShellProps {
   children: ReactNode;
@@ -67,6 +68,7 @@ export function AppShell({ children }: AppShellProps) {
         onClose={() => setSidebarOpen(false)}
       />
       <main className="h-screen flex flex-col">
+        <SubscriptionBanner />
         {children}
       </main>
     </div>

@@ -6,6 +6,7 @@ import { RefreshResponseSchema } from '@restoran-pos/shared-types';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import { env } from './env';
 import { useAuthStore } from '../store/auth';
+import { SUBSCRIPTION_LOCKED_EVENT } from './subscription-events';
 
 /**
  * Axios instance for the cloud backend.
@@ -177,6 +178,18 @@ api.interceptors.response.use(
       !original._retry &&
       original.url !== '/auth/refresh' &&
       original.url !== '/auth/login';
+
+    // ADR-053 K8.3 — a write refused because the account is locked: let the
+    // subscription banner refresh now. The screen shows `error.SUBSCRIPTION_LOCKED`
+    // through its usual `getErrorMessage` path (no second toast here).
+    if (
+      status === 403 &&
+      (error.response?.data as { error?: { code?: string } } | undefined)?.error?.code ===
+        'SUBSCRIPTION_LOCKED' &&
+      typeof window !== 'undefined'
+    ) {
+      window.dispatchEvent(new Event(SUBSCRIPTION_LOCKED_EVENT));
+    }
 
     if (!isRefreshable) {
       return Promise.reject(error);

@@ -1,0 +1,187 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * ADR-053 PR-5 (K8.2-3) — web subscription banner: which state shows what,
+ * admin-only fetch, dismiss rules, the contact line from server config, and
+ * the 403 `SUBSCRIPTION_LOCKED` event refreshing the banner.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const apiGet = vi.fn();
+vi.mock('../../lib/api', () => ({
+  api: {
+    get: (...args: unknown[]) => apiGet(...args) as unknown,
+  },
+}));
+
+const i18n = (await import('../../i18n/init')).default;
+const { SubscriptionBanner } = await import('./SubscriptionBanner');
+const { bannerKindFor } = await import('./api');
+const { SUBSCRIPTION_LOCKED_EVENT } = await import('../../lib/subscription-events');
+const { useAuthStore } = await import('../../store/auth');
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+const t = (key: string, opts: Record<string, unknown> = {}): string => i18n.t(key, opts);
+
+function asRole(role: 'admin' | 'cashier' | 'waiter' | 'kitchen'): void {
+  useAuthStore.getState().setAuth('token', {
+    id: 'u-1',
+    email: 'patron@example.test',
+    tenantId: 't-1',
+    role,
+  });
+}
+
+function sub(partial: Record<string, unknown>) {
+  return {
+    status: 'trial',
+    trialEndsAt: null,
+    paidUntil: null,
+    lockPending: false,
+    daysLeft: null,
+    ...partial,
+  };
+}
+
+function respond(subscription: unknown, support: unknown = null): void {
+  apiGet.mockResolvedValue({ data: { data: { subscription, support } } });
+}
+
+function render(): void {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  act(() => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <SubscriptionBanner />
+      </QueryClientProvider>,
+    );
+  });
+}
+
+async function flush(turns = 5): Promise<void> {
+  for (let i = 0; i < turns; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
+beforeEach(() => {
+  apiGet.mockReset();
+  asRole('admin');
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  act(() => {
+    root = createRoot(container);
+  });
+});
+
+afterEach(() => {
+  act(() => {
+    root.unmount();
+  });
+  container.remove();
+  useAuthStore.getState().clearAuth();
+});
+
+describe('bannerKindFor (ADR-053 K8.2)', () => {
+  it('maps each state to the right banner', () => {
+    expect(bannerKindFor(null)).toBeNull();
+    expect(bannerKindFor(sub({ status: 'complimentary' }) as never)).toBeNull();
+    expect(bannerKindFor(sub({ status: 'trial', daysLeft: 10 }) as never)).toBeNull();
+    expect(bannerKindFor(sub({ status: 'trial', daysLeft: 3 }) as never)).toBe('trialEnding');
+    expect(bannerKindFor(sub({ status: 'trial', daysLeft: 1 }) as never)).toBe('trialEnding');
+    expect(bannerKindFor(sub({ status: 'trial', daysLeft: 0, lockPending: true }) as never)).toBe('lockTonight');
+    expect(bannerKindFor(sub({ status: 'active', daysLeft: 2 }) as never)).toBeNull();
+    expect(bannerKindFor(sub({ status: 'active', lockPending: true }) as never)).toBe('lockTonight');
+    expect(bannerKindFor(sub({ status: 'locked' }) as never)).toBe('locked');
+  });
+});
+
+describe('SubscriptionBanner', () => {
+  it('locked → alert with the locked text and the contact line; it cannot be dismissed', async () => {
+    respond(sub({ status: 'locked' }), { phone: '0500 000 00 00', email: 'destek@example.test' });
+    render();
+    await flush();
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain(t('subscription.banner.locked'));
+    expect(alert?.textContent).toContain('0500 000 00 00 · destek@example.test');
+    expect(container.querySelector('button')).toBeNull();
+  });
+
+  it('locked without server contact config → no contact line', async () => {
+    respond(sub({ status: 'locked' }), null);
+    render();
+    await flush();
+
+    expect(container.textContent).toContain(t('subscription.banner.locked'));
+    expect(container.textContent).not.toContain(t('subscription.banner.contact', { contact: '' }).trim());
+  });
+
+  it('trial ending (2 days) → status banner with the count; the close button hides it', async () => {
+    respond(sub({ status: 'trial', daysLeft: 2 }));
+    render();
+    await flush();
+
+    expect(container.textContent).toContain(t('subscription.banner.trialEnding', { daysLeft: 2 }));
+    const close = container.querySelector(`button[aria-label="${t('subscription.banner.close')}"]`);
+    expect(close).not.toBeNull();
+    act(() => {
+      (close as HTMLButtonElement).click();
+    });
+    expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('lock pending → the "locked tonight" text', async () => {
+    respond(sub({ status: 'trial', daysLeft: 0, lockPending: true }));
+    render();
+    await flush();
+
+    expect(container.textContent).toContain(t('subscription.banner.lockTonight'));
+  });
+
+  it('complimentary / healthy trial → nothing rendered', async () => {
+    respond(sub({ status: 'complimentary' }));
+    render();
+    await flush();
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('non-admin → the endpoint is never called (it is admin-only)', async () => {
+    asRole('waiter');
+    respond(sub({ status: 'locked' }));
+    render();
+    await flush();
+
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('a 403 SUBSCRIPTION_LOCKED event refreshes the banner at once', async () => {
+    respond(sub({ status: 'trial', daysLeft: 10 }));
+    render();
+    await flush();
+    expect(container.innerHTML).toBe('');
+    expect(apiGet).toHaveBeenCalledTimes(1);
+
+    respond(sub({ status: 'locked' }));
+    act(() => {
+      window.dispatchEvent(new Event(SUBSCRIPTION_LOCKED_EVENT));
+    });
+    await flush();
+
+    expect(apiGet).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain(t('subscription.banner.locked'));
+  });
+});
