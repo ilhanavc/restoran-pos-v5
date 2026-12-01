@@ -64,6 +64,18 @@ export class SubscriptionCache {
   }
 
   /**
+   * ADR-053 K9.1 — is this tenant on a trial (and so under the write quota)?
+   * `false` for the live tenant whatever its row says, for a tenant without a
+   * row and before the first load — `active`/`complimentary` are never limited.
+   */
+  isTrial(tenantId: string): boolean {
+    if (this.#liveTenantId !== null && tenantIdKey(tenantId) === tenantIdKey(this.#liveTenantId)) {
+      return false;
+    }
+    return this.#statuses?.get(tenantId) === 'trial';
+  }
+
+  /**
    * Marker for `replaceAll`: capture BEFORE the refresh query starts, so a lock
    * the sweep applies while that query is in flight is not overwritten by the
    * (older) snapshot it returns.
