@@ -44,6 +44,13 @@ const MIGRATION_075 = join(
   'migrations',
   '075_create_tenant_subscriptions.sql',
 );
+const MIGRATION_077 = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+  '077_create_email_deliveries.sql',
+);
 
 class RollbackSignal extends Error {
   constructor(readonly snapshot: CatalogSnapshot) {
@@ -98,6 +105,16 @@ function migration075SelfCheck(): string {
   const last = blocks.at(-1);
   if (last === undefined || !last.includes('ADR-053')) {
     throw new Error('self-check DO block not found in migration 075');
+  }
+  return last;
+}
+
+/** Migration 077's self-check = its LAST `DO` block (the first one revokes app_signup). */
+function migration077SelfCheck(): string {
+  const blocks = readFileSync(MIGRATION_077, 'utf8').match(/^DO \$\$[\s\S]*?^\$\$;/gm) ?? [];
+  const last = blocks.at(-1);
+  if (last === undefined || !last.includes('ADR-056')) {
+    throw new Error('self-check DO block not found in migration 077');
   }
   return last;
 }
@@ -200,6 +217,25 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     await expect(
       runSelfCheckAfter(['ALTER FUNCTION public.lock_subscription(uuid) RESET search_path'], migration075SelfCheck),
     ).rejects.toThrow(/search_path sabit değil/);
+  });
+
+  it('migrated catalog (ADR-056 mig 077): email_deliveries RLS-free with the exact K3.3 grants', async () => {
+    const snapshot = await readCatalogSnapshot(db(), CATALOG_GUARD_ROLES);
+    const ledger = snapshot.tables.find((t) => t.name === 'public.email_deliveries');
+    expect(ledger?.rowSecurity).toBe(false);
+    expect([...(ledger?.privileges['app_tenant'] ?? [])].sort()).toEqual(['INSERT', 'SELECT', 'UPDATE']);
+    expect([...(ledger?.privileges['cron_purger'] ?? [])].sort()).toEqual(['DELETE', 'SELECT']);
+    expect(ledger?.privileges['app_admin']).toEqual(['SELECT']);
+  });
+
+  it('migration 077 self-check passes, and RAISEs on app_tenant DELETE / cron_purger UPDATE', async () => {
+    await expect(runSelfCheckAfter([], migration077SelfCheck)).resolves.toBeUndefined();
+    await expect(
+      runSelfCheckAfter(['GRANT DELETE ON public.email_deliveries TO app_tenant'], migration077SelfCheck),
+    ).rejects.toThrow(/ADR-056: teslim defteri.*app_tenant public\.email_deliveries üzerinde DELETE yetkisi VAR/);
+    await expect(
+      runSelfCheckAfter(['GRANT UPDATE (status) ON public.email_deliveries TO cron_purger'], migration077SelfCheck),
+    ).rejects.toThrow(/cron_purger public\.email_deliveries üzerinde kolon düzeyi UPDATE/);
   });
 
   describe('K6.4 negative controls (rolled back)', () => {
@@ -408,6 +444,31 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
           rule: 'security-definer-execute-roles',
           object: 'public.lock_subscription(uuid)',
           message: expect.stringContaining('{app_tenant, cron_purger}'),
+        }),
+      ]);
+    });
+
+    it('ADR-056: allowlist row for email_deliveries removed → table-without-rls (guard goes RED)', async () => {
+      const { 'public.email_deliveries': removed, ...rest } = CATALOG_GUARD_POLICY.rlsFreeTables;
+      expect(removed).toBeDefined();
+      const v = await violationsAfter([], { ...CATALOG_GUARD_POLICY, rlsFreeTables: rest });
+      expect(v).toEqual([
+        expect.objectContaining({
+          rule: 'table-without-rls',
+          object: 'public.email_deliveries',
+          message: expect.stringContaining("RLS'siz tablo beyaz listesinde değil"),
+        }),
+      ]);
+    });
+
+    it('ADR-056: GRANT DELETE ON email_deliveries TO app_tenant → exact-set violation', async () => {
+      const v = await violationsAfter(['GRANT DELETE ON public.email_deliveries TO app_tenant']);
+      expect(v).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-privileges',
+          object: 'public.email_deliveries',
+          role: 'app_tenant',
+          message: expect.stringContaining('beklenen birebir {INSERT, SELECT, UPDATE}'),
         }),
       ]);
     });

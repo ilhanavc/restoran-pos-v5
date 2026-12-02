@@ -21,6 +21,7 @@ import { assertAuthConfig } from './config/authConfig.js';
 import { assertReceiptTextConfig } from './config/receiptTextConfig.js';
 import { assertTenantResolution } from './config/tenantResolutionGuard.js';
 import { runStartupCatalogCheck } from './config/catalogStartupCheck.js';
+import { buildEmailSender } from './email/build-email-sender.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -303,6 +304,10 @@ httpServer.listen(port, () => {
   logger.info({ releaseId: releaseId ?? null }, '[api] Sürüm: %s', releaseId ?? 'bilinmiyor (pos-release dışı)');
 });
 
+// ADR-056 PR-1 — transactional email sender (app pool). `EMAIL_PROVIDER` unset →
+// `disabled`: no caller yet, prod behaviour unchanged. ADR-055 will pass it to buildApp.
+const emailSender = buildEmailSender({ env: process.env, db, logger, captureError });
+
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.
 const cronTasks: Array<{ stop: () => unknown }> = [];
 
@@ -343,6 +348,10 @@ const shutdown = createGracefulShutdown({
   closeIdle: () => httpServer.closeIdleConnections(),
   forceClose: () => httpServer.closeAllConnections(),
   tasks: cronTasks,
+  // ADR-056 K3.4 — stop accepting email and let the in-memory queue drain (≤ 5 s, in
+  // parallel with the HTTP drain), awaited before the pools close so the ledger
+  // outcome is still written. Whatever is left stays `queued` in the ledger.
+  backgroundDrains: [() => emailSender.drain(5_000)],
   pools: cronPool !== null ? [pool, cronPool] : [pool],
   log: (msg, extra) => logger.info(extra ?? {}, msg),
   exit: (code) => process.exit(code),

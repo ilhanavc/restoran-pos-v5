@@ -1,0 +1,161 @@
+import { sql, type Kysely } from 'kysely';
+import type { DB } from '@restoran-pos/db';
+import { CRON_LOCK_IDS } from '@restoran-pos/shared-domain';
+import {
+  EmailDeliveryStatusSchema,
+  type EmailDeliveryStatus,
+  type EmailErrorCode,
+  type EmailTemplate,
+} from '@restoran-pos/shared-types';
+
+/**
+ * ADR-056 K3.2 — the PII-free delivery ledger (`email_deliveries`, mig 077).
+ * Only HMAC'd recipients, the template id, the idempotency key and the outcome.
+ * Written with the APP pool (`app_tenant`: SELECT/INSERT/UPDATE, no DELETE).
+ */
+export interface EmailLedger {
+  findStatus(idempotencyKey: string): Promise<EmailDeliveryStatus | null>;
+  /**
+   * K4.3 + K6.5 in ONE serialised step: duplicate check → global cap → per-recipient
+   * cap → claim. Serialised by a transaction-scoped advisory lock, so concurrent
+   * sends (also from another process) can never overshoot a cap (security review
+   * HIGH-1: count-then-insert without a lock let 20 parallel sends through).
+   */
+  reserve(claim: LedgerClaim, caps: ReserveCaps): Promise<ReserveOutcome>;
+  markSent(idempotencyKey: string, providerMessageId: string | null): Promise<void>;
+  /** `attempted`: a provider call happened (attempts + 1); false for `queue_full`. */
+  markUnsent(
+    idempotencyKey: string,
+    status: 'failed' | 'dropped',
+    errorCode: EmailErrorCode,
+    attempted: boolean,
+  ): Promise<void>;
+}
+
+export interface LedgerClaim {
+  readonly idempotencyKey: string;
+  readonly template: EmailTemplate;
+  readonly recipientHmac: string;
+  readonly tenantId: string | null;
+}
+
+export interface ReserveCaps {
+  /** Rows counted from this instant on (`last_queued_at`), i.e. now − 24 h. */
+  readonly since: Date;
+  readonly global: number;
+  /** `null` = exempt (K6.5: `owner.newSignup`). */
+  readonly perRecipient: number | null;
+}
+
+export type ReserveOutcome =
+  | { readonly kind: 'claimed'; readonly globalCountBefore: number }
+  | { readonly kind: 'duplicate' }
+  | { readonly kind: 'rate_limited'; readonly scope: 'global' | 'recipient' };
+
+/**
+ * Rows dropped because the in-memory queue was full never reached the provider,
+ * so they do not count toward the limits.
+ */
+export const NOT_COUNTED_ERROR_CODE: EmailErrorCode = 'queue_full';
+/** K6.5: the owner notification is exempt from the per-recipient limit. */
+export const RECIPIENT_LIMIT_EXEMPT: EmailTemplate = 'owner.newSignup';
+
+export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {
+  return {
+    async findStatus(idempotencyKey) {
+      return readStatus(db, idempotencyKey);
+    },
+
+    async reserve(claim, caps) {
+      return db.transaction().execute(async (trx) => {
+        await sql`SELECT pg_advisory_xact_lock(${CRON_LOCK_IDS.EMAIL_LEDGER_RESERVE.toString()}::bigint)`.execute(trx);
+        if ((await readStatus(trx, claim.idempotencyKey)) === 'sent') return { kind: 'duplicate' };
+
+        const globalCount = await countSince(trx, caps.since, null);
+        if (globalCount >= caps.global) return { kind: 'rate_limited', scope: 'global' };
+        if (caps.perRecipient !== null) {
+          const recipientCount = await countSince(trx, caps.since, claim.recipientHmac);
+          if (recipientCount >= caps.perRecipient) return { kind: 'rate_limited', scope: 'recipient' };
+        }
+
+        // ON CONFLICT DO UPDATE (not DO NOTHING): an unsent key (queued after a
+        // restart, failed, dropped) must be re-queueable (K3.4); `last_queued_at`
+        // moves to now() so the resend counts toward the caps (review MEDIUM-2).
+        // A `sent` row is never touched → no returned row → duplicate.
+        const inserted = await trx
+          .insertInto('email_deliveries')
+          .values({
+            idempotency_key: claim.idempotencyKey,
+            template: claim.template,
+            recipient_hmac: claim.recipientHmac,
+            tenant_id: claim.tenantId,
+            status: 'queued',
+          })
+          .onConflict((oc) =>
+            oc
+              .column('idempotency_key')
+              .doUpdateSet({ status: 'queued', error_code: null, last_queued_at: sql<Date>`now()` })
+              .where('email_deliveries.status', '<>', 'sent'),
+          )
+          .returning('id')
+          .execute();
+        return inserted.length > 0
+          ? { kind: 'claimed', globalCountBefore: globalCount }
+          : { kind: 'duplicate' };
+      });
+    },
+
+    async markSent(idempotencyKey, providerMessageId) {
+      await db
+        .updateTable('email_deliveries')
+        .set((eb) => ({
+          status: 'sent',
+          sent_at: sql<Date>`now()`,
+          attempts: eb('attempts', '+', 1),
+          provider_message_id: providerMessageId,
+          error_code: null,
+        }))
+        .where('idempotency_key', '=', idempotencyKey)
+        .execute();
+    },
+
+    async markUnsent(idempotencyKey, status, errorCode, attempted) {
+      await db
+        .updateTable('email_deliveries')
+        .set((eb) => ({
+          status,
+          error_code: errorCode,
+          attempts: attempted ? eb('attempts', '+', 1) : eb.ref('attempts'),
+        }))
+        .where('idempotency_key', '=', idempotencyKey)
+        .execute();
+    },
+  };
+}
+
+async function readStatus(db: Kysely<DB>, idempotencyKey: string): Promise<EmailDeliveryStatus | null> {
+  const row = await db
+    .selectFrom('email_deliveries')
+    .select('status')
+    .where('idempotency_key', '=', idempotencyKey)
+    .executeTakeFirst();
+  return row === undefined ? null : EmailDeliveryStatusSchema.parse(row.status);
+}
+
+/** Global count when `recipientHmac` is null; otherwise per recipient (owner notice excluded). */
+async function countSince(db: Kysely<DB>, since: Date, recipientHmac: string | null): Promise<number> {
+  let query = db
+    .selectFrom('email_deliveries')
+    .select(sql<string>`count(*)`.as('n'))
+    .where('last_queued_at', '>=', since)
+    .where((eb) =>
+      eb.or([eb('error_code', 'is', null), eb('error_code', '<>', NOT_COUNTED_ERROR_CODE)]),
+    );
+  if (recipientHmac !== null) {
+    query = query
+      .where('recipient_hmac', '=', recipientHmac)
+      .where('template', '<>', RECIPIENT_LIMIT_EXEMPT);
+  }
+  const row = await query.executeTakeFirstOrThrow();
+  return Number(row.n);
+}

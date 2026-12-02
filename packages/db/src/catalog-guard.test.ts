@@ -54,6 +54,21 @@ function cleanSnapshot(): CatalogSnapshot {
         privileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
       },
+      {
+        name: 'public.email_deliveries',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: {
+          app_tenant: ['SELECT', 'INSERT', 'UPDATE'],
+          cron_purger: ['SELECT', 'DELETE'],
+          app_admin: ['SELECT'],
+        },
+        columnPrivileges: {
+          app_tenant: ['SELECT', 'INSERT', 'UPDATE'],
+          cron_purger: ['SELECT'],
+          app_admin: ['SELECT'],
+        },
+      },
       rlsTable('public.orders'),
     ],
     sequences: [

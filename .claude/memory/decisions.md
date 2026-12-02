@@ -22887,7 +22887,24 @@ Sıra: **0 → 1 → 2 → 3 → (4, 5)**. ADR-055 PR-2 bu ADR **Accepted** olun
 | **S5** | Evet, iki e-posta: **bitişten 3 gün önce** + **kilit sabahı**, yalnız işletmenin yönetici hesabına (PR-4). |
 | **S6** | Yeni kayıt bildirimi **destek adresine** (`EMAIL_OWNER_NOTIFY_TO` = `SUPPORT_EMAIL` değeri; adres depoya yazılmaz). |
 
-**Uygulama notu — migration numarası:** metinde geçen `077` bayatladı: `076` ADR-004 Amd15'e gitti (#873), ADR-055 PR-1 sıradaki boş numarayı alır → bu ADR'nin migration'ı **birleşme anındaki ilk boş numara** (bugün itibarıyla `078`).
+**Uygulama notu — migration numarası:** `076` ADR-004 Amd15'e gitti (#873); ADR-055 PR-1 henüz yazılmadığı için ilk boş numara **`077`** bu ADR'nin PR-1'ine gitti (`077_create_email_deliveries.sql`). **ADR-055 PR-1 → `078`** (ya da birleşme anındaki ilk boş numara).
+
+**Uygulama notu — S3 değişti ve PR-0/PR-5'in DNS kısmı yapıldı (2026-12-02):** ürün sahibi DNS kayıtlarını **Claude'un tamamlamasını** istedi (S3 "ben eklerim"in yerine). Ürün sahibi Brevo hesabını açtı (e-posta + şifre + doğrulama kodu, işletme adresi kendisi), Namecheap'e kendisi giriş yaptı; kayıtları Claude ekledi. Brevo: **Free plan** (kart yok); gönderim alanı `posta.restoranpos.org` **Authenticated**; marka alt alanı (bağlantı izleme) **kurulmadı** (K7); kurulum yolu "Individual DNS records + Manual" — Brevo'ya NS devri ya da Namecheap erişim izni **verilmedi**. Namecheap Advanced DNS'e eklenen 5 kayıt (hepsi `posta` altında; ana alan adı, A kayıtları, nameserver ve Namecheap **e-posta yönlendirmesi (MX + kök SPF) dokunulmadı**):
+- TXT `posta` → `brevo-code:…` (Brevo sahiplik kodu)
+- TXT `posta` → `v=spf1 include:spf.brevo.com -all`
+- CNAME `brevo1._domainkey.posta` → `b1.posta-restoranpos-org.dkim.brevo.com`
+- CNAME `brevo2._domainkey.posta` → `b2.posta-restoranpos-org.dkim.brevo.com`
+- TXT `_dmarc.posta` → `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` (Brevo'nun önerdiği; K5.2'deki kök `_dmarc.restoranpos.org` + destek adresine rapor **yapılmadı** — kökte Namecheap e-posta yönlendirmesi çalışıyor; kök DMARC/SPF ayrı karar, PR-5)
+
+**Uygulama notu — PR-1 (security-review sonrası, 2026-12-02):**
+- **K4.3'ten sapma (bilinçli):** defter `ON CONFLICT DO NOTHING` değil, `DO UPDATE SET status='queued', error_code=NULL, last_queued_at=now() WHERE status <> 'sent'` — K3.4'ün "gönderilmemiş sistem iletisi yeniden kuyruğa alınır" şartı DO NOTHING ile karşılanamaz; `sent` satırına dokunulmaz (`duplicate`).
+- **Sınırlar yarışa kapalı:** sayım + ekleme tek transaction'da `pg_advisory_xact_lock` (`EMAIL_LEDGER_RESERVE = 4_202_001`) altında; ikinci süreçte de tutar. 20 paralel gönderim → tam 10 `queued` (alıcı) / tam tavan (küresel) testleri.
+- **Sınırlar `last_queued_at`'e göre sayılır** (yeni kolon, mig 077 içinde); 90 gün saklama `created_at` ile.
+- **Alıcı HMAC'i kanonik adresten:** küçük harf, `+etiket` atılır, gmail/googlemail'de noktalar atılır ve alan `gmail.com`'a birleşir; sağlayıcıya adres girildiği gibi gider.
+- Pepper kırpılmaz, baş/son boşluk varsa reddedilir (ADR-055 ile aynı anahtar); `token`/`url` adlı değişken değeri idempotency anahtarında geçerse gönderim reddedilir; kapanışta kuyruk en çok 5 sn beklenir (`shutdown.ts backgroundDrains`).
+- Bilinen ödünleşim: aynı anahtarın 24 saat içindeki tekrar denemeleri sınırda tek satır sayılır.
+
+**Kalan [USER]/PR-0 adımları:** Brevo telefon doğrulaması (ilk gönderimden önce, ürün sahibi) · API anahtarı (ürün sahibi Brevo panelinde üretir, yalnız prod `api.env` + `pos-secrets.env`'e — depoya ve sohbete ASLA) · açma/tıklama izlemenin ücretsiz planda kapatılabildiğinin kontrolü (K7) · "Sent with Brevo" satırının gerçek gönderimde görülmesi · dört posta hizmetine teslim testi.
 
 ### Sonuçlar
 

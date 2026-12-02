@@ -19,3 +19,4 @@ export * from './printer.js';
 export * from './print-alert.js';
 export * from './pii.js';
 export * from './subscription.js';
+export * from './email.js';

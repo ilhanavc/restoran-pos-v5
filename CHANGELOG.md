@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — işlemsel e-posta altyapısı: gönderici + teslim defteri (ADR-056 PR-1, 2026-12-02)
+
+Görünür bir değişiklik yok: `EMAIL_PROVIDER` tanımsızsa gönderici **kapalı** (`disabled`) çalışır, henüz hiçbir uç e-posta göndermez. Yeni `EmailSender.send()` hiç hata fırlatmaz ve sağlayıcıyı beklemez (`queued` / `duplicate` / `rate_limited` / `disabled`); bellek kuyruğu 500 ileti, aynı anda 2 gönderim. Sınırlar: alıcı başına 24 saatte 10 (yeni kayıt bildirimi hariç), toplam 24 saatte 200 (yarısında ve dolunca Sentry uyarısı). Migration `077`: RLS'siz `email_deliveries` defteri — düz adres, konu, gövde, belirteç YOK, alıcı yalnız HMAC; yetki `app_tenant` okuma/ekleme/güncelleme, `cron_purger` okuma/silme; katalog bekçisine satır; 90 gün saklama gece temizliğine eklendi. Log'a yalnız şablon, anahtar, durum, hata kodu, deneme, süre yazılır. Üretimde `EMAIL_PROVIDER=fake` kapalıya düşer; `brevo`/`ses` bağdaştırıcısı PR-2'de.
+
 ### Eklendi — kasa ekranında "Mutfağa gitmeyen fiş var" şeridi (ADR-004 Amd15 PR-3, 2026-12-01)
 
 Yönetici ve kasiyer ekranında ana sütunun üstünde kırmızı, kalıcı şerit (modal değil, odak çalmaz, sipariş girişini engellemez): başlık + fiş adedi; her satırda sipariş no · masa (bölge) ya da "Paket" · Fırın/Izgara · iptal fişiyse "İptal fişi" · saat · "Tekrar bas" (siparişi iptal edilmiş sıradan fişte gizli; basarken "Basılıyor…"). Tekrar basılıp yine düşen fişte "Tekrar basıldı, yine basılamadı" notu. 3'ten fazla satır "+N daha" ile katlanır. Tek "Gördüm" yalnız ekrandaki fişleri kapatır. Liste `print_alerts.changed` olayında, soket yeniden bağlanınca ve 60 sn'de bir tazelenir. Teknik hata metni gösterilmez. Yeni hata metinleri: `PRINT_ALERT_NOT_REPRINTABLE`, `PRINT_ALERT_RATE_LIMITED`, `PRINT_JOB_NOT_FOUND`.

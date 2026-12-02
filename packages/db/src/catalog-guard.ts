@@ -123,6 +123,13 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // the sweep's candidate list. No direct write for anyone but migrator — the only
     // write path for cron_purger is `lock_subscription(uuid)` below.
     'public.tenant_subscriptions': { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+    // ADR-056 K3.2-K3.3 (mig 077): PII-free email delivery ledger. The sender writes it
+    // with the app pool (no DELETE); the 90-day retention deletes with cron_purger.
+    'public.email_deliveries': {
+      app_tenant: ['SELECT', 'INSERT', 'UPDATE'],
+      cron_purger: ['SELECT', 'DELETE'],
+      app_admin: ['SELECT'],
+    },
   },
   sequences: {
     'public.pgmigrations_id_seq': { app_tenant: [], cron_purger: [] },

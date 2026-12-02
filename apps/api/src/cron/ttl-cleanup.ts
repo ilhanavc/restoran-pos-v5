@@ -17,6 +17,8 @@
  *                        (30 gün sliding TTL + 7 gün pay = beyan edilen 37 gün)
  *                        ⚠️ TEK İSTİSNA: bu task satır SİLMEZ, PII kolonlarını
  *                        NULL'lar (anonimleştirme). Gerekçe aşağıda.
+ *   - purgeEmailDeliveries → email_deliveries WHERE created_at < now() - 90 days
+ *                        (ADR-056 K3.2; platform tablosu, tenant-loop yok)
  *
  * Tasarım kuralları (§13.2):
  *   - Tenant döngüsü: her tenant'a ayrı DELETE (cross-tenant impact yok).
@@ -43,6 +45,8 @@ const AUDIT_LOG_RETENTION_DAYS = 365 * 2; // 2 yıl
 const CALL_LOG_RETENTION_DAYS = 30;
 // ADR-004 Amd5 — payload.bytesBase64 paket fişinde müşteri PII'si taşır (KVKK).
 const PRINT_JOB_RETENTION_DAYS = 30;
+// ADR-056 K3.2 — PII-free email delivery ledger.
+const EMAIL_DELIVERY_RETENTION_DAYS = 90;
 /**
  * `refresh_tokens` retention payı — cutoff `expires_at` ÜZERİNDEN ölçülür,
  * `issued_at` üzerinden DEĞİL.
@@ -357,6 +361,39 @@ async function batchAnonymizeRefreshTokens(
     if (affected < BATCH_LIMIT) break;
   }
   return { anonymized, batches };
+}
+
+/**
+ * ADR-056 K3.2 — `email_deliveries` batch DELETE. Platform table (no RLS, no
+ * tenant loop): a row may have `tenant_id IS NULL` (signup emails before the
+ * business exists), so one pass over the whole table, on the cron_purger pool
+ * (mig 077: SELECT + DELETE).
+ */
+async function batchDeleteEmailDeliveries(
+  db: Kysely<DB>,
+  cutoffIso: string,
+): Promise<BatchOutcome> {
+  let deleted = 0;
+  let batches = 0;
+  for (;;) {
+    const result = await sql<{ deleted_id: string }>`
+      WITH victims AS (
+        SELECT id
+          FROM email_deliveries
+         WHERE created_at < ${cutoffIso}::timestamptz
+         LIMIT ${BATCH_LIMIT}
+      )
+      DELETE FROM email_deliveries
+       USING victims
+       WHERE email_deliveries.id = victims.id
+       RETURNING email_deliveries.id AS deleted_id
+    `.execute(db);
+    const affected = result.rows.length;
+    deleted += affected;
+    batches += 1;
+    if (affected < BATCH_LIMIT) break;
+  }
+  return { deleted, batches };
 }
 
 function cutoffIso(daysAgo: number): string {
@@ -765,6 +802,70 @@ export async function purgeRefreshTokens(deps: TtlCleanupDeps): Promise<void> {
 }
 
 /**
+ * `email_deliveries` (90 gün) purge task — ADR-056 K3.2. Advisory lock + single
+ * platform-wide pass + one `audit.purge` self-audit, same shape as the others.
+ * The ledger holds no plain address/subject/body/token (only an HMAC), so the
+ * window is about bounding the table, not a PII deadline.
+ */
+export async function purgeEmailDeliveries(deps: TtlCleanupDeps): Promise<void> {
+  const startedAt = Date.now();
+  const lock = await tryAcquireLock(
+    deps.pool,
+    CRON_LOCK_IDS.TTL_CLEANUP_EMAIL_DELIVERIES,
+  );
+  if (lock === null) {
+    logger.warn(
+      { task: 'email_deliveries' },
+      '[ttl-cleanup] advisory lock taken; silent exit',
+    );
+    return;
+  }
+  const cutoff = cutoffIso(EMAIL_DELIVERY_RETENTION_DAYS);
+  try {
+    let out: BatchOutcome = { deleted: 0, batches: 0 };
+    try {
+      out = await batchDeleteEmailDeliveries(deps.db, cutoff);
+      logger.info(
+        {
+          task: 'email_deliveries',
+          deleted_count: out.deleted,
+          batch_count: out.batches,
+          duration_ms: Date.now() - startedAt,
+        },
+        '[ttl-cleanup] email_deliveries batch done',
+      );
+    } catch (err) {
+      logger.error(
+        { task: 'email_deliveries', err },
+        '[ttl-cleanup] email_deliveries batch failed',
+      );
+    }
+    try {
+      await writeAudit(deps.db, {
+        tenantId: null,
+        eventType: 'audit.purge',
+        actorUserId: null,
+        actor: { user_agent: 'cron/ttl-cleanup' },
+        rawPayload: {
+          table: 'email_deliveries',
+          deleted_count: out.deleted,
+          batch_count: out.batches,
+          duration_ms: Date.now() - startedAt,
+          cutoff_date: cutoff,
+        },
+      });
+    } catch (err) {
+      logger.error(
+        { task: 'email_deliveries', err },
+        '[ttl-cleanup] self-audit write failed',
+      );
+    }
+  } finally {
+    await lock.release();
+  }
+}
+
+/**
  * Schedule all tasks daily at 03:30 Europe/Istanbul.
  * Returns the scheduled task handle so callers can stop it (tests).
  */
@@ -792,6 +893,11 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
           await purgeRefreshTokens(deps);
         } catch (err) {
           logger.error({ err }, '[ttl-cleanup] purgeRefreshTokens crashed');
+        }
+        try {
+          await purgeEmailDeliveries(deps);
+        } catch (err) {
+          logger.error({ err }, '[ttl-cleanup] purgeEmailDeliveries crashed');
         }
       })();
     },

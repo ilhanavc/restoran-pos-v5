@@ -108,6 +108,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('call_logs', 23);
       await writeTrace('print_jobs', 207);
       await writeTrace('refresh_tokens', 41);
+      await writeTrace('email_deliveries', 0);
     };
 
     /**
@@ -210,6 +211,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('audit_logs', 0);
       await writeTrace('call_logs', 23);
       await writeTrace('refresh_tokens', 41);
+      await writeTrace('email_deliveries', 0);
       // print_jobs YOK — cron koşmadı ya da self-audit'i sessizce başarısız oldu.
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toHaveLength(1);
@@ -217,15 +219,16 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       expect(alerts[0]).toContain('audit.purge izi BIRAKMADI');
     });
 
-    it('hiç task koşmadı → dört alarm (cron tamamen ölü)', async () => {
+    it('hiç task koşmadı → beş alarm (cron tamamen ölü)', async () => {
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
-      expect(alerts).toHaveLength(4);
+      expect(alerts).toHaveLength(5);
     });
 
     it('print_jobs deleted_count=0 → alarm (retention sessizce kırılmış olabilir)', async () => {
       await writeTrace('audit_logs', 0);
       await writeTrace('call_logs', 23);
       await writeTrace('refresh_tokens', 41);
+      await writeTrace('email_deliveries', 0);
       await writeTrace('print_jobs', 0);
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toHaveLength(1);
@@ -243,6 +246,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('call_logs', 5);
       await writeTrace('print_jobs', 12);
       await writeTrace('refresh_tokens', 41);
+      await writeTrace('email_deliveries', 0);
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toEqual([]);
     });
@@ -252,6 +256,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('call_logs', 0);
       await writeTrace('print_jobs', 12);
       await writeTrace('refresh_tokens', 41);
+      await writeTrace('email_deliveries', 0);
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toHaveLength(1);
       expect(alerts[0]).toContain('call_logs');
@@ -278,6 +283,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('call_logs', 23);
       await writeTrace('print_jobs', 12);
       await writeTrace('refresh_tokens', 0);
+      await writeTrace('email_deliveries', 0);
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toHaveLength(1);
       expect(alerts[0]).toContain('refresh_tokens');
@@ -290,6 +296,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('call_logs', 23);
       await writeTrace('print_jobs', 12);
       await writeTrace('refresh_tokens', 0);
+      await writeTrace('email_deliveries', 0);
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toEqual([]);
       expect(captureError).not.toHaveBeenCalled();
@@ -316,6 +323,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('call_logs', 23);
       await writeTrace('print_jobs', 12);
       await writeTrace('refresh_tokens', 0);
+      await writeTrace('email_deliveries', 0);
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toEqual([]);
     });
@@ -324,6 +332,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('audit_logs', 0);
       await writeTrace('call_logs', 23);
       await writeTrace('refresh_tokens', 41);
+      await writeTrace('email_deliveries', 0);
       // print_jobs eksik → bir alarm.
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toHaveLength(1);
@@ -402,6 +411,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('audit_logs', 0, 25);
       await writeTrace('call_logs', 23, 25);
       await writeTrace('refresh_tokens', 41, 25);
+      await writeTrace('email_deliveries', 0);
       await writeTrace('print_jobs', 207, 30); // pencere DIŞI
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       expect(alerts).toHaveLength(1);
@@ -433,9 +443,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
         pool: appPool,
         db: appDb,
       });
-      expect(wrongPoolAlerts).toHaveLength(4);
+      expect(wrongPoolAlerts).toHaveLength(5);
       // Her alarm Sentry'ye de gider → yanlış pool GÜNDE DÖRT yanlış event demek.
-      expect(captureError).toHaveBeenCalledTimes(4);
+      expect(captureError).toHaveBeenCalledTimes(5);
 
       vi.mocked(captureError).mockClear();
       // Doğru pool ile AYNI veride alarm YOK — fark tamamen rolden geliyor.
@@ -458,6 +468,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('audit_logs', 0, 6);
       await writeTrace('call_logs', 23, 6);
       await writeTrace('refresh_tokens', 41, 6);
+      await writeTrace('email_deliveries', 0);
       await writeTrace('print_jobs', 207, 6); // ilk koşum: gerçekten sildi
       await writeTrace('print_jobs', 0, 1); // ikinci koşum: silecek şey kalmadı
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
@@ -470,16 +481,17 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('call_logs', 5);
       await writeTrace('print_jobs', 12);
       await writeTrace('refresh_tokens', 41);
+      await writeTrace('email_deliveries', 0);
       await runRetentionWatchdog({ pool: cronPool, db: cronDb });
       // Alarm yorgunluğunun oluşacağı yer tam burası: muafiyet çalışmasa her
       // gün bir Sentry event'i giderdi.
       expect(captureError).not.toHaveBeenCalled();
     });
 
-    it('hiç task koşmadıysa dört alarmın dördü de Sentry kanalına gider', async () => {
+    it('hiç task koşmadıysa beş alarmın beşi de Sentry kanalına gider', async () => {
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
-      expect(alerts).toHaveLength(4);
-      expect(captureError).toHaveBeenCalledTimes(4);
+      expect(alerts).toHaveLength(5);
+      expect(captureError).toHaveBeenCalledTimes(5);
     });
   },
 );
