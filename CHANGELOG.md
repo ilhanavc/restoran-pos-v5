@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — abonelik e-postaları: "deneme bitiyor" ve "hesap kilitlendi" (ADR-056 PR-4, 2026-12-02)
+
+Prod'da görünür bir değişiklik yok (gönderici `disabled` → üretici hiçbir DB sorgusu yapmadan döner). Saatlik abonelik süpürmesi kilit döngüsünden sonra iki e-posta üretir: `subscription.trialEnding` — deneme durumundaki işletmede kalan gün 1–3 iken (web uyarı şeridiyle aynı kural ve işletmenin saat dilimi); `subscription.locked` — süpürme denemesi biten hesabı kilitledikten sonra (son 24 saat içindeki `trial_expired` kilidi). Alıcı yalnız işletmenin e-postası olan `admin` kullanıcıları; kasiyer/garson/mutfak almaz. Adresler uygulama havuzuyla (`app_tenant`, `withTenant`) okunur; süpürmenin `cron_purger` rolüne yeni yetki verilmedi. `complimentary`, `active` ve canlı işletme (`TENANT_ID`) asla e-posta almaz. İdempotency anahtarı `<şablon>:<tenant_id>:<UTC tarih>:<user_id>`; gönderilmemiş (`queued`/`failed`) iletiler sonraki saat yeniden kuyruğa alınır, `sent` olan `duplicate` döner, sağlayıcının kalıcı reddettiği (`dropped`) yeniden denenmez. Log'a adres yazılmaz.
+
 ### Eklendi — işlemsel e-posta: Türkçe şablonlar (ADR-056 PR-3, 2026-12-02)
 
 Prod'da görünür bir değişiklik yok (`EMAIL_PROVIDER` ayarlı değil → kapalı). İlk altı şablon (`signup.verify`, `signup.contactUs`, `signup.welcome`, `owner.newSignup`, `subscription.trialEnding`, `subscription.locked`) sunucu tarafı Türkçe katalogdan (`email.<şablon>.<parça>`, i18next yok) düz metin + sade HTML olarak üretilir: tek sütun, sistem yazı tipi, harici görsel/yazı tipi/CSS yok, en çok bir düğme ve aynı bağlantı düz metin olarak da; her değer ve metin HTML-kaçışlı (işletme adı kullanıcı girdisi). Bağlantılar yalnız `WEB_ORIGIN`'den kurulur; doğrulama belirteci yalnız `#` parçasında (`/kayit/dogrula#<belirteç>`). `WEB_ORIGIN` yok/geçersizse (üretimde https değilse, yol/sorgu/kullanıcı varsa) `brevo` gönderici kapalı kalır, sabit mesajla log + Sentry; API düşmez. Şablon üretimi hata verirse ileti `failed` + `internal` olur, kuyruğa istisna sızmaz. S3 şablonları (`password.reset` vb.) yalnız ayrılmış.
