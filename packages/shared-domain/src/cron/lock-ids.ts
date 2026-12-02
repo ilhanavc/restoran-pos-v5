@@ -25,6 +25,8 @@ export const CRON_LOCK_IDS = {
    * `apps/api/src/cron/ttl-cleanup.ts` `REFRESH_TOKEN_GRACE_DAYS` JSDoc'unda).
    */
   TTL_CLEANUP_REFRESH_TOKENS: 4_201_005n,
+  /** ADR-056 K3.2 — `email_deliveries` 90 gün saklama (PII'siz teslim defteri). */
+  TTL_CLEANUP_EMAIL_DELIVERIES: 4_201_006n,
 } as const;
 
 export type CronLockId = (typeof CRON_LOCK_IDS)[keyof typeof CRON_LOCK_IDS];

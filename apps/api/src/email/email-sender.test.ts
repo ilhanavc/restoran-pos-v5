@@ -1,0 +1,425 @@
+import { Writable } from 'node:stream';
+import pino from 'pino';
+import { describe, expect, it } from 'vitest';
+import type { EmailDeliveryStatus, EmailErrorCode, EmailTemplate } from '@restoran-pos/shared-types';
+import { safeErrSerializer } from '../logger.js';
+import type { EmailLedger, LedgerClaim } from './email-ledger.js';
+import type { EmailMessage, ProviderResult } from './email-provider.js';
+import {
+  createEmailSender,
+  type EmailSender,
+  type EmailSenderDeps,
+  type EmailSenderLimits,
+  type EmailSenderLogger,
+} from './email-sender.js';
+import { createFakeEmailProvider, type FakeEmailProvider } from './fake-provider.js';
+import { recipientHmac } from './recipient-hmac.js';
+
+/**
+ * ADR-056 PR-1 — EmailSender unit tests against an in-memory ledger fake with the
+ * same semantics as `createKyselyEmailLedger` (the real one is covered by
+ * `__tests__/email-ledger.test.ts` against PostgreSQL).
+ */
+
+const PEPPER = 'p'.repeat(40);
+const TOKEN = 'tok_SECRET_abcdefghijklmnopqrstuvwxyz012345';
+const ADDRESS = 'ayse.yilmaz@example.test';
+
+interface LedgerRow {
+  template: EmailTemplate;
+  recipientHmac: string;
+  status: EmailDeliveryStatus;
+  errorCode: EmailErrorCode | null;
+  attempts: number;
+  createdAt: number;
+  providerMessageId: string | null;
+}
+
+class InMemoryLedger implements EmailLedger {
+  readonly rows = new Map<string, LedgerRow>();
+  failing = false;
+  constructor(private readonly clock: () => number) {}
+
+  private guard(): void {
+    if (this.failing) throw new Error(`db down while handling ${ADDRESS}`);
+  }
+  private counted(row: LedgerRow, since: Date): boolean {
+    return row.createdAt >= since.getTime() && row.errorCode !== 'queue_full';
+  }
+  findStatus(key: string): Promise<EmailDeliveryStatus | null> {
+    this.guard();
+    return Promise.resolve(this.rows.get(key)?.status ?? null);
+  }
+  countAllSince(since: Date): Promise<number> {
+    this.guard();
+    return Promise.resolve([...this.rows.values()].filter((r) => this.counted(r, since)).length);
+  }
+  countRecipientSince(hmac: string, since: Date): Promise<number> {
+    this.guard();
+    return Promise.resolve(
+      [...this.rows.values()].filter(
+        (r) => r.recipientHmac === hmac && r.template !== 'owner.newSignup' && this.counted(r, since),
+      ).length,
+    );
+  }
+  claim(row: LedgerClaim): Promise<boolean> {
+    this.guard();
+    const existing = this.rows.get(row.idempotencyKey);
+    if (existing?.status === 'sent') return Promise.resolve(false);
+    if (existing !== undefined) {
+      existing.status = 'queued';
+      existing.errorCode = null;
+      return Promise.resolve(true);
+    }
+    this.rows.set(row.idempotencyKey, {
+      template: row.template,
+      recipientHmac: row.recipientHmac,
+      status: 'queued',
+      errorCode: null,
+      attempts: 0,
+      createdAt: this.clock(),
+      providerMessageId: null,
+    });
+    return Promise.resolve(true);
+  }
+  markSent(key: string, providerMessageId: string | null): Promise<void> {
+    this.guard();
+    const row = this.rows.get(key);
+    if (row !== undefined) {
+      row.status = 'sent';
+      row.errorCode = null;
+      row.attempts += 1;
+      row.providerMessageId = providerMessageId;
+    }
+    return Promise.resolve();
+  }
+  markUnsent(
+    key: string,
+    status: 'failed' | 'dropped',
+    errorCode: EmailErrorCode,
+    attempted: boolean,
+  ): Promise<void> {
+    this.guard();
+    const row = this.rows.get(key);
+    if (row !== undefined) {
+      row.status = status;
+      row.errorCode = errorCode;
+      if (attempted) row.attempts += 1;
+    }
+    return Promise.resolve();
+  }
+}
+
+interface Harness {
+  sender: EmailSender;
+  ledger: InMemoryLedger;
+  provider: FakeEmailProvider;
+  alarms: string[];
+  logLines: string[];
+}
+
+function buildHarness(
+  options: {
+    provider?: FakeEmailProvider | null;
+    limits?: Partial<EmailSenderLimits>;
+  } = {},
+): Harness {
+  const clock = (): number => Date.UTC(2026, 11, 2, 9, 0, 0);
+  const ledger = new InMemoryLedger(clock);
+  const provider = options.provider === undefined ? createFakeEmailProvider() : options.provider;
+  const alarms: string[] = [];
+  const logLines: string[] = [];
+  // Real pino with the app's serializers, writing into memory: the assertion
+  // checks the exact bytes that would reach out.log.
+  const logger = pino(
+    { level: 'trace', serializers: { err: safeErrSerializer } },
+    new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        logLines.push(chunk.toString('utf8'));
+        callback();
+      },
+    }),
+  );
+  const deps: EmailSenderDeps = {
+    provider,
+    ledger,
+    pepper: PEPPER,
+    logger: logger as EmailSenderLogger,
+    captureError: (err) => {
+      alarms.push(err instanceof Error ? err.message : String(err));
+    },
+    now: clock,
+    ...(options.limits !== undefined ? { limits: options.limits } : {}),
+  };
+  return {
+    sender: createEmailSender(deps),
+    ledger,
+    provider: provider ?? createFakeEmailProvider(),
+    alarms,
+    logLines,
+  };
+}
+
+function verify(key: string, to = ADDRESS) {
+  return {
+    template: 'signup.verify' as const,
+    to,
+    vars: { token: TOKEN },
+    idempotencyKey: key,
+    tenantId: null,
+  };
+}
+
+/**
+ * Waits until no ledger row is `queued` any more. Not `drain()`: that is the
+ * shutdown path and closes the sender for good.
+ */
+async function settle(h: Harness): Promise<void> {
+  for (let i = 0; i < 200; i += 1) {
+    if (![...h.ledger.rows.values()].some((r) => r.status === 'queued')) return;
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  throw new Error('queue did not settle');
+}
+
+describe('EmailSender (ADR-056 K4)', () => {
+  describe('disabled mode', () => {
+    it('returns disabled and touches neither the ledger nor a provider', async () => {
+      const h = buildHarness({ provider: null });
+      expect(h.sender.isEnabled).toBe(false);
+      await expect(h.sender.send(verify('signup.verify:r1:1'))).resolves.toBe('disabled');
+      expect(h.ledger.rows.size).toBe(0);
+    });
+  });
+
+  describe('happy path', () => {
+    it('queues, delivers after returning, and records sent in the ledger with an HMAC only', async () => {
+      const h = buildHarness();
+      await expect(h.sender.send(verify('signup.verify:r1:1'))).resolves.toBe('queued');
+      await settle(h);
+      expect(h.provider.delivered).toEqual([
+        { template: 'signup.verify', to: ADDRESS, vars: { token: TOKEN }, idempotencyKey: 'signup.verify:r1:1' },
+      ]);
+      const row = h.ledger.rows.get('signup.verify:r1:1');
+      expect(row).toMatchObject({ status: 'sent', attempts: 1, providerMessageId: 'fake-1' });
+      expect(row?.recipientHmac).toBe(recipientHmac(PEPPER, ADDRESS));
+      expect(row?.recipientHmac).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('recipient HMAC is case-insensitive and context-prefixed', () => {
+      expect(recipientHmac(PEPPER, ' Ayse.Yilmaz@Example.TEST ')).toBe(recipientHmac(PEPPER, ADDRESS));
+      expect(recipientHmac(PEPPER, ADDRESS)).not.toBe(recipientHmac('q'.repeat(40), ADDRESS));
+    });
+  });
+
+  describe('idempotency (K4.3)', () => {
+    it('same key after sent → duplicate, provider called once', async () => {
+      const h = buildHarness();
+      await h.sender.send(verify('signup.verify:r1:1'));
+      await settle(h);
+      const again = createEmailSender({
+        provider: h.provider,
+        ledger: h.ledger,
+        pepper: PEPPER,
+        logger: pino({ level: 'silent' }) as EmailSenderLogger,
+        captureError: () => undefined,
+      });
+      await expect(again.send(verify('signup.verify:r1:1'))).resolves.toBe('duplicate');
+      expect(h.provider.delivered).toHaveLength(1);
+    });
+
+    it('same key while still in flight → queued once, delivered once', async () => {
+      const h = buildHarness();
+      const [a, b] = await Promise.all([
+        h.sender.send(verify('signup.verify:r1:1')),
+        h.sender.send(verify('signup.verify:r1:1')),
+      ]);
+      expect([a, b]).toEqual(['queued', 'queued']);
+      await settle(h);
+      expect(h.provider.delivered).toHaveLength(1);
+    });
+
+    it('a failed key can be sent again (unsent rows are re-claimed)', async () => {
+      let fail = true;
+      const provider = createFakeEmailProvider({
+        respond: () =>
+          Promise.resolve<ProviderResult>(
+            fail ? { ok: false, errorCode: 'provider_unavailable', permanent: false } : { ok: true, providerMessageId: 'x' },
+          ),
+      });
+      const h = buildHarness({ provider });
+      await h.sender.send(verify('subscription.locked:t:2026-12-02'));
+      await settle(h);
+      expect(h.ledger.rows.get('subscription.locked:t:2026-12-02')?.status).toBe('failed');
+      fail = false;
+      await expect(h.sender.send(verify('subscription.locked:t:2026-12-02'))).resolves.toBe('queued');
+      await settle(h);
+      expect(h.ledger.rows.get('subscription.locked:t:2026-12-02')).toMatchObject({ status: 'sent', attempts: 2 });
+    });
+  });
+
+  describe('never throws (K4.1)', () => {
+    it('ledger failure → disabled, alarm with a fixed message, no address in it', async () => {
+      const h = buildHarness();
+      h.ledger.failing = true;
+      await expect(h.sender.send(verify('signup.verify:r1:1'))).resolves.toBe('disabled');
+      expect(h.alarms).toEqual(['E-posta kabul edilemedi: iç hata (ADR-056 K4.1)']);
+    });
+
+    it.each([
+      ['bad address', { ...verify('signup.verify:r1:1'), to: 'not-an-address' }],
+      ['extra variable', { ...verify('signup.verify:r1:1'), vars: { token: TOKEN, verifyUrl: 'https://evil.test' } }],
+      ['short token', { ...verify('signup.verify:r1:1'), vars: { token: 'abc' } }],
+      ['address in the key', verify(`signup.verify:${ADDRESS}`)],
+      ['non-uuid tenant', { ...verify('signup.verify:r1:1'), tenantId: 'tenant-1' }],
+    ])('invalid input (%s) → disabled, nothing queued', async (_name, input) => {
+      const h = buildHarness();
+      await expect(h.sender.send(input as ReturnType<typeof verify>)).resolves.toBe('disabled');
+      expect(h.ledger.rows.size).toBe(0);
+      expect(h.logLines.join('')).not.toContain(ADDRESS);
+    });
+
+    it('provider throws → ledger failed/internal; permanent rejection → dropped', async () => {
+      const provider = createFakeEmailProvider({
+        respond: (message: EmailMessage) =>
+          message.idempotencyKey.endsWith(':throw')
+            ? Promise.reject(new Error('boom'))
+            : Promise.resolve<ProviderResult>({ ok: false, errorCode: 'invalid_recipient', permanent: true }),
+      });
+      const h = buildHarness({ provider });
+      await h.sender.send(verify('k:throw'));
+      await h.sender.send(verify('k:perm', 'b@example.test'));
+      await settle(h);
+      expect(h.ledger.rows.get('k:throw')).toMatchObject({ status: 'failed', errorCode: 'internal', attempts: 1 });
+      expect(h.ledger.rows.get('k:perm')).toMatchObject({ status: 'dropped', errorCode: 'invalid_recipient' });
+    });
+
+    it('provider timeout (AbortSignal) → timeout', async () => {
+      const provider = createFakeEmailProvider({
+        respond: (_message, signal) =>
+          new Promise<ProviderResult>((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason as Error));
+          }),
+      });
+      const h = buildHarness({ provider, limits: { requestTimeoutMs: 20 } });
+      await h.sender.send(verify('k:slow'));
+      await settle(h);
+      expect(h.ledger.rows.get('k:slow')).toMatchObject({ status: 'failed', errorCode: 'timeout' });
+    });
+  });
+
+  describe('limits (K6.5)', () => {
+    it('per recipient: 10 per 24 h, the 11th is rate_limited; another recipient is not affected', async () => {
+      const h = buildHarness();
+      for (let i = 1; i <= 10; i += 1) {
+        await expect(h.sender.send(verify(`signup.verify:r${String(i)}:1`))).resolves.toBe('queued');
+      }
+      await expect(h.sender.send(verify('signup.verify:r11:1'))).resolves.toBe('rate_limited');
+      await expect(h.sender.send(verify('signup.verify:r12:1', 'other@example.test'))).resolves.toBe('queued');
+      expect(h.ledger.rows.has('signup.verify:r11:1')).toBe(false);
+      expect(h.alarms).toEqual([]);
+    });
+
+    it('owner.newSignup is exempt from the per-recipient limit', async () => {
+      const h = buildHarness();
+      for (let i = 1; i <= 10; i += 1) await h.sender.send(verify(`k:${String(i)}`));
+      const owner = {
+        template: 'owner.newSignup' as const,
+        to: ADDRESS,
+        vars: { tenantName: 'Lezzet Pide', tenantSlug: 'lezzet-pide' },
+        idempotencyKey: 'owner.newSignup:t1',
+        tenantId: '00000000-0000-4000-8000-000000000001',
+      };
+      await expect(h.sender.send(owner)).resolves.toBe('queued');
+    });
+
+    it('global cap: at the cap → rate_limited + alarm; half-way → warning alarm', async () => {
+      const h = buildHarness({ limits: { globalPer24h: 4 } });
+      await h.sender.send(verify('k:1', 'a1@example.test'));
+      expect(h.alarms).toEqual([]);
+      await h.sender.send(verify('k:2', 'a2@example.test'));
+      expect(h.alarms).toEqual(['E-posta küresel günlük tavanının yarısına ulaşıldı (ADR-056 K6.5)']);
+      await h.sender.send(verify('k:3', 'a3@example.test'));
+      await h.sender.send(verify('k:4', 'a4@example.test'));
+      await expect(h.sender.send(verify('k:5', 'a5@example.test'))).resolves.toBe('rate_limited');
+      expect(h.alarms.at(-1)).toBe('E-posta küresel günlük tavanı doldu (ADR-056 K6.5)');
+    });
+  });
+
+  describe('queue (K3.1)', () => {
+    it('full queue → rate_limited, ledger dropped/queue_full, alarm; dropped rows do not count toward limits', async () => {
+      const release: Array<() => void> = [];
+      const provider = createFakeEmailProvider({
+        respond: () =>
+          new Promise<ProviderResult>((resolve) => {
+            release.push(() => resolve({ ok: true, providerMessageId: null }));
+          }),
+      });
+      const h = buildHarness({ provider, limits: { concurrency: 1, queueCapacity: 2 } });
+      // 1 in flight + 2 waiting = full.
+      expect(await h.sender.send(verify('k:1', 'q1@example.test'))).toBe('queued');
+      expect(await h.sender.send(verify('k:2', 'q2@example.test'))).toBe('queued');
+      expect(await h.sender.send(verify('k:3', 'q3@example.test'))).toBe('queued');
+      expect(await h.sender.send(verify('k:4', 'q4@example.test'))).toBe('rate_limited');
+      expect(h.ledger.rows.get('k:4')).toMatchObject({ status: 'dropped', errorCode: 'queue_full', attempts: 0 });
+      expect(h.alarms).toContain('E-posta kuyruğu dolu, ileti reddedildi (ADR-056 K3.1)');
+      expect(await h.ledger.countAllSince(new Date(0))).toBe(3);
+
+      while (release.length > 0 || h.provider.delivered.length < 3) {
+        const next = release.shift();
+        if (next === undefined) await new Promise((r) => setTimeout(r, 1));
+        else next();
+      }
+      await settle(h);
+      expect(h.provider.delivered.map((m) => m.idempotencyKey)).toEqual(['k:1', 'k:2', 'k:3']);
+    });
+
+    it('drain waits for the queue, then send() answers disabled', async () => {
+      const h = buildHarness();
+      await h.sender.send(verify('k:1'));
+      await h.sender.drain(1_000);
+      expect(h.ledger.rows.get('k:1')?.status).toBe('sent');
+      await expect(h.sender.send(verify('k:2'))).resolves.toBe('disabled');
+    });
+  });
+
+  describe('PII-free logging (K6.4)', () => {
+    it('provider error text with an address and a token reaches neither the logs nor Sentry', async () => {
+      const providerBody = `{"code":"invalid_parameter","message":"${ADDRESS} rejected, link https://restoranpos.org/kayit#${TOKEN}"}`;
+      const provider = createFakeEmailProvider({
+        respond: (message: EmailMessage) =>
+          message.idempotencyKey.endsWith(':throw')
+            ? Promise.reject(Object.assign(new Error(providerBody), { code: providerBody, cause: providerBody }))
+            : Promise.resolve({
+                ok: false,
+                // An adapter bug returning free text instead of a closed code.
+                errorCode: providerBody as EmailErrorCode,
+                permanent: false,
+              }),
+      });
+      const h = buildHarness({ provider });
+      await h.sender.send(verify('signup.verify:r1:throw'));
+      await h.sender.send(verify('signup.verify:r2:text'));
+      await settle(h);
+
+      const logs = h.logLines.join('\n');
+      const sentry = h.alarms.join('\n');
+      expect(h.logLines.length).toBeGreaterThan(0);
+      for (const secret of [ADDRESS, TOKEN, 'restoranpos.org', 'invalid_parameter']) {
+        expect(logs).not.toContain(secret);
+        expect(sentry).not.toContain(secret);
+      }
+      expect(h.ledger.rows.get('signup.verify:r2:text')?.errorCode).toBe('internal');
+
+      // Only the K6.4 fields are present on every email log line.
+      const allowed = new Set(['template', 'idempotencyKey', 'status', 'error_code', 'attempt', 'durationMs']);
+      for (const line of h.logLines) {
+        const parsed = JSON.parse(line) as Record<string, unknown>;
+        const extra = Object.keys(parsed).filter(
+          (k) => !allowed.has(k) && !['level', 'time', 'pid', 'hostname', 'msg'].includes(k),
+        );
+        expect(extra).toEqual([]);
+      }
+    });
+  });
+});

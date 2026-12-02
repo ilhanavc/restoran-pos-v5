@@ -21,6 +21,7 @@ import { assertAuthConfig } from './config/authConfig.js';
 import { assertReceiptTextConfig } from './config/receiptTextConfig.js';
 import { assertTenantResolution } from './config/tenantResolutionGuard.js';
 import { runStartupCatalogCheck } from './config/catalogStartupCheck.js';
+import { buildEmailSender } from './email/build-email-sender.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -303,8 +304,15 @@ httpServer.listen(port, () => {
   logger.info({ releaseId: releaseId ?? null }, '[api] Sürüm: %s', releaseId ?? 'bilinmiyor (pos-release dışı)');
 });
 
+// ADR-056 PR-1 — transactional email sender (app pool). `EMAIL_PROVIDER` unset →
+// `disabled`: no caller yet, prod behaviour unchanged. ADR-055 will pass it to buildApp.
+const emailSender = buildEmailSender({ env: process.env, db, logger, captureError });
+
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.
 const cronTasks: Array<{ stop: () => unknown }> = [];
+// ADR-056 K3.4 — on shutdown stop accepting email and let the in-memory queue drain
+// (≤ 5 s, in parallel with the HTTP drain). Whatever is left stays `queued` in the ledger.
+cronTasks.push({ stop: () => void emailSender.drain(5_000) });
 
 // ADR-053 K3.4 — subscription gate cache (app pool, one SELECT every 30 s). Always
 // on: it is enforcement, not housekeeping, so DISABLE_CRON does not switch it off.

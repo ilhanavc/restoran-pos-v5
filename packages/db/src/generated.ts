@@ -275,6 +275,29 @@ export interface Customers {
   updated_at: Generated<Timestamp>;
 }
 
+export interface EmailDeliveries {
+  attempts: Generated<number>;
+  created_at: Generated<Timestamp>;
+  /**
+   * Kapalı küme (shared-types EmailErrorCodeSchema); sağlayıcının ham yanıtı ASLA yazılmaz (K6.4).
+   */
+  error_code: string | null;
+  id: Generated<string>;
+  /**
+   * Şablon + iş kimliği (ör. signup.verify:<signup_request_id>:<n>); PII taşımaz (K4.3). Tekil: INSERT … ON CONFLICT; status = sent ise yeniden gönderilmez.
+   */
+  idempotency_key: string;
+  provider_message_id: string | null;
+  /**
+   * HMAC-SHA256(SIGNUP_HMAC_PEPPER, 'email:' || küçük harf adres), hex. Yalnız alıcı başına sınır (K6.5) için; pepper rotasyonunda eski satırlar eşleşmez (kabul).
+   */
+  recipient_hmac: string;
+  sent_at: Timestamp | null;
+  status: Generated<string>;
+  template: string;
+  tenant_id: string | null;
+}
+
 export interface OrderItemAttributes {
   attribute_group_id: string;
   attribute_option_id: string;
@@ -601,6 +624,7 @@ export interface DB {
   customer_addresses: CustomerAddresses;
   customer_phones: CustomerPhones;
   customers: Customers;
+  email_deliveries: EmailDeliveries;
   order_item_attributes: OrderItemAttributes;
   order_item_batches: OrderItemBatches;
   order_items: OrderItems;

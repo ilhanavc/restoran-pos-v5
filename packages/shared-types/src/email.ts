@@ -1,0 +1,81 @@
+import { z } from 'zod';
+
+/**
+ * ADR-056 K1.1 — the CLOSED list of transactional email templates. Adding one is
+ * an amendment to ADR-056. The S3 slots (`password.reset`, `email.changeConfirm`,
+ * `email.changedNotice`) are reserved by the ADR but belong to the S3 ADR, so they
+ * are deliberately absent here.
+ */
+export const EmailTemplateSchema = z.enum([
+  'signup.verify',
+  'signup.contactUs',
+  'signup.welcome',
+  'owner.newSignup',
+  'subscription.trialEnding',
+  'subscription.locked',
+]);
+export type EmailTemplate = z.infer<typeof EmailTemplateSchema>;
+
+/**
+ * A link token as the caller hands it over (ADR-056 K6.3: ≥ 128 bit from
+ * `crypto.randomBytes`, base64url). The sender builds the URL itself from
+ * `WEB_ORIGIN` (K4.2) — callers never pass a URL.
+ */
+const LinkTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{22,128}$/);
+/** User-entered business name: rendered HTML-escaped by the templates (PR-3). */
+const TenantNameSchema = z.string().trim().min(1).max(200);
+const TenantSlugSchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
+const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/**
+ * ADR-056 K4.2 — per-template variables. `.strict()`: no free-form field can ride
+ * along (an unknown key is a validation failure, not silently dropped).
+ */
+export const EmailTemplateVarsSchemas = {
+  'signup.verify': z.object({ token: LinkTokenSchema }).strict(),
+  'signup.contactUs': z.object({}).strict(),
+  'signup.welcome': z.object({ tenantName: TenantNameSchema, tenantSlug: TenantSlugSchema }).strict(),
+  'owner.newSignup': z.object({ tenantName: TenantNameSchema, tenantSlug: TenantSlugSchema }).strict(),
+  'subscription.trialEnding': z
+    .object({ tenantName: TenantNameSchema, trialEndsOn: IsoDateSchema })
+    .strict(),
+  'subscription.locked': z.object({ tenantName: TenantNameSchema }).strict(),
+} as const satisfies Record<EmailTemplate, z.ZodTypeAny>;
+
+export type EmailTemplateVars<T extends EmailTemplate> = z.infer<
+  (typeof EmailTemplateVarsSchemas)[T]
+>;
+
+/**
+ * ADR-056 K4.3 — idempotency key: built from the template and a business id,
+ * never from PII (e.g. `signup.verify:<signup_request_id>:<n>`). Charset is
+ * restricted so an email address (`@`) can never be used as a key.
+ */
+export const EmailIdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/);
+
+/** ADR-056 K4.1 — what `EmailSender.send()` returns; it never throws. */
+export const EmailSendStatusSchema = z.enum(['queued', 'duplicate', 'rate_limited', 'disabled']);
+export type EmailSendStatus = z.infer<typeof EmailSendStatusSchema>;
+
+/** ADR-056 K3.2 — `email_deliveries.status` (mig 077, TEXT + CHECK). */
+export const EmailDeliveryStatusSchema = z.enum(['queued', 'sent', 'failed', 'dropped']);
+export type EmailDeliveryStatus = z.infer<typeof EmailDeliveryStatusSchema>;
+
+/**
+ * ADR-056 K3.2 / K6.4 — closed `error_code` set. A provider error is mapped to one
+ * of these; the raw provider response never reaches the ledger, the logs or Sentry.
+ */
+export const EmailErrorCodeSchema = z.enum([
+  'queue_full',
+  'invalid_recipient',
+  'provider_rejected',
+  'provider_unavailable',
+  'timeout',
+  'network',
+  'internal',
+]);
+export type EmailErrorCode = z.infer<typeof EmailErrorCodeSchema>;
+
+/** ADR-056 K4.5 — `EMAIL_PROVIDER` values. */
+export const EmailProviderNameSchema = z.enum(['brevo', 'ses', 'fake', 'disabled']);
+export type EmailProviderName = z.infer<typeof EmailProviderNameSchema>;
