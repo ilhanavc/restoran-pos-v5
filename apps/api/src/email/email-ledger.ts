@@ -3,6 +3,7 @@ import type { DB } from '@restoran-pos/db';
 import { CRON_LOCK_IDS } from '@restoran-pos/shared-domain';
 import {
   EmailDeliveryStatusSchema,
+  EmailErrorCodeSchema,
   EmailTemplateSchema,
   type EmailDeliveryStatus,
   type EmailErrorCode,
@@ -16,6 +17,12 @@ import {
  */
 export interface EmailLedger {
   findStatus(idempotencyKey: string): Promise<EmailDeliveryStatus | null>;
+  /**
+   * Status + why + when last queued — for producers that re-queue system mails
+   * (K3.4) and must tell a transient `dropped` (`queue_full`) from a permanent
+   * one, and back off after `failed`. PII-free like the whole ledger.
+   */
+  findDelivery(idempotencyKey: string): Promise<LedgerDelivery | null>;
   /**
    * K4.3 + K6.5 in ONE serialised step: duplicate check → global cap → per-recipient
    * cap → claim. Serialised by a transaction-scoped advisory lock, so concurrent
@@ -45,6 +52,12 @@ export interface LedgerClaim {
   readonly template: EmailTemplate;
   readonly recipientHmac: string;
   readonly tenantId: string | null;
+}
+
+export interface LedgerDelivery {
+  readonly status: EmailDeliveryStatus;
+  readonly errorCode: EmailErrorCode | null;
+  readonly lastQueuedAt: Date;
 }
 
 export interface ReserveCaps {
@@ -78,6 +91,22 @@ export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {
   return {
     async findStatus(idempotencyKey) {
       return readStatus(db, idempotencyKey);
+    },
+
+    async findDelivery(idempotencyKey) {
+      const row = await db
+        .selectFrom('email_deliveries')
+        .select(['status', 'error_code', 'last_queued_at'])
+        .where('idempotency_key', '=', idempotencyKey)
+        .executeTakeFirst();
+      if (row === undefined) return null;
+      const code = EmailErrorCodeSchema.safeParse(row.error_code);
+      return {
+        status: EmailDeliveryStatusSchema.parse(row.status),
+        // An unknown code (written by a newer release) reads as "unknown", not transient.
+        errorCode: row.error_code === null ? null : code.success ? code.data : 'internal',
+        lastQueuedAt: new Date(row.last_queued_at),
+      };
     },
 
     async reserve(claim, caps) {
