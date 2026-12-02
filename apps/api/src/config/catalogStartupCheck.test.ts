@@ -43,6 +43,18 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         columnPrivileges: { [role]: ['SELECT'] },
       },
       {
+        // ADR-056 mig 077 — allowlisted RLS-free ledger; grants differ per pool role.
+        name: 'public.email_deliveries',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: {
+          [role]: role === 'cron_purger' ? ['SELECT', 'DELETE'] : ['SELECT', 'INSERT', 'UPDATE'],
+        },
+        columnPrivileges: {
+          [role]: role === 'cron_purger' ? ['SELECT'] : ['SELECT', 'INSERT', 'UPDATE'],
+        },
+      },
+      {
         name: 'public.orders',
         rowSecurity: true,
         forceRowSecurity: true,
