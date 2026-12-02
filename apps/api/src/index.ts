@@ -21,7 +21,9 @@ import { assertAuthConfig } from './config/authConfig.js';
 import { assertReceiptTextConfig } from './config/receiptTextConfig.js';
 import { assertTenantResolution } from './config/tenantResolutionGuard.js';
 import { runStartupCatalogCheck } from './config/catalogStartupCheck.js';
-import { buildEmailSender } from './email/build-email-sender.js';
+import { buildEmailSender, isEmailSendingAvailable } from './email/build-email-sender.js';
+import { startEmailDailySummary } from './email/email-daily-summary.js';
+import { createKyselyEmailLedger } from './email/email-ledger.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -304,8 +306,9 @@ httpServer.listen(port, () => {
   logger.info({ releaseId: releaseId ?? null }, '[api] Sürüm: %s', releaseId ?? 'bilinmiyor (pos-release dışı)');
 });
 
-// ADR-056 PR-1 — transactional email sender (app pool). `EMAIL_PROVIDER` unset →
+// ADR-056 PR-1/PR-2 — transactional email sender (app pool). `EMAIL_PROVIDER` unset →
 // `disabled`: no caller yet, prod behaviour unchanged. ADR-055 will pass it to buildApp.
+// `brevo` stays disabled until PR-3 passes the template renderer.
 const emailSender = buildEmailSender({ env: process.env, db, logger, captureError });
 
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.
@@ -318,6 +321,13 @@ cronTasks.push(startSubscriptionCacheRefresher({ db, liveTenantId: tenantId, log
 
 // ADR-002 §13 — TTL cleanup cron. Test ortamında ve DISABLE_CRON=1 ile devre dışı.
 if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {
+  // ADR-056 K8.3 — daily email summary line (app pool reads the PII-free ledger).
+  // Only when email is on: a disabled sender has nothing to summarise.
+  if (isEmailSendingAvailable(emailSender)) {
+    cronTasks.push(
+      startEmailDailySummary({ ledger: createKyselyEmailLedger(db), logger, captureError }),
+    );
+  }
   // ADR-041 Amd5 K2/K5 — cron ARTIK cron_purger (BYPASSRLS) pool'uyla koşar:
   // audit_logs force-RLS'li ve cron'un NULL-tenant INSERT/DELETE'leri
   // app_tenant ile imkânsız. Env yoksa cron BAŞLATILMAZ (prod'da yukarıda

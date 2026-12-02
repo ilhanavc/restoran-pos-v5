@@ -13,6 +13,20 @@ export interface EmailMessage {
   readonly idempotencyKey: string;
 }
 
+/** What an HTTPS adapter sends: Turkish subject + plain text + simple HTML (K7.2). */
+export interface RenderedEmail {
+  readonly subject: string;
+  readonly html: string;
+  readonly text: string;
+}
+
+/**
+ * Template rendering seam (PR-3 provides the catalog-backed implementation). An
+ * HTTPS adapter cannot run without one — `buildEmailSender` keeps the sender
+ * `disabled` until a renderer is wired.
+ */
+export type EmailRenderer = (message: EmailMessage) => RenderedEmail;
+
 /**
  * `permanent: true` (e.g. invalid address, provider block list) → ledger `dropped`;
  * otherwise `failed`. The adapter maps the raw provider response to the closed

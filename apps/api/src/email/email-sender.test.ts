@@ -3,7 +3,13 @@ import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import type { EmailDeliveryStatus, EmailErrorCode, EmailTemplate } from '@restoran-pos/shared-types';
 import { safeErrSerializer } from '../logger.js';
-import type { EmailLedger, LedgerClaim, ReserveCaps, ReserveOutcome } from './email-ledger.js';
+import type {
+  EmailLedger,
+  LedgerClaim,
+  LedgerSummaryRow,
+  ReserveCaps,
+  ReserveOutcome,
+} from './email-ledger.js';
 import type { EmailMessage, ProviderResult } from './email-provider.js';
 import {
   createEmailSender,
@@ -110,6 +116,26 @@ class InMemoryLedger implements EmailLedger {
     }
     return Promise.resolve();
   }
+  recordRetry(key: string, errorCode: EmailErrorCode): Promise<void> {
+    this.guard();
+    const row = this.rows.get(key);
+    if (row?.status === 'queued') {
+      row.errorCode = errorCode;
+      row.attempts += 1;
+    }
+    return Promise.resolve();
+  }
+  summarizeSince(since: Date): Promise<LedgerSummaryRow[]> {
+    this.guard();
+    const counts = new Map<string, LedgerSummaryRow>();
+    for (const row of this.rows.values()) {
+      if (row.createdAt < since.getTime()) continue;
+      const id = `${row.template}|${row.status}`;
+      const previous = counts.get(id)?.count ?? 0;
+      counts.set(id, { template: row.template, status: row.status, count: previous + 1 });
+    }
+    return Promise.resolve([...counts.values()]);
+  }
   markUnsent(
     key: string,
     status: 'failed' | 'dropped',
@@ -166,7 +192,8 @@ function buildHarness(
       alarms.push(err instanceof Error ? err.message : String(err));
     },
     now: clock,
-    ...(options.limits !== undefined ? { limits: options.limits } : {}),
+    // PR-1 tests assert single-call outcomes; retries (K4.4) opt in per test.
+    limits: { retryDelaysMs: [], ...options.limits },
   };
   return {
     sender: createEmailSender(deps),
@@ -505,14 +532,129 @@ describe('EmailSender (ADR-056 K4)', () => {
       expect(h.ledger.rows.get('signup.verify:r2:text')?.errorCode).toBe('internal');
 
       // Only the K6.4 fields are present on every email log line.
-      const allowed = new Set(['template', 'idempotencyKey', 'status', 'error_code', 'attempt', 'durationMs']);
-      for (const line of h.logLines) {
-        const parsed = JSON.parse(line) as Record<string, unknown>;
-        const extra = Object.keys(parsed).filter(
-          (k) => !allowed.has(k) && !['level', 'time', 'pid', 'hostname', 'msg'].includes(k),
-        );
-        expect(extra).toEqual([]);
+      expectOnlyK64Fields(h.logLines);
+    });
+  });
+
+  describe('retries (K4.4, PR-2)', () => {
+    /** A provider answering from a script; the last entry repeats. */
+    function scripted(...answers: ProviderResult[]): { provider: FakeEmailProvider; calls: () => number } {
+      let calls = 0;
+      const provider = createFakeEmailProvider({
+        respond: () => {
+          const answer = answers[Math.min(calls, answers.length - 1)];
+          calls += 1;
+          return answer === undefined ? Promise.reject(new Error('no answer')) : Promise.resolve(answer);
+        },
+      });
+      return { provider, calls: () => calls };
+    }
+    const fail = (errorCode: EmailErrorCode, permanent = false): ProviderResult => ({ ok: false, errorCode, permanent });
+
+    it('429 and 5xx are retried with the configured waits, then sent; every attempt is counted', async () => {
+      const s = scripted(fail('provider_throttled'), fail('provider_unavailable'), { ok: true, providerMessageId: 'm-1' });
+      const h = buildHarness({ provider: s.provider, limits: { retryDelaysMs: [1, 1, 1] } });
+      await h.sender.send(verify('k:retry'));
+      await settle(h);
+      expect(s.calls()).toBe(3);
+      expect(h.ledger.rows.get('k:retry')).toMatchObject({ status: 'sent', attempts: 3, errorCode: null, providerMessageId: 'm-1' });
+      const retries = h.logLines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l['msg'] === 'email.retry_scheduled');
+      expect(retries.map((l) => [l['attempt'], l['error_code']])).toEqual([
+        [1, 'provider_throttled'],
+        [2, 'provider_unavailable'],
+      ]);
+      expectOnlyK64Fields(h.logLines);
+    });
+
+    it('network errors and timeouts: at most 3 retries (4 calls), then failed with the last code', async () => {
+      const s = scripted(fail('timeout'), fail('network'));
+      const h = buildHarness({ provider: s.provider, limits: { retryDelaysMs: [1, 1, 1] } });
+      await h.sender.send(verify('k:down'));
+      await settle(h);
+      expect(s.calls()).toBe(4);
+      expect(h.ledger.rows.get('k:down')).toMatchObject({ status: 'failed', errorCode: 'network', attempts: 4 });
+    });
+
+    it.each([
+      ['provider_rejected', true, 'dropped'],
+      ['provider_auth', false, 'failed'],
+      ['provider_quota', false, 'failed'],
+      ['invalid_recipient', true, 'dropped'],
+      ['internal', false, 'failed'],
+    ] as const)('%s is final on the first answer (no retry) → %s', async (code, permanent, status) => {
+      const s = scripted(fail(code, permanent));
+      const h = buildHarness({ provider: s.provider, limits: { retryDelaysMs: [1, 1, 1] } });
+      await h.sender.send(verify('k:final'));
+      await settle(h);
+      expect(s.calls()).toBe(1);
+      expect(h.ledger.rows.get('k:final')).toMatchObject({ status, errorCode: code, attempts: 1 });
+    });
+
+    it('drain() during a retry wait gives up at once; the attempt is counted once', async () => {
+      const s = scripted(fail('provider_unavailable'));
+      const h = buildHarness({ provider: s.provider, limits: { retryDelaysMs: [60_000] } });
+      await h.sender.send(verify('k:shutdown'));
+      for (let i = 0; i < 200 && h.ledger.rows.get('k:shutdown')?.attempts !== 1; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2));
       }
+      const startedAt = Date.now();
+      await h.sender.drain(5_000);
+      expect(Date.now() - startedAt).toBeLessThan(1_000);
+      expect(s.calls()).toBe(1);
+      expect(h.ledger.rows.get('k:shutdown')).toMatchObject({ status: 'failed', errorCode: 'provider_unavailable', attempts: 1 });
+    });
+  });
+
+  describe('alarms (K8.3, PR-2)', () => {
+    const FAILURE_RATE_ALARM = "E-posta sağlayıcısında son bir saatte denemelerin %20'sinden fazlası başarısız (ADR-056 K8.3)";
+    const STREAK_ALARM = 'E-posta art arda 3 kez gönderilemedi (ADR-056 K8.3)';
+
+    function byKeySuffix(outcomes: Record<string, ProviderResult>): FakeEmailProvider {
+      return createFakeEmailProvider({
+        respond: (message: EmailMessage) =>
+          Promise.resolve(outcomes[message.idempotencyKey.split(':')[1] ?? ''] ?? { ok: true, providerMessageId: null }),
+      });
+    }
+
+    async function sendInOrder(h: Harness, names: readonly string[]): Promise<void> {
+      for (const [i, name] of names.entries()) {
+        await h.sender.send(verify(`k:${name}:${String(i)}`, `r${String(i)}@example.test`));
+        await settle(h);
+      }
+    }
+
+    it('three final `failed` in a row → exactly one alarm; `sent` resets the streak, `dropped` does not count', async () => {
+      const provider = byKeySuffix({
+        f: { ok: false, errorCode: 'provider_auth', permanent: false },
+        d: { ok: false, errorCode: 'provider_rejected', permanent: true },
+      });
+      const h = buildHarness({ provider });
+      await sendInOrder(h, ['f', 'f', 'ok', 'f', 'd', 'f']);
+      expect(h.alarms.filter((a) => a === STREAK_ALARM)).toHaveLength(0);
+      await sendInOrder(h, ['f', 'f', 'f']);
+      expect(h.alarms.filter((a) => a === STREAK_ALARM)).toHaveLength(1);
+      expect(h.logLines.join('')).toContain('email.alarm.consecutive_failed');
+    });
+
+    it('≥ 5 attempts in an hour with > 20 % failing → one alarm per hour; exactly 20 % does not alarm', async () => {
+      const provider = byKeySuffix({ d: { ok: false, errorCode: 'provider_rejected', permanent: true } });
+      const h = buildHarness({ provider });
+      await sendInOrder(h, ['ok', 'ok', 'ok', 'ok', 'd']);
+      expect(h.alarms).not.toContain(FAILURE_RATE_ALARM);
+      await sendInOrder(h, ['d', 'd', 'd']);
+      expect(h.alarms.filter((a) => a === FAILURE_RATE_ALARM)).toHaveLength(1);
     });
   });
 });
+
+/** K6.4: only the allowed fields appear on every email log line. */
+function expectOnlyK64Fields(logLines: readonly string[]): void {
+  const allowed = new Set(['template', 'idempotencyKey', 'status', 'error_code', 'attempt', 'durationMs']);
+  for (const line of logLines) {
+    const parsed = JSON.parse(line) as Record<string, unknown>;
+    const extra = Object.keys(parsed).filter(
+      (k) => !allowed.has(k) && !['level', 'time', 'pid', 'hostname', 'msg'].includes(k),
+    );
+    expect(extra).toEqual([]);
+  }
+}
