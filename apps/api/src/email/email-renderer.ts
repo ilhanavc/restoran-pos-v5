@@ -224,10 +224,16 @@ function renderEmail(message: EmailMessage, origin: string): RenderedEmail {
 function buildValues(
   vars: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> {
-  const trialEndsOn = vars["trialEndsOn"];
+  // Second line of defence behind the zod schema: no control/format characters
+  // (CR/LF, U+202E, zero-width…) reach either the HTML or the plain-text part.
+  const cleaned: Record<string, string> = {};
+  for (const [key, value] of Object.entries(vars)) {
+    cleaned[key] = value.replace(/[\p{Cc}\p{Cf}]/gu, "");
+  }
+  const trialEndsOn = cleaned["trialEndsOn"];
   return trialEndsOn === undefined
-    ? vars
-    : { ...vars, trialEndsOn: formatTrDate(trialEndsOn) };
+    ? cleaned
+    : { ...cleaned, trialEndsOn: formatTrDate(trialEndsOn) };
 }
 
 function formatTrDate(isoDate: string): string {

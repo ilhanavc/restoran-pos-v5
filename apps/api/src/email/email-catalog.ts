@@ -20,31 +20,31 @@ export const EMAIL_CATALOG = {
   "email.signup.verify.subject": "E-posta adresinizi doğrulayın",
   "email.signup.verify.heading": "E-posta adresinizi doğrulayın",
   "email.signup.verify.intro":
-    "Restoran POS'a kayıt başvurunuzu aldık. İşletmenizi açmak için aşağıdaki düğmeye basın.",
+    "Restoran POS'a kayıt başvurunuzu aldık. İşletmenizi açmak için aşağıdaki bağlantıya tıklayın.",
   "email.signup.verify.expiry":
     "Bağlantı 24 saat geçerlidir ve yalnız bir kez kullanılabilir.",
-  "email.signup.verify.button": "E-postamı doğrula",
+  "email.signup.verify.button": "E-postayı doğrula",
   "email.signup.verify.footer":
     "Bu e-postayı Restoran POS'a kayıt başvurusu yapıldığı için aldınız; siz yapmadıysanız dikkate almayın.",
 
   // signup.contactUs — ADR-055 K1.4 / S5 (`email_trial_used`, `ip_quota`; one text for both).
-  "email.signup.contactUs.subject": "Kayıt başvurunuz: lütfen bize ulaşın",
+  "email.signup.contactUs.subject": "Kayıt başvurunuz hakkında",
   "email.signup.contactUs.heading": "Kayıt başvurunuz hakkında",
   "email.signup.contactUs.intro":
-    "Kayıt başvurunuzu aldık, ancak işletmenizi kendiliğinden açamadık. Bu e-posta adresiyle ya da aynı internet bağlantısından daha önce deneme açılmış.",
+    "Kayıt başvurunuzu aldık. Ancak bu e-posta adresi ya da aynı internet bağlantısı ile daha önce bir deneme hesabı açıldığı için işletmenizi otomatik olarak açamadık.",
   "email.signup.contactUs.action":
     "İkinci şubeniz ya da yeni bir işletme için hesap açmak istiyorsanız bu e-postayı yanıtlayın; hesabınızı sizin için açalım.",
   "email.signup.contactUs.footer":
     "Bu e-postayı Restoran POS'a kayıt başvurusu yapıldığı için aldınız; siz yapmadıysanız dikkate almayın.",
 
   // signup.welcome — ADR-055 K2.1 (işletme kodu shown large).
-  "email.signup.welcome.subject": "İşletmeniz açıldı: giriş bilgileriniz",
+  "email.signup.welcome.subject": "İşletmeniz açıldı",
   "email.signup.welcome.heading": "İşletmeniz açıldı",
   "email.signup.welcome.intro":
     "{{tenantName}} için Restoran POS hesabınız hazır. Ücretsiz deneme süreniz bugün başladı.",
   "email.signup.welcome.slugLabel": "İşletme kodunuz",
   "email.signup.welcome.slugHint":
-    "Siz ve personeliniz giriş yaparken bu kodu yazarsınız. Lütfen saklayın.",
+    "Giriş yaparken işletme kodunuzu, e-posta adresinizi ve kayıtta belirlediğiniz şifreyi kullanın. Personeliniz de giriş yaparken bu kodu yazar. Kodu saklayın.",
   "email.signup.welcome.button": "Giriş yap",
   "email.signup.welcome.footer":
     "Bu e-postayı Restoran POS'ta işletme hesabı açıldığı için aldınız; siz yapmadıysanız dikkate almayın.",
@@ -53,7 +53,7 @@ export const EMAIL_CATALOG = {
   "email.owner.newSignup.subject": "Yeni işletme kaydı",
   "email.owner.newSignup.heading": "Yeni bir işletme kaydoldu",
   "email.owner.newSignup.intro":
-    "Restoran POS'a yeni bir işletme kaydoldu; deneme süresi başladı.",
+    "Deneme süresi başladı.",
   "email.owner.newSignup.nameLabel": "İşletme adı",
   "email.owner.newSignup.slugLabel": "İşletme kodu",
   "email.owner.newSignup.footer":
@@ -66,7 +66,7 @@ export const EMAIL_CATALOG = {
   "email.subscription.trialEnding.intro":
     "{{tenantName}} işletmenizin Restoran POS deneme süresi {{trialEndsOn}} tarihinde bitiyor.",
   "email.subscription.trialEnding.effect":
-    "Deneme bittiğinde hesabınız o gece servis sonunda kilitlenir: yeni sipariş alınamaz, geçmiş siparişlere ve raporlara bakmaya devam edebilirsiniz.",
+    "Deneme bitince hesabınız, açık adisyonunuz yokken sabaha karşı kilitlenir; servis sırasında kilitlenmez. Kilitli hesapta yeni sipariş alınamaz ve ayarlar değiştirilemez; geçmiş siparişlere ve raporlara bakabilir, açık adisyonlarınızı kapatabilirsiniz.",
   "email.subscription.trialEnding.action":
     "Kesintisiz devam etmek için bu e-postayı yanıtlayın; ödeme için size dönelim.",
   "email.subscription.trialEnding.footer":
@@ -77,9 +77,9 @@ export const EMAIL_CATALOG = {
     "Hesabınız kilitlendi: yeni sipariş için ödeme gerekiyor",
   "email.subscription.locked.heading": "Hesabınız kilitlendi",
   "email.subscription.locked.intro":
-    "{{tenantName}} işletmenizin deneme süresi bittiği için Restoran POS hesabınız kilitlendi.",
+    "{{tenantName}} işletmenizin Restoran POS deneme süresi doldu.",
   "email.subscription.locked.effect":
-    "Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilirsiniz. Yeni sipariş almak için ödeme gerekiyor.",
+    "Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilir, açık adisyonlarınızı kapatabilirsiniz. Yeni sipariş almak ve ayarları değiştirmek için ödeme gerekiyor.",
   "email.subscription.locked.action":
     "Hesabınızın yeniden açılması için bu e-postayı yanıtlayın; size dönelim.",
   "email.subscription.locked.footer":

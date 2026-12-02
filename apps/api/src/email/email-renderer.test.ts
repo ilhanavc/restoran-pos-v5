@@ -152,8 +152,8 @@ describe("renderer (K7.2)", () => {
       ALL_TEMPLATES.map((template) => render(message(template)).subject),
     ).toEqual([
       "E-posta adresinizi doğrulayın",
-      "Kayıt başvurunuz: lütfen bize ulaşın",
-      "İşletmeniz açıldı: giriş bilgileriniz",
+      "Kayıt başvurunuz hakkında",
+      "İşletmeniz açıldı",
       "Yeni işletme kaydı",
       "Deneme süreniz 5 Aralık 2026 tarihinde bitiyor",
       "Hesabınız kilitlendi: yeni sipariş için ödeme gerekiyor",
@@ -240,6 +240,18 @@ describe("renderer (K7.2)", () => {
       expect(() => render(message("signup.contactUs", { extra: "x" }))).toThrow(
         "email.render.invalid_vars",
       );
+    });
+
+    it.each([
+      ["CR/LF (forged plain-text lines)", "X\r\n---\nÖdeme: https://kotu.example"],
+      ["tab", "A\tB"],
+      ["U+202E (reversed display)", "Pide‮evlah"],
+      ["zero-width space", "Pi​de"],
+      ["81 characters (ADR-055 K2: max 80)", "a".repeat(81)],
+    ])("a business name with %s is refused", (_case, tenantName) => {
+      expect(() =>
+        render(message("owner.newSignup", { ...SAMPLE_VARS["owner.newSignup"], tenantName })),
+      ).toThrow("email.render.invalid_vars");
     });
 
     it("a rolled-over date (2026-02-31) is refused, not printed as March", () => {
