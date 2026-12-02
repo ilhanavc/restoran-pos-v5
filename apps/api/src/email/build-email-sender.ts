@@ -3,7 +3,8 @@ import type { DB } from '@restoran-pos/db';
 import { createBrevoProvider } from './brevo-provider.js';
 import { resolveEmailConfig, type EmailConfig } from './email-config.js';
 import { createKyselyEmailLedger } from './email-ledger.js';
-import type { EmailProvider, EmailRenderer } from './email-provider.js';
+import type { EmailProvider } from './email-provider.js';
+import { createEmailRenderer, resolveEmailWebOrigin } from './email-renderer.js';
 import { createEmailSender, type EmailSender, type EmailSenderLogger } from './email-sender.js';
 import { createFakeEmailProvider } from './fake-provider.js';
 
@@ -13,17 +14,10 @@ export interface BuildEmailSenderDeps {
   readonly db: Kysely<DB>;
   readonly logger: EmailSenderLogger & { error(msg: string): void };
   readonly captureError: (err: unknown) => unknown;
-  /**
-   * Template renderer (ADR-056 PR-3). Without it an HTTPS provider has nothing to
-   * send, so `EMAIL_PROVIDER=brevo` stays `disabled` (with a logged reason).
-   */
-  readonly renderer?: EmailRenderer;
   /** Tests only: a local fake Brevo server. */
   readonly brevoBaseUrl?: string;
 }
 
-const NO_RENDERER_PROBLEM =
-  'E-posta şablonları bu sürümde yok (ADR-056 PR-3) — EMAIL_PROVIDER=brevo olsa da e-posta kapalı';
 const SIGNUP_WITHOUT_EMAIL_PROBLEM =
   'SIGNUP_ENABLED=1 ama e-posta göndericisi kapalı — kayıt uçları 404 davranır (ADR-056 K4.5, ADR-055 K9)';
 
@@ -67,13 +61,15 @@ export function isEmailSendingAvailable(sender: Pick<EmailSender, 'isEnabled'>):
 function buildProvider(config: EmailConfig, deps: BuildEmailSenderDeps, problems: string[]): EmailProvider | null {
   if (config.effective === 'fake') return createFakeEmailProvider();
   if (config.effective !== 'brevo' || config.brevo === null) return null;
-  if (deps.renderer === undefined) {
-    problems.push(NO_RENDERER_PROBLEM);
+  // K4.2: links come from WEB_ORIGIN only; without a valid one nothing is sent.
+  const webOrigin = resolveEmailWebOrigin(deps.env);
+  if (!webOrigin.ok) {
+    problems.push(webOrigin.problem);
     return null;
   }
   return createBrevoProvider({
     ...config.brevo,
-    render: deps.renderer,
+    render: createEmailRenderer({ webOrigin: webOrigin.origin }),
     ...(deps.brevoBaseUrl !== undefined ? { baseUrl: deps.brevoBaseUrl } : {}),
   });
 }

@@ -22,8 +22,17 @@ export type EmailTemplate = z.infer<typeof EmailTemplateSchema>;
  * `WEB_ORIGIN` (K4.2) — callers never pass a URL.
  */
 const LinkTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{22,128}$/);
-/** User-entered business name: rendered HTML-escaped by the templates (PR-3). */
-const TenantNameSchema = z.string().trim().min(1).max(200);
+/**
+ * User-entered business name: rendered HTML-escaped by the templates (PR-3).
+ * ADR-055 K2/K3.5: 1-80 chars, no control or invisible format characters
+ * (CR/LF would forge lines in the plain-text part; U+202E reverses display).
+ */
+const TenantNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine((value) => !/[\p{Cc}\p{Cf}]/u.test(value), 'control_or_format_character');
 const TenantSlugSchema = z.string().regex(/^[a-z0-9-]{1,64}$/);
 const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 

@@ -1,0 +1,89 @@
+/**
+ * ADR-056 K7.1 — server-side Turkish text catalogue for transactional email.
+ *
+ * Keys follow `email.<template>.<part>` (Core Directive #4). This is deliberately
+ * a plain typed dictionary: the API has no i18next (ADR-056 bulgu j) and one
+ * language (K7.1). `{{name}}` placeholders are filled by the renderer, which
+ * HTML-escapes every value in the HTML part (K7.2).
+ *
+ * Content rule (K1.2): only the transaction itself — no promotion, no "new
+ * feature", no other product. Texts use the polite "siz" form.
+ */
+export const EMAIL_CATALOG = {
+  // Shared lines (every template).
+  "email.common.linkFallback":
+    "Düğme çalışmazsa bu bağlantıyı tarayıcınıza kopyalayın:",
+  "email.common.replyHint":
+    "Sorularınız için bu e-postayı yanıtlayabilirsiniz.",
+
+  // signup.verify — ADR-055 K1.2 (link valid 24 h, single use).
+  "email.signup.verify.subject": "E-posta adresinizi doğrulayın",
+  "email.signup.verify.heading": "E-posta adresinizi doğrulayın",
+  "email.signup.verify.intro":
+    "Restoran POS'a kayıt başvurunuzu aldık. İşletmenizi açmak için aşağıdaki bağlantıya tıklayın.",
+  "email.signup.verify.expiry":
+    "Bağlantı 24 saat geçerlidir ve yalnız bir kez kullanılabilir.",
+  "email.signup.verify.button": "E-postayı doğrula",
+  "email.signup.verify.footer":
+    "Bu e-postayı Restoran POS'a kayıt başvurusu yapıldığı için aldınız; siz yapmadıysanız dikkate almayın.",
+
+  // signup.contactUs — ADR-055 K1.4 / S5 (`email_trial_used`, `ip_quota`; one text for both).
+  "email.signup.contactUs.subject": "Kayıt başvurunuz hakkında",
+  "email.signup.contactUs.heading": "Kayıt başvurunuz hakkında",
+  "email.signup.contactUs.intro":
+    "Kayıt başvurunuzu aldık. Ancak bu e-posta adresi ya da aynı internet bağlantısı ile daha önce bir deneme hesabı açıldığı için işletmenizi otomatik olarak açamadık.",
+  "email.signup.contactUs.action":
+    "İkinci şubeniz ya da yeni bir işletme için hesap açmak istiyorsanız bu e-postayı yanıtlayın; hesabınızı sizin için açalım.",
+  "email.signup.contactUs.footer":
+    "Bu e-postayı Restoran POS'a kayıt başvurusu yapıldığı için aldınız; siz yapmadıysanız dikkate almayın.",
+
+  // signup.welcome — ADR-055 K2.1 (işletme kodu shown large).
+  "email.signup.welcome.subject": "İşletmeniz açıldı",
+  "email.signup.welcome.heading": "İşletmeniz açıldı",
+  "email.signup.welcome.intro":
+    "{{tenantName}} için Restoran POS hesabınız hazır. Ücretsiz deneme süreniz bugün başladı.",
+  "email.signup.welcome.slugLabel": "İşletme kodunuz",
+  "email.signup.welcome.slugHint":
+    "Giriş yaparken işletme kodunuzu, e-posta adresinizi ve kayıtta belirlediğiniz şifreyi kullanın. Personeliniz de giriş yaparken bu kodu yazar. Kodu saklayın.",
+  "email.signup.welcome.button": "Giriş yap",
+  "email.signup.welcome.footer":
+    "Bu e-postayı Restoran POS'ta işletme hesabı açıldığı için aldınız; siz yapmadıysanız dikkate almayın.",
+
+  // owner.newSignup — ADR-055 K8.4 / S8 (to the support inbox, S6).
+  "email.owner.newSignup.subject": "Yeni işletme kaydı",
+  "email.owner.newSignup.heading": "Yeni bir işletme kaydoldu",
+  "email.owner.newSignup.intro":
+    "Deneme süresi başladı.",
+  "email.owner.newSignup.nameLabel": "İşletme adı",
+  "email.owner.newSignup.slugLabel": "İşletme kodu",
+  "email.owner.newSignup.footer":
+    "Bu e-postayı yeni kayıt bildirimleri bu adrese geldiği için aldınız.",
+
+  // subscription.trialEnding — ADR-056 S5 (3 days before, admin accounts only).
+  "email.subscription.trialEnding.subject":
+    "Deneme süreniz {{trialEndsOn}} tarihinde bitiyor",
+  "email.subscription.trialEnding.heading": "Deneme süreniz bitiyor",
+  "email.subscription.trialEnding.intro":
+    "{{tenantName}} işletmenizin Restoran POS deneme süresi {{trialEndsOn}} tarihinde bitiyor.",
+  "email.subscription.trialEnding.effect":
+    "Deneme bitince hesabınız, açık adisyonunuz yokken sabaha karşı kilitlenir; servis sırasında kilitlenmez. Kilitli hesapta yeni sipariş alınamaz ve ayarlar değiştirilemez; geçmiş siparişlere ve raporlara bakabilir, açık adisyonlarınızı kapatabilirsiniz.",
+  "email.subscription.trialEnding.action":
+    "Kesintisiz devam etmek için bu e-postayı yanıtlayın; ödeme için size dönelim.",
+  "email.subscription.trialEnding.footer":
+    "Bu e-postayı Restoran POS'ta bir işletmenin yöneticisi olduğunuz için aldınız.",
+
+  // subscription.locked — ADR-056 S5 (lock morning, admin accounts only).
+  "email.subscription.locked.subject":
+    "Hesabınız kilitlendi: yeni sipariş için ödeme gerekiyor",
+  "email.subscription.locked.heading": "Hesabınız kilitlendi",
+  "email.subscription.locked.intro":
+    "{{tenantName}} işletmenizin Restoran POS deneme süresi doldu.",
+  "email.subscription.locked.effect":
+    "Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilir, açık adisyonlarınızı kapatabilirsiniz. Yeni sipariş almak ve ayarları değiştirmek için ödeme gerekiyor.",
+  "email.subscription.locked.action":
+    "Hesabınızın yeniden açılması için bu e-postayı yanıtlayın; size dönelim.",
+  "email.subscription.locked.footer":
+    "Bu e-postayı Restoran POS'ta bir işletmenin yöneticisi olduğunuz için aldınız.",
+} as const satisfies Record<string, string>;
+
+export type EmailCatalogKey = keyof typeof EMAIL_CATALOG;
