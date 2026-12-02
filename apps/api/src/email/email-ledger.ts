@@ -3,6 +3,7 @@ import type { DB } from '@restoran-pos/db';
 import { CRON_LOCK_IDS } from '@restoran-pos/shared-domain';
 import {
   EmailDeliveryStatusSchema,
+  EmailTemplateSchema,
   type EmailDeliveryStatus,
   type EmailErrorCode,
   type EmailTemplate,
@@ -23,6 +24,13 @@ export interface EmailLedger {
    */
   reserve(claim: LedgerClaim, caps: ReserveCaps): Promise<ReserveOutcome>;
   markSent(idempotencyKey: string, providerMessageId: string | null): Promise<void>;
+  /**
+   * K4.4: a provider call failed and will be retried — attempts + 1 and the last
+   * `error_code` are recorded, the row stays `queued` (it is not finished yet).
+   */
+  recordRetry(idempotencyKey: string, errorCode: EmailErrorCode): Promise<void>;
+  /** K8.3 daily summary: row counts per template and status since `since` (no PII). */
+  summarizeSince(since: Date): Promise<readonly LedgerSummaryRow[]>;
   /** `attempted`: a provider call happened (attempts + 1); false for `queue_full`. */
   markUnsent(
     idempotencyKey: string,
@@ -45,6 +53,12 @@ export interface ReserveCaps {
   readonly global: number;
   /** `null` = exempt (K6.5: `owner.newSignup`). */
   readonly perRecipient: number | null;
+}
+
+export interface LedgerSummaryRow {
+  readonly template: EmailTemplate;
+  readonly status: EmailDeliveryStatus;
+  readonly count: number;
 }
 
 export type ReserveOutcome =
@@ -117,6 +131,31 @@ export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {
         }))
         .where('idempotency_key', '=', idempotencyKey)
         .execute();
+    },
+
+    async recordRetry(idempotencyKey, errorCode) {
+      await db
+        .updateTable('email_deliveries')
+        .set((eb) => ({ error_code: errorCode, attempts: eb('attempts', '+', 1) }))
+        .where('idempotency_key', '=', idempotencyKey)
+        .where('status', '=', 'queued')
+        .execute();
+    },
+
+    async summarizeSince(since) {
+      const rows = await db
+        .selectFrom('email_deliveries')
+        .select(['template', 'status', sql<string>`count(*)`.as('n')])
+        .where('last_queued_at', '>=', since)
+        .groupBy(['template', 'status'])
+        .orderBy('template')
+        .orderBy('status')
+        .execute();
+      return rows.map((row) => ({
+        template: EmailTemplateSchema.parse(row.template),
+        status: EmailDeliveryStatusSchema.parse(row.status),
+        count: Number(row.n),
+      }));
     },
 
     async markUnsent(idempotencyKey, status, errorCode, attempted) {

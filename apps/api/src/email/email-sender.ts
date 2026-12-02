@@ -71,16 +71,43 @@ export interface EmailSenderLimits {
   readonly perRecipientPer24h: number;
   readonly globalPer24h: number;
   readonly requestTimeoutMs: number;
+  /**
+   * Wait before each retry of a retryable failure (K4.4); its length is the
+   * number of retries. Injectable so tests do not wait minutes.
+   */
+  readonly retryDelaysMs: readonly number[];
 }
 
-/** ADR-056 K3.1 (500, 2), K6.5 (10 / 24 h, 200 / day), K4.4 (10 s). */
+/**
+ * ADR-056 K3.1 (500, 2), K6.5 (10 / 24 h, 200 / day), K4.4 (10 s per request;
+ * retries after ≈ 5 s, 30 s, 2 min — at most 3 retries after the first call).
+ */
 export const DEFAULT_EMAIL_LIMITS: EmailSenderLimits = {
   queueCapacity: 500,
   concurrency: 2,
   perRecipientPer24h: 10,
   globalPer24h: 200,
   requestTimeoutMs: 10_000,
+  retryDelaysMs: [5_000, 30_000, 120_000],
 };
+
+/**
+ * K4.4: only a network error, a timeout, 429 or 5xx is retried. A 4xx (invalid
+ * address, block list, our account's key/quota) and an adapter bug (`internal`)
+ * are final on the first answer.
+ */
+const RETRYABLE_ERROR_CODES: ReadonlySet<EmailErrorCode> = new Set([
+  'network',
+  'timeout',
+  'provider_throttled',
+  'provider_unavailable',
+]);
+
+/** K8.3 alarm thresholds. */
+const HOUR_MS = 60 * 60 * 1000;
+const FAILURE_RATE_MIN_ATTEMPTS = 5;
+const FAILURE_RATE_THRESHOLD = 0.2;
+const CONSECUTIVE_FAILED_ALARM = 3;
 
 export interface EmailSenderDeps {
   /** `null` = disabled mode: `send()` returns `disabled` without touching the DB. */
@@ -128,10 +155,48 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
   let active = 0;
   let closing = false;
   let idleWaiters: Array<() => void> = [];
+  /** Aborted by `drain()`: a retry that is still waiting gives up at once. */
+  const stopRetries = new AbortController();
+  /** K8.3: outcome of every provider call in the last hour (`ok`). */
+  const recentAttempts: Array<{ readonly at: number; readonly ok: boolean }> = [];
+  let failureRateAlarmedAt: number | null = null;
+  /** K8.3: final `failed` outcomes in a row (`sent` resets; `dropped` is the recipient's). */
+  let consecutiveFailed = 0;
 
   function alarm(message: string): void {
     // Fixed text only: Sentry never sees a recipient, key or provider body.
     deps.captureError(new Error(message));
+  }
+
+  /** K8.3: ≥ 5 provider calls within an hour and > 20 % of them failed → alarm (≤ 1 per hour). */
+  function trackAttempt(ok: boolean, base: { template: string; idempotencyKey: string }): void {
+    const at = now();
+    recentAttempts.push({ at, ok });
+    while (recentAttempts.length > 0 && (recentAttempts[0]?.at ?? at) <= at - HOUR_MS) recentAttempts.shift();
+    const failures = recentAttempts.filter((attempt) => !attempt.ok).length;
+    const isAlarming =
+      recentAttempts.length >= FAILURE_RATE_MIN_ATTEMPTS &&
+      failures / recentAttempts.length > FAILURE_RATE_THRESHOLD;
+    if (!isAlarming || (failureRateAlarmedAt !== null && at - failureRateAlarmedAt < HOUR_MS)) return;
+    failureRateAlarmedAt = at;
+    logger.error({ ...base, status: 'alarm' }, 'email.alarm.failure_rate');
+    alarm('E-posta sağlayıcısında son bir saatte denemelerin %20\'sinden fazlası başarısız (ADR-056 K8.3)');
+  }
+
+  /** K8.3: three final `failed` in a row → one alarm per streak. */
+  function trackOutcome(status: 'sent' | 'failed' | 'dropped', base: { template: string; idempotencyKey: string }): void {
+    if (status === 'sent') consecutiveFailed = 0;
+    if (status !== 'failed') return;
+    consecutiveFailed += 1;
+    if (consecutiveFailed !== CONSECUTIVE_FAILED_ALARM) return;
+    logger.error({ ...base, status: 'alarm' }, 'email.alarm.consecutive_failed');
+    alarm('E-posta art arda 3 kez gönderilemedi (ADR-056 K8.3)');
+  }
+
+  /** `null` = no retry: success, a final error, retries used up, or shutting down. */
+  function retryDelay(result: ProviderResult, attempt: number): number | null {
+    if (result.ok || closing || !RETRYABLE_ERROR_CODES.has(result.errorCode)) return null;
+    return limits.retryDelaysMs[attempt - 1] ?? null;
   }
 
   /** K6.5 / K8.3: once per UTC day, as soon as the rolling count reaches half the cap. */
@@ -164,41 +229,62 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
     }
   }
 
-  async function deliver(job: Job): Promise<void> {
-    const { template, idempotencyKey } = job.message;
-    const startedAt = now();
-    const result = await callProvider(job.message);
-    const durationMs = now() - startedAt;
+  async function writeLedger(base: { template: string; idempotencyKey: string }, write: () => Promise<void>): Promise<void> {
     try {
-      if (result.ok) {
-        await ledger.markSent(idempotencyKey, sanitizeMessageId(result.providerMessageId));
-      } else {
-        await ledger.markUnsent(
-          idempotencyKey,
-          result.permanent ? 'dropped' : 'failed',
-          result.errorCode,
-          true,
-        );
-      }
+      await write();
     } catch {
-      logger.error(
-        { template, idempotencyKey, status: 'ledger_error', error_code: 'internal' },
-        'email.ledger_write_failed',
-      );
+      logger.error({ ...base, status: 'ledger_error', error_code: 'internal' }, 'email.ledger_write_failed');
       alarm('E-posta teslim defteri güncellenemedi (ADR-056 K3.2)');
     }
-    const fields: EmailLogFields = result.ok
-      ? { template, idempotencyKey, status: 'sent', attempt: 1, durationMs }
-      : {
-          template,
-          idempotencyKey,
-          status: result.permanent ? 'dropped' : 'failed',
-          error_code: result.errorCode,
-          attempt: 1,
-          durationMs,
-        };
-    if (result.ok) logger.info(fields, 'email.delivered');
-    else logger.warn(fields, 'email.not_delivered');
+  }
+
+  /**
+   * K4.4: the job keeps its concurrency slot while it waits for a retry — during
+   * a provider outage that is the back-pressure we want (the queue fills, then
+   * `queue_full`), rather than hammering the provider with the next message.
+   */
+  async function deliver(job: Job): Promise<void> {
+    const { template, idempotencyKey } = job.message;
+    const base = { template, idempotencyKey };
+    const startedAt = now();
+    for (let attempt = 1; ; attempt += 1) {
+      const result = await callProvider(job.message);
+      trackAttempt(result.ok, base);
+      const delay = retryDelay(result, attempt);
+      if (result.ok || delay === null) {
+        await finish(job, result, attempt, now() - startedAt, true);
+        return;
+      }
+      // This attempt is counted now; the row stays `queued` while we wait.
+      await writeLedger(base, () => ledger.recordRetry(idempotencyKey, result.errorCode));
+      logger.warn({ ...base, status: 'retrying', error_code: result.errorCode, attempt }, 'email.retry_scheduled');
+      if (!(await sleep(delay, stopRetries.signal))) {
+        // Shutdown during the wait: give up, the attempt is already counted.
+        await finish(job, result, attempt, now() - startedAt, false);
+        return;
+      }
+    }
+  }
+
+  async function finish(
+    job: Job,
+    result: ProviderResult,
+    attempt: number,
+    durationMs: number,
+    isAttemptUncounted: boolean,
+  ): Promise<void> {
+    const { template, idempotencyKey } = job.message;
+    const base = { template, idempotencyKey };
+    if (result.ok) {
+      await writeLedger(base, () => ledger.markSent(idempotencyKey, sanitizeMessageId(result.providerMessageId)));
+      logger.info({ ...base, status: 'sent', attempt, durationMs }, 'email.delivered');
+      trackOutcome('sent', base);
+      return;
+    }
+    const status = result.permanent ? 'dropped' : 'failed';
+    await writeLedger(base, () => ledger.markUnsent(idempotencyKey, status, result.errorCode, isAttemptUncounted));
+    logger.warn({ ...base, status, error_code: result.errorCode, attempt, durationMs }, 'email.not_delivered');
+    trackOutcome(status, base);
   }
 
   async function callProvider(message: EmailMessage): Promise<ProviderResult> {
@@ -305,6 +391,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
 
     async drain(timeoutMs) {
       closing = true;
+      stopRetries.abort();
       if (active === 0 && queue.length === 0) return;
       await Promise.race([
         new Promise<void>((resolve) => idleWaiters.push(resolve)),
@@ -370,6 +457,22 @@ function safeKey(input: { readonly idempotencyKey: unknown; readonly vars: unkno
 
 function sanitizeMessageId(value: string | null): string | null {
   return value !== null && value.length <= 200 ? value : null;
+}
+
+/** Resolves `true` after `ms`, or `false` as soon as `signal` aborts. */
+function sleep(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function isTimeout(err: unknown): boolean {

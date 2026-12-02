@@ -64,12 +64,18 @@ export type EmailDeliveryStatus = z.infer<typeof EmailDeliveryStatusSchema>;
 /**
  * ADR-056 K3.2 / K6.4 — closed `error_code` set. A provider error is mapped to one
  * of these; the raw provider response never reaches the ledger, the logs or Sentry.
+ * PR-2 (Brevo): `provider_auth` = 401/403 (key revoked, account under validation),
+ * `provider_quota` = 402 / out of credits, `provider_throttled` = 429 — the first
+ * two are our account's problem (not retried), the last is retried (K4.4).
  */
 export const EmailErrorCodeSchema = z.enum([
   'queue_full',
   'invalid_recipient',
   'provider_rejected',
   'provider_unavailable',
+  'provider_throttled',
+  'provider_auth',
+  'provider_quota',
   'timeout',
   'network',
   'internal',
