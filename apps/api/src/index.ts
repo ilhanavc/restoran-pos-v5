@@ -308,7 +308,7 @@ httpServer.listen(port, () => {
 
 // ADR-056 PR-1/PR-2 — transactional email sender (app pool). `EMAIL_PROVIDER` unset →
 // `disabled`: no caller yet, prod behaviour unchanged. ADR-055 will pass it to buildApp.
-// `brevo` stays disabled until PR-3 passes the template renderer.
+// PR-3: `brevo` renders the Turkish templates; links come from WEB_ORIGIN (missing/invalid → disabled).
 const emailSender = buildEmailSender({ env: process.env, db, logger, captureError });
 
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.

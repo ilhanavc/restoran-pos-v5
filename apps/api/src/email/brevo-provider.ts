@@ -21,7 +21,7 @@
  */
 import { z } from 'zod';
 import type { EmailErrorCode } from '@restoran-pos/shared-types';
-import type { EmailProvider, EmailRenderer, ProviderResult } from './email-provider.js';
+import type { EmailProvider, EmailRenderer, ProviderResult, RenderedEmail } from './email-provider.js';
 
 export const BREVO_API_BASE_URL = 'https://api.brevo.com';
 const SEND_PATH = '/v3/smtp/email';
@@ -50,7 +50,14 @@ export function createBrevoProvider(options: BrevoProviderOptions): EmailProvide
   const url = new URL(SEND_PATH, options.baseUrl ?? BREVO_API_BASE_URL).toString();
   return {
     async deliver(message, signal) {
-      const content = options.render(message);
+      let content: RenderedEmail;
+      try {
+        content = options.render(message);
+      } catch {
+        // A render bug is ours, not the recipient's: `failed` + `internal`, never
+        // retried, and the thrown message (may quote vars) is not kept (K6.4).
+        return failure('internal', false);
+      }
       // Second line of defence against header injection: a subject with control
       // characters (CR/LF…) is never sent, whatever the renderer did (K7.2).
       if (CONTROL_CHARS.test(content.subject)) return failure('internal', true);

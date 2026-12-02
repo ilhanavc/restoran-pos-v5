@@ -21,9 +21,9 @@ export interface RenderedEmail {
 }
 
 /**
- * Template rendering seam (PR-3 provides the catalog-backed implementation). An
- * HTTPS adapter cannot run without one — `buildEmailSender` keeps the sender
- * `disabled` until a renderer is wired.
+ * Template rendering seam — `createEmailRenderer` (PR-3, `email-renderer.ts`) is
+ * the catalogue-backed implementation; `buildEmailSender` wires it from
+ * `WEB_ORIGIN` and keeps the sender `disabled` when that is missing or invalid.
  */
 export type EmailRenderer = (message: EmailMessage) => RenderedEmail;
 
