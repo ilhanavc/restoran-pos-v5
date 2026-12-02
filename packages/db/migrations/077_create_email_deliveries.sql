@@ -14,7 +14,7 @@
 -- NEDEN DEFTER, OUTBOX DEĞİL (ADR-056 K3 B): kuyruk bellekte; DB'ye yalnız
 -- muhasebe yazılır. 🔒 TABLODA DÜZ ADRES, KONU, GÖVDE, DEĞİŞKEN, BELİRTEÇ YOK.
 -- Alıcı yalnız `recipient_hmac` = HMAC-SHA256(SIGNUP_HMAC_PEPPER, 'email:' ||
--- küçük harf adres) — alıcı başına sınırı (K6.5) saymak için. Metin kolonlarının
+-- kanonik adres) — alıcı başına sınırı (K6.5) saymak için. Metin kolonlarının
 -- CHECK'leri kasten dar: `@` içeren hiçbir değer `template`/`idempotency_key`/
 -- `error_code`'a giremez (yanlışlıkla adres yazan bir kod INSERT'te patlar).
 --
@@ -64,15 +64,22 @@ CREATE TABLE IF NOT EXISTS public.email_deliveries (
     CONSTRAINT email_deliveries_error_code_format
     CHECK (error_code ~ '^[a-z_]{1,40}$'),
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- Sınırların (K6.5) saydığı an: ilk kuyruğa alınışta = created_at, gönderilmemiş
+  -- bir anahtar yeniden kuyruğa alınınca now() (security review HIGH/MEDIUM-2: aksi
+  -- hâlde 24 saatten eski bir anahtarın yeniden gönderimi sayılmazdı).
+  last_queued_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   sent_at             TIMESTAMPTZ NULL,
   CONSTRAINT email_deliveries_sent_has_sent_at
     CHECK (status <> 'sent' OR sent_at IS NOT NULL)
 );
 
 -- Alıcı başına 24 sa sayımı (K6.5).
-CREATE INDEX IF NOT EXISTS email_deliveries_recipient_created_idx
-  ON public.email_deliveries (recipient_hmac, created_at);
--- Küresel günlük tavan (K6.5) + 90 gün saklama silmesi.
+CREATE INDEX IF NOT EXISTS email_deliveries_recipient_queued_idx
+  ON public.email_deliveries (recipient_hmac, last_queued_at);
+-- Küresel günlük tavan (K6.5).
+CREATE INDEX IF NOT EXISTS email_deliveries_queued_idx
+  ON public.email_deliveries (last_queued_at);
+-- 90 gün saklama silmesi.
 CREATE INDEX IF NOT EXISTS email_deliveries_created_idx
   ON public.email_deliveries (created_at);
 -- "Uyarı e-postası gitti mi?" ops sorgusu (K8.4) + FK SET NULL.
@@ -101,8 +108,11 @@ COMMENT ON TABLE public.email_deliveries IS
 COMMENT ON COLUMN public.email_deliveries.idempotency_key IS
   'Şablon + iş kimliği (ör. signup.verify:<signup_request_id>:<n>); PII taşımaz (K4.3). Tekil: INSERT … ON CONFLICT; status = sent ise yeniden gönderilmez.';
 
+COMMENT ON COLUMN public.email_deliveries.last_queued_at IS
+  'Alıcı başına ve küresel sınırın (K6.5) saydığı an: ilk kuyruğa alınış, gönderilmemiş anahtar yeniden kuyruğa alınınca now(). Saklama (90 gün) created_at ile.';
+
 COMMENT ON COLUMN public.email_deliveries.recipient_hmac IS
-  'HMAC-SHA256(SIGNUP_HMAC_PEPPER, ''email:'' || küçük harf adres), hex. Yalnız alıcı başına sınır (K6.5) için; pepper rotasyonunda eski satırlar eşleşmez (kabul).';
+  'HMAC-SHA256(SIGNUP_HMAC_PEPPER, ''email:'' || kanonik adres), hex. Kanonik: küçük harf, yerel kısımda +etiket atılır, gmail.com/googlemail.com''da noktalar atılır (sınır atlatmaya karşı). Yalnız alıcı başına sınır (K6.5) için; pepper rotasyonunda eski satırlar eşleşmez (kabul).';
 
 COMMENT ON COLUMN public.email_deliveries.error_code IS
   'Kapalı küme (shared-types EmailErrorCodeSchema); sağlayıcının ham yanıtı ASLA yazılmaz (K6.4).';

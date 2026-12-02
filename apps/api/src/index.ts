@@ -310,9 +310,6 @@ const emailSender = buildEmailSender({ env: process.env, db, logger, captureErro
 
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.
 const cronTasks: Array<{ stop: () => unknown }> = [];
-// ADR-056 K3.4 — on shutdown stop accepting email and let the in-memory queue drain
-// (≤ 5 s, in parallel with the HTTP drain). Whatever is left stays `queued` in the ledger.
-cronTasks.push({ stop: () => void emailSender.drain(5_000) });
 
 // ADR-053 K3.4 — subscription gate cache (app pool, one SELECT every 30 s). Always
 // on: it is enforcement, not housekeeping, so DISABLE_CRON does not switch it off.
@@ -351,6 +348,10 @@ const shutdown = createGracefulShutdown({
   closeIdle: () => httpServer.closeIdleConnections(),
   forceClose: () => httpServer.closeAllConnections(),
   tasks: cronTasks,
+  // ADR-056 K3.4 — stop accepting email and let the in-memory queue drain (≤ 5 s, in
+  // parallel with the HTTP drain), awaited before the pools close so the ledger
+  // outcome is still written. Whatever is left stays `queued` in the ledger.
+  backgroundDrains: [() => emailSender.drain(5_000)],
   pools: cronPool !== null ? [pool, cronPool] : [pool],
   log: (msg, extra) => logger.info(extra ?? {}, msg),
   exit: (code) => process.exit(code),

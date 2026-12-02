@@ -19,6 +19,12 @@ export interface ShutdownDeps {
   forceClose: () => void;
   /** Scheduled cron tasks to stop first (each task runs in its own transaction — ADR-050 K3.4). */
   tasks: ReadonlyArray<{ stop: () => unknown }>;
+  /**
+   * Work that must finish BEFORE the pools close but may run in parallel with the HTTP
+   * drain (ADR-056 K3.4: the email queue, which writes its outcome to the ledger). Each
+   * must bound its own duration; a rejection never blocks the shutdown.
+   */
+  backgroundDrains?: ReadonlyArray<() => Promise<void>>;
   /** DB pools closed last. */
   pools: ReadonlyArray<{ end: () => Promise<void> }>;
   log: (msg: string, extra?: Record<string, unknown>) => void;
@@ -44,6 +50,10 @@ export function createGracefulShutdown(deps: ShutdownDeps): (signal: string) => 
       }
     }
 
+    const background = Promise.allSettled(
+      (deps.backgroundDrains ?? []).map((drain) => Promise.resolve().then(drain)),
+    );
+
     let forced = false;
     const drained = deps.stopAccepting().catch(() => undefined);
     deps.closeIdle();
@@ -57,6 +67,7 @@ export function createGracefulShutdown(deps: ShutdownDeps): (signal: string) => 
     await Promise.race([drained, timer]);
     // forceClose ends the remaining sockets; give `drained` a moment to settle afterwards.
     if (forced) await Promise.race([drained, new Promise((r) => setTimeout(r, 1_000).unref())]);
+    await background;
 
     for (const pool of deps.pools) {
       await pool.end().catch(() => undefined);

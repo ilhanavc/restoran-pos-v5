@@ -131,6 +131,9 @@ const WATCHED_TASKS = [
     /** Sıfır alarmı ancak oracle "iş vardı" derse çalar (yukarı bkz.). */
     pendingWorkOracle: refreshTokensPendingWorkExists,
   },
+  // ADR-056 K3 — 90-day purge. Empty until real sending ships, so zero deletes
+  // are normal; the watch still alarms if the task leaves no trace at all.
+  { table: 'email_deliveries', zeroIsSuspicious: false },
 ] as const;
 
 export interface RetentionWatchdogDeps {

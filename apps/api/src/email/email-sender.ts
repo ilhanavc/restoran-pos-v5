@@ -29,6 +29,7 @@ import {
 import { z } from 'zod';
 import type { EmailLedger } from './email-ledger.js';
 import type { EmailMessage, EmailProvider, ProviderResult } from './email-provider.js';
+import { isUsablePepper } from './email-config.js';
 import { recipientHmac } from './recipient-hmac.js';
 
 export interface SendInput<T extends EmailTemplate> {
@@ -100,12 +101,28 @@ interface Job {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EmailAddressSchema = z.string().trim().email().max(254);
 const TenantIdSchema = z.string().uuid().nullable();
+/** Variables whose value must never appear in the idempotency key (LOW-6). */
+const SECRET_VAR_NAME = /token|url/i;
 
 export function createEmailSender(deps: EmailSenderDeps): EmailSender {
   const limits: EmailSenderLimits = { ...DEFAULT_EMAIL_LIMITS, ...deps.limits };
   const now = deps.now ?? Date.now;
-  const { provider, ledger, logger } = deps;
+  const { ledger, logger } = deps;
+  // Defence in depth (review LOW-4): a real provider with an unusable pepper would
+  // write guessable/colliding recipient digests → behave exactly like `disabled`,
+  // whatever the caller's config resolution said.
+  const hasUsablePepper = isUsablePepper(deps.pepper);
+  const provider = hasUsablePepper ? deps.provider : null;
+  if (deps.provider !== null && !hasUsablePepper) {
+    logger.error(
+      { template: 'none', idempotencyKey: 'none', status: 'disabled', error_code: 'internal' },
+      'email.pepper_unusable',
+    );
+    deps.captureError(new Error('E-posta göndericisi kapalı: SIGNUP_HMAC_PEPPER kullanılamaz (ADR-056 K3.2)'));
+  }
   const queue: Job[] = [];
+  /** UTC day (`YYYY-MM-DD`) on which the 50 % warning was already raised (LOW-7). */
+  let halfCapWarnedOn: string | null = null;
   /** Keys queued or being delivered by THIS process (same key twice → one send). */
   const inFlight = new Set<string>();
   let active = 0;
@@ -115,6 +132,15 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
   function alarm(message: string): void {
     // Fixed text only: Sentry never sees a recipient, key or provider body.
     deps.captureError(new Error(message));
+  }
+
+  /** K6.5 / K8.3: once per UTC day, as soon as the rolling count reaches half the cap. */
+  function warnAtHalfCap(countAfter: number, base: { template: string; idempotencyKey: string }): void {
+    const today = new Date(now()).toISOString().slice(0, 10);
+    if (countAfter < Math.ceil(limits.globalPer24h / 2) || halfCapWarnedOn === today) return;
+    halfCapWarnedOn = today;
+    logger.warn({ ...base, status: 'queued' }, 'email.global_cap_half');
+    alarm('E-posta küresel günlük tavanının yarısına ulaşıldı (ADR-056 K6.5)');
   }
 
   function notifyIfIdle(): void {
@@ -194,7 +220,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
     const parsed = parseInput(input);
     if (parsed === null) {
       logger.error(
-        { template: safeTemplate(input.template), idempotencyKey: safeKey(input.idempotencyKey), status: 'disabled', error_code: 'internal' },
+        { template: safeTemplate(input.template), idempotencyKey: safeKey(input), status: 'disabled', error_code: 'internal' },
         'email.invalid_input',
       );
       alarm('E-posta isteği geçersiz girdiyle çağrıldı (ADR-056 K4.2)');
@@ -207,36 +233,32 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
     inFlight.add(idempotencyKey);
     let enqueued = false;
     try {
-      if ((await ledger.findStatus(idempotencyKey)) === 'sent') {
+      // Duplicate check + both caps + claim are one serialised ledger step (HIGH-1).
+      const outcome = await ledger.reserve(
+        {
+          idempotencyKey,
+          template,
+          recipientHmac: recipientHmac(deps.pepper, parsed.message.to),
+          tenantId: parsed.tenantId,
+        },
+        {
+          since: new Date(now() - DAY_MS),
+          global: limits.globalPer24h,
+          perRecipient: template === 'owner.newSignup' ? null : limits.perRecipientPer24h,
+        },
+      );
+      if (outcome.kind === 'duplicate') {
         logger.info({ ...base, status: 'duplicate' }, 'email.duplicate');
         return 'duplicate';
       }
-
-      const since = new Date(now() - DAY_MS);
-      const globalCount = await ledger.countAllSince(since);
-      if (globalCount >= limits.globalPer24h) {
-        logger.error({ ...base, status: 'rate_limited' }, 'email.rate_limited.global');
-        alarm('E-posta küresel günlük tavanı doldu (ADR-056 K6.5)');
-        return 'rate_limited';
-      }
-      const hmac = recipientHmac(deps.pepper, parsed.message.to);
-      if (template !== 'owner.newSignup') {
-        const recipientCount = await ledger.countRecipientSince(hmac, since);
-        if (recipientCount >= limits.perRecipientPer24h) {
+      if (outcome.kind === 'rate_limited') {
+        if (outcome.scope === 'global') {
+          logger.error({ ...base, status: 'rate_limited' }, 'email.rate_limited.global');
+          alarm('E-posta küresel günlük tavanı doldu (ADR-056 K6.5)');
+        } else {
           logger.warn({ ...base, status: 'rate_limited' }, 'email.rate_limited.recipient');
-          return 'rate_limited';
         }
-      }
-
-      const claimed = await ledger.claim({
-        idempotencyKey,
-        template,
-        recipientHmac: hmac,
-        tenantId: parsed.tenantId,
-      });
-      if (!claimed) {
-        logger.info({ ...base, status: 'duplicate' }, 'email.duplicate');
-        return 'duplicate';
+        return 'rate_limited';
       }
 
       if (queue.length >= limits.queueCapacity) {
@@ -246,11 +268,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
         return 'rate_limited';
       }
 
-      if (globalCount + 1 === Math.ceil(limits.globalPer24h / 2)) {
-        logger.warn({ ...base, status: 'queued' }, 'email.global_cap_half');
-        alarm('E-posta küresel günlük tavanının yarısına ulaşıldı (ADR-056 K6.5)');
-      }
-
+      warnAtHalfCap(outcome.globalCountBefore + 1, base);
       queue.push({ message: parsed.message });
       enqueued = true;
       logger.info({ ...base, status: 'queued' }, 'email.queued');
@@ -267,7 +285,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
     async send(input) {
       if (provider === null || closing) {
         logger.debug(
-          { template: safeTemplate(input.template), idempotencyKey: safeKey(input.idempotencyKey), status: 'disabled' },
+          { template: safeTemplate(input.template), idempotencyKey: safeKey(input), status: 'disabled' },
           'email.disabled',
         );
         return 'disabled';
@@ -277,7 +295,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
       } catch {
         // DB unreachable etc. The error object is not logged (see module comment).
         logger.error(
-          { template: safeTemplate(input.template), idempotencyKey: safeKey(input.idempotencyKey), status: 'disabled', error_code: 'internal' },
+          { template: safeTemplate(input.template), idempotencyKey: safeKey(input), status: 'disabled', error_code: 'internal' },
           'email.send_failed',
         );
         alarm('E-posta kabul edilemedi: iç hata (ADR-056 K4.1)');
@@ -310,6 +328,12 @@ function parseInput<T extends EmailTemplate>(input: SendInput<T>): ParsedInput |
   const key = EmailIdempotencyKeySchema.safeParse(input.idempotencyKey);
   const tenantId = TenantIdSchema.safeParse(input.tenantId);
   if (!vars.success || !to.success || !key.success || !tenantId.success) return null;
+  const secretValues = Object.entries(vars.data as Readonly<Record<string, string>>)
+    .filter(([name, value]) => SECRET_VAR_NAME.test(name) && value.length > 0)
+    .map(([, value]) => value);
+  // The key is stored in the ledger and logged (K6.4): a key built from the link
+  // token would put the token on disk and in out.log (security review LOW-6).
+  if (secretValues.some((value) => key.data.includes(value))) return null;
   return {
     message: {
       template: template.data,
@@ -326,9 +350,22 @@ function safeTemplate(value: unknown): string {
   return EmailTemplateSchema.safeParse(value).success ? String(value) : 'invalid';
 }
 
-/** Log-safe key: the schema's charset excludes `@`, so a valid key carries no address. */
-function safeKey(value: unknown): string {
-  return EmailIdempotencyKeySchema.safeParse(value).success ? String(value) : 'invalid';
+/**
+ * Log-safe key: the schema's charset excludes `@`, so a valid key carries no
+ * address; a key that embeds a token/url variable is not echoed either (LOW-6).
+ */
+function safeKey(input: { readonly idempotencyKey: unknown; readonly vars: unknown }): string {
+  const key = EmailIdempotencyKeySchema.safeParse(input.idempotencyKey);
+  if (!key.success) return 'invalid';
+  const vars: unknown = input.vars;
+  const leaks =
+    typeof vars === 'object' &&
+    vars !== null &&
+    Object.entries(vars).some(
+      ([name, value]) =>
+        SECRET_VAR_NAME.test(name) && typeof value === 'string' && value.length > 0 && key.data.includes(value),
+    );
+  return leaks ? 'invalid' : key.data;
 }
 
 function sanitizeMessageId(value: string | null): string | null {

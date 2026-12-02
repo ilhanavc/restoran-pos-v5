@@ -27,6 +27,13 @@ export const CRON_LOCK_IDS = {
   TTL_CLEANUP_REFRESH_TOKENS: 4_201_005n,
   /** ADR-056 K3.2 — `email_deliveries` 90 gün saklama (PII'siz teslim defteri). */
   TTL_CLEANUP_EMAIL_DELIVERIES: 4_201_006n,
+  /**
+   * ADR-056 K6.5 — NOT a cron: transaction-scoped lock (`pg_advisory_xact_lock`)
+   * that serialises "count limits + claim" for every email send, so concurrent
+   * sends cannot exceed the per-recipient / global caps (also across processes).
+   * Kept in this registry only so no advisory-lock id collides. Family `4_202_xxx`.
+   */
+  EMAIL_LEDGER_RESERVE: 4_202_001n,
 } as const;
 
 export type CronLockId = (typeof CRON_LOCK_IDS)[keyof typeof CRON_LOCK_IDS];

@@ -85,6 +85,28 @@ describe('createGracefulShutdown (ADR-050 K3)', () => {
     expect(await longPoll).toBeInstanceOf(Error); // socket reset → client reconnects
   });
 
+  it('awaits background drains (email queue, ADR-056 K3.4) before closing pools, in parallel with HTTP', async () => {
+    await startServer(10);
+    const calls: string[] = [];
+    const s = server as Server;
+    const shutdown = createGracefulShutdown({
+      stopAccepting: () => new Promise<void>((resolve) => s.close(() => resolve())),
+      closeIdle: () => s.closeIdleConnections(),
+      forceClose: () => s.closeAllConnections(),
+      tasks: [],
+      backgroundDrains: [
+        () => new Promise<void>((resolve) => setTimeout(() => (calls.push('email.drained'), resolve()), 150)),
+        () => Promise.reject(new Error('a failing drain must not block')),
+      ],
+      pools: [{ end: async () => void calls.push('pool.end') }],
+      log: () => undefined,
+      exit: (code) => calls.push(`exit:${code}`),
+      drainMs: 1_000,
+    });
+    await shutdown('SIGINT');
+    expect(calls).toEqual(['email.drained', 'pool.end', 'exit:0']);
+  });
+
   it('is idempotent: a second signal during shutdown does nothing', async () => {
     await startServer(10);
     const { shutdown, calls } = wire(1_000);

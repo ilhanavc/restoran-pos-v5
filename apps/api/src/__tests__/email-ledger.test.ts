@@ -5,7 +5,13 @@ import { Pool } from 'pg';
 import { createKysely, type DB } from '@restoran-pos/db';
 import { createAppTenantPool } from './helpers/appTenantPool';
 import { createCronPurgerPool } from './helpers/cronPurgerPool';
-import { createKyselyEmailLedger, type EmailLedger } from '../email/email-ledger.js';
+import {
+  createKyselyEmailLedger,
+  type EmailLedger,
+  type LedgerClaim,
+  type ReserveCaps,
+  type ReserveOutcome,
+} from '../email/email-ledger.js';
 import { createEmailSender } from '../email/email-sender.js';
 import { createFakeEmailProvider } from '../email/fake-provider.js';
 import { recipientHmac } from '../email/recipient-hmac.js';
@@ -21,6 +27,7 @@ const DATABASE_URL = process.env['DATABASE_URL'];
 const describeDb = DATABASE_URL ? describe : describe.skip;
 
 const PEPPER = 'p'.repeat(40);
+const DAY_MS = 24 * 60 * 60 * 1000;
 const RUN = randomUUID().slice(0, 8);
 const key = (suffix: string): string => `test.ledger:${RUN}:${suffix}`;
 const hmacOf = (address: string): string => recipientHmac(PEPPER, address);
@@ -61,36 +68,85 @@ describeDb('email_deliveries ledger (ADR-056 K3.2-K3.3)', () => {
     await db.destroy();
   });
 
-  it('claim inserts a queued row; a second claim of an unsent key re-queues it', async () => {
-    const claim = { idempotencyKey: key('a'), template: 'signup.verify' as const, recipientHmac: hmacOf('a@example.test'), tenantId };
-    await expect(ledger.claim(claim)).resolves.toBe(true);
+  const open = (): ReserveCaps => ({ since: new Date(Date.now() - DAY_MS), global: 1_000_000, perRecipient: 1_000_000 });
+  const claim = (c: LedgerClaim): Promise<ReserveOutcome> => ledger.reserve(c, open());
+  const quietLogger = { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined };
+  /** Rows counted by the global cap right now (same predicate as the ledger). */
+  async function globalCountNow(): Promise<number> {
+    const row = await db
+      .selectFrom('email_deliveries')
+      .select(sql<string>`count(*)`.as('n'))
+      .where('last_queued_at', '>=', new Date(Date.now() - DAY_MS))
+      .where((eb) => eb.or([eb('error_code', 'is', null), eb('error_code', '<>', 'queue_full')]))
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  }
+
+  it('reserve inserts a queued row; an unsent key is re-queued and last_queued_at moves (MEDIUM-2)', async () => {
+    const c = { idempotencyKey: key('a'), template: 'signup.verify' as const, recipientHmac: hmacOf('a@example.test'), tenantId };
+    await expect(claim(c)).resolves.toMatchObject({ kind: 'claimed' });
     await expect(ledger.findStatus(key('a'))).resolves.toBe('queued');
     await ledger.markUnsent(key('a'), 'failed', 'provider_unavailable', true);
-    await expect(ledger.claim(claim)).resolves.toBe(true);
+    await sql`UPDATE email_deliveries SET last_queued_at = now() - interval '2 days', created_at = now() - interval '2 days' WHERE idempotency_key = ${key('a')}`.execute(db);
+    await expect(claim(c)).resolves.toMatchObject({ kind: 'claimed' });
     const row = await db.selectFrom('email_deliveries').selectAll().where('idempotency_key', '=', key('a')).executeTakeFirstOrThrow();
     expect(row).toMatchObject({ status: 'queued', error_code: null, attempts: 1, tenant_id: tenantId });
+    expect(Date.now() - new Date(row.last_queued_at).getTime()).toBeLessThan(60_000);
+    expect(Date.now() - new Date(row.created_at).getTime()).toBeGreaterThan(DAY_MS);
   });
 
-  it('a sent key cannot be claimed again (→ duplicate)', async () => {
-    const claim = { idempotencyKey: key('b'), template: 'signup.verify' as const, recipientHmac: hmacOf('b@example.test'), tenantId: null };
-    await ledger.claim(claim);
+  it('a sent key cannot be reserved again (→ duplicate)', async () => {
+    const c = { idempotencyKey: key('b'), template: 'signup.verify' as const, recipientHmac: hmacOf('b@example.test'), tenantId: null };
+    await claim(c);
     await ledger.markSent(key('b'), 'msg-1');
-    await expect(ledger.claim(claim)).resolves.toBe(false);
+    await expect(claim(c)).resolves.toEqual({ kind: 'duplicate' });
     const row = await db.selectFrom('email_deliveries').selectAll().where('idempotency_key', '=', key('b')).executeTakeFirstOrThrow();
     expect(row).toMatchObject({ status: 'sent', attempts: 1, provider_message_id: 'msg-1' });
     expect(row.sent_at).not.toBeNull();
   });
 
-  it('counts: per recipient excludes owner.newSignup and queue_full; global excludes queue_full', async () => {
+  it('per-recipient cap excludes owner.newSignup and queue_full rows', async () => {
     const h = hmacOf(`count-${RUN}@example.test`);
-    const since = new Date(Date.now() - 60_000);
-    const globalBefore = await ledger.countAllSince(since);
-    await ledger.claim({ idempotencyKey: key('c1'), template: 'signup.verify', recipientHmac: h, tenantId: null });
-    await ledger.claim({ idempotencyKey: key('c2'), template: 'owner.newSignup', recipientHmac: h, tenantId: null });
-    await ledger.claim({ idempotencyKey: key('c3'), template: 'signup.verify', recipientHmac: h, tenantId: null });
+    const caps = (): ReserveCaps => ({ ...open(), perRecipient: 2 });
+    await ledger.reserve({ idempotencyKey: key('c1'), template: 'signup.verify', recipientHmac: h, tenantId: null }, caps());
+    await ledger.reserve({ idempotencyKey: key('c2'), template: 'owner.newSignup', recipientHmac: h, tenantId: null }, { ...open(), perRecipient: null });
+    await ledger.reserve({ idempotencyKey: key('c3'), template: 'signup.verify', recipientHmac: h, tenantId: null }, caps());
     await ledger.markUnsent(key('c3'), 'dropped', 'queue_full', false);
-    await expect(ledger.countRecipientSince(h, since)).resolves.toBe(1);
-    await expect(ledger.countAllSince(since)).resolves.toBe(globalBefore + 2);
+    // counted: c1 only → a second one fits, a third does not.
+    await expect(ledger.reserve({ idempotencyKey: key('c4'), template: 'signup.verify', recipientHmac: h, tenantId: null }, caps())).resolves.toMatchObject({ kind: 'claimed' });
+    await expect(ledger.reserve({ idempotencyKey: key('c5'), template: 'signup.verify', recipientHmac: h, tenantId: null }, caps())).resolves.toEqual({ kind: 'rate_limited', scope: 'recipient' });
+  });
+
+  it('HIGH-1: 20 parallel sends to one recipient (app_tenant, real DB) → exactly 10 queued', async () => {
+    const sender = createEmailSender({ provider: createFakeEmailProvider(), ledger, pepper: PEPPER, logger: quietLogger, captureError: () => undefined });
+    const to = `race-${RUN}@example.test`;
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        sender.send({ template: 'signup.verify', to, vars: { token: 'T'.repeat(30) }, idempotencyKey: key(`race${String(i)}`), tenantId: null }),
+      ),
+    );
+    expect(results.filter((r) => r === 'queued')).toHaveLength(10);
+    expect(results.filter((r) => r === 'rate_limited')).toHaveLength(10);
+    await sender.drain(5_000);
+  });
+
+  it('HIGH-1: 20 parallel sends to distinct recipients → global cap holds exactly', async () => {
+    const cap = (await globalCountNow()) + 5;
+    const sender = createEmailSender({
+      provider: createFakeEmailProvider(),
+      ledger,
+      pepper: PEPPER,
+      logger: quietLogger,
+      captureError: () => undefined,
+      limits: { globalPer24h: cap },
+    });
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        sender.send({ template: 'signup.verify', to: `g${String(i)}-${RUN}@example.test`, vars: { token: 'T'.repeat(30) }, idempotencyKey: key(`glob${String(i)}`), tenantId: null }),
+      ),
+    );
+    expect(results.filter((r) => r === 'queued')).toHaveLength(5);
+    await sender.drain(5_000);
   });
 
   it('end to end through EmailSender with the fake provider: duplicate on the second send', async () => {
@@ -99,7 +155,7 @@ describeDb('email_deliveries ledger (ADR-056 K3.2-K3.3)', () => {
       provider,
       ledger,
       pepper: PEPPER,
-      logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
+      logger: quietLogger,
       captureError: () => undefined,
     });
     const input = { template: 'subscription.locked' as const, to: 'yonetici@example.test', vars: { tenantName: 'Lezzet Pide' }, idempotencyKey: key('e2e'), tenantId };
@@ -110,7 +166,7 @@ describeDb('email_deliveries ledger (ADR-056 K3.2-K3.3)', () => {
       provider,
       ledger,
       pepper: PEPPER,
-      logger: { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined },
+      logger: quietLogger,
       captureError: () => undefined,
     });
     await expect(again.send(input)).resolves.toBe('duplicate');
@@ -118,7 +174,7 @@ describeDb('email_deliveries ledger (ADR-056 K3.2-K3.3)', () => {
   });
 
   it('app_tenant cannot DELETE (42501)', async () => {
-    await ledger.claim({ idempotencyKey: key('d'), template: 'signup.verify', recipientHmac: hmacOf('d@example.test'), tenantId: null });
+    await claim({ idempotencyKey: key('d'), template: 'signup.verify', recipientHmac: hmacOf('d@example.test'), tenantId: null });
     const err = await appDb.deleteFrom('email_deliveries').where('idempotency_key', '=', key('d')).execute().catch((e: unknown) => e);
     expect(pgCode(err)).toBe('42501');
   });
@@ -149,7 +205,7 @@ describeDb('email_deliveries ledger (ADR-056 K3.2-K3.3)', () => {
       const err = await appDb.insertInto('email_deliveries').values(values).execute().catch((e: unknown) => e);
       expect(pgCode(err)).toBe('23514');
     }
-    await ledger.claim({ idempotencyKey: key('y3'), template: 'signup.verify', recipientHmac: hmacOf('y3@example.test'), tenantId: null });
+    await claim({ idempotencyKey: key('y3'), template: 'signup.verify', recipientHmac: hmacOf('y3@example.test'), tenantId: null });
     const err = await appDb
       .updateTable('email_deliveries')
       .set({ error_code: 'Rejected: y3@example.test' })
@@ -160,8 +216,8 @@ describeDb('email_deliveries ledger (ADR-056 K3.2-K3.3)', () => {
   });
 
   it('purgeEmailDeliveries (cron_purger) deletes rows older than 90 days only', async () => {
-    await ledger.claim({ idempotencyKey: key('old'), template: 'signup.verify', recipientHmac: hmacOf('old@example.test'), tenantId: null });
-    await ledger.claim({ idempotencyKey: key('new'), template: 'signup.verify', recipientHmac: hmacOf('new@example.test'), tenantId: null });
+    await claim({ idempotencyKey: key('old'), template: 'signup.verify', recipientHmac: hmacOf('old@example.test'), tenantId: null });
+    await claim({ idempotencyKey: key('new'), template: 'signup.verify', recipientHmac: hmacOf('new@example.test'), tenantId: null });
     await sql`UPDATE email_deliveries SET created_at = now() - interval '91 days' WHERE idempotency_key = ${key('old')}`.execute(db);
 
     await purgeEmailDeliveries({ pool: cronPool, db: cronDb });

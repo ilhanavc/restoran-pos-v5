@@ -3,7 +3,7 @@ import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import type { EmailDeliveryStatus, EmailErrorCode, EmailTemplate } from '@restoran-pos/shared-types';
 import { safeErrSerializer } from '../logger.js';
-import type { EmailLedger, LedgerClaim } from './email-ledger.js';
+import type { EmailLedger, LedgerClaim, ReserveCaps, ReserveOutcome } from './email-ledger.js';
 import type { EmailMessage, ProviderResult } from './email-provider.js';
 import {
   createEmailSender,
@@ -31,6 +31,7 @@ interface LedgerRow {
   status: EmailDeliveryStatus;
   errorCode: EmailErrorCode | null;
   attempts: number;
+  /** = `last_queued_at` in the real table. */
   createdAt: number;
   providerMessageId: string | null;
 }
@@ -62,6 +63,21 @@ class InMemoryLedger implements EmailLedger {
       ).length,
     );
   }
+  /** Stands in for `pg_advisory_xact_lock`: one reserve at a time, with real awaits inside. */
+  private lock: Promise<unknown> = Promise.resolve();
+  reserve(row: LedgerClaim, caps: ReserveCaps): Promise<ReserveOutcome> {
+    const run = this.lock.then(async (): Promise<ReserveOutcome> => {
+      if ((await this.findStatus(row.idempotencyKey)) === 'sent') return { kind: 'duplicate' };
+      const globalCount = await this.countAllSince(caps.since);
+      if (globalCount >= caps.global) return { kind: 'rate_limited', scope: 'global' };
+      if (caps.perRecipient !== null && (await this.countRecipientSince(row.recipientHmac, caps.since)) >= caps.perRecipient) {
+        return { kind: 'rate_limited', scope: 'recipient' };
+      }
+      return (await this.claim(row)) ? { kind: 'claimed', globalCountBefore: globalCount } : { kind: 'duplicate' };
+    });
+    this.lock = run.catch(() => undefined);
+    return run;
+  }
   claim(row: LedgerClaim): Promise<boolean> {
     this.guard();
     const existing = this.rows.get(row.idempotencyKey);
@@ -69,6 +85,7 @@ class InMemoryLedger implements EmailLedger {
     if (existing !== undefined) {
       existing.status = 'queued';
       existing.errorCode = null;
+      existing.createdAt = this.clock();
       return Promise.resolve(true);
     }
     this.rows.set(row.idempotencyKey, {
@@ -343,6 +360,82 @@ describe('EmailSender (ADR-056 K4)', () => {
       await h.sender.send(verify('k:4', 'a4@example.test'));
       await expect(h.sender.send(verify('k:5', 'a5@example.test'))).resolves.toBe('rate_limited');
       expect(h.alarms.at(-1)).toBe('E-posta küresel günlük tavanı doldu (ADR-056 K6.5)');
+    });
+  });
+
+  describe('security review fixes', () => {
+    it('HIGH-1: 20 parallel sends to one recipient → exactly 10 queued', async () => {
+      const h = buildHarness();
+      const results = await Promise.all(
+        Array.from({ length: 20 }, (_, i) => h.sender.send(verify(`signup.verify:p${String(i)}:1`))),
+      );
+      expect(results.filter((r) => r === 'queued')).toHaveLength(10);
+      expect(results.filter((r) => r === 'rate_limited')).toHaveLength(10);
+    });
+
+    it('HIGH-1: 20 parallel sends to distinct recipients with global cap 5 → exactly 5 queued', async () => {
+      const h = buildHarness({ limits: { globalPer24h: 5 } });
+      const results = await Promise.all(
+        Array.from({ length: 20 }, (_, i) => h.sender.send(verify(`k:g${String(i)}`, `g${String(i)}@example.test`))),
+      );
+      expect(results.filter((r) => r === 'queued')).toHaveLength(5);
+    });
+
+    it('MEDIUM-3: +tag and gmail dots share one per-recipient budget', async () => {
+      const h = buildHarness();
+      const variants = [
+        'ali@gmail.com',
+        'a.l.i@gmail.com',
+        'ALI+1@gmail.com',
+        'ali+2@googlemail.com',
+        'a.li+x@GoogleMail.com',
+      ];
+      for (let i = 0; i < 10; i += 1) {
+        await expect(h.sender.send(verify(`k:v${String(i)}`, variants[i % variants.length]))).resolves.toBe('queued');
+      }
+      await expect(h.sender.send(verify('k:v10', 'al.i+spam@gmail.com'))).resolves.toBe('rate_limited');
+      // Outside gmail dots are significant, +tags are not.
+      expect(recipientHmac(PEPPER, 'a.li@example.test')).not.toBe(recipientHmac(PEPPER, 'ali@example.test'));
+      expect(recipientHmac(PEPPER, 'ali+x@example.test')).toBe(recipientHmac(PEPPER, 'ali@example.test'));
+    });
+
+    it.each([
+      ['short', 'x'.repeat(31)],
+      ['leading space', ` ${'x'.repeat(40)}`],
+      ['trailing newline', `${'x'.repeat(40)}\n`],
+    ])('LOW-4/5: real provider with an unusable pepper (%s) → disabled', async (_name, pepper) => {
+      const alarms: string[] = [];
+      const ledger = new InMemoryLedger(() => 0);
+      const sender = createEmailSender({
+        provider: createFakeEmailProvider(),
+        ledger,
+        pepper,
+        logger: pino({ level: 'silent' }) as EmailSenderLogger,
+        captureError: (err) => alarms.push(err instanceof Error ? err.message : String(err)),
+      });
+      expect(sender.isEnabled).toBe(false);
+      await expect(sender.send(verify('k:1'))).resolves.toBe('disabled');
+      expect(ledger.rows.size).toBe(0);
+      expect(alarms).toHaveLength(1);
+      expect(alarms[0]).not.toContain(pepper.trim());
+    });
+
+    it('LOW-6: an idempotency key that embeds the link token is rejected and never logged', async () => {
+      const h = buildHarness();
+      await expect(h.sender.send(verify(`signup.verify:${TOKEN}`))).resolves.toBe('disabled');
+      expect(h.ledger.rows.size).toBe(0);
+      expect(h.logLines.join('')).not.toContain(TOKEN);
+    });
+
+    it('LOW-7: the 50 % warning fires once per day even when the exact half is skipped', async () => {
+      const h = buildHarness({ limits: { globalPer24h: 4 } });
+      // Pre-existing rows put the count straight past the half on the first send.
+      for (let i = 0; i < 2; i += 1) {
+        await h.ledger.claim({ idempotencyKey: `pre:${String(i)}`, template: 'signup.verify', recipientHmac: 'a'.repeat(64), tenantId: null });
+      }
+      await h.sender.send(verify('k:1', 'w1@example.test'));
+      await h.sender.send(verify('k:2', 'w2@example.test'));
+      expect(h.alarms).toEqual(['E-posta küresel günlük tavanının yarısına ulaşıldı (ADR-056 K6.5)']);
     });
   });
 

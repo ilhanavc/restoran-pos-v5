@@ -52,12 +52,22 @@ export function resolveEmailConfig(env: EmailEnv): EmailConfig {
   }
 
   const pepper = env['SIGNUP_HMAC_PEPPER'] ?? '';
-  if (pepper.length < MIN_PEPPER_LENGTH) {
+  if (!isUsablePepper(pepper)) {
     return disabled(requested, [
-      `SIGNUP_HMAC_PEPPER yok ya da ${String(MIN_PEPPER_LENGTH)} karakterden kısa — alıcı özeti kurulamaz, e-posta kapalı`,
+      `SIGNUP_HMAC_PEPPER yok, ${String(MIN_PEPPER_LENGTH)} karakterden kısa ya da başında/sonunda boşluk var — alıcı özeti kurulamaz, e-posta kapalı`,
     ]);
   }
   return { requested, effective: 'fake', pepper, problems: [] };
+}
+
+/**
+ * The pepper is used byte-for-byte (never trimmed): trimming here but not in
+ * ADR-055's signup code would silently produce two different keys from one env
+ * line. Leading/trailing whitespace is therefore REJECTED instead (a copy-paste
+ * artefact in `api.env`), not repaired (security review LOW-5).
+ */
+export function isUsablePepper(pepper: string): boolean {
+  return pepper.length >= MIN_PEPPER_LENGTH && pepper === pepper.trim();
 }
 
 function disabled(requested: EmailProviderName | null, problems: string[]): EmailConfig {
