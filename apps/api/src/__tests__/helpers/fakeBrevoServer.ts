@@ -10,7 +10,9 @@ import type { AddressInfo } from 'node:net';
 export type FakeBrevoAnswer =
   | { readonly status: number; readonly body?: string }
   /** Never answers: the client's AbortSignal (10 s timeout) must end the request. */
-  | { readonly hang: true };
+  | { readonly hang: true }
+  /** Sends the status line + headers, then never finishes the body. */
+  | { readonly status: number; readonly hangBody: true };
 
 export interface RecordedRequest {
   readonly method: string | undefined;
@@ -48,6 +50,11 @@ export async function startFakeBrevoServer(): Promise<FakeBrevoServer> {
         return;
       }
       response.writeHead(answer.status, { 'content-type': 'application/json' });
+      if ('hangBody' in answer) {
+        response.write('{"messageId":');
+        hanging.push(response);
+        return;
+      }
       response.end(answer.body ?? '');
     });
   });

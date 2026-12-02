@@ -18,14 +18,25 @@ describe('resolveEmailConfig (ADR-056 K4.5)', () => {
     expect(resolveEmailConfig({ EMAIL_PROVIDER: 'disabled' }).problems).toEqual([]);
   });
 
-  it('fake outside production with a pepper → fake (case-insensitive)', () => {
-    expect(resolveEmailConfig({ EMAIL_PROVIDER: 'FAKE', SIGNUP_HMAC_PEPPER: PEPPER })).toEqual({
-      requested: 'fake',
-      effective: 'fake',
-      pepper: PEPPER,
-      brevo: null,
-      problems: [],
-    });
+  it.each(['test', 'development'])(
+    'fake with NODE_ENV=%s and a pepper → fake (case-insensitive)',
+    (nodeEnv) => {
+      expect(
+        resolveEmailConfig({ EMAIL_PROVIDER: 'FAKE', NODE_ENV: nodeEnv, SIGNUP_HMAC_PEPPER: PEPPER }),
+      ).toEqual({
+        requested: 'fake',
+        effective: 'fake',
+        pepper: PEPPER,
+        brevo: null,
+        problems: [],
+      });
+    },
+  );
+
+  it('fake with NODE_ENV unset → disabled (positive allowlist, a forgotten NODE_ENV is not "dev")', () => {
+    const config = resolveEmailConfig({ EMAIL_PROVIDER: 'fake', SIGNUP_HMAC_PEPPER: PEPPER });
+    expect(config.effective).toBe('disabled');
+    expect(config.problems).toHaveLength(1);
   });
 
   it('fake in production → disabled + problem', () => {

@@ -39,6 +39,7 @@ export interface BrevoProviderOptions {
 }
 
 const SuccessBodySchema = z.object({ messageId: z.string().min(1).max(200) });
+const CONTROL_CHARS = /\p{Cc}/u;
 const ErrorBodySchema = z.object({ code: z.string().max(100) });
 
 /** Brevo `code` values that mean "our account", not "this message". */
@@ -50,6 +51,9 @@ export function createBrevoProvider(options: BrevoProviderOptions): EmailProvide
   return {
     async deliver(message, signal) {
       const content = options.render(message);
+      // Second line of defence against header injection: a subject with control
+      // characters (CR/LF…) is never sent, whatever the renderer did (K7.2).
+      if (CONTROL_CHARS.test(content.subject)) return failure('internal', true);
       const body = JSON.stringify({
         sender: { name: options.fromName, email: options.fromAddress },
         to: [{ email: message.to }],
@@ -76,8 +80,12 @@ export function createBrevoProvider(options: BrevoProviderOptions): EmailProvide
         return transportFailure(signal);
       }
       const text = await readBody(response, signal);
+      // A 2xx means Brevo accepted the message: an unreadable body must not turn
+      // into a retry, or the recipient gets duplicates (no idempotency header).
+      if (response.ok) {
+        return { ok: true, providerMessageId: text === null ? null : parseMessageId(text) };
+      }
       if (text === null) return transportFailure(signal);
-      if (response.ok) return { ok: true, providerMessageId: parseMessageId(text) };
       return mapBrevoError(response.status, parseErrorCode(text));
     },
   };

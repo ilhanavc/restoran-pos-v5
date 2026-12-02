@@ -111,6 +111,29 @@ describe('Brevo adapter (ADR-056 K2, PR-2)', () => {
     });
   });
 
+  it('201 whose body never completes → still ok (no retry, no duplicate e-mail)', async () => {
+    server.script({ status: 201, hangBody: true });
+    await expect(deliver(300)).resolves.toEqual({ ok: true, providerMessageId: null });
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it('a subject with CR/LF is never sent (header injection guard)', async () => {
+    const injected = createBrevoProvider({
+      apiKey: API_KEY,
+      fromName: 'Restoran POS',
+      fromAddress: 'bildirim@posta.example.test',
+      replyTo: 'destek@example.test',
+      render: () => ({ subject: 'Konu\r\nBcc: kurban@example.test', html: 'h', text: 't' }),
+      baseUrl: server.baseUrl,
+    });
+    await expect(injected.deliver(MESSAGE, AbortSignal.timeout(2_000))).resolves.toEqual({
+      ok: false,
+      errorCode: 'internal',
+      permanent: true,
+    });
+    expect(server.requests).toHaveLength(0);
+  });
+
   it('a redirect is not followed (the api-key must not travel elsewhere)', async () => {
     server.script({ status: 307, body: '' });
     const result = await deliver();

@@ -70,7 +70,8 @@ export function resolveEmailConfig(env: EmailEnv): EmailConfig {
   }
   const requested = parsed.data;
   if (requested === 'disabled') return disabled(requested, []);
-  if (requested === 'fake' && env['NODE_ENV'] === 'production') {
+  // Positive allowlist: a forgotten NODE_ENV must not leave `fake` on in prod.
+  if (requested === 'fake' && env['NODE_ENV'] !== 'test' && env['NODE_ENV'] !== 'development') {
     return disabled(requested, [
       'EMAIL_PROVIDER=fake üretimde kullanılamaz (ADR-056 K4.5) — e-posta kapalı',
     ]);
