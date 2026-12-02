@@ -24,9 +24,9 @@ Yeni `/print-alerts` uçları (yalnız yönetici + kasiyer): `GET` son 24 saatte
 
 Prod ölçümü: 14 günde 94 mutfak fişi FIRIN yazıcısına ulaşılamadığı (`TCP timeout`) için 3 denemeden sonra `cancelled` oldu ve kayıp **sessizdi**. Karar: fırın + ızgara fişi son kez düşünce kasa/müdür ekranında kalıcı tek şerit (sipariş no + masa), **"Tekrar bas"** (aynı fiş içeriğiyle tek yeni iş, çift tıklamaya dayanıklı) ve **"Gördüm"**; additive migration (`acknowledged_at`, `acknowledged_by_user_id`, `reprint_job_id`); realtime haber + açılış/yeniden bağlanma/60 sn yedek yoklama. Yazıcılar sayfasındaki daima 0 gösteren "başarısız iş" sayısı da düzeltilecek. Mobil yok. Kod henüz yazılmadı (PR-1…PR-4).
 
-### Mimari — ADR-056 e-posta doğrulama ve işlemsel e-posta altyapısı (S2) **Proposed** (2026-12-01)
+### Mimari — ADR-056 e-posta doğrulama ve işlemsel e-posta altyapısı (S2) **Accepted** (2026-12-02)
 
-Yalnız işlemsel e-posta (kapalı şablon listesi; pazarlama yok). Sağlayıcı önerisi Brevo (AB'de veri), yedek Amazon SES Frankfurt; istekten ayrık bellek kuyruğu + kişisel veri içermeyen teslim defteri; `EmailSender` sözleşmesi (ADR-055 PR-2 buna yazar); `posta.restoranpos.org` alt alan adı + SPF/DKIM/DMARC; Türkçe şablonlar, izleme pikseli yok. Ürün sahibine 6 soru — cevaplar gelmeden kod yok.
+Yalnız işlemsel e-posta (kapalı şablon listesi; pazarlama yok). Sağlayıcı önerisi Brevo (AB'de veri), yedek Amazon SES Frankfurt; istekten ayrık bellek kuyruğu + kişisel veri içermeyen teslim defteri; `EmailSender` sözleşmesi (ADR-055 PR-2 buna yazar); `posta.restoranpos.org` alt alan adı + SPF/DKIM/DMARC; Türkçe şablonlar, izleme pikseli yok. Ürün sahibi kararları (2 Ara): sağlayıcı **Brevo** (kart yok, süresiz ücretsiz; ücretsiz planın "Sent with Brevo" satırı kabul) · gönderen "Restoran POS" `bildirim@posta.restoranpos.org`, yanıt destek adresine · DNS'i ürün sahibi ekler · **yalnız ücretsiz** — ücretli plana geçiş her tutarda sorulur · deneme bitiyor e-postası 3 gün önce + kilit sabahı · kayıt bildirimi destek adresine. Kod henüz yok (PR-0 ölçüm + hesap ilk adım).
 
 ### Mimari — ADR-055 self-servis işletme kaydı (S1) **Accepted** (2026-12-01; ilk etap, rakip incelemesiyle değişebilir)
 
