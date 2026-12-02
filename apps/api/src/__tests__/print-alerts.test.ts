@@ -10,6 +10,7 @@ import { createPool, createKysely, type DB } from '@restoran-pos/db';
 import { PrintAlertListResponseSchema } from '@restoran-pos/shared-types';
 import { buildApp } from '../app';
 import { signAccessToken } from '../auth/jwt';
+import { subscriptionCache } from '../subscriptions/cache';
 import { purgePrintJobs } from '../cron/ttl-cleanup.js';
 import { createAppTenantPool } from './helpers/appTenantPool';
 import { createCronPurgerPool } from './helpers/cronPurgerPool';
@@ -604,6 +605,135 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           .where('id', '=', jobId)
           .executeTakeFirstOrThrow();
         expect(row).toEqual({ acknowledged_at: null, reprint_job_id: null });
+      });
+    });
+
+    describe('security follow-ups', () => {
+      async function countJobs(): Promise<number> {
+        const row = await ctx
+          .db!.selectFrom('print_jobs')
+          .select((eb) => eb.fn.countAll<string>().as('n'))
+          .where('tenant_id', '=', TENANT_A)
+          .executeTakeFirstOrThrow();
+        return Number(row.n);
+      }
+
+      it('a subscription-locked tenant: both POSTs → 403 SUBSCRIPTION_LOCKED and write nothing, GET stays 200', async () => {
+        const jobId = await insertJob();
+        subscriptionCache.markLocked(TENANT_A);
+        try {
+          const ack = await request(ctx.app!)
+            .post('/print-alerts/acknowledge')
+            .set('Authorization', adminA())
+            .send({ jobIds: [jobId] });
+          expect(ack.status).toBe(403);
+          expect(ack.body.error.code).toBe('SUBSCRIPTION_LOCKED');
+
+          const reprint = await request(ctx.app!)
+            .post(`/print-alerts/${jobId}/reprint`)
+            .set('Authorization', cashierA());
+          expect(reprint.status).toBe(403);
+          expect(reprint.body.error.code).toBe('SUBSCRIPTION_LOCKED');
+
+          const list = await listAlerts(adminA());
+          expect(list.status).toBe(200);
+          expect(alertIds(list)).toEqual([jobId]);
+        } finally {
+          subscriptionCache.reset();
+        }
+
+        const row = await ctx
+          .db!.selectFrom('print_jobs')
+          .select(['acknowledged_at', 'reprint_job_id'])
+          .where('id', '=', jobId)
+          .executeTakeFirstOrThrow();
+        expect(row).toEqual({ acknowledged_at: null, reprint_job_id: null });
+        expect(await countJobs()).toBe(1);
+        expect(alertEmitRooms()).toEqual([]);
+      });
+
+      it('the 31st reprint by the same user within a minute → 429 PRINT_ALERT_RATE_LIMITED and creates nothing; another user is unaffected', async () => {
+        const burstUser = randomUUID();
+        await insertUser(burstUser, TENANT_A, 'cashier');
+        const burstAuth = token(burstUser, TENANT_A, 'cashier');
+        const jobIds: string[] = [];
+        for (let i = 0; i < 31; i += 1) jobIds.push(await insertJob());
+
+        const statuses: number[] = [];
+        for (const id of jobIds) {
+          const res = await request(ctx.app!)
+            .post(`/print-alerts/${id}/reprint`)
+            .set('Authorization', burstAuth);
+          statuses.push(res.status);
+          if (res.status === 429) {
+            expect(res.body.error.code).toBe('PRINT_ALERT_RATE_LIMITED');
+          }
+        }
+        expect(statuses.slice(0, 30).every((s) => s === 200)).toBe(true);
+        expect(statuses[30]).toBe(429);
+
+        const last = jobIds[30];
+        const row = await ctx
+          .db!.selectFrom('print_jobs')
+          .select(['reprint_job_id', 'acknowledged_at'])
+          .where('id', '=', last ?? '')
+          .executeTakeFirstOrThrow();
+        expect(row).toEqual({ reprint_job_id: null, acknowledged_at: null });
+
+        // Keyed by user, not by IP: a colleague behind the same NAT still prints.
+        const other = await insertJob();
+        const colleague = await request(ctx.app!)
+          .post(`/print-alerts/${other}/reprint`)
+          .set('Authorization', adminA());
+        expect(colleague.status).toBe(200);
+      });
+
+      it('a non-uuid :jobId → 404 and no DB write', async () => {
+        const jobId = await insertJob();
+        const before = await countJobs();
+        for (const bad of ['not-a-uuid', "x'; DROP TABLE print_jobs;--", '123', '%00']) {
+          const res = await request(ctx.app!)
+            .post(`/print-alerts/${encodeURIComponent(bad)}/reprint`)
+            .set('Authorization', adminA());
+          expect(res.status).toBe(404);
+        }
+        expect(await countJobs()).toBe(before);
+        const row = await ctx
+          .db!.selectFrom('print_jobs')
+          .select(['acknowledged_at', 'reprint_job_id'])
+          .where('id', '=', jobId)
+          .executeTakeFirstOrThrow();
+        expect(row).toEqual({ acknowledged_at: null, reprint_job_id: null });
+      });
+
+      it('a print-agent JWT (own secret, or forged with the user secret) → 401 on every endpoint and writes nothing', async () => {
+        const jobId = await insertJob();
+        const forgedWithUserSecret = jwt.sign({ type: 'agent', tid: TENANT_A }, ACCESS_SECRET, {
+          algorithm: 'HS256',
+          expiresIn: '1h',
+          subject: AGENT_A,
+          jwtid: randomUUID(),
+        });
+        for (const agentJwt of [ctx.agentToken!, forgedWithUserSecret]) {
+          const auth = `Bearer ${agentJwt}`;
+          expect((await listAlerts(auth)).status).toBe(401);
+          const ack = await request(ctx.app!)
+            .post('/print-alerts/acknowledge')
+            .set('Authorization', auth)
+            .send({ jobIds: [jobId] });
+          expect(ack.status).toBe(401);
+          const reprint = await request(ctx.app!)
+            .post(`/print-alerts/${jobId}/reprint`)
+            .set('Authorization', auth);
+          expect(reprint.status).toBe(401);
+        }
+        const row = await ctx
+          .db!.selectFrom('print_jobs')
+          .select(['acknowledged_at', 'reprint_job_id'])
+          .where('id', '=', jobId)
+          .executeTakeFirstOrThrow();
+        expect(row).toEqual({ acknowledged_at: null, reprint_job_id: null });
+        expect(await countJobs()).toBe(1);
       });
     });
 
