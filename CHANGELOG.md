@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Yayın — işlemsel e-posta canlıda açıldı (ADR-056 PR-5, 2026-12-03)
+
+`20261203T082234Z-4230c25` yayınlandı (mig 077); e-posta Brevo üzerinden açıldı ve ilk duman testi geçti (gelen kutusu, DKIM/DMARC pass, doğrulama bağlantısının `#` parçası Brevo yönlendirmesinden sonra korunuyor). Kayıt (`SIGNUP_ENABLED`) kapalı kalıyor. Kayıt: `deploy.md` §14.4.
+
 ### Eklendi — işlemsel e-posta: işletim kılavuzu + canlı duman testi betiği (ADR-056 PR-5, 2026-12-03)
 
 Prod davranışı değişmez (e-posta hâlâ `disabled`; açılış elle, `deploy.md` §14.3). `apps/api/scripts/email-smoke.ts`: ürün sahibinin girdiği adrese tek bir `signup.verify` postası (rastgele, geçersiz belirteçle) gönderip defterden sonucu ve beklenen bağlantıyı basar — Brevo'nun bağlantı yönlendirmesinin `#` parçasını koruduğunu gerçek postada görmek için. `deploy.md` §3 (e-posta env satırları) · §12.2 (iki yeni sır) · yeni §14 (ayarlar, DNS, DMARC takvimi, ilk açılış, duman testi, "gitti mi" sorgusu, alarmlar, rotasyon). KVKK envanteri: Brevo veri işleyen satırı, teslim defteri, 90 gün saklama, m.9 aktarım notu.
