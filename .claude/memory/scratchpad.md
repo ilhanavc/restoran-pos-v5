@@ -2,6 +2,13 @@
 
 Oturumlar arası geçici notlar. Kalıcı karar varsa ADR olarak `decisions.md`'ye taşı. Bitmiş görev varsa `active-plan.md`'de ✅ işaretle.
 
+## 2026-12-03 — ADR-057 (S8 onay kaydı) Accepted — açık kalemler
+
+- Ürün sahibi S1-S5'i önerilerle kabul etti (IP özet · silmede kayıt kalır · yeniden onay ekranı olmadan ikinci sürüm yok · canlı/demo geriye dönük yok · metin gelene dek kayıt kapalı).
+- **Hukukçuya sorulacak:** IP'nin HMAC özeti ispat için yeterli mi · onay kaydının saklama süresi (taslak 10 yıl) · platformun abonelere aydınlatma metni (Brevo + IP özeti + amaç + süre) · kullanım sözleşmesi metni. Kayıt (ADR-055) bu metinler gelmeden açılamaz → **en uzun bekleyen iş, kodla paralel başlatılmalı**.
+- Sıra: ADR-057 PR-1 (mig 078) → ADR-055 PR-1 (mig 079). `deploy.md` `legal-publish.ts` reçetesi ADR-057 PR-1'de.
+- Doğrulanmamış (PR-1'de ölç): web'in `docs/legal/` metnini Vite `?raw` ile prod build'de okuyabilmesi.
+
 ## 2026-11-25 — ADR-050 (OPS-12) cevaplar + backlog
 
 - **S1** tek platform bakım penceresi **03:00–06:00 TR** (pos-release kilidi PR-4 ile) · **S2** gece saniyelik, kayıpsız kesinti kabul · **S3** yıllık sır rotasyonu **Ocak'ın ilk Pazartesi gecesi** (`deploy.md` §12).
