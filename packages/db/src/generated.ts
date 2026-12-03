@@ -302,6 +302,37 @@ export interface EmailDeliveries {
   tenant_id: string | null;
 }
 
+export interface LegalAcceptances {
+  /**
+   * Kutunun işaretlendiği an = başvuru anı (signup_requests.created_at), doğrulama anı değil. created_at = satırın yazıldığı an.
+   */
+  accepted_at: Timestamp;
+  content_sha256: string;
+  created_at: Generated<Timestamp>;
+  document_kind: string;
+  document_version: string;
+  /**
+   * HMAC-SHA256(SIGNUP_HMAC_PEPPER, 'email:' || kanonik adres), hex — ADR-056 recipient_hmac ile aynı tanım.
+   */
+  email_hmac: string;
+  id: Generated<string>;
+  /**
+   * HMAC-SHA256(SIGNUP_HMAC_PEPPER, 'ip:' || IP), hex — düz IP tutulmaz (ADR-057 K2.1).
+   */
+  ip_hmac: string;
+  tenant_id: string;
+  user_id: string;
+  via: string;
+}
+
+export interface LegalDocumentVersions {
+  content_sha256: string;
+  document_kind: string;
+  document_version: string;
+  published_at: Generated<Timestamp>;
+  superseded_at: Timestamp | null;
+}
+
 export interface OrderItemAttributes {
   attribute_group_id: string;
   attribute_option_id: string;
@@ -629,6 +660,8 @@ export interface DB {
   customer_phones: CustomerPhones;
   customers: Customers;
   email_deliveries: EmailDeliveries;
+  legal_acceptances: LegalAcceptances;
+  legal_document_versions: LegalDocumentVersions;
   order_item_attributes: OrderItemAttributes;
   order_item_batches: OrderItemBatches;
   order_items: OrderItems;

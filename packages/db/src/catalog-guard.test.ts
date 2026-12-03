@@ -69,6 +69,20 @@ function cleanSnapshot(): CatalogSnapshot {
           app_admin: ['SELECT'],
         },
       },
+      {
+        name: 'public.legal_acceptances',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
+        columnPrivileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
+      },
+      {
+        name: 'public.legal_document_versions',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
+        columnPrivileges: { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
+      },
       rlsTable('public.orders'),
     ],
     sequences: [

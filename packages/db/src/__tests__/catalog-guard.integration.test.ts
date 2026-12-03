@@ -51,6 +51,13 @@ const MIGRATION_077 = join(
   'migrations',
   '077_create_email_deliveries.sql',
 );
+const MIGRATION_078 = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+  '078_create_legal_consent_tables.sql',
+);
 
 class RollbackSignal extends Error {
   constructor(readonly snapshot: CatalogSnapshot) {
@@ -115,6 +122,16 @@ function migration077SelfCheck(): string {
   const last = blocks.at(-1);
   if (last === undefined || !last.includes('ADR-056')) {
     throw new Error('self-check DO block not found in migration 077');
+  }
+  return last;
+}
+
+/** Migration 078's self-check = its LAST `DO` block (the first one revokes app_signup). */
+function migration078SelfCheck(): string {
+  const blocks = readFileSync(MIGRATION_078, 'utf8').match(/^DO \$\$[\s\S]*?^\$\$;/gm) ?? [];
+  const last = blocks.at(-1);
+  if (last === undefined || !last.includes('ADR-057')) {
+    throw new Error('self-check DO block not found in migration 078');
   }
   return last;
 }
@@ -236,6 +253,43 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     await expect(
       runSelfCheckAfter(['GRANT UPDATE (status) ON public.email_deliveries TO cron_purger'], migration077SelfCheck),
     ).rejects.toThrow(/cron_purger public\.email_deliveries üzerinde kolon düzeyi UPDATE/);
+  });
+
+  it('migrated catalog (ADR-057 mig 078): consent ledger + version register RLS-free with the exact K1.1/K3.3 grants', async () => {
+    const snapshot = await readCatalogSnapshot(db(), CATALOG_GUARD_ROLES);
+    const ledger = snapshot.tables.find((t) => t.name === 'public.legal_acceptances');
+    const register = snapshot.tables.find((t) => t.name === 'public.legal_document_versions');
+    expect(ledger?.rowSecurity).toBe(false);
+    expect(ledger?.privileges['app_tenant']).toEqual([]);
+    expect(ledger?.columnPrivileges['app_tenant']).toEqual([]);
+    expect(ledger?.privileges['cron_purger']).toEqual([]);
+    expect(ledger?.privileges['app_admin']).toEqual(['SELECT']);
+    expect(register?.rowSecurity).toBe(false);
+    expect(register?.privileges['app_tenant']).toEqual(['SELECT']);
+    expect(register?.privileges['cron_purger']).toEqual([]);
+    expect(register?.privileges['app_admin']).toEqual(['SELECT']);
+  });
+
+  it('migration 078 self-check passes, and RAISEs on app_tenant UPDATE / a disabled immutability trigger', async () => {
+    await expect(runSelfCheckAfter([], migration078SelfCheck)).resolves.toBeUndefined();
+    await expect(
+      runSelfCheckAfter(['GRANT UPDATE ON public.legal_acceptances TO app_tenant'], migration078SelfCheck),
+    ).rejects.toThrow(/ADR-057: onay kaydı.*app_tenant public\.legal_acceptances üzerinde UPDATE yetkisi VAR/);
+    await expect(
+      runSelfCheckAfter(['GRANT INSERT (via) ON public.legal_acceptances TO cron_purger'], migration078SelfCheck),
+    ).rejects.toThrow(/cron_purger public\.legal_acceptances üzerinde kolon düzeyi INSERT/);
+    await expect(
+      runSelfCheckAfter(
+        ['ALTER TABLE public.legal_acceptances DISABLE TRIGGER legal_acceptances_immutable'],
+        migration078SelfCheck,
+      ),
+    ).rejects.toThrow(/public\.legal_acceptances tetikleyicisi legal_acceptances_immutable yok ya da etkin değil/);
+    await expect(
+      runSelfCheckAfter(
+        ['DROP TRIGGER legal_document_versions_no_truncate ON public.legal_document_versions'],
+        migration078SelfCheck,
+      ),
+    ).rejects.toThrow(/legal_document_versions_no_truncate yok ya da etkin değil/);
   });
 
   describe('K6.4 negative controls (rolled back)', () => {

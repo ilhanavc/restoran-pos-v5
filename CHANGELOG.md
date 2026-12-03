@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — sözleşme/aydınlatma onay kaydı şeması (ADR-057 PR-1, 2026-12-03)
+
+Prod davranışı değişmez (iki tablo boş kalır; hiçbir kod yolu okumaz/yazmaz). Mig **078** (`additive`): `legal_document_versions` (hukuki metin sürüm kütüğü: tür + sürüm + SHA-256, her türde tek güncel sürüm) ve `legal_acceptances` (onay defteri: işletme/kullanıcı kimliği FK'siz, e-posta ve IP yalnız HMAC, kütüğe üçlü FK, `via` = `signup|reconsent`). Değiştirilemezlik iki katlı: yetki (defter yalnız `app_admin` SELECT; kütük `app_tenant` + `app_admin` SELECT) ve tetikleyiciler (defterde UPDATE/DELETE/TRUNCATE, kütükte DELETE/TRUNCATE süper kullanıcıya da kapalı; kütükte yalnız `superseded_at` NULL→değer). Migration içi öz-denetim yetki kümesini, RLS'nin kapalı olduğunu ve dört tetikleyicinin etkin olduğunu ölçer. Katalog bekçisi politikasına iki satır; KVKK envanteri güncellendi. Satırları ADR-055 PR-1'in `signup_complete`'i yazacak; kütüğe ilk satır hukukçu metniyle (ADR-057 PR-2/3).
+
 ### Yayın — işlemsel e-posta canlıda açıldı (ADR-056 PR-5, 2026-12-03)
 
 `20261203T082234Z-4230c25` yayınlandı (mig 077); e-posta Brevo üzerinden açıldı ve ilk duman testi geçti (gelen kutusu, DKIM/DMARC pass, doğrulama bağlantısının `#` parçası Brevo yönlendirmesinden sonra korunuyor). Kayıt (`SIGNUP_ENABLED`) kapalı kalıyor. Kayıt: `deploy.md` §14.4.
