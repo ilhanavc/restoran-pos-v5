@@ -16,6 +16,25 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ## 2. Şimdi neredeyiz
 
+**Session 157 (2026-12-01 → 2026-12-02) — 🔎 mutfak fişi kaybının kök nedeni bulundu (yazılım değil) · 🚀 ADR-004 Amd15 basılamayan mutfak fişi uyarısı CANLIDA (#872-#876) · ✅ ADR-056 e-posta **Accepted** (#871) + PR-1..4 birleşti (#877-#880, YAYIN YOK — gönderici `disabled`) · ✉️ Brevo Free + `posta.restoranpos.org` Authenticated · 🛠️ sunucu bakımı + reboot.**
+
+> ### ⏸️ 2 Aralık akşamı OTURUM KAPANDI — sıradaki (sırayla)
+>
+> 1. **ADR-056 PR-5 (canlı ilk gönderim):** [USER] Brevo telefon doğrulaması · [USER] Brevo panelinde API anahtarı → **yalnız** prod `api.env` + `pos-secrets.env` (`EMAIL_PROVIDER=brevo`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM_ADDRESS=bildirim@posta.restoranpos.org`, `WEB_ORIGIN`, `SIGNUP_HMAC_PEPPER`; depoya/sohbete ASLA) → yayın (restoran kapalıyken) → ürün sahibinin kendi adresine duman testi: gelen postada **bağlantı çalışıyor mu, `#` belirteç parçası korunuyor mu, piksel/izleme** gözle kontrol (Brevo ücretsiz planda izleme kapatılamıyor, yalnız anonim — ADR-056 PR-2 notu). Kontrol geçmeden `SIGNUP_ENABLED=1` YOK. `deploy.md` e-posta bölümü + §12.2 sır satırı + KVKK envanteri (PR-5 satırı).
+> 2. **ADR-055 PR-1** — migration artık **078** (076 Amd15'e, 077 ADR-056'ya gitti) · ADR-055 PR-2'den önce karar: 401 `provider_auth` sonrası devre kesici mi, bilinçli kabul mü (ADR-056 PR-2 notu).
+> 3. **Açık ürün sorusu:** `owner.newSignup` bildirimine kaydolanın e-postası eklensin mi (PII kararı).
+> 4. **[USER]** fırın yazıcısının elektrik fişini prize tak (uyarı şeridi kayıpları gösteriyor ama yazıcıyı düzeltmez) · Fırat'ın iPhone'u App Store'dan · PR-5b OTA (önce cihazda dene) · `docs/domain/glossary.md`'ye abonelik/deneme süresi/işletme kodu/kilitli hesap terimleri (ADR-053 bulgusu).
+>
+> 🔎 **Mutfak yazıcısı (1 Ara, prod salt-okur):** 14 günde 94 mutfak fişi `TCP timeout` → `cancelled`; mutfak işlerini yalnız FIRIN ajanı alıyor, ajan canlı ama yazıcıya saatlerce ulaşamıyor (27 Kas 11:43–17:59 hepsi). **Ürün sahibi: fırın yazıcısının fişi prizden çekili.** Kayıp sessizdi → ADR-004 Amd15.
+>
+> 🚀 **ADR-004 Amd15 YAYINI 1 Ara 19:25 TR** (servis-içi, ürün sahibinin açık onayı; 1 açık adisyon, son 2 dk yazma yok): canlı `20261201T162511Z-41a4d0e`, mig 076, 12 sn. Kabul ✅: 3 ajan taze · bundle'da "Mutfağa gitmeyen fiş var" · `/api/print-alerts` token'sız 401 · error log temiz · yayın anında 19 açık uyarı. Kararlar: yalnız kasa/müdür ekranı · Tekrar bas (aynı bayt, tek yeni iş) + Gördüm (yalnız görünen satırlar) · ~1 dk (3 deneme) sonra · iptal edilmiş siparişin sıradan fişi tekrar basılmaz (iptal fişi basılır) · Yazıcılar sayfası "Son 24 saatte N basılamayan iş" (eskiden daima 0'dı).
+>
+> ✉️ **ADR-056 (2 Ara):** S1 Brevo (Amazon SES ile karşılaştırıldı; kart yok, "Sent with Brevo" kabul) · S2 "Restoran POS" · S3 DNS'i Claude ekledi (ürün sahibi isteği; 5 kayıt yalnız `posta` altında, kök MX/e-posta yönlendirmesi dokunulmadı) · **🔴 S4 YALNIZ ÜCRETSİZ — ücretli plana her tutarda ürün sahibine sor** · S5 deneme bitiyor 3 gün önce **09:00 yerel** + kilit sabahı, yalnız yöneticiye; ödeme süresi biten kilit için e-posta yok · S6 kayıt bildirimi destek adresine. Kod: #877 defter (mig 077, advisory-lock'lu sınırlar) · #878 Brevo bağdaştırıcısı · #879 6 Türkçe şablon · #880 abonelik bildirimleri. Ayrıntı ADR-056 "Uygulama notu" bölümleri.
+>
+> 🛠️ **Sunucu bakımı 2 Ara 21:35–21:38 TR** (ürün sahibi "şu an yapılabilir"; açık adisyon 0): taze yedek ✅ → `apt upgrade` 77 paket (güvenlik 16→0) → reboot; çekirdek 6.8.0-117 → 6.8.0-151 (21 haftadır reboot yoktu). Kabul ✅: site/health/socket 200 · pm2 restart 0 · 3 ajan ~20 sn'de döndü. ⚠️ `apt upgrade` Postgres'i yeniden başlatınca API ~20 sn M4 hatasıyla düştü, pm2 kaldırdı → paket güncellemesi de restoran kapalıyken.
+>
+> 📚 **Dersler:** yeni RLS'siz tablo `apps/api/src/config/catalogStartupCheck.test.ts` sahte snapshot'ına da eklenmeli (CI yakaladı) · alt-ajanın tam api suite koşusu yerelde ~90 dk sürüyor/takılıyor → hedefli test + CI · Namecheap kayıt türü listesi tıklamada bir alttakini seçer (NS kazası kaydedilmeden yakalandı) → klavyeyle seç, kaydetmeden önce zoom'la doğrula · yerelde `pg_ctl` "Erişim engellendi" → `Start-Process postgres.exe -PassThru`.
+
 **Session 156 (2026-11-30 → 2026-12-01) — ✅ ADR-053 PR-2 #859 · PR-3 #861 · PR-4 #862 birleşti · PR-4b #863 (deneme yazma kotası) birleşti · 🚀 HEPSİ CANLIDA (1 Ara 08:03 TR, servis-içi) · ✅ PR-5 #867 web şeridi + 🚀 2. yayın 09:38 · 🛠️ #866 Claude Code yapılandırması · ✅ PR-5b #869 mobil uyarı (OTA YOK) · ✅ ADR-055 S1 kayıt **Accepted** (#870) + PR-0 ölçüm · 📝 ADR-056 S2 e-posta **Proposed** (6 soru).**
 
 > ### ⏸️ 1 Aralık öğleden sonra OTURUM KAPANDI — sıradaki (sırayla)
