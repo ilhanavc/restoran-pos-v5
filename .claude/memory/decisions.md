@@ -22921,6 +22921,13 @@ Sıra: **0 → 1 → 2 → 3 → (4, 5)**. ADR-055 PR-2 bu ADR **Accepted** olun
 
 **Kalan [USER]/PR-0 adımları:** Brevo telefon doğrulaması (ilk gönderimden önce, ürün sahibi) · API anahtarı (ürün sahibi Brevo panelinde üretir, yalnız prod `api.env` + `pos-secrets.env`'e — depoya ve sohbete ASLA) · açma/tıklama izlemenin ücretsiz planda kapatılabildiğinin kontrolü (K7) · "Sent with Brevo" satırının gerçek gönderimde görülmesi · dört posta hizmetine teslim testi.
 
+**Uygulama notu — PR-5 belge + duman aracı (2026-12-03):**
+- **Duman testi aracı eklendi (`apps/api/scripts/email-smoke.ts`):** PR-5 kabul şartı (`#` parçası Brevo'dan geçince korunuyor mu) yalnız `signup.verify` şablonuyla ölçülebilir; ama kayıt kapalıyken bu şablonu gönderen hiçbir yol yoktu (saatlik süpürme yalnız `subscription.*` atar). Betik rastgele, hiçbir şeye karşılık gelmeyen bir belirteçle **bir** posta yollar; alıcı klavyeden okunur (argv/geçmiş/`ps`'e düşmez, geri basılmaz); `app_tenant` dışı rolü reddeder; defteri ≤ 4 dk izler, sonra boşaltır (`drain` tekrarları durdurduğu için önce izler). Anahtar `smoke:signup.verify:<uuid>`, `tenant_id` NULL; sınırlara (10/alıcı, 200/gün) sayılır. Yeni HTTP ucu yok.
+- **Runbook:** `deploy.md` §3 (7 env satırı), §12.2 (2 sır satırı: `EMAIL_PROVIDER_API_KEY`, `SIGNUP_HMAC_PEPPER` — pepper **döndürülmez**), yeni **§14** (ayarlar, DNS as-built, DMARC takvimi, ilk açılış reçetesi `read -rs` ile, duman testi + 4 maddelik göz kontrolü, defter sorgusu, alarmlar, haftalık panel kontrolü, rotasyon/kapatma).
+- **Kardeş #4'ten bilinçli sapma:** Brevo **aydınlatma taslağına eklenmedi** — taslak restoranın **müşterilerine** yönelik ve onların verisi Brevo'ya gitmez (K1). Brevo'nun ilgili kişisi abone işletmenin yöneticisi, veri sorumlusu platform → platformun abonelere vereceği ayrı metne (ADR-046 K3 sözleşme onayı) yazılır. Taslağa iç not + KVKK envanteri §2/§3/§5/§6 güncellendi.
+- **DMARC:** K5.2'deki kök `_dmarc.restoranpos.org` yerine `_dmarc.posta` (`p=none`, rapor Brevo'ya) as-built kabul edildi; sıkılaştırma takvimi §14.2'de, ilk gerçek gönderim tarihinden sayılır.
+- **Kalan (canlı, [USER] + ana context):** Brevo telefon doğrulaması + API anahtarı → `main` yayını (mig 077 canlıda olmalı) → §14.3 ilk açılış (restoran kapalıyken) → §14.4 duman testi → sonuç §14.4 kaydına. Geçmeden `SIGNUP_ENABLED=1` yok.
+
 ### Sonuçlar
 
 - (+) S1'in açılış kapısı (ADR-055 K9-4), S3'ün göndericisi ve ADR-053'ün ertelediği deneme bildirimi tek, küçük bir sözleşmeye (K4) bağlandı.
