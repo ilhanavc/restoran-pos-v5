@@ -22928,6 +22928,8 @@ Sıra: **0 → 1 → 2 → 3 → (4, 5)**. ADR-055 PR-2 bu ADR **Accepted** olun
 - **DMARC:** K5.2'deki kök `_dmarc.restoranpos.org` yerine `_dmarc.posta` (`p=none`, rapor Brevo'ya) as-built kabul edildi; sıkılaştırma takvimi §14.2'de, ilk gerçek gönderim tarihinden sayılır.
 - **Kalan (canlı, [USER] + ana context):** Brevo telefon doğrulaması + API anahtarı → `main` yayını (mig 077 canlıda olmalı) → §14.3 ilk açılış (restoran kapalıyken) → §14.4 duman testi → sonuç §14.4 kaydına. Geçmeden `SIGNUP_ENABLED=1` yok.
 
+**Uygulama notu — PR-5 CANLI (2026-12-03):** Brevo telefon doğrulandı; anahtar `restoranpos-prod` **Restricted — yalnız Transactional email: All**, 1 yıl (2027-12-03). Yayın `20261203T082234Z-4230c25` (11:22 TR, `--servis-icinde`, ürün sahibinin onayı, restoran kapalı, yedek ✅, mig 077). §14.3 ilk açılış ✅ (`EMAIL_PROVIDER=brevo`, `[email]` satırı yok). **Duman testi ✅** — K7.3 sapmasının kabul şartı karşılandı: Brevo bağlantıları yönlendiriyor ama 302 hedefi `#` parçasını **birebir** taşıyor; DKIM/DMARC pass, gelen kutusu. Ayrıntı `deploy.md` §14.4 kaydı. **Yeni bulgular (ADR-055 PR-2'den önce):** (a) Brevo anahtarı **90 gün kullanılmazsa biter** → aylık duman testi (ayın 1'i tatbikatıyla birlikte; hatırlatmaya eklenmesi ürün sahibine soruldu) — kayıt kapalıyken başka gönderim yok; (b) Brevo `List-Unsubscribe` başlığı ekliyor (K7'deki "çıkma yok"un aksine) → alıcı basarsa adres engel listesine girebilir, `signup.verify` `dropped` olur — ADR-055 kararı; (c) "Sent with Brevo" satırı gözlenmedi. `SIGNUP_ENABLED` hâlâ yok (ADR-055 kodu yok).
+
 ### Sonuçlar
 
 - (+) S1'in açılış kapısı (ADR-055 K9-4), S3'ün göndericisi ve ADR-053'ün ertelediği deneme bildirimi tek, küçük bir sözleşmeye (K4) bağlandı.

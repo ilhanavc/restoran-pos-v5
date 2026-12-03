@@ -1311,7 +1311,7 @@ Kabul kanıtı (o gece): `pm2 restart pos-api` → `pos-api-out.log`'da `Kapanı
 | Caller ID köprü anahtarı (`cb1_`) | **Müşteri (tenant)** — ADR-052 | DB (`caller_bridge_keys`, yalnız SHA-256 hash) + o restoranın dükkân PC'sinde `appsettings.json` `Bridge.BridgeToken` | Şüphede / PC el değiştirince — yıllık toplu geceye **dahil değil** | Yalnız o restoranın Caller ID'si (sipariş etkilenmez) | §12.5 (`caller-bridge-key.ts`) |
 | Ajan kayıt anahtarı (`pk2_`) | **Müşteri (tenant)** | DB (hash) + ajan PC'si servis ortamı | Şüphede / cihaz el değiştirince — yıllık toplu geceye **dahil değil** | O müşterinin ajanları | §10.4 Dalga D yordamı (`rotate-agent-key.ts`) |
 | `PRINT_AGENT_API_KEY` | Müşteri (tek, eski) | yalnız `pos-secrets.env` | **Döndürülmez** | — | ADR-044 öncesi eski `pk_` anahtarının kaydı. Ajanlar 2026-11-17'den beri `pk2_` kullanıyor; eski dal kodda durdukça bu değer geçerlidir (§10.4 son not). Eski dal kaldırılınca satır silinir |
-| `EMAIL_PROVIDER_API_KEY` (Brevo, ADR-056) | Platform | `api.env` + `pos-secrets.env` | Şüphede + yılda 1 **gözden geçirme** (Brevo panelinde anahtar listesi) | Değiştiği andan `pm2 restart`'a dek gönderimler `provider_auth` ile `failed` (art arda 3 → Sentry alarmı); restoran hizmeti etkilenmez | §14.7 |
+| `EMAIL_PROVIDER_API_KEY` (Brevo, ADR-056) | Platform | `api.env` + `pos-secrets.env` | **Yılda 1 zorunlu** — Brevo anahtarı kendisi bitiyor (ilk anahtar **2027-12-03**) + şüphede. ⚠️ 90 gün kullanılmazsa da biter → aylık duman testi (§14.4) | Değiştiği andan `pm2 restart`'a dek gönderimler `provider_auth` ile `failed` (art arda 3 → Sentry alarmı); restoran hizmeti etkilenmez | §14.7 |
 | `SIGNUP_HMAC_PEPPER` (ADR-055/056) | Platform | `api.env` + `pos-secrets.env` | **Döndürülmez** — yalnız sızıntıda | Defterdeki eski özetler yeni anahtarla eşleşmez → alıcı başına günlük sınır o gün sıfırlanır; ADR-055 kayıt akışının özetleri de (ADR-055 canlıya çıkınca bu satır yeniden değerlendirilir). Sızıntının kendisi: adres tahmin edilirse defterdeki özetle eşleştirilebilir (adres düz tutulmadığı için tek risk bu) | §14.7 |
 | `age` özel anahtarı | Platform | **sunucu DIŞI** (kasa + çevrimdışı kopya) | **Periyodik değil**, yalnız sızıntıda | Eski yedekler eski anahtarla açılır | `backup-strategy.md` §5.1 |
 | Storage Box SSH anahtarları (**iki**) | Platform | yedek işi: `/var/lib/postgresql/.ssh/storagebox` (postgres kullanıcısının rclone'u) · elle işlemler: `/root/.ssh/storagebox` | Yılda 1 + şüphede | Bir sonraki saatlik yedek | `backup-strategy.md` §5.2 |
@@ -1797,7 +1797,7 @@ Gönderim alt alanı `posta.restoranpos.org`, Brevo'da **Authenticated**. Beş k
 
 Kontrol (salt-okur): `dig +short TXT posta.restoranpos.org` · `dig +short CNAME brevo1._domainkey.posta.restoranpos.org` · `dig +short TXT _dmarc.posta.restoranpos.org`. ⚠️ Namecheap'te kayıt türü listesi tıklamada bir alttakini seçebilir → klavyeyle seç, kaydetmeden önce satırı yakından kontrol et (S157).
 
-**DMARC takvimi (K5.3, ayrı karar):** `p=none` ile başladı (2026-12-02). İlk gerçek gönderimden **4 hafta** sonra Brevo panelindeki DMARC raporu temizse → `_dmarc.posta` `p=quarantine` · 4 hafta daha temizse → `p=reject` **değerlendirilir**. Her adım bu satıra tarihle yazılır. Kök alan adının (`restoranpos.org`) DMARC/SPF'i **ayrı karar** — kökte Namecheap e-posta yönlendirmesi çalışıyor.
+**DMARC takvimi (K5.3, ayrı karar):** `p=none` ile başladı (2026-12-02). İlk gerçek gönderim **2026-12-03** → en erken **2026-12-31**'de, yani ilk gerçek gönderimden **4 hafta** sonra Brevo panelindeki DMARC raporu temizse → `_dmarc.posta` `p=quarantine` · 4 hafta daha temizse → `p=reject` **değerlendirilir**. Her adım bu satıra tarihle yazılır. Kök alan adının (`restoranpos.org`) DMARC/SPF'i **ayrı karar** — kökte Namecheap e-posta yönlendirmesi çalışıyor.
 
 **İzleme:** Brevo ücretsiz planda ileti başına izleme kapatılamıyor; hesap ayarı **"Anonymous email tracking" = Yes** (ürün sahibi kararı, 2026-12-02): açılma/tıklama sayılır ama kişiyle eşleştirilmez, bağlantılar Brevo'nun yönlendirme sunucusundan geçebilir. Bu yüzden §14.4 duman testi bağlantıyı gerçek postada kontrol eder.
 
@@ -1862,7 +1862,11 @@ Betik alıcı adresini **klavyeden** sorar (komut satırına yazılmaz → geçm
 
 `#` parçası **kayboluyorsa** ya da bağlantı açılmıyorsa: DUR → ürün sahibine sor (izleme yönlendirmesi belirteci taşıyamıyor demektir; ADR-056 K7.3 kararı yeniden açılır). Sonuç bu satıra tarihle yazılır.
 
-**Duman testi kaydı:** *(henüz koşulmadı)*
+**Duman testi kaydı:**
+
+- **2026-12-03 11:48 TR — ✅ GEÇTİ** (ilk açılış; yayın `20261203T082234Z-4230c25`, `--servis-icinde` ürün sahibinin onayıyla, restoran kapalı). Betik: `status=sent`, 1. deneme, 243 ms. (1) Gmail **gelen kutusu** (Güncellemeler sekmesi), gönderen `Restoran POS <bildirim@posta.restoranpos.org>`, Türkçe karakterler düzgün ✅ (2) Reply-To = `SUPPORT_EMAIL` ✅ (3) Brevo HTML'deki **iki** bağlantıyı da `…sendibt2.com/tr/cl/…` yönlendirmesine çevirdi; ikisi de **302** ile `expectedLink`'e, **`#` sonrası dahil birebir** gidiyor (`curl -w '%{redirect_url}'`, takip etmeden); düz metin parçasındaki bağlantı çevrilmemiş ✅ (4) `dkim=pass` (`posta.restoranpos.org`, `s=brevo1`) · `dmarc=pass` · `spf=pass` (Brevo'nun geri dönüş alanı) ✅.
+  - Gözlem: HTML'de gizli izleme pikseli var (anonim — §14.2 kararı). "Sent with Brevo" satırı **görülmedi**. Brevo başlıklara kendiliğinden `List-Unsubscribe` (+ `One-Click`) ekliyor — bizim şablonda çıkma bağlantısı yok (K7), ama bir alıcı Gmail'in "Aboneliği iptal et"ine basarsa Brevo o adresi engel listesine alabilir → sonraki postalar `dropped`. ADR-055 (kayıt) açılmadan önce değerlendirilecek.
+- **Anahtarı canlı tut:** Brevo anahtarı **90 gün kullanılmazsa** kendiliğinden geçersiz olur (anahtar son günü ayrıca **2027-12-03**). Bu duman testi **her ayın 1'indeki yedek tatbikatıyla birlikte koşulur** (Claude uygulamasındaki `pos-aylik-yedek-tatbikati` hatırlatmasına eklenmesi ürün sahibinin onayına bağlı) — hem anahtarı canlı tutar hem "e-posta çalışıyor mu" kontrolüdür. Satır buraya tarihle eklenir.
 
 ### 14.5 "Gitti mi?" — teslim defteri (salt-okur, adres YOK)
 
