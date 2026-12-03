@@ -46,13 +46,20 @@
 | `SENTRY_DSN` | Hata izleme (§3.2 A). Sır sayılmaz, yalnız kötüye kullanımda değişir (§12) |
 | `CRON_DATABASE_URL` | `postgresql://cron_purger:<PG_CRON_PURGER_PASSWORD>@…/pos_prod` — retention cron'unun BYPASSRLS bağlantısı (§6.1.1). Açılışta doğrulanır; bozuksa **API açılmaz** |
 | `PRINT_AGENT_EXPECTED_VERSION` | Yazıcı kartındaki "Güncelleme bekliyor" rozetinin referansı (§10.4); sır değil |
+| `SUPPORT_EMAIL` / `SUPPORT_PHONE` | Kilitli şeritteki iletişim satırı (ADR-053 PR-5) · `SUPPORT_EMAIL` ayrıca e-postaların **yanıt adresi** (Reply-To, ADR-056 K5.1) — yoksa e-posta açılmaz. Değerler depoya yazılmaz |
+| `EMAIL_PROVIDER` | `brevo` · `disabled` (varsayılan: satır yok = kapalı). `fake` üretimde **yok sayılır**, `ses` uygulanmadı. Bir ayar eksik/bozuksa API **düşmez**, e-posta kapalı kalır ve `out.log`'a `[email] …` satırı + Sentry yazar (§14.1) |
+| `EMAIL_PROVIDER_API_KEY` | **Sır** (§12.2) — Brevo panelinden; ekrana/sohbete/depoya asla |
+| `EMAIL_FROM_ADDRESS=bildirim@posta.restoranpos.org` | Gönderen adres (ADR-056 S2); alan adı Brevo'da doğrulanmış olmalı (§14.2) |
+| `EMAIL_FROM_NAME` | İsteğe bağlı; yoksa `Restoran POS` |
+| `SIGNUP_HMAC_PEPPER` | **Sır** (§12.2) — `openssl rand -hex 32`, en az 32 karakter, baş/son boşluk **yok**. Teslim defterindeki alıcı özetinin anahtarı; ADR-055 kayıt akışı da aynı değeri kullanır. Yoksa e-posta açılmaz |
+| `SIGNUP_ENABLED` | Kayıt uçlarını açar (ADR-055). **§14.4 duman testi geçmeden `1` yapılmaz**; e-posta kapalıyken `1` olsa da kayıt 404 kalır |
 
 Sırların tamamı, rotasyon sıklığı ve reçeteleri: **§12**.
 
 Migration için ayrıca: `MIGRATOR_DATABASE_URL` = `postgresql://migrator:<PG_MIGRATOR_PASSWORD>@127.0.0.1:5432/pos_prod` (kalıcı env'e yazılmaz; deploy anında `/root/pos-secrets.env`'den türetilir).
 
 ⚠️ **Secrets dosyası tuzağı:** dosya üretimi `if [ ! -f ]` guard'lıysa eski/yarım dosya korunur → değişkenler boş gider. Kullanmadan önce doğrula:
-`awk -F= '{print NR": "$1" len="length($2)}' /root/pos-secrets.env` (**7 satır**, len>0 olmalı — 2026-11-25 sunucudan okundu: `JWT_ACCESS_SECRET` · `JWT_AGENT_SECRET` · `BRIDGE_TOKEN` · `PG_MIGRATOR_PASSWORD` · `PG_APP_PASSWORD` · `PRINT_AGENT_API_KEY` · `PG_CRON_PURGER_PASSWORD`).
+`awk -F= '{print NR": "$1" len="length($2)}' /root/pos-secrets.env` (**7 satır**, len>0 olmalı — 2026-11-25 sunucudan okundu: `JWT_ACCESS_SECRET` · `JWT_AGENT_SECRET` · `BRIDGE_TOKEN` · `PG_MIGRATOR_PASSWORD` · `PG_APP_PASSWORD` · `PRINT_AGENT_API_KEY` · `PG_CRON_PURGER_PASSWORD`). **ADR-056 §14.3 ilk açılışından sonra 9 satır:** + `SIGNUP_HMAC_PEPPER` · `EMAIL_PROVIDER_API_KEY`.
 
 ℹ️ API bu dosyayı **okumaz** — çalışan değerler `api.env`'dedir (`run-api.sh` → `set -a; source`). `pos-secrets.env` üretim değerlerinin kaydı ve migrator şifresinin kaynağıdır; bir sır değişince **ikisi birlikte** güncellenir (§12).
 
@@ -1304,6 +1311,8 @@ Kabul kanıtı (o gece): `pm2 restart pos-api` → `pos-api-out.log`'da `Kapanı
 | Caller ID köprü anahtarı (`cb1_`) | **Müşteri (tenant)** — ADR-052 | DB (`caller_bridge_keys`, yalnız SHA-256 hash) + o restoranın dükkân PC'sinde `appsettings.json` `Bridge.BridgeToken` | Şüphede / PC el değiştirince — yıllık toplu geceye **dahil değil** | Yalnız o restoranın Caller ID'si (sipariş etkilenmez) | §12.5 (`caller-bridge-key.ts`) |
 | Ajan kayıt anahtarı (`pk2_`) | **Müşteri (tenant)** | DB (hash) + ajan PC'si servis ortamı | Şüphede / cihaz el değiştirince — yıllık toplu geceye **dahil değil** | O müşterinin ajanları | §10.4 Dalga D yordamı (`rotate-agent-key.ts`) |
 | `PRINT_AGENT_API_KEY` | Müşteri (tek, eski) | yalnız `pos-secrets.env` | **Döndürülmez** | — | ADR-044 öncesi eski `pk_` anahtarının kaydı. Ajanlar 2026-11-17'den beri `pk2_` kullanıyor; eski dal kodda durdukça bu değer geçerlidir (§10.4 son not). Eski dal kaldırılınca satır silinir |
+| `EMAIL_PROVIDER_API_KEY` (Brevo, ADR-056) | Platform | `api.env` + `pos-secrets.env` | Şüphede + yılda 1 **gözden geçirme** (Brevo panelinde anahtar listesi) | Değiştiği andan `pm2 restart`'a dek gönderimler `provider_auth` ile `failed` (art arda 3 → Sentry alarmı); restoran hizmeti etkilenmez | §14.7 |
+| `SIGNUP_HMAC_PEPPER` (ADR-055/056) | Platform | `api.env` + `pos-secrets.env` | **Döndürülmez** — yalnız sızıntıda | Defterdeki eski özetler yeni anahtarla eşleşmez → alıcı başına günlük sınır o gün sıfırlanır; ADR-055 kayıt akışının özetleri de (ADR-055 canlıya çıkınca bu satır yeniden değerlendirilir). Sızıntının kendisi: adres tahmin edilirse defterdeki özetle eşleştirilebilir (adres düz tutulmadığı için tek risk bu) | §14.7 |
 | `age` özel anahtarı | Platform | **sunucu DIŞI** (kasa + çevrimdışı kopya) | **Periyodik değil**, yalnız sızıntıda | Eski yedekler eski anahtarla açılır | `backup-strategy.md` §5.1 |
 | Storage Box SSH anahtarları (**iki**) | Platform | yedek işi: `/var/lib/postgresql/.ssh/storagebox` (postgres kullanıcısının rclone'u) · elle işlemler: `/root/.ssh/storagebox` | Yılda 1 + şüphede | Bir sonraki saatlik yedek | `backup-strategy.md` §5.2 |
 | IONOS erişim anahtarı (ikinci yedek kopyası, ADR-051 K3) | Platform | postgres kullanıcısının rclone'u (`ionos:` remote) | Yılda 1 + şüphede | Sızarsa: Object Lock sayesinde kopyalar **silinemez/değiştirilemez**, ama yedekler indirilebilir (`age` ile şifreli → okunamaz) | IONOS panelinde yeni anahtar → `sudo -u postgres rclone config update ionos … >/dev/null` (çıktı sırrı basabilir) → eski anahtarı sil → `pg-backup.service` + hc2 teyidi (`backup-strategy.md` §4.2) |
@@ -1759,3 +1768,140 @@ Platform ekranı (S6) gelene kadar bir işletmenin aboneliğini **elle** değiş
   (`CRON_DATABASE_URL` + `TENANT_ID` `api.env`'den gelir; betik yalnız `cron_purger` rolüyle çalışır.) Bugün aday listesi **boş** olmalı (bütün satırlar `complimentary`).
 - "Kilitli mi?" sorusu: `status --tenant-id <uuid>` · ya da salt-okur SQL `SELECT tenant_id, status, trial_ends_at, paid_until, locked_at, lock_reason FROM tenant_subscriptions ORDER BY status;`
 - Kilitli işletme: okuma (raporlar, geçmiş, CSV) açık; yeni sipariş/ayar **403 `SUBSCRIPTION_LOCKED`**; açık adisyonu kapatma (ödeme, iptal, adisyon bas, paket aşaması), şifre değiştirme, KVKK silme/düzeltme ve yazıcı anahtarı iptali **açık**.
+
+## 14. İşlemsel e-posta (ADR-056)
+
+Sistem yalnız **işlemsel** e-posta atar (kayıt doğrulama, deneme bitiyor, hesap kilitlendi…); pazarlama yok, **restoranın kendi müşterilerine hiç e-posta yok** (K1). Sağlayıcı **Brevo, ücretsiz plan** — 🔴 ücretli plana geçiş **her tutarda** ürün sahibine sorulur (S4). E-posta restoranın hizmeti için gerekli değildir: bozulursa sipariş/ödeme/baskı etkilenmez.
+
+### 14.1 Ayarlar ve "açık mı?"
+
+Satırlar §3'te. Gönderici yalnız şunların **hepsi** geçerliyse açılır: `EMAIL_PROVIDER=brevo` · `EMAIL_PROVIDER_API_KEY` · `EMAIL_FROM_ADDRESS` · `SUPPORT_EMAIL` · `SIGNUP_HMAC_PEPPER` (≥ 32 karakter, boşluksuz) · `WEB_ORIGIN` (bağlantılar **yalnız** buradan kurulur). Biri eksikse API normal açılır, e-posta **kapalı** kalır ve açılışta her eksik için bir satır yazılır:
+
+```bash
+grep -h '\[email\]' /root/.pm2/logs/pos-api-out*.log | tail -5    # out.log — error.log'da DEĞİL (§9.1)
+```
+
+Satır yoksa ve `EMAIL_PROVIDER=brevo` ise gönderici açıktır. Mesajlar Türkçe ve hangi ayarın bozuk olduğunu söyler; sırrın değerini **asla** içermez.
+
+### 14.2 DNS (as-built, 2026-12-02 — Namecheap Advanced DNS)
+
+Gönderim alt alanı `posta.restoranpos.org`, Brevo'da **Authenticated**. Beş kayıt, hepsi `posta` altında; ana alan adının A/MX/SPF kayıtlarına, nameserver'a ve Namecheap e-posta yönlendirmesine **dokunulmadı**:
+
+| Tür | Host | Değer |
+|---|---|---|
+| TXT | `posta` | `brevo-code:…` (Brevo sahiplik kodu) |
+| TXT | `posta` | `v=spf1 include:spf.brevo.com -all` |
+| CNAME | `brevo1._domainkey.posta` | `b1.posta-restoranpos-org.dkim.brevo.com` |
+| CNAME | `brevo2._domainkey.posta` | `b2.posta-restoranpos-org.dkim.brevo.com` |
+| TXT | `_dmarc.posta` | `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` |
+
+Kontrol (salt-okur): `dig +short TXT posta.restoranpos.org` · `dig +short CNAME brevo1._domainkey.posta.restoranpos.org` · `dig +short TXT _dmarc.posta.restoranpos.org`. ⚠️ Namecheap'te kayıt türü listesi tıklamada bir alttakini seçebilir → klavyeyle seç, kaydetmeden önce satırı yakından kontrol et (S157).
+
+**DMARC takvimi (K5.3, ayrı karar):** `p=none` ile başladı (2026-12-02). İlk gerçek gönderimden **4 hafta** sonra Brevo panelindeki DMARC raporu temizse → `_dmarc.posta` `p=quarantine` · 4 hafta daha temizse → `p=reject` **değerlendirilir**. Her adım bu satıra tarihle yazılır. Kök alan adının (`restoranpos.org`) DMARC/SPF'i **ayrı karar** — kökte Namecheap e-posta yönlendirmesi çalışıyor.
+
+**İzleme:** Brevo ücretsiz planda ileti başına izleme kapatılamıyor; hesap ayarı **"Anonymous email tracking" = Yes** (ürün sahibi kararı, 2026-12-02): açılma/tıklama sayılır ama kişiyle eşleştirilmez, bağlantılar Brevo'nun yönlendirme sunucusundan geçebilir. Bu yüzden §14.4 duman testi bağlantıyı gerçek postada kontrol eder.
+
+### 14.3 İlk açılış — BİR KEZ (restoran kapalıyken)
+
+**Ön koşullar:** (1) `main` §11.2 ile yayınlanmış ve mig **077** canlıda: `sudo -u postgres psql -d pos_prod -Atc "SELECT max(name) FROM pgmigrations"` → `077_…` ya da sonrası. (2) **[ürün sahibi]** Brevo hesabında telefon doğrulaması tamam; Brevo → *SMTP & API* → *API Keys* → yeni anahtar (adı `restoranpos-prod`). Anahtar **yalnız** aşağıdaki gizli istemde yapıştırılır — sohbete, belgeye, dosyaya asla. (3) **Kimlere gidecek?** Açılır açılmaz saatlik süpürme deneme bildirimlerini göndermeye başlar (canlı restoran ve `complimentary` hesaplar **asla** almaz):
+
+```bash
+sudo -u postgres psql -d pos_prod -Atc "SELECT status, count(*) FROM tenant_subscriptions GROUP BY 1"
+```
+
+`trial` satırı varsa o işletmelerin yöneticileri, denemenin son 3 gününde **09:00'dan sonra** ve kilit sabahı e-posta alır — beklenen davranış, ama ilk açılıştan önce bilinmeli.
+
+**Adımlar** (`root`, satırlar **boşlukla** başlasın — geçmişe düşmesin):
+
+```bash
+ echo "$HISTCONTROL"    # ignorespace/ignoreboth içermeli (boşlukla başlayan satır geçmişe düşmesin)
+ umask 077; TS=$(date -u +%Y%m%dT%H%M%SZ)
+ cp -p /etc/restoran-pos/api.env /etc/restoran-pos/api.env.bak-$TS
+ cp -p /root/pos-secrets.env     /root/pos-secrets.env.bak-$TS
+ A=/etc/restoran-pos/api.env; S=/root/pos-secrets.env
+ add_line() { [ -z "$(tail -c1 "$1")" ] || echo >> "$1"; printf '%s=%s\n' "$2" "$3" >> "$1"; }
+ has() { grep -q "^$2=" "$1"; }
+ # 1) pepper — sunucuda üretilir, ekrana basılmaz; varsa DOKUNULMAZ (döndürülmez, §12.2).
+ #    Yalnız birinde varsa DUR: kayıt ile canlı değer ayrışır → ürün sahibine sor.
+ if has $S SIGNUP_HMAC_PEPPER && has $A SIGNUP_HMAC_PEPPER; then
+   cmp -s <(grep '^SIGNUP_HMAC_PEPPER=' $S) <(grep '^SIGNUP_HMAC_PEPPER=' $A) && echo "pepper var, aynı" || echo "DUR: pepper iki dosyada FARKLI"
+ elif has $S SIGNUP_HMAC_PEPPER || has $A SIGNUP_HMAC_PEPPER; then echo "DUR: pepper yalnız bir dosyada"
+ else P=$(openssl rand -hex 32); add_line $S SIGNUP_HMAC_PEPPER "$P"; add_line $A SIGNUP_HMAC_PEPPER "$P"; unset P; fi
+ # 2) Brevo anahtarı — istemde yapıştır, Enter (ekranda görünmez). Zaten varsa → §14.7 (rotasyon)
+ if has $S EMAIL_PROVIDER_API_KEY || has $A EMAIL_PROVIDER_API_KEY; then echo "VAR: EMAIL_PROVIDER_API_KEY → §14.7"
+ else read -rs -p 'Brevo API anahtarı: ' K; echo
+   add_line $S EMAIL_PROVIDER_API_KEY "$K"; add_line $A EMAIL_PROVIDER_API_KEY "$K"; unset K; fi
+ # 3) sır olmayan satırlar + aç (varsa eklenmez)
+ has $A EMAIL_FROM_ADDRESS || add_line $A EMAIL_FROM_ADDRESS bildirim@posta.restoranpos.org
+ has $A EMAIL_PROVIDER     && echo "VAR: EMAIL_PROVIDER — değeri elle kontrol et" || add_line $A EMAIL_PROVIDER brevo
+ # 4) kontrol — yalnız adlar ve uzunluklar; her ad TEK kez görünmeli
+ for f in /etc/restoran-pos/api.env /root/pos-secrets.env; do echo "== $f"
+   grep -E '^(EMAIL_|SIGNUP_|SUPPORT_EMAIL|WEB_ORIGIN)' "$f" | awk -F= '{print $1" len="length(substr($0,index($0,"=")+1))}'; done
+ stat -c '%a %U %n' /root/pos-secrets.env /etc/restoran-pos/api.env    # 600 root
+ pm2 restart pos-api --update-env
+```
+
+Kabul: `pm2 status` → `pos-api` online, restart sayacı artmıyor · §4 doğrulaması (health + token'sız 401 zinciri) · §14.1 `grep` → **yeni `[email]` satırı yok**. `SIGNUP_ENABLED` **eklenmez** (§14.4'ten sonra, ayrı karar).
+
+### 14.4 Duman testi — gerçek posta (ilk açılıştan hemen sonra; anahtar değişince yeniden)
+
+```bash
+ cd /srv/restoran-pos/current/apps/api
+ ( set -a; . /etc/restoran-pos/api.env; set +a
+   ./node_modules/.bin/tsx scripts/email-smoke.ts )
+```
+
+Betik alıcı adresini **klavyeden** sorar (komut satırına yazılmaz → geçmişe ve `ps`'e düşmez; geri basılmaz — ama yazarken ekranda görünür, terminalin kaydırma geçmişinde kalır), ürün sahibinin **kendi** adresi girilir. Rastgele, hiçbir şeye karşılık gelmeyen bir belirteçle **bir** `signup.verify` postası gönderir, defteri en çok 4 dk izler ve şunu basar: `status` (`sent` beklenir) · `errorCode` · `expectedLink`. Çıkış `0` = sağlayıcı kabul etti.
+
+**Gözle kontrol (otomatik test bunu yapamaz) — hepsi ✅ olmadan `SIGNUP_ENABLED=1` YOK:**
+
+1. Posta **gelen kutusuna** düştü (spam değil); gönderen `Restoran POS <bildirim@posta.restoranpos.org>`, Türkçe karakterler düzgün.
+2. "Yanıtla" → alıcı satırında destek adresi (`SUPPORT_EMAIL`).
+3. Düğmeye bas → tarayıcının adres çubuğu `expectedLink` ile **`#`'ten sonrası dahil AYNI**. (Sayfanın kendisi henüz yok — ADR-055; önemli olan adres.) Düğmenin altındaki düz bağlantı da aynı adrese gitmeli.
+4. Postanın kaynağında (Gmail: ⋮ → *Orijinali göster*): `DKIM: PASS` (alan `posta.restoranpos.org`) ve `DMARC: PASS`. `SPF` Brevo'nun kendi geri dönüş alanı için görünebilir — özel Return-Path kurulmadı; DMARC'ı DKIM hizası geçirir, bu yeterli.
+
+`#` parçası **kayboluyorsa** ya da bağlantı açılmıyorsa: DUR → ürün sahibine sor (izleme yönlendirmesi belirteci taşıyamıyor demektir; ADR-056 K7.3 kararı yeniden açılır). Sonuç bu satıra tarihle yazılır.
+
+**Duman testi kaydı:** *(henüz koşulmadı)*
+
+### 14.5 "Gitti mi?" — teslim defteri (salt-okur, adres YOK)
+
+Defterde e-posta adresi tutulmaz (yalnız HMAC özeti); bir postayı anahtarı ya da şablonu/işletmesiyle bulursun:
+
+```bash
+sudo -u postgres psql -d pos_prod -c "SELECT template, status, error_code, attempts, tenant_id, last_queued_at FROM email_deliveries ORDER BY last_queued_at DESC LIMIT 20"
+```
+
+`status`: `queued` (kuyrukta / yeniden başlatmada kaybolmuş olabilir — üretici sonraki saat yeniden kuyruğa alır) · `sent` (Brevo kabul etti — **gelen kutusuna ulaştı demek değil**, Brevo panelinde *Transactional → Logs*) · `failed` (3 tekrar sonrası; `error_code`) · `dropped` (adres kalıcı reddedildi ya da kuyruk doluydu). Kayıt 90 gün tutulur (gece temizliği, `EMAIL_DELIVERY_RETENTION_DAYS`).
+
+### 14.6 Alarmlar ve haftalık kontrol
+
+- **Sentry** (sabit metin, alıcı/anahtar yok): *"E-posta art arda 3 kez gönderilemedi"* · *"…son bir saatte denemelerin %20'sinden fazlası başarısız"* (en çok saatte bir) · açılışta `[email] …` ayar sorunları.
+- **Günlük özet:** `out.log`'da her gün bir `email.daily_summary` satırı (şablon × durum sayıları, son 24 sa).
+- **Bilinen kör nokta (ADR-055 PR-2'den önce karar):** anahtar iptal edilirse (401 `provider_auth`) gönderici "açık" görünmeye devam eder; yalnız "art arda 3" alarmı yakalar. Kodumuzdan doğan 400'ler `dropped` sayılır; onları yalnız %20 alarmı yakalar.
+- **Haftalık (pazartesi, 5 dk) — Brevo paneli:** *Transactional → Statistics*: geri dönme (bounce) **> %2** ya da **herhangi** bir şikâyet → nedenini bul, ADR-056 K8 tetikleri. Kalan günlük kota (Brevo ücretsiz planın günlük kotası panelde yazar; bizim tavanımız 200/gün). Webhook **yok** (K8).
+- **Sınırlar (kodda):** alıcı başına 24 sa'te 10, toplam günde 200; aşılan gönderim `rate_limited` döner, defterde iz bırakmaz.
+
+### 14.7 Anahtar rotasyonu ve sızıntı
+
+**Brevo anahtarı (şüphede ya da hesap el değiştirince):** Brevo panelinde **yeni** anahtar üret → sunucuda, **yeni bir kabukta** baştan sona (⚠️ `umask 077` atlanırsa `set_secret` iki dosyayı **herkesin okuyabileceği** 644 izniyle yeniden yazar — içlerinde bütün sırlar var):
+
+```bash
+ umask 077; TS=$(date -u +%Y%m%dT%H%M%SZ)
+ cp -p /etc/restoran-pos/api.env /etc/restoran-pos/api.env.bak-$TS
+ cp -p /root/pos-secrets.env     /root/pos-secrets.env.bak-$TS
+ set_secret() {   # §12.3'teki tanımın aynısı
+   grep -q "^$2=" "$1" || { echo "YOK: $2 ($1)"; return 1; }
+   NEW="$NEW" K="$2" awk 'index($0, ENVIRON["K"]"=")==1 {print ENVIRON["K"]"="ENVIRON["NEW"]; next} {print}' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+ }
+ read -rs -p 'Yeni Brevo API anahtarı: ' NEW; echo
+ set_secret /etc/restoran-pos/api.env EMAIL_PROVIDER_API_KEY && set_secret /root/pos-secrets.env EMAIL_PROVIDER_API_KEY; unset NEW
+ stat -c '%a %U %n' /root/pos-secrets.env /etc/restoran-pos/api.env    # 600 root — değilse DUR, chmod 600
+ pm2 restart pos-api --update-env
+```
+
+→ §14.1 `grep` temiz → §14.4 duman testi → **sonra** Brevo panelinde eski anahtarı sil (önce silersen arada `provider_auth` hataları). Sızıntıda sıra tersine döner: **önce eski anahtarı sil** (gönderim birkaç dakika `failed` olur, kabul), sonra yukarıdaki adımlar. §12.8 kaydına tarih düş.
+
+**`SIGNUP_HMAC_PEPPER`:** döndürülmez. Sızdıysa §12.7 + ürün sahibine sor (etkisi §12.2 satırında).
+
+**E-postayı kapatmak (acil):** `api.env`'de `EMAIL_PROVIDER=disabled` → `pm2 restart pos-api --update-env`. Kuyruktaki iletiler kaybolur; restoran etkilenmez; `SIGNUP_ENABLED=1` ise kayıt uçları kendiliğinden 404 olur.
