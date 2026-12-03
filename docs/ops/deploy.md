@@ -1909,3 +1909,47 @@ sudo -u postgres psql -d pos_prod -c "SELECT template, status, error_code, attem
 **`SIGNUP_HMAC_PEPPER`:** döndürülmez. Sızdıysa §12.7 + ürün sahibine sor (etkisi §12.2 satırında).
 
 **E-postayı kapatmak (acil):** `api.env`'de `EMAIL_PROVIDER=disabled` → `pm2 restart pos-api --update-env`. Kuyruktaki iletiler kaybolur; restoran etkilenmez; `SIGNUP_ENABLED=1` ise kayıt uçları kendiliğinden 404 olur.
+
+## 15. Hukuki metin yayını (ADR-057)
+
+Kayıt sayfasında onaylatılan iki metin (abonelik sözleşmesi `terms`, aydınlatma metni `privacy_notice`) depoda `docs/legal/<tür>/<sürüm>.md` dosyasıdır (kural: `docs/legal/README.md`). Bir metnin **veritabanındaki sürüm kütüğüne** (`legal_document_versions`) girmesinin **tek** yolu `apps/api/scripts/legal-publish.ts`. Kütüğe yazılan satır **silinemez ve değiştirilemez** — bu yüzden önce her zaman `status` ve `--dry-run`.
+
+Sıra hep aynı: **dosya → manifest → kütük.** Hukukçunun onayladığı metin yeni dosya olarak eklenir, `packages/shared-types/src/legal.ts` içindeki `LEGAL_DOCUMENTS` ona çevrilir, PR birleşip **yayınlanır** (§11), ancak ondan sonra bu betik koşulur. Betik dosyayı **o an yayında olan sürümün** dizininden okur (`/srv/restoran-pos/current/docs/legal`).
+
+### 15.1 Nasıl koşulur
+
+`/srv/restoran-pos/current/apps/api` içinde, `root` olarak, §13.1 ile aynı kalıp: betik **yalnız** `MIGRATOR_DATABASE_URL` ile bağlanır ve bağlı rol `migrator` (tablonun sahibi) olmalı; `app_tenant`, `cron_purger` ve süper kullanıcı reddedilir (süper kullanıcı yalnız `NODE_ENV=development|test` olan geliştirme makinesinde kabul edilir; `api.env` yüklenmediyse de reddedilir).
+
+```bash
+ ( set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+   MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+   ./node_modules/.bin/tsx scripts/legal-publish.ts status )
+```
+
+| İş | Komut (`… scripts/legal-publish.ts` sonrası) | Not |
+|---|---|---|
+| Durumu gör (salt-okur) | `status` | Kütükteki bütün satırlar + her tür için manifest/kütük karşılaştırması (`fileState`: `ok` · `draft` · `missing` · `symlink` · `invalid_utf8` · `digest_mismatch`; `inSync`) |
+| İlk yayın — önce deneme | `publish --kind terms --approved-by-lawyer 2027-01-14 --operator ilhan --dry-run` | İşlem gerçekten geri alınır |
+| İlk yayın | aynı komut `--dry-run`'sız | `--approved-by-lawyer` = hukukçunun metni onayladığı gün (bugün ya da geçmiş); `--operator` = kısa ad (ad-soyad değil) |
+| İkinci sürüm | `publish --kind terms --approved-by-lawyer … --operator ilhan --reconsent-adr ADR-NNN` | Yalnız yeniden onay akışını tasarlayan ADR kabul edildikten sonra; eski sürüm aynı işlemde "emekli" işaretlenir |
+
+🔴 **Zorunlu adım — yayın kaydı:** gerçek `publish` çıktısının sonunda `ZORUNLU: şu satırı … ekleyin` başlığıyla tek bir tablo satırı basılır (tür, sürüm, özet, hukukçu onay tarihi, kütüğe yazılma anı, yayınlayan). Bu satır **aynen** `docs/legal/README.md` → "Yayın kaydı" tablosuna eklenir ve PR'la depoya girer; hukukçu onayının veritabanında başka kanıtı yoktur. Hukukçunun imzalı onay yazısı (e-posta/PDF) çevrim dışı saklanır. Satır eklenmeden yayın **bitmiş sayılmaz**.
+
+İki türü de yayınladıktan sonra `status` → iki satırda da `"inSync": true` olmalı. Kayıt (`SIGNUP_ENABLED=1`) açıksa API'yi yeniden başlat (`pm2 restart pos-api --update-env`): açılış kontrolü kütüğü yalnız açılışta okur.
+
+**Betiğin reddettikleri (hiçbir şey yazılmaz, çıkış `1`, mesaj `[legal-publish] reddedildi:` ile başlar):** dosyada `<!-- TASLAK -->` işareti varsa — boşluk/büyük-küçük harf fark etmez (bugünkü yer tutucular böyle — beklenen sonuç budur) · dosya geçerli UTF-8 değilse ya da sembolik bağlantıysa · `--approved-by-lawyer` yok, geçersiz ya da gelecekte · `--operator` yok ya da kısa ad değil · dosyanın SHA-256 özeti manifestteki özetle aynı değilse (dosya yayından sonra değiştirilmiş ya da yanlış sürüm yayında) · türde yayınlanmış sürüm **varken** `--reconsent-adr` verilmemişse (ADR-057 K5.2) · ilk yayında `--reconsent-adr` verilmişse · aynı sürüm zaten kütükteyse · tanınmayan, yanlış yazılmış ya da iki kez verilmiş bayrak (`--dryrun`, uzun tireli `–dry-run` dahil).
+
+### 15.2 Açılış kontrolü
+
+`SIGNUP_ENABLED=1` iken API açılışta manifestteki (tür, sürüm, özet) ile kütüğün güncel satırlarını karşılaştırır. Uyuşmazsa ya da kütük boşsa `out.log`'a ve Sentry'ye *"[legal] SIGNUP_ENABLED=1 ama hukuki metin kütüğü manifestle uyuşmuyor ya da boş — kayıt uçları 404 davranır"* düşer; **API çalışmaya devam eder**, yalnız kayıt kapalı kalır. Çare: `status` → eksik türü yayınla → API'yi yeniden başlat. `SIGNUP_ENABLED` kapalıyken hiç sorgu atılmaz.
+
+### 15.3 "Kim, hangi metni onayladı?" (salt-okur)
+
+Onay defteri (`legal_acceptances`) salt-okur `app_admin` rolüyle okunur; e-posta ve IP düz değil, yalnız özet (HMAC) olarak durur:
+
+```bash
+sudo -u postgres psql -d pos_prod -c "SET ROLE app_admin; SELECT document_kind, document_version, content_sha256, accepted_at, via FROM legal_acceptances WHERE tenant_id = '<uuid>' ORDER BY accepted_at"
+sudo -u postgres psql -d pos_prod -c "SET ROLE app_admin; SELECT document_kind, document_version, published_at, superseded_at FROM legal_document_versions ORDER BY document_kind, published_at"
+```
+
+Metnin kendisi: `content_sha256`'yı depodaki dosyanın özetiyle eşleştir (`sha256sum docs/legal/<tür>/<sürüm>.md`). Canlı restoran ve `demo` için onay satırı **yoktur** (bilinçli, ADR-057 K5.3).
