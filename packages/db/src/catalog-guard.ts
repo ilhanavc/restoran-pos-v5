@@ -130,6 +130,12 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
       cron_purger: ['SELECT', 'DELETE'],
       app_admin: ['SELECT'],
     },
+    // ADR-057 K1.1 (mig 078): immutable consent ledger. Written only inside ADR-055's
+    // `signup_complete` (owner migrator); no application role touches it.
+    'public.legal_acceptances': { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
+    // ADR-057 K3.3 (mig 078): legal text version register. app_tenant reads it for the
+    // startup check (no PII); rows are written only by the ops script as migrator.
+    'public.legal_document_versions': { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
   },
   sequences: {
     'public.pgmigrations_id_seq': { app_tenant: [], cron_purger: [] },

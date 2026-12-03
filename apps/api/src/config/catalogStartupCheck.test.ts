@@ -55,6 +55,22 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         },
       },
       {
+        // ADR-057 mig 078 — immutable consent ledger; no pool role has any grant.
+        name: 'public.legal_acceptances',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { [role]: [] },
+        columnPrivileges: { [role]: [] },
+      },
+      {
+        // ADR-057 mig 078 — legal text version register; app_tenant reads it only.
+        name: 'public.legal_document_versions',
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { [role]: role === 'app_tenant' ? ['SELECT'] : [] },
+        columnPrivileges: { [role]: role === 'app_tenant' ? ['SELECT'] : [] },
+      },
+      {
         name: 'public.orders',
         rowSecurity: true,
         forceRowSecurity: true,
