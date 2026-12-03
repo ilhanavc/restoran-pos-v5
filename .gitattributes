@@ -1,3 +1,6 @@
 # Shell script'leri Linux'ta çalışır (Hetzner sunucu); CRLF shebang'i bozar.
 # Windows'ta geliştirilse bile repo + checkout LF kalır.
 *.sh text eol=lf
+
+# Hukuki metinler (ADR-057): SHA-256 bayt düzeyinde kanıt — Windows checkout da LF kalmalı.
+docs/legal/** text eol=lf

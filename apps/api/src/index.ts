@@ -24,6 +24,7 @@ import { runStartupCatalogCheck } from './config/catalogStartupCheck.js';
 import { buildEmailSender, isEmailSendingAvailable } from './email/build-email-sender.js';
 import { startEmailDailySummary } from './email/email-daily-summary.js';
 import { createKyselyEmailLedger } from './email/email-ledger.js';
+import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './legal/legal-register-check.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -310,6 +311,16 @@ httpServer.listen(port, () => {
 // `disabled`: no caller yet, prod behaviour unchanged. ADR-055 will pass it to buildApp.
 // PR-3: `brevo` renders the Turkish templates; links come from WEB_ORIGIN (missing/invalid → disabled).
 const emailSender = buildEmailSender({ env: process.env, db, logger, captureError });
+
+// ADR-057 K3.5 — legal text register vs manifest, checked once (app pool). With
+// SIGNUP_ENABLED unset no query is made; a mismatch only alarms, never stops the API.
+// ADR-055 PR-2 passes `legalRegister.isLegalRegisterCurrent` to the signup routes (404 when false).
+const legalRegister = startLegalRegisterCheck({
+  env: process.env,
+  readCurrentRows: createKyselyLegalRegisterReader(db),
+  logger,
+  captureError,
+});
 
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.
 const cronTasks: Array<{ stop: () => unknown }> = [];
