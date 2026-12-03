@@ -11,7 +11,9 @@
  *   3. calls the function per candidate and, on `locked = true`, updates the
  *      gate cache of THIS process at once (K4.6) instead of waiting ≤ 30 s,
  *   4. once a day (04:10 Istanbul) alarms on tenants without a subscription
- *      row — the gate lets those through (K3.5 fail-open, K4.8).
+ *      row — the gate lets those through (K3.5 fail-open, K4.8),
+ *   5. hands over to the e-mail producer (ADR-056 PR-4), which reads with the
+ *      APP pool, not this one.
  *
  * Runs on the `cron_purger` pool, whose only write path to
  * `tenant_subscriptions` is `lock_subscription()` (EXECUTE).
@@ -21,6 +23,10 @@ import { sql, type Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
 import { logger as defaultLogger } from '../logger.js';
 import { subscriptionCache, tenantIdKey, type SubscriptionCache } from '../subscriptions/cache.js';
+import {
+  runSubscriptionNotices,
+  type SubscriptionNoticeDeps,
+} from '../subscriptions/subscription-notices.js';
 
 /** K4.1 — every hour at :10 (03:30 `ttl-cleanup` never collides). */
 export const SUBSCRIPTION_SWEEP_SCHEDULE = '0 10 * * * *';
@@ -42,6 +48,12 @@ export interface SubscriptionSweepDeps {
   captureError: (err: unknown) => unknown;
   logger?: SweepLogger;
   cache?: SubscriptionCache;
+  /**
+   * ADR-056 PR-4 — trial-ending / locked e-mails, produced after the lock loop
+   * so a lock made in this run is mailed in this run. Runs on the APP pool it
+   * carries (users' e-mails are never read with `cron_purger`).
+   */
+  notices?: SubscriptionNoticeDeps;
 }
 
 export interface SubscriptionSweepOptions {
@@ -150,6 +162,18 @@ export async function runSubscriptionSweep(
       log.error(
         { tenantId, err: errorMessage(err) },
         '[subscription-sweep] Kilit denemesi başarısız — sonraki saat yeniden denenecek',
+      );
+      deps.captureError(err);
+    }
+  }
+
+  if (deps.notices !== undefined) {
+    try {
+      await runSubscriptionNotices(deps.notices);
+    } catch (err) {
+      log.error(
+        { err: errorMessage(err) },
+        '[subscription-sweep] Abonelik e-postaları hazırlanamadı — sonraki saat yeniden denenecek',
       );
       deps.captureError(err);
     }

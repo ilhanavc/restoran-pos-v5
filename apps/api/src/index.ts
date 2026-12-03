@@ -342,7 +342,23 @@ if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {
     cronTasks.push(startRetentionWatchdog({ pool: cronPool, db: cronDb }));
     // ADR-053 K4 — hourly subscription sweep (:10). Same cron_purger pool: its
     // only write path is lock_subscription(); TENANT_ID is never passed to it.
-    cronTasks.push(startSubscriptionSweep({ db: cronDb, liveTenantId: tenantId, captureError }));
+    // ADR-056 PR-4 — trial-ending/locked e-mails ride the same run but read admins'
+    // addresses with the APP pool (withTenant), never with cron_purger. No-op while
+    // the sender is `disabled`.
+    cronTasks.push(
+      startSubscriptionSweep({
+        db: cronDb,
+        liveTenantId: tenantId,
+        captureError,
+        notices: {
+          db,
+          sender: emailSender,
+          ledger: createKyselyEmailLedger(db),
+          liveTenantId: tenantId,
+          captureError,
+        },
+      }),
+    );
   } else {
     logger.warn(
       '[api] TTL-cleanup cron, retention watchdog VE abonelik süpürmesi BAŞLATILMADI: CRON_DATABASE_URL yok. audit_logs/call_logs/print_jobs retention KOŞMUYOR, süresi dolan abonelik kilitlenmiyor ve bunu bildirecek alarm da YOK (ADR-041 Amd5 K2 + Amd6 K5, ADR-053 K4).',

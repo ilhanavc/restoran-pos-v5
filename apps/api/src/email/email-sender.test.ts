@@ -6,6 +6,7 @@ import { safeErrSerializer } from '../logger.js';
 import type {
   EmailLedger,
   LedgerClaim,
+  LedgerDelivery,
   LedgerSummaryRow,
   ReserveCaps,
   ReserveOutcome,
@@ -56,6 +57,15 @@ class InMemoryLedger implements EmailLedger {
   findStatus(key: string): Promise<EmailDeliveryStatus | null> {
     this.guard();
     return Promise.resolve(this.rows.get(key)?.status ?? null);
+  }
+  findDelivery(key: string): Promise<LedgerDelivery | null> {
+    this.guard();
+    const row = this.rows.get(key);
+    return Promise.resolve(
+      row === undefined
+        ? null
+        : { status: row.status, errorCode: row.errorCode, lastQueuedAt: new Date(row.createdAt) },
+    );
   }
   countAllSince(since: Date): Promise<number> {
     this.guard();

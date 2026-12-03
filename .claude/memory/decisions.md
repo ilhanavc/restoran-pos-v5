@@ -22911,6 +22911,14 @@ Sıra: **0 → 1 → 2 → 3 → (4, 5)**. ADR-055 PR-2 bu ADR **Accepted** olun
 - **security-review düzeltmeleri:** 2xx alındıktan sonra gövde okunamazsa ileti **başarılı** sayılır (yeniden deneme = çift e-posta olurdu); konu satırında denetim karakteri (CR/LF) varsa ileti gönderilmez (`internal`, kalıcı); `fake` yalnız `NODE_ENV=test|development`'ta (pozitif izin listesi).
 - **ADR-055 PR-2'den önce karar:** anahtar iptal edilirse (401 `provider_auth`) `isEmailSendingAvailable()` yalnız yapılandırmaya baktığı için kayıt açık kalır; ya devre kesici (provider_auth → gönderici kapanır) ya bilinçli kabul — bugün yalnız "art arda 3 failed" alarmı yakalar. Kodumuzdan doğan 400'ler `dropped` sayılır; yalnız %20 başarısızlık alarmı yakalar (runbook notu, PR-5).
 
+**Uygulama notu — PR-4 (abonelik bildirimleri, 2026-12-02):**
+- **Ürün sahibi kararları:** "deneme bitiyor" e-postası kalan gün 3'e düştüğü gün **işletme saatiyle 09:00'da** (sunucu o saatte kapalıysa aynı gün sonraki ilk saatlik koşumda; 3. gün tamamen kaçarsa ertesi gün 09:00) · **ödeme süresi biten (`paid_period_expired`) kilit için e-posta YOK** (şimdilik; ödeme akışı kurulurken ayrı şablon + karar).
+- **K4.3'ten sapma:** anahtar `subscription.trialEnding:<tenant_id>:<trial_ends_at UTC tarihi>:<user_id>` / `subscription.locked:<tenant_id>:<locked_at UTC tarihi>:<user_id>` — `user_id` eki olmadan ikinci yöneticinin e-postası birincinin defter satırına düşüp hiç gitmezdi (uuid, PII değil).
+- **Alıcı:** o işletmenin `role='admin'` kullanıcıları (adres kırpılıp küçük harfle tekilleştirilir); kasiyer/garson/mutfak almaz. Adresler **`app_tenant`** havuzuyla `withTenant` içinde okunur — `cron_purger`'a yeni yetki verilmedi.
+- **Asla almayanlar:** `complimentary`, `active`, silinmiş işletme; canlı `TENANT_ID` ayrıca atlanır (log + koşum başına bir Sentry olayı). Kilit e-postası yalnız `lock_reason='trial_expired'` ve `locked_at` son 24 sa (ertelenen kilitte e-posta yok).
+- **Yeniden kuyruklama (K3.4 inceltmesi, security-review):** `sent` → `send()` hiç çağrılmaz · `failed` → ancak `last_queued_at` 6 saatten eskiyse (sağlayıcı arızasında 200/gün tavanını yememek için) · `dropped` + `queue_full` → yeniden denenir (geçici) · diğer `dropped` (kalıcı ret) → atlanır.
+- Bildirim hatası süpürmeyi durdurmaz (kilitler + satırsız işletme kontrolü yine koşar; test var). Gönderici `disabled` iken üretici DB'ye hiç sorgu atmaz.
+
 **Kalan [USER]/PR-0 adımları:** Brevo telefon doğrulaması (ilk gönderimden önce, ürün sahibi) · API anahtarı (ürün sahibi Brevo panelinde üretir, yalnız prod `api.env` + `pos-secrets.env`'e — depoya ve sohbete ASLA) · açma/tıklama izlemenin ücretsiz planda kapatılabildiğinin kontrolü (K7) · "Sent with Brevo" satırının gerçek gönderimde görülmesi · dört posta hizmetine teslim testi.
 
 ### Sonuçlar
