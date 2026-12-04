@@ -98,14 +98,25 @@ export interface CatalogGuardPolicy {
   readonly schemas: readonly string[];
   /** RLS-free tables with the EXACT privilege set per role; a missing role = empty set (K2.3 b, c). */
   readonly rlsFreeTables: Readonly<Record<string, PrivilegesByRole<TablePrivilege>>>;
+  /**
+   * Column-level privileges an RLS-free table may carry BEYOND its table-level set,
+   * EXACT per role (a missing one is a violation too). The snapshot only knows
+   * "some column" (`has_any_column_privilege`); the owning migration's self-check
+   * pins the exact column.
+   */
+  readonly rlsFreeColumnGrants: Readonly<Record<string, PrivilegesByRole<ColumnPrivilege>>>;
   /** Sequences with the EXACT set per restricted role; unlisted sequence = empty set (K2.3 e). */
   readonly sequences: Readonly<Record<string, PrivilegesByRole<SequencePrivilege>>>;
   /** SECURITY DEFINER functions (signature → roles allowed to EXECUTE) (K2.3 f). */
   readonly securityDefinerFunctions: Readonly<Record<string, readonly string[]>>;
 }
 
-/** Roles the CI test reads: the two application roles plus `app_admin` (K2.3 c). */
-export const CATALOG_GUARD_ROLES: readonly string[] = ['app_tenant', 'cron_purger', 'app_admin'];
+/**
+ * Roles the CI test reads: the application roles plus `app_admin` (K2.3 c).
+ * `app_signup` (ADR-055 K3, mig 079) holds EXECUTE on two functions and no table
+ * privilege at all — every RLS-free table expects the empty set for it.
+ */
+export const CATALOG_GUARD_ROLES: readonly string[] = ['app_tenant', 'cron_purger', 'app_admin', 'app_signup'];
 
 /**
  * The allowlist. A new RLS-free table, sequence, schema or SECURITY DEFINER
@@ -113,7 +124,7 @@ export const CATALOG_GUARD_ROLES: readonly string[] = ['app_tenant', 'cron_purge
  * + `security-reviewer` gate).
  */
 export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
-  restrictedRoles: ['app_tenant', 'cron_purger'],
+  restrictedRoles: ['app_tenant', 'cron_purger', 'app_signup'],
   schemas: ['public'],
   rlsFreeTables: {
     // Tenant resolution reads `tenants` before any tenant context (ADR-042/044).
@@ -136,6 +147,18 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // ADR-057 K3.3 (mig 078): legal text version register. app_tenant reads it for the
     // startup check (no PII); rows are written only by the ops script as migrator.
     'public.legal_document_versions': { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
+    // ADR-055 K3.6 (mig 079): self-service signup. Plain e-mail + bcrypt hash (24 h),
+    // HMAC fingerprints, invite hashes — written only by the two SECURITY DEFINER
+    // functions below; cron_purger deletes what expired (PR-2). No other role.
+    'public.signup_requests': { app_tenant: [], cron_purger: ['SELECT', 'DELETE'], app_admin: [] },
+    'public.signup_fingerprints': { app_tenant: [], cron_purger: ['SELECT', 'DELETE'], app_admin: [] },
+    'public.signup_invites': { app_tenant: [], cron_purger: ['SELECT', 'DELETE'], app_admin: [] },
+  },
+  rlsFreeColumnGrants: {
+    // ADR-055 K6.3 (mig 079): the IP fingerprint is NULLed after 30 days while the
+    // e-mail fingerprint stays 24 months → UPDATE on the `ip_hmac` column only
+    // (the migration self-check pins the column).
+    'public.signup_fingerprints': { cron_purger: ['UPDATE'] },
   },
   sequences: {
     'public.pgmigrations_id_seq': { app_tenant: [], cron_purger: [] },
@@ -143,6 +166,9 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
   securityDefinerFunctions: {
     // ADR-053 K2/K4 (mig 075): trial/active → locked only; app_tenant must not call it.
     'public.lock_subscription(uuid)': ['cron_purger'],
+    // ADR-055 K3.2/K3.3 (mig 079): the only write path of self-service signup.
+    'public.signup_request_create(text, text, text, jsonb, text, text, text, text)': ['app_signup'],
+    'public.signup_complete(text, timestamp with time zone)': ['app_signup'],
   },
 };
 
@@ -249,7 +275,9 @@ function checkTables(
   for (const table of snapshot.tables) {
     const expected = policy.rlsFreeTables[table.name];
     if (expected !== undefined) {
-      out.push(...checkRlsFreeTable(table, expected, snapshot.roles));
+      out.push(
+        ...checkRlsFreeTable(table, expected, policy.rlsFreeColumnGrants[table.name] ?? {}, snapshot.roles),
+      );
     } else if (!(table.rowSecurity && table.forceRowSecurity)) {
       out.push({
         rule: 'table-without-rls',
@@ -262,10 +290,11 @@ function checkTables(
   return out;
 }
 
-// K2.3 c — exact table-level set + no column-level privilege beyond it.
+// K2.3 c — exact table-level set + exact column-level extras beyond it.
 function checkRlsFreeTable(
   table: CatalogTableRow,
   expectedByRole: PrivilegesByRole<TablePrivilege>,
+  columnGrantsByRole: PrivilegesByRole<ColumnPrivilege>,
   roles: readonly string[],
 ): CatalogViolation[] {
   const out: CatalogViolation[] = [];
@@ -282,8 +311,10 @@ function checkRlsFreeTable(
     }
     // has_any_column_privilege is also true through the table-level grant, so
     // only a column privilege OUTSIDE the expected table set is a violation.
-    const columnExtra = (table.columnPrivileges[role] ?? []).filter(
-      (p) => !(expected as readonly string[]).includes(p),
+    const columnActual = table.columnPrivileges[role] ?? [];
+    const columnAllowed = columnGrantsByRole[role] ?? [];
+    const columnExtra = columnActual.filter(
+      (p) => !(expected as readonly string[]).includes(p) && !columnAllowed.includes(p),
     );
     for (const privilege of columnExtra) {
       out.push({
@@ -291,6 +322,14 @@ function checkRlsFreeTable(
         object: table.name,
         role,
         message: `${role} ${table.name} üzerinde kolon düzeyi ${privilege} yetkisine sahip (tablo düzeyi kontrolü atlatır)`,
+      });
+    }
+    for (const privilege of columnAllowed.filter((p) => !columnActual.includes(p))) {
+      out.push({
+        rule: 'rls-free-table-column-privilege',
+        object: table.name,
+        role,
+        message: `${role} ${table.name} üzerinde beklenen kolon düzeyi ${privilege} yetkisi yok`,
       });
     }
   }

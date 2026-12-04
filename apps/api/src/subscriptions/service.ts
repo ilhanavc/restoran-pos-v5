@@ -36,8 +36,11 @@ export class SubscriptionRefusedError extends Error {
   }
 }
 
-/** Who made the change (K6.1): `ops_script`, `bootstrap`; S1/S6 add theirs. */
-export type SubscriptionVia = 'ops_script' | 'bootstrap';
+/**
+ * Who made the change (K6.1): `ops_script`, `bootstrap`; `signup` = ADR-055 K3.4
+ * (the trial row is written inside the DB function `signup_complete()`, mig 079).
+ */
+export type SubscriptionVia = 'ops_script' | 'bootstrap' | 'signup';
 
 export interface ChangeContext {
   /** Fixed operator handle (K7: never a person's full name). */
