@@ -16,6 +16,23 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ## 2. Şimdi neredeyiz
 
+**Session 158 (2026-12-03 → 2026-12-04) — ✅ #880 + #881 birleşti · 🚀 e-posta CANLIDA AÇILDI (ADR-056 PR-5, duman testi ✅) · ✅ ADR-057 S8 onay kaydı Accepted + PR-1 (mig 078) + PR-2 (manifest + `legal-publish`) · ✅ ADR-058 Node 22→24 Accepted + kademe 1 (dev + CI) · ⏳ ADR-055 PR-1 kayıt şeması #889 (mig 079, CI bekliyor).**
+
+> ### ⏸️ 4 Aralık OTURUM KAPANDI — sıradaki (sırayla)
+>
+> 1. **#889 (ADR-055 PR-1, mig 079)** — head SHA'da `ci` + `ci-node24` + Playwright + `migration-check` yeşilse birleştir (ürün sahibi onayıyla).
+> 2. **Gece yayını (restoran kapalıyken, prod-yazma kipi):** canlı `20261203T082234Z-4230c25` (mig 077). Bekleyen: mig **078** (onay tabloları) + **079** (kayıt şeması, `app_signup` rolü) + #884-#889 kodu. Ölçüldü: prod `migrator` **`rolcreaterole=t`** → 079 rolü yaratabilir. Yayın sonrası: `\du app_signup` (NOLOGIN), M6 temiz.
+> 3. **ADR-055 PR-2 (API uçları) — önce kararlar:** 401 `provider_auth` sonrası devre kesici mi · `owner.newSignup`'a kaydolanın e-postası (PII) · Brevo'nun eklediği `List-Unsubscribe` (alıcı basarsa doğrulama postası `dropped` olabilir). **Sert koşullar (security-review):** `app_signup` havuzu yalnız kayıt router'ında, ham SQL yok, belirteci sunucu üretir · her dalda aynı `202` + asenkron e-posta (zamanlama testi) · temizlik işi canlıya inmeden `app_signup`'a LOGIN **verilmez**.
+> 4. **[USER] avukat (kayıt bunlarsız AÇILAMAZ):** kullanım sözleşmesi · platformun abonelere aydınlatma metni (Brevo + IP özeti + amaç + süre) · IP'nin HMAC özetinin ispat için yeterliliği · onay kaydı saklama süresi (taslak 10 yıl). Metin gelince `legal-publish.ts` (deploy.md §15) + yayın kaydı tablosu (`docs/legal/README.md`).
+> 5. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027, gece 03:00–06:00, **4 Ocak sır rotasyonu gecesi DEĞİL**; önce PR-0 ölçümleri (scratchpad). Sonra print-agent `node24-win-x64` 0.0.6 (önce tek dükkân PC'si + kâğıt), en son engines yalnız 24.
+> 6. **[USER] önceki oturumdan:** fırın yazıcısının fişi prize · Fırat'ın iPhone'u App Store · PR-5b OTA (önce cihaz) · glossary terimleri.
+>
+> ✉️ **E-posta canlı (3 Ara 11:22 TR, `--servis-icinde`, ürün sahibi onayı, restoran kapalı):** yayın `20261203T082234Z-4230c25` (mig 077, yedek ✅) → §14.3 ilk açılış (pepper sunucuda üretildi, anahtar `read -rs` ile; `[email]` satırı yok) → **duman testi ✅** (gelen kutusu · Reply-To destek · Brevo yönlendirmesi `#` parçasını **birebir** taşıyor, `curl -w %{redirect_url}` ile takip etmeden okundu · DKIM/DMARC pass). Brevo anahtarı `restoranpos-prod`: Restricted (yalnız Transactional email: All), son gün **2027-12-03**, **90 gün kullanılmazsa ölür** → aylık hatırlatma görevine (ayın 1'i) deneme postası adımı eklendi. Kayıt `SIGNUP_ENABLED` hâlâ YOK.
+>
+> 🧭 **Node 24 (ADR-058 kademe 1, #888):** 7 `engines` = 22 **veya** 24 · CI'da zorunsuz `ci-node24` (log'da `v24.22.3`) · geliştirme makinesi **sistem Node 24.22.3** (sürüm yöneticisi yok; masaüstü uygulaması eklenti hook'larını sistem Node'uyla çalıştırır) · context-mode **2.2.7 çalışıyor** (ctx_doctor D2 PASS). Sunucu ve dükkân ajanları Node 22'de.
+>
+> 📚 **Dersler:** winget `OpenJS.NodeJS.LTS` en yeni LTS'i (26) kurar → `OpenJS.NodeJS.24` · Node 24 undici jsdom'un AbortSignal'ını marka denetimiyle reddeder (React Router `createMemoryRouter` testi; `instanceof` ile ayıklamak yetmedi, Node'a bir kez sorulup ayıklandı) · `docs/legal/**` LF sabitlenmeli, yoksa Windows'ta SHA-256 farklı (`.gitattributes`) · kütüğe yazabilen CLI testi metin gelince silinemez satır bırakırdı → hep `--dry-run` · **kullanımın çoğunu alt-ajanlar yiyor** (bu oturum: implementer ~260K+320K, üç inceleme ~300K) → küçük değişikliklerde tek inceleme, okuma/inceleme ajanları Sonnet 5.5 önerildi (ürün sahibi kararı bekliyor) · pos_test'te abonelik satırsız 4 eski test işletmesi mig 075 öz-denetim testini yerelde kırmızı yapar (CI temiz; bağımsız).
+
 **Session 157 (2026-12-01 → 2026-12-02) — 🔎 mutfak fişi kaybının kök nedeni bulundu (yazılım değil) · 🚀 ADR-004 Amd15 basılamayan mutfak fişi uyarısı CANLIDA (#872-#876) · ✅ ADR-056 e-posta **Accepted** (#871) + PR-1..4 birleşti (#877-#880, YAYIN YOK — gönderici `disabled`) · ✉️ Brevo Free + `posta.restoranpos.org` Authenticated · 🛠️ sunucu bakımı + reboot.**
 
 > ### ⏸️ 2 Aralık akşamı OTURUM KAPANDI — sıradaki (sırayla)
