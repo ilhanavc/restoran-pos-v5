@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — Node 24 geçişi, kademe 1: geliştirme + CI (ADR-058, 2026-12-04)
+
+Prod davranışı değişmez: sunucu ve yazıcı ajanları Node 22'de kalır, zorunlu `ci` kontrolü 22'de koşar. 7 `package.json`'ın `engines` aralığı Node 22 **ve** 24'ü kabul eder; CI'a zorunlu olmayan `ci-node24` işi eklendi (aynı typecheck/lint/test/build, Node 24).
+
 ### Eklendi — hukuki metin manifesti + yayın betiği + açılış kontrolü (ADR-057 PR-2, 2026-12-03)
 
 Prod davranışı değişmez (kütük boş kalır; açılış kontrolü yalnız `SIGNUP_ENABLED=1` iken sorgu atar). `docs/legal/` iskeleti: `terms/` ve `privacy_notice/` altında `<!-- TASLAK -->` işaretli birer yer tutucu + yayın kuralı README'si; `.gitattributes` `docs/legal/** text eol=lf` (özet her makinede aynı bayttan). `@restoran-pos/shared-types` `legal.ts`: `LEGAL_DOCUMENTS` manifesti (tür → sürüm + SHA-256 + dosya), `LegalDocumentKindSchema`/`LegalDocumentVersionSchema`/`Sha256HexSchema` (mig 078 CHECK'leriyle aynı), `SignupConsentsSchema` (tam 2 öğe, türler farklı, birebir anahtar kümesi, ≤ 1 KB — ADR-057 K6.1), `isDraftLegalText`; CI testi manifest özeti = dosyanın ham bayt özeti, dosyalar LF, her dosyanın özeti sabitlenmiş (değişirse kırmızı). `apps/api/scripts/legal-publish.ts` (`status` · `publish --kind … --approved-by-lawyer YYYY-MM-DD --operator <kısa ad> [--reconsent-adr ADR-NNN] [--dry-run]`): yalnız `MIGRATOR_DATABASE_URL` + `migrator` rolü (süper kullanıcı yalnız `NODE_ENV=development|test`); taslak (her yazımıyla), geçersiz UTF-8, sembolik bağlantı, onay tarihi eksik/gelecekte, özet uyuşmazlığı, `--reconsent-adr`'sız ikinci sürüm (K5.2), aynı sürüm ve yanlış yazılmış bayrak reddedilir; eski sürümün emekliye ayrılması + yeni satır tek işlemde; gerçek yayın `docs/legal/README.md` "Yayın kaydı" tablosuna yapıştırılacak satırı basar. `apps/api/src/legal/legal-register-check.ts`: açılışta manifest ↔ kütük karşılaştırması, uyuşmazlıkta `[legal]` log + Sentry, API düşmez; sonuç ADR-055 PR-2'nin kayıt uçlarına `isLegalRegisterCurrent()` olarak bekliyor. Reçete: `docs/ops/deploy.md` §15.
