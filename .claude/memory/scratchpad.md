@@ -2,6 +2,13 @@
 
 Oturumlar arası geçici notlar. Kalıcı karar varsa ADR olarak `decisions.md`'ye taşı. Bitmiş görev varsa `active-plan.md`'de ✅ işaretle.
 
+## 2026-12-04 — ADR-058 (Node 22 → 24) Accepted — açık kalemler
+
+- Ürün sahibi S1-S4'ü önerilerle kabul etti (adım adım · sunucu Ocak 2027 gece, 4 Ocak değil · yazıcı programı önce tek PC + bir hafta · context-mode 1. kademeye kadar kapalı/eski sürüm).
+- **PR-0 ölçümleri (1. kademeden önce):** Node 22 bakım bitiş tarihi (nodejs.org) · Node 24'te corepack · NodeSource `setup_24.x` sunucu Ubuntu desteği · PM2'nin Node değişiminden sonra çalışması · Expo SDK 54 / EAS imajı Node 24 · geliştirme makinesinde sürüm yöneticisi · sunucuda Node 22 paketinin geri dönüş için önbellekte durması · testlerin Node 24'te geçmesi.
+- context-mode 2.2.7 kurulu ama Node 22'de `NODE_TOO_OLD` (ctx_doctor D2 FAIL) — eklenti ≥ 24.15 istiyor; `@yao-pkg/pkg-fetch` en çok 24.14.1 tanıyor (print-agent hedefi bundan bağımsız).
+- Sıra: ADR-058 1. kademe ↔ ertelenen ADR-055 PR-1 (kayıt fonksiyonları) — ürün sahibi seçer.
+
 ## 2026-12-03 — ADR-057 (S8 onay kaydı) Accepted — açık kalemler
 
 - Ürün sahibi S1-S5'i önerilerle kabul etti (IP özet · silmede kayıt kalır · yeniden onay ekranı olmadan ikinci sürüm yok · canlı/demo geriye dönük yok · metin gelene dek kayıt kapalı).
