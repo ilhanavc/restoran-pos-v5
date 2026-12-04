@@ -20,6 +20,31 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 
+// ADR-058 (Node 24): jsdom ortamında `AbortController` jsdom'undur ama `Request`
+// Node'un (undici) kendisidir; Node 24 yabancı bir AbortSignal'ı reddeder
+// ("RequestInit: Expected signal … to be an instance of AbortSignal"). React
+// Router her navigasyonda `new Request(url, { signal })` kurar. Bu suite iptal
+// davranışını değil sepetin remount'unu ölçer → yabancı sinyal Request'e
+// geçirilmez. Yalnız bu test dosyası; tarayıcıda Request ve AbortSignal aynı
+// gerçekliktedir, uygulama kodu etkilenmez.
+// undici `instanceof` değil iç marka (brand) denetimi yapar → sinyali Node'un
+// kendi denetimine bir kez sorarız; reddederse ayıklarız.
+const NativeRequest = globalThis.Request;
+function acceptedByNative(signal: AbortSignal): boolean {
+  try {
+    new NativeRequest('http://localhost/', { signal });
+    return true;
+  } catch {
+    return false;
+  }
+}
+globalThis.Request = class JsdomSafeRequest extends NativeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    const signal = init?.signal;
+    super(input, signal && !acceptedByNative(signal) ? { ...init, signal: null } : init);
+  }
+};
+
 // Auth store / API bağımlılığı olmadan route ağacını render edebilmek için.
 vi.mock('../components/ProtectedRoute', () => ({
   ProtectedRoute: ({ children }: { children: ReactNode }) => <>{children}</>,

@@ -116,3 +116,61 @@ jobs:
       # duplicate). Workspace içi paralel `it()` korunur; süre artışı
       # ~30-45 sn, kabul edilebilir.
       - run: pnpm turbo run typecheck lint test build --concurrency=1
+
+  # ADR-058 Kademe 1 — aynı takım Node 24 ile. ZORUNLU DEĞİL: branch korumasındaki
+  # zorunlu kontrol yalnız `ci` (adı değişmez — matris onu yeniden adlandırırdı).
+  # Node'dan bağımsız grep korumaları yalnız `ci`'de. Kademe 4'te (yalnız 24) bu iş
+  # `ci`'ye katlanır ve silinir.
+  ci-node24:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_dev
+      TZ: UTC
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pos_dev
+          LANG: C.UTF-8
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pos_dev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Node sürümü (ADR-058 kanıtı)
+        run: node -v
+
+      - uses: pnpm/action-setup@v4
+
+      - name: pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.pnpm-store
+          key: ${{ runner.os }}-node24-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-node24-pnpm-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-node24-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-node24-turbo-
+
+      - name: Run DB migrations
+        run: pnpm --filter @restoran-pos/db migrate
+
+      - run: pnpm turbo run typecheck lint test build --concurrency=1

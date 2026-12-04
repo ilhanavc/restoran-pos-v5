@@ -23199,6 +23199,8 @@ Gerekçe: her kademe tek bir yüzeyi değiştirir ve kendi geri dönüşüyle te
 | **3** | Kademe 3 | `node24-win-x64`, `0.0.6`, `build-msi.ps1` yorumu · yerel MSI E2E (DoD print-agent bölümü) · `print-agent-msi.yml` yeşil · **[USER]** tek PC kurulum + kâğıt testi → 7 gün → iki PC | `qa-engineer` · DoD print-agent maddeleri |
 | **4** | Kademe 4 | `engines` yalnız 24 · `eas.json` 24 (*Doğrulanmamış* SDK 54 uyumu doğrulandıktan sonra; doğrulanamazsa eas satırı SDK yükseltmesine kalır) · kardeş artefaktlar | `qa-engineer` |
 
+**Uygulama notu — Kademe 1 (2026-12-04):** 7 `engines` → `>=22.11.0 <23.0.0 || >=24.11.0 <25.0.0` (Node 22'de `pnpm install --frozen-lockfile` geçti, kilit dosyası değişmedi) · `ci.yml`'e zorunsuz **`ci-node24`** (setup-node `'24'`, `node -v` kanıt adımı, ayrı önbellek anahtarları; Node'dan bağımsız grep korumaları yalnız `ci`'de). `.nvmrc`/`.npmrc`/`pkg.targets` değişmedi. **ADR'den sapma (geliştirme makinesi):** "yan yana kurulum" yerine **sistem Node'u 24'e yükseltilir** — makinede sürüm yöneticisi yok (nvm/fnm/volta ölçüldü) ve Claude masaüstü uygulaması eklenti hook'larını PATH'teki sistem Node'uyla çalıştırır; ayrı yöneticiyle kurulan 24'ü göremezdi. Geri dönüş: winget/nodejs.org ile 22.x MSI. nodejs.org (2026-12-04): v24.23.0 LTS "Krypton" (2026-11-30), v22.23.5 LTS "Jod" — eklentinin ≥ 24.15 şartı sağlanıyor.
+
 ### Sonuçlar
 
 - (+) Desteklenen Node sürümünde kalırız; bakım bitişi son haftalara sıkışmaz.
