@@ -2033,7 +2033,8 @@
       "subscription_payment_recorded": "Abonelik ödemesi kaydedildi",
       "subscription_locked": "Hesap kilitlendi",
       "subscription_unlocked": "Hesap kilidi açıldı",
-      "subscription_complimentary_set": "Hesap ücretsiz iç hesap olarak işaretlendi"
+      "subscription_complimentary_set": "Hesap ücretsiz iç hesap olarak işaretlendi",
+      "tenant_created": "İşletme açıldı"
     }
   },
   "subscription": {

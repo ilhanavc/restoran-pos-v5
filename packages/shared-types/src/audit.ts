@@ -209,6 +209,10 @@ export const AuditEventTypeSchema = z.enum([
   'subscription.locked',
   'subscription.unlocked',
   'subscription.complimentary_set',
+  // ADR-055 K8.1 — self-service signup opened a business. Written only INSIDE the
+  // DB function `signup_complete()` (mig 079), together with
+  // `subscription.created` (`via: 'signup'`). Payload `{ via, mode }`, no personal data.
+  'tenant.created',
 ]);
 export type AuditEventType = z.infer<typeof AuditEventTypeSchema>;
 

@@ -563,6 +563,42 @@ export interface RefreshTokens {
   user_id: string;
 }
 
+export interface SignupFingerprints {
+  created_at: Generated<Timestamp>;
+  /**
+   * HMAC-SHA256(SIGNUP_HMAC_PEPPER, 'email:' || normalize adres), hex — ADR-056 recipient_hmac ile aynı tanım.
+   */
+  email_hmac: string;
+  id: Generated<string>;
+  /**
+   * HMAC-SHA256(SIGNUP_HMAC_PEPPER, 'ip:' || IP), hex; 30 gün sonra NULL (K6.3).
+   */
+  ip_hmac: string | null;
+  tenant_id: string;
+}
+
+export interface SignupInvites {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  invite_hash: string;
+  used_at: Timestamp | null;
+  used_tenant_id: string | null;
+}
+
+export interface SignupRequests {
+  consents: Json;
+  created_at: Generated<Timestamp>;
+  email: string;
+  email_hmac: string;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  invite_hash: string | null;
+  ip_hmac: string;
+  password_hash: string;
+  tenant_name: string;
+  token_hash: string;
+}
+
 export interface Tables {
   area_id: string | null;
   capacity: number | null;
@@ -675,6 +711,9 @@ export interface DB {
   product_variants: ProductVariants;
   products: Products;
   refresh_tokens: RefreshTokens;
+  signup_fingerprints: SignupFingerprints;
+  signup_invites: SignupInvites;
+  signup_requests: SignupRequests;
   tables: Tables;
   tenant_settings: TenantSettings;
   tenant_subscriptions: TenantSubscriptions;

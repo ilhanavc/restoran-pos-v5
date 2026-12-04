@@ -70,6 +70,22 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         privileges: { [role]: role === 'app_tenant' ? ['SELECT'] : [] },
         columnPrivileges: { [role]: role === 'app_tenant' ? ['SELECT'] : [] },
       },
+      ...['public.signup_requests', 'public.signup_fingerprints', 'public.signup_invites'].map((name) => ({
+        // ADR-055 mig 079 — signup tables: cron_purger SELECT + DELETE only (plus
+        // UPDATE on signup_fingerprints.ip_hmac); app_tenant nothing.
+        name,
+        rowSecurity: false,
+        forceRowSecurity: false,
+        privileges: { [role]: role === 'cron_purger' ? (['SELECT', 'DELETE'] as const) : [] },
+        columnPrivileges: {
+          [role]:
+            role !== 'cron_purger'
+              ? []
+              : name === 'public.signup_fingerprints'
+                ? (['SELECT', 'UPDATE'] as const)
+                : (['SELECT'] as const),
+        },
+      })),
       {
         name: 'public.orders',
         rowSecurity: true,
@@ -87,6 +103,16 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         publicExecute: false,
         executeRoles: ['cron_purger'],
       },
+      ...[
+        'public.signup_request_create(text, text, text, jsonb, text, text, text, text)',
+        'public.signup_complete(text, timestamp with time zone)',
+      ].map((signature) => ({
+        // ADR-055 mig 079 — the only signup write path; EXECUTE app_signup only.
+        signature,
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['app_signup'],
+      })),
     ],
   };
 }

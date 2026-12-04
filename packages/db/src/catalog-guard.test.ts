@@ -28,9 +28,24 @@ const rlsTable = (name: string): CatalogTableRow => ({
   },
 });
 
+/** ADR-055 mig 079 — RLS-free signup table: cron_purger SELECT + DELETE, nobody else. */
+const signupTable = (name: string): CatalogTableRow => ({
+  name,
+  rowSecurity: false,
+  forceRowSecurity: false,
+  privileges: { cron_purger: ['SELECT', 'DELETE'] },
+  columnPrivileges: { cron_purger: ['SELECT'] },
+});
+
+const SIGNUP_FUNCTIONS = [
+  'public.signup_request_create(text, text, text, jsonb, text, text, text, text)',
+  'public.signup_complete(text, timestamp with time zone)',
+];
+
 function cleanSnapshot(): CatalogSnapshot {
   return {
-    roles: ['app_tenant', 'cron_purger', 'app_admin'],
+    // app_signup (ADR-055) holds no table privilege: missing map entries = empty set.
+    roles: ['app_tenant', 'cron_purger', 'app_admin', 'app_signup'],
     schemas: [{ name: 'public', createRoles: [] }],
     tables: [
       {
@@ -83,6 +98,13 @@ function cleanSnapshot(): CatalogSnapshot {
         privileges: { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
       },
+      signupTable('public.signup_requests'),
+      {
+        // ADR-055 K6.3: cron_purger also holds UPDATE on the ip_hmac column only.
+        ...signupTable('public.signup_fingerprints'),
+        columnPrivileges: { cron_purger: ['SELECT', 'UPDATE'] },
+      },
+      signupTable('public.signup_invites'),
       rlsTable('public.orders'),
     ],
     sequences: [
@@ -96,6 +118,12 @@ function cleanSnapshot(): CatalogSnapshot {
         publicExecute: false,
         executeRoles: ['cron_purger'],
       },
+      ...SIGNUP_FUNCTIONS.map((signature) => ({
+        signature,
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['app_signup'],
+      })),
     ],
   };
 }
@@ -221,6 +249,93 @@ describe('checkCatalog (ADR-054 K2.3)', () => {
     expect(
       checkCatalog({ ...s, securityDefinerFunctions: [{ ...base, config: ['search_path=pg_catalog, "pg_temp"'] }] }, policy),
     ).toEqual([]);
+  });
+
+  describe('ADR-055 (mig 079): column grants + app_signup', () => {
+    const withTable = (name: string, patch: Partial<CatalogTableRow>): CatalogSnapshot => {
+      const s = cleanSnapshot();
+      return { ...s, tables: s.tables.map((t) => (t.name === name ? { ...t, ...patch } : t)) };
+    };
+
+    it('allowed column UPDATE on signup_fingerprints is clean; the same on signup_requests is not', () => {
+      expect(checkCatalog(withTable('public.signup_fingerprints', {}))).toEqual([]);
+      expect(
+        checkCatalog(withTable('public.signup_requests', { columnPrivileges: { cron_purger: ['SELECT', 'UPDATE'] } })),
+      ).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-column-privilege',
+          object: 'public.signup_requests',
+          role: 'cron_purger',
+          message: expect.stringContaining('kolon düzeyi UPDATE yetkisine sahip'),
+        }),
+      ]);
+    });
+
+    it('column grant set is exact: a missing allowed column UPDATE is a violation too', () => {
+      expect(
+        checkCatalog(withTable('public.signup_fingerprints', { columnPrivileges: { cron_purger: ['SELECT'] } })),
+      ).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-column-privilege',
+          object: 'public.signup_fingerprints',
+          role: 'cron_purger',
+          message: expect.stringContaining('beklenen kolon düzeyi UPDATE yetkisi yok'),
+        }),
+      ]);
+    });
+
+    it('the column grant is per role: app_tenant column UPDATE on signup_fingerprints is caught', () => {
+      expect(
+        checkCatalog(
+          withTable('public.signup_fingerprints', {
+            columnPrivileges: { cron_purger: ['SELECT', 'UPDATE'], app_tenant: ['UPDATE'] },
+          }),
+        ),
+      ).toEqual([
+        expect.objectContaining({ rule: 'rls-free-table-column-privilege', role: 'app_tenant' }),
+      ]);
+    });
+
+    it('app_signup SELECT on signup_requests → exact-set violation', () => {
+      expect(
+        checkCatalog(
+          withTable('public.signup_requests', {
+            privileges: { cron_purger: ['SELECT', 'DELETE'], app_signup: ['SELECT'] },
+            columnPrivileges: { cron_purger: ['SELECT'], app_signup: ['SELECT'] },
+          }),
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-privileges',
+          object: 'public.signup_requests',
+          role: 'app_signup',
+        }),
+        expect.objectContaining({ rule: 'rls-free-table-column-privilege', role: 'app_signup' }),
+      ]);
+    });
+
+    it('app_signup is restricted: TRUNCATE on an RLS table is a dangerous privilege', () => {
+      expect(
+        checkCatalog(
+          withTable('public.orders', { privileges: { ...rlsTable('public.orders').privileges, app_signup: ['TRUNCATE'] } }),
+        ),
+      ).toEqual([
+        expect.objectContaining({ rule: 'table-dangerous-privilege', role: 'app_signup', object: 'public.orders' }),
+      ]);
+    });
+
+    it('signup functions: EXECUTE for app_tenant too → execute-roles violation', () => {
+      const s = cleanSnapshot();
+      const securityDefinerFunctions = s.securityDefinerFunctions.map((fn) =>
+        fn.signature === SIGNUP_FUNCTIONS[1] ? { ...fn, executeRoles: ['app_signup', 'app_tenant'] } : fn,
+      );
+      expect(checkCatalog({ ...s, securityDefinerFunctions })).toEqual([
+        expect.objectContaining({
+          rule: 'security-definer-execute-roles',
+          object: 'public.signup_complete(text, timestamp with time zone)',
+        }),
+      ]);
+    });
   });
 
   it('fails closed when the snapshot holds no restricted role at all', () => {

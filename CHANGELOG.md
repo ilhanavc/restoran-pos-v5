@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — self-servis kayıt şeması (ADR-055 PR-1, 2026-12-04)
+
+Prod davranışı değişmez (rol `NOLOGIN`, üç tablo boş, kayıt uçları yok — PR-2; bayrak kapalı). Mig **079** (`additive`): `app_signup` rolü (hiçbir tablo yetkisi yok), RLS'siz `signup_requests` (bekleyen başvuru, 24 saat), `signup_fingerprints` (tekrar deneme izi, yalnız HMAC), `signup_invites` (davet özeti); kaydın tek yazma yolu iki `SECURITY DEFINER` fonksiyon — `signup_request_create` (parametreleri kendisi doğrular; `ok | email_trial_used | ip_quota | invite_invalid | consent_stale`) ve `signup_complete` (işletme + ayarlar + yönetici + deneme + iki onay satırı + iz + `tenant.created`/`subscription.created` denetim kayıtları tek transaction'da; yalnız INSERT; yazıcı anahtarı yok). EXECUTE yalnız `app_signup`, `search_path` sabit. Yeni denetim olayı `tenant.created` ("İşletme açıldı"). Katalog bekçisi `app_signup` rolünü, üç tabloyu, iki fonksiyonu ve yeni kolon-yetkisi listesini (`cron_purger` → `signup_fingerprints.ip_hmac` UPDATE) denetler.
+
 ### Değişti — Node 24 geçişi, kademe 1: geliştirme + CI (ADR-058, 2026-12-04)
 
 Prod davranışı değişmez: sunucu ve yazıcı ajanları Node 22'de kalır, zorunlu `ci` kontrolü 22'de koşar. 7 `package.json`'ın `engines` aralığı Node 22 **ve** 24'ü kabul eder; CI'a zorunlu olmayan `ci-node24` işi eklendi (aynı typecheck/lint/test/build, Node 24).

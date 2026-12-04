@@ -58,6 +58,15 @@ const MIGRATION_078 = join(
   'migrations',
   '078_create_legal_consent_tables.sql',
 );
+const MIGRATION_079 = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+  '079_create_signup_schema.sql',
+);
+const SIGNUP_COMPLETE = 'public.signup_complete(text, timestamp with time zone)';
+const SIGNUP_REQUEST_CREATE = 'public.signup_request_create(text, text, text, jsonb, text, text, text, text)';
 
 class RollbackSignal extends Error {
   constructor(readonly snapshot: CatalogSnapshot) {
@@ -136,6 +145,16 @@ function migration078SelfCheck(): string {
   return last;
 }
 
+/** Migration 079's self-check = its LAST `DO` block (earlier ones create the role / transfer ownership). */
+function migration079SelfCheck(): string {
+  const blocks = readFileSync(MIGRATION_079, 'utf8').match(/^DO \$\$[\s\S]*?^\$\$;/gm) ?? [];
+  const last = blocks.at(-1);
+  if (last === undefined || !last.includes('ADR-055')) {
+    throw new Error('self-check DO block not found in migration 079');
+  }
+  return last;
+}
+
 async function runSelfCheckAfter(
   statements: readonly string[],
   selfCheck: () => string = migrationSelfCheck,
@@ -174,7 +193,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
   it('migrated catalog has zero violations', async () => {
     const snapshot = await readCatalogSnapshot(db(), CATALOG_GUARD_ROLES);
     // Not vacuous: the snapshot really covers the schema, the tables and the roles.
-    expect(snapshot.roles).toEqual(['app_tenant', 'cron_purger', 'app_admin']);
+    expect(snapshot.roles).toEqual(['app_tenant', 'cron_purger', 'app_admin', 'app_signup']);
     expect(snapshot.schemas.map((s) => s.name)).toContain('public');
     expect(snapshot.tables.length).toBeGreaterThan(20);
     expect(snapshot.tables.map((t) => t.name)).toEqual(
@@ -204,17 +223,17 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     const subs = snapshot.tables.find((t) => t.name === 'public.tenant_subscriptions');
     expect(subs?.rowSecurity).toBe(false);
     for (const role of CATALOG_GUARD_ROLES) {
-      expect(subs?.privileges[role], role).toEqual(['SELECT']);
-      expect(subs?.columnPrivileges[role], role).toEqual(['SELECT']);
+      // app_signup (ADR-055) has no table privilege anywhere.
+      const expected = role === 'app_signup' ? [] : ['SELECT'];
+      expect(subs?.privileges[role], role).toEqual(expected);
+      expect(subs?.columnPrivileges[role], role).toEqual(expected);
     }
-    expect(snapshot.securityDefinerFunctions).toEqual([
-      {
-        signature: 'public.lock_subscription(uuid)',
-        config: ['search_path=pg_catalog, public, pg_temp'],
-        publicExecute: false,
-        executeRoles: ['cron_purger'],
-      },
-    ]);
+    expect(snapshot.securityDefinerFunctions.find((f) => f.signature === 'public.lock_subscription(uuid)')).toEqual({
+      signature: 'public.lock_subscription(uuid)',
+      config: ['search_path=pg_catalog, public, pg_temp'],
+      publicExecute: false,
+      executeRoles: ['cron_purger'],
+    });
   });
 
   it('migration 075 self-check passes on the migrated catalog', async () => {
@@ -290,6 +309,70 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
         migration078SelfCheck,
       ),
     ).rejects.toThrow(/legal_document_versions_no_truncate yok ya da etkin değil/);
+  });
+
+  it('migrated catalog (ADR-055 mig 079): signup tables cron_purger-only, two functions pinned + EXECUTE app_signup only', async () => {
+    const snapshot = await readCatalogSnapshot(db(), CATALOG_GUARD_ROLES);
+    for (const name of ['public.signup_requests', 'public.signup_fingerprints', 'public.signup_invites']) {
+      const table = snapshot.tables.find((t) => t.name === name);
+      expect(table?.rowSecurity, name).toBe(false);
+      expect([...(table?.privileges['cron_purger'] ?? [])].sort(), name).toEqual(['DELETE', 'SELECT']);
+      for (const role of ['app_tenant', 'app_admin', 'app_signup']) {
+        expect(table?.privileges[role], `${name} ${role}`).toEqual([]);
+        expect(table?.columnPrivileges[role], `${name} ${role}`).toEqual([]);
+      }
+    }
+    const fingerprints = snapshot.tables.find((t) => t.name === 'public.signup_fingerprints');
+    expect([...(fingerprints?.columnPrivileges['cron_purger'] ?? [])].sort()).toEqual(['SELECT', 'UPDATE']);
+    // app_signup: not a single table privilege in the whole catalog (K3 option B).
+    expect(
+      snapshot.tables.filter(
+        (t) => (t.privileges['app_signup'] ?? []).length > 0 || (t.columnPrivileges['app_signup'] ?? []).length > 0,
+      ),
+    ).toEqual([]);
+    for (const signature of [SIGNUP_REQUEST_CREATE, SIGNUP_COMPLETE]) {
+      expect(snapshot.securityDefinerFunctions.find((f) => f.signature === signature)).toEqual({
+        signature,
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['app_signup'],
+      });
+    }
+  });
+
+  it('migration 079 self-check passes, and RAISEs on PUBLIC EXECUTE / unpinned search_path / an app_signup table grant', async () => {
+    await expect(runSelfCheckAfter([], migration079SelfCheck)).resolves.toBeUndefined();
+    await expect(
+      runSelfCheckAfter(['GRANT EXECUTE ON FUNCTION public.signup_complete(text, timestamptz) TO PUBLIC'], migration079SelfCheck),
+    ).rejects.toThrow(/ADR-055: kayıt şeması.*public\.signup_complete\(text, timestamptz\) PUBLIC'e EXECUTE açık/);
+    await expect(
+      runSelfCheckAfter(
+        ['ALTER FUNCTION public.signup_request_create(text, text, text, jsonb, text, text, text, text) RESET search_path'],
+        migration079SelfCheck,
+      ),
+    ).rejects.toThrow(/signup_request_create\(.*\) SECURITY DEFINER değil ya da search_path sabit değil/);
+    await expect(
+      runSelfCheckAfter(['GRANT SELECT ON public.signup_requests TO app_signup'], migration079SelfCheck),
+    ).rejects.toThrow(/app_signup public\.signup_requests üzerinde SELECT yetkisi VAR/);
+    await expect(
+      runSelfCheckAfter(['GRANT SELECT ON public.orders TO app_signup'], migration079SelfCheck),
+    ).rejects.toThrow(/app_signup public\.orders üzerinde SELECT yetkisine sahip/);
+    await expect(
+      runSelfCheckAfter(['GRANT UPDATE (email_hmac) ON public.signup_fingerprints TO cron_purger'], migration079SelfCheck),
+    ).rejects.toThrow(/ip_hmac dışında bir kolonda UPDATE/);
+    await expect(
+      runSelfCheckAfter(['GRANT EXECUTE ON FUNCTION public.signup_complete(text, timestamptz) TO app_tenant'], migration079SelfCheck),
+    ).rejects.toThrow(/app_tenant public\.signup_complete\(text, timestamptz\) çağırabiliyor/);
+    // Role attributes and RLS are transactional catalog changes → rolled back too.
+    await expect(runSelfCheckAfter(['ALTER ROLE app_signup LOGIN'], migration079SelfCheck)).rejects.toThrow(
+      /app_signup LOGIN\/BYPASSRLS\/SUPERUSER\/CREATEROLE\/CREATEDB taşıyor/,
+    );
+    await expect(runSelfCheckAfter(['ALTER ROLE app_signup BYPASSRLS'], migration079SelfCheck)).rejects.toThrow(
+      /app_signup LOGIN\/BYPASSRLS\/SUPERUSER\/CREATEROLE\/CREATEDB taşıyor/,
+    );
+    await expect(
+      runSelfCheckAfter(['ALTER TABLE public.signup_invites ENABLE ROW LEVEL SECURITY'], migration079SelfCheck),
+    ).rejects.toThrow(/public\.signup_invites RLS açık/);
   });
 
   describe('K6.4 negative controls (rolled back)', () => {
@@ -523,6 +606,53 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
           object: 'public.email_deliveries',
           role: 'app_tenant',
           message: expect.stringContaining('beklenen birebir {INSERT, SELECT, UPDATE}'),
+        }),
+      ]);
+    });
+
+    it('ADR-055: PUBLIC EXECUTE left on signup_complete → public-execute violation', async () => {
+      const v = await violationsAfter([
+        'GRANT EXECUTE ON FUNCTION public.signup_complete(text, timestamptz) TO PUBLIC',
+      ]);
+      expect(v).toEqual([
+        expect.objectContaining({ rule: 'security-definer-public-execute', object: SIGNUP_COMPLETE }),
+      ]);
+    });
+
+    it('ADR-055: search_path removed from signup_request_create → search-path violation', async () => {
+      const v = await violationsAfter([
+        'ALTER FUNCTION public.signup_request_create(text, text, text, jsonb, text, text, text, text) RESET search_path',
+      ]);
+      expect(v).toEqual([
+        expect.objectContaining({ rule: 'security-definer-search-path', object: SIGNUP_REQUEST_CREATE }),
+      ]);
+    });
+
+    it('ADR-055: GRANT SELECT ON signup_requests TO app_signup → exact-set violation', async () => {
+      const v = await violationsAfter(['GRANT SELECT ON public.signup_requests TO app_signup']);
+      expect(v).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-privileges',
+          object: 'public.signup_requests',
+          role: 'app_signup',
+          message: expect.stringContaining('beklenen birebir {}'),
+        }),
+        expect.objectContaining({
+          rule: 'rls-free-table-column-privilege',
+          object: 'public.signup_requests',
+          role: 'app_signup',
+        }),
+      ]);
+    });
+
+    it('ADR-055: column UPDATE (ip_hmac) revoked from cron_purger → missing column grant', async () => {
+      const v = await violationsAfter(['REVOKE UPDATE (ip_hmac) ON public.signup_fingerprints FROM cron_purger']);
+      expect(v).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-column-privilege',
+          object: 'public.signup_fingerprints',
+          role: 'cron_purger',
+          message: expect.stringContaining('beklenen kolon düzeyi UPDATE yetkisi yok'),
         }),
       ]);
     });

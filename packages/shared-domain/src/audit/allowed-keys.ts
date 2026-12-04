@@ -446,6 +446,10 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   // events above) is a fixed operator HANDLE, never a person's name; the ops
   // script (PR-4) enforces both, and `reference` gets the K6.2 validation there.
   'subscription.complimentary_set': ['status_before', 'reason_code', 'via', 'operator'],
+  // ADR-055 K8.1 — written INSIDE `signup_complete()` (mig 079); its keys are
+  // asserted against this list by a DB test. `via` is always 'signup',
+  // `mode` 'invite' | 'open'. No personal data (no name, e-mail, IP).
+  'tenant.created': ['via', 'mode'],
   // ADR-032 Amd2 K3/K11 — istasyon atama diff'i. PII yok: station_kind enum
   // (kitchen|grill), category id'leri UUID (PII değil). added = bu istasyona
   // alınan; removed = taban istasyona (NULL) dönen. count'lar UI onay özeti için.
