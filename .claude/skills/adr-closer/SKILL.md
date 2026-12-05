@@ -10,9 +10,9 @@ Bu skill bir ADR'ı resmi olarak kapatır.
 
 ## Akış
 
-1. **ADR numarasını al.** Kullanıcı vermediyse `ls .claude/memory/decisions.md` üstünden `Proposed` durumda olanları listele, hangisini kapatacağını sor.
+1. **ADR numarasını al.** Kullanıcı vermediyse `docs/adr/ADR-*.md` dosyalarında `Proposed` durumda olanları listele (dizin: `.claude/memory/decisions.md`), hangisini kapatacağını sor.
 2. **Definition of Done kontrolü** — `docs/engineering/definition-of-done.md` checklist'inde ADR'a bağlı maddeler tamam mı? Eksikse skill `phase-done` skill'ini öner ve dur.
-3. **Durum güncelle.** İlgili ADR bloğunda:
+3. **Durum güncelle.** İlgili ADR dosyasında (`docs/adr/ADR-XXX-*.md`) ve dizin tablosundaki satırında:
    - `**Durum**: Proposed` → `**Durum**: Accepted`
    - `**Tarih**: YYYY-MM-DD` → kapanış tarihini ekle (`**Kapanış**: YYYY-MM-DD`)
 4. **Aktif kararlar bölümüne** kısa cross-link satırı ekle:
@@ -20,7 +20,7 @@ Bu skill bir ADR'ı resmi olarak kapatır.
    - [ADR-XXX: <başlık>](#adr-xxx-...) — <bir cümle özet>
    ```
 5. **Cross-link**: ADR'ın etkilediği dosyalara (kod değil, doküman) geri-link bırak. Örnek - ADR yazıcıyla ilgiliyse `docs/v3-reference/printer-domain.md` üstüne "Bu modül ADR-XXX (Accepted) kararı altında" satırı ekle.
-6. **Final check**: `.claude/memory/decisions.md` doğru parse oluyor mu (markdown başlık seviyeleri bozulmadı mı).
+6. **Final check**: ADR dosyasının markdown başlık seviyeleri bozulmadı mı; `node .claude/tools/adr-split.cjs check-index --index .claude/memory/decisions.md --dir docs/adr --link-prefix ../../docs/adr/` temiz mi.
 
 ## Çıktı formatı
 

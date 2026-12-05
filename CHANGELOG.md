@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — proje belleği ve belge mimarisi (ADR-059, 2026-12-05)
+
+Geliştirme belgeleri; uygulama davranışı değişmez. 3,1 MB'lık `.claude/memory/decisions.md` içindeki 99 ADR bölümü (55 numara) `docs/adr/ADR-NNN-<kisa-ad>.md` dosyalarına **birebir** taşındı; aynı numaranın amendment'ları tek dosyada özgün sırasıyla. `decisions.md` aynı yolda 25 KB'lık **dizin** oldu (mevcut referanslar çözülmeye devam eder). Kayıpsızlık kanıtı: `docs/adr/_manifest.json` + `node .claude/tools/adr-split.cjs verify` — birleştirilen dosyalar özgün dosyayla bayt bayt eşit. `docs/context-anchor.md` 617 KB → 13 KB: §2 kısa ve sabit başlıklı "Şimdi" bloğu; eski oturum kayıtları birebir `docs/archive/context-anchor-oturumlar.md`'de. ADR yazan ajan/komut/skill dosyaları, CLAUDE.md ve DoD yeni yolları gösteriyor. CI: `adr-split` testleri + dizin tutarlılık kontrolü.
+
 ### Eklendi — Claude Code kullanım raporu (D5, 2026-12-05)
 
 Geliştirme aracı; uygulama davranışı değişmez. `.claude/tools/usage-report.cjs` yerel oturum kayıtlarından oturum veya dal başına token, en büyük bağlam, effort, alt-ajan payı ve ekran görüntüsü sayısını çıkarır. Mesaj içeriği okunmaz. Elle tutulan kota kaydını (`~/.claude/usage-log/kota.csv`, depo dışı) oturumlarla eşleştirir; masaüstü uygulaması durum satırını çalıştırmadığı için kota yalnız kullanım halkasından okunabiliyor. Kılavuz: `docs/engineering/claude-usage-measurement.md`. 9 test `ci` job'unda koşuyor.

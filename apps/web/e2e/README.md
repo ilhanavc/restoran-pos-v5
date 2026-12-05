@@ -1,6 +1,6 @@
 # E2E Smoke Suite (Sprint 9)
 
-Playwright-tabanlı UI smoke testleri. Kapsam ve kararlar: [ADR-019](../../../.claude/memory/decisions.md#adr-019).
+Playwright-tabanlı UI smoke testleri. Kapsam ve kararlar: [ADR-019](../../../docs/adr/ADR-019-e2e-smoke-suite-stratejisi-sprint-9.md).
 
 ## Hızlı bakış
 

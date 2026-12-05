@@ -16,7 +16,7 @@ Görev türüne göre hangi checklist'in uygulanacağı değişir. Hangi tip old
 
 ## `type:feature` için ek DoD
 
-- [ ] Önce ADR yazıldı (`.claude/memory/decisions.md`) veya mevcut bir ADR'ye atıf yapıldı
+- [ ] Önce ADR yazıldı (`docs/adr/ADR-NNN-*.md` + `.claude/memory/decisions.md` dizin satırı) veya mevcut bir ADR'ye atıf yapıldı
 - [ ] Aktif plan (`.claude/plans/active-plan.md`) güncellendi
 - [ ] Unit test coverage ≥ 80% (domain layer için)
 - [ ] E2E test ilgili kullanıcı akışını kapsıyor (web: Playwright; mobil: E2E harness v5.1 — şu an Vitest unit/integration)
