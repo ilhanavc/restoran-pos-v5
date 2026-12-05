@@ -8,9 +8,9 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Eklendi — Web görsel regresyon testleri (D12, 2026-12-05)
+### Değişti — varsayılan effort medium, kritik işte high (D2, 2026-12-05)
 
-Test altyapısı; uygulama davranışı değişmez. Altı kritik web ekranının (giriş, salon/masa haritası, paket sipariş listesi, sipariş ekranı, hızlı ödeme penceresi, mutfak ekranı) ekran görüntüsü her `apps/web/**` değişikliğinde kayıtlı temel görüntüyle karşılaştırılıyor; düğme kayması, kaybolan alan, bozulan yazı otomatik yakalanır. Ayrı Playwright config'i (`apps/web/playwright.visual.config.ts`) ve ayrı, **zorunlu olmayan** workflow (`visual-regression.yml`); zorunlu smoke job'una dokunulmadı. Saat/süre sayaçları sabitlenmiş tarayıcı saatiyle donduruluyor, kenar çubuğundaki canlı saat maskeleniyor. Temel görüntüler yalnız Linux CI'da üretilir (güncelleme: `apps/web/e2e/visual/README.md`).
+Geliştirme süreci. Proje ayarı `effortLevel` `high` → `medium`. Ürün sahibinin elle açtığı oturumlar zaten 15 Kasım'dan beri medium çalışıyordu; ayar yalnız Claude'un başlattığı oturumlarda geçerliydi. CLAUDE.md "Nasıl çalışırız"a kural eklendi: migration/RLS, auth/ödeme/KVKK, canlı yayın/geri alma, mimari ADR ve zor hatada işe başlamadan `/effort high`. Anchor §2 "Şimdi" güncellendi; önceki hâli arşivde.
 
 ### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
 
@@ -27,6 +27,10 @@ Geliştirme belgeleri; uygulama davranışı değişmez. 3,1 MB'lık `.claude/me
 ### Eklendi — Claude Code kullanım raporu (D5, 2026-12-05)
 
 Geliştirme aracı; uygulama davranışı değişmez. `.claude/tools/usage-report.cjs` yerel oturum kayıtlarından oturum veya dal başına token, en büyük bağlam, effort, alt-ajan payı ve ekran görüntüsü sayısını çıkarır. Mesaj içeriği okunmaz. Elle tutulan kota kaydını (`~/.claude/usage-log/kota.csv`, depo dışı) oturumlarla eşleştirir; masaüstü uygulaması durum satırını çalıştırmadığı için kota yalnız kullanım halkasından okunabiliyor. Kılavuz: `docs/engineering/claude-usage-measurement.md`. 9 test `ci` job'unda koşuyor.
+
+### Eklendi — Web görsel regresyon testleri (D12, 2026-12-05)
+
+Test altyapısı; uygulama davranışı değişmez. Altı kritik web ekranının (giriş, salon/masa haritası, paket sipariş listesi, sipariş ekranı, hızlı ödeme penceresi, mutfak ekranı) ekran görüntüsü her `apps/web/**` değişikliğinde kayıtlı temel görüntüyle karşılaştırılıyor; düğme kayması, kaybolan alan, bozulan yazı otomatik yakalanır. Ayrı Playwright config'i (`apps/web/playwright.visual.config.ts`) ve ayrı, **zorunlu olmayan** workflow (`visual-regression.yml`); zorunlu smoke job'una dokunulmadı. Saat/süre sayaçları sabitlenmiş tarayıcı saatiyle donduruluyor, kenar çubuğundaki canlı saat maskeleniyor. Temel görüntüler yalnız Linux CI'da üretilir (güncelleme: `apps/web/e2e/visual/README.md`).
 
 ### Düzeltildi — canlı DB koruma kancasının kapsamı genişletildi (SEC-11, 2026-12-04)
 
