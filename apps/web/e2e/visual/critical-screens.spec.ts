@@ -10,7 +10,8 @@
  *   05 hızlı ödeme     — kısmi ödenmiş masada ödeme penceresi (kalan tutar)
  *   06 mutfak (KDS)    — mutfak kartları, süre sayacı ve durum düğmeleri
  *
- * Veri: smoke seed'i + globalSetup'ın açtığı tek paket sipariş (sahte müşteri).
+ * Veri: smoke seed'i + globalSetup'ın API'den açtığı bir paket sipariş (sahte
+ * müşteri) ve bir masa siparişi (mutfak ekranı boş kalmasın diye).
  * Hiçbir test veri DEĞİŞTİRMEZ (yalnız ekran açar) → sıra bağımsız.
  * Temel görüntüler yalnız Linux CI'da üretilir — bkz. e2e/visual/README.md.
  */
@@ -67,8 +68,11 @@ test.describe('Görsel regresyon — kritik ekranlar', () => {
     await loginViaUI(page, cashier);
     await spaNavigate(page, `/tables/${TABLE_4_ID}/order`);
     await expect(page).toHaveURL(new RegExp(`/tables/${TABLE_4_ID}/order`));
-    await expect(page.getByText('Karışık Pide').first()).toBeVisible();
-    await expect(page.getByText('Ayran').first()).toBeVisible();
+    // Adisyon satırı (seed) + ödeme düğmesi = sayfa veriyle dolmuş demek.
+    await expect(
+      page.getByRole('button', { name: /1× Karışık Pide/ }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ödeme' })).toBeVisible();
     await expect(page).toHaveScreenshot('04-siparis-ekrani.png', {
       fullPage: true,
       mask: volatileMasks(page),
@@ -86,18 +90,18 @@ test.describe('Görsel regresyon — kritik ekranlar', () => {
     await page.getByTestId('table-actions-quick-pay').click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('Hızlı Öde', { exact: false })).toBeVisible();
-    await expect(page).toHaveScreenshot('05-hizli-odeme.png', {
-      mask: volatileMasks(page),
-    });
+    // Yalnız pencere: arka plandaki salon 02'de zaten ölçülüyor.
+    await expect(dialog).toHaveScreenshot('05-hizli-odeme.png');
   });
 
   test('06 mutfak ekranı (KDS)', async ({ page }) => {
     await loginViaUI(page, { email: KITCHEN_EMAIL, password: KITCHEN_PASSWORD });
     await spaNavigate(page, '/kds');
     await expect(page).toHaveURL(/\/kds(\?.*)?$/);
-    await expect(page.locator('[data-severity]').first()).toBeVisible({
-      timeout: 15_000,
-    });
+    // globalSetup'ın API'den açtığı Masa 1 siparişi (2× Karışık Pide).
+    await expect(
+      page.locator('[data-severity]').filter({ hasText: 'Karışık Pide' }),
+    ).toHaveCount(1, { timeout: 15_000 });
     await expect(page).toHaveScreenshot('06-mutfak.png', {
       fullPage: true,
       mask: volatileMasks(page),

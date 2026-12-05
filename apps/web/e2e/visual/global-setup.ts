@@ -4,10 +4,10 @@
  * Sıra:
  *   1. Smoke ile AYNI seed (`truncateAndSeed`) + auth state'leri — ayrı veri
  *      seti icat edilmez; masalar/siparişler sabit UUID'li fixture'lar.
- *   2. Paket sipariş listesi boş görünmesin diye API üzerinden tek bir paket
- *      sipariş (sahte test müşterisi, gerçek kişi verisi DEĞİL). Ürün "Ayran"
- *      (kitchen_print=false) → mutfak fişi işi doğmaz, yazıcı uyarı şeridi
- *      ekrana sızmaz.
+ *   2. API üzerinden iki sipariş: paket listesi boş görünmesin diye bir paket
+ *      sipariş (sahte test müşterisi, gerçek kişi verisi DEĞİL; ürün "Ayran",
+ *      kitchen_print=false) ve mutfak ekranı boş kalmasın diye Masa 1'e bir
+ *      masa siparişi (2× Karışık Pide — smoke S6 ile aynı akış).
  *   3. Saat sabitleme: tüm sipariş/kalem/ödeme zamanları `ANCHOR - 3 dk`'ya
  *      çekilir; testler tarayıcı saatini `ANCHOR`'a sabitler
  *      (`page.clock.setFixedTime`). Böylece masa/paket/mutfak kartlarındaki
@@ -26,10 +26,12 @@ import {
   API_BASE_URL,
   DATABASE_URL,
   PRODUCT_AYRAN_ID,
+  PRODUCT_PIDE_ID,
+  TABLE_1_ID,
 } from '../helpers/test-data';
 import { VISUAL_ANCHOR_ENV, ELAPSED_OFFSET_MS } from './visual-helpers';
 
-async function createTakeawayOrder(): Promise<void> {
+async function createApiOrders(): Promise<void> {
   const ctx = await playwrightRequest.newContext({ baseURL: API_BASE_URL });
   try {
     const login = await ctx.post('/auth/login', {
@@ -73,6 +75,22 @@ async function createTakeawayOrder(): Promise<void> {
         `[visual] POST /orders takeaway ${order.status()} ${await order.text()}`,
       );
     }
+
+    // Mutfak ekranı: seed siparişleri doğrudan DB'ye yazıldığı için KDS'e
+    // düşmez; smoke S6 gibi API'den Masa 1'e mutfak ürünü siparişi açılır.
+    const dineIn = await ctx.post('/orders', {
+      headers,
+      data: {
+        tableId: TABLE_1_ID,
+        orderType: 'dine_in',
+        items: [{ productId: PRODUCT_PIDE_ID, quantity: 2 }],
+      },
+    });
+    if (!dineIn.ok()) {
+      throw new Error(
+        `[visual] POST /orders dine_in ${dineIn.status()} ${await dineIn.text()}`,
+      );
+    }
   } finally {
     await ctx.dispose();
   }
@@ -113,8 +131,8 @@ export default async function globalSetup(): Promise<void> {
   await truncateAndSeed(DATABASE_URL);
   await buildAuthStates();
 
-  console.log('[visual] global-setup: creating takeaway order...');
-  await createTakeawayOrder();
+  console.log('[visual] global-setup: creating takeaway + dine-in orders via API...');
+  await createApiOrders();
 
   // Dakikaya yuvarlanmış "şimdi": sabit tarayıcı saati bu ana kurulur.
   const anchorMs = Math.floor(Date.now() / 60_000) * 60_000;
