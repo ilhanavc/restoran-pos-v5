@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — ADR-060 canlı sunucu erişiminde en az yetki (SEC-12, Proposed, 2026-12-05)
+
+Yalnız karar kaydı; kod ve canlı sunucu değişmez. Claude/operasyon teşhisi bugün root ssh ve `sudo -u postgres psql` (süper kullanıcı) ile yapılıyor; korumalar yalnız istemci tarafında (onay sorusu + `prod-db-guard` kancası). Öneri: salt-okur DB rolü `ops_readonly` (kolon düzeyi SELECT, BYPASSRLS yok, parola özeti/belirteç/müşteri kişisel verisi kapsam dışı, peer ile bağlanır) + root olmayan ssh kullanıcısı `ops` (tek okuma sarmalayıcısına dar sudo); yayın, migration, sır rotasyonu ve veri düzeltme yalnız parolalı ayrı root anahtarıyla "kırık cam" yolundan, ürün sahibi onayıyla ve kayda geçerek. Uygulama üç PR + bir gece penceresi (adım adım geri alınabilir); ürün sahibine açık sorular S1–S6 ADR'de.
+
 ### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
 
 Geliştirme süreci; uygulama davranışı değişmez. CLAUDE.md'nin her oturumda zorla yüklediği beş belge (`@import`, ~26 KB) kalktı. Yerine CLAUDE.md'de kısa değişmezler listesi ve "hangi belge ne zaman okunur" bilgisi geldi. Klasöre özel kurallar `.claude/rules/` altında yalnız o klasöre dokunulunca yükleniyor: `db`, `api`, `print-agent`, `tests` (yeni), `ui` (+1 satır). Ölçüm, aynı koşulda önce → sonra: davranış senaryoları E1–E7 7/7 → 7/7, yeni oturumun başlangıç bağlamı ~97,3 bin → ~85,3 bin token. Senaryo geçme ölçütleri, testte beklenen cevap bulunmasın diye depo dışına taşındı.
