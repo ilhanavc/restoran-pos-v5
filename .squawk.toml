@@ -1,0 +1,25 @@
+# squawk — PostgreSQL migration linter (https://squawkhq.com/docs/cli).
+# Run by the `squawk` job in .github/workflows/migration-check.yml (warn mode),
+# only on the migrations a PR adds or changes.
+
+pg_version = "17.0"
+
+# node-pg-migrate runs the pending migrations inside one transaction
+# (`--single-transaction` defaults to true), so CONCURRENTLY cannot be used there.
+assume_in_transaction = true
+
+# Locking rules stay ON (require-lock-timeout, require-concurrent-index-creation,
+# adding-not-nullable-field, adding-foreign-key-constraint, constraint-missing-not-valid, ...).
+# Accept a deliberate finding in the migration itself, with the reason next to it:
+#   -- squawk-ignore <rule-name>
+#
+# RLS policies, SECURITY DEFINER functions and role GRANT/REVOKE statements need no
+# exclusion: no default rule flagged them for what they are (squawk 2.74.0, mig 070-079).
+excluded_rules = [
+  # Fired on 9 of the last 10 migrations. The project convention is
+  # `SET LOCAL lock_timeout`, which require-lock-timeout still enforces.
+  "require-statement-timeout",
+  # Column-type preference, not a lock. Money is INTEGER kurus and small
+  # counters are INTEGER on purpose.
+  "prefer-bigint-over-int",
+]

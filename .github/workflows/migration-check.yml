@@ -9,6 +9,83 @@ on:
       - 'packages/db/**'
 
 jobs:
+  # squawk — lint locking / risky DDL in the migrations a PR adds or changes
+  # (audit 2026-12-04, D8). Warn mode: findings become PR annotations plus a job
+  # summary and the job stays green. It fails only when no report could be made
+  # (download, checksum, config, crash). Rule exclusions and reasons: .squawk.toml
+  squawk:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SQUAWK_VERSION: '2.74.0'
+      # sha256 of the squawk-linux-x64 release asset — bump together with the version.
+      SQUAWK_SHA256: '62e2df12169cfdc77bb5f151261cdce419db9b72c49816d6fbcc421314bf1083'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # HEAD is the PR merge commit, HEAD^1 the base branch tip
+
+      - name: Lint changed migrations (warn mode)
+        run: |
+          set -euo pipefail
+
+          list="$RUNNER_TEMP/changed-migrations.txt"
+          git diff --name-only --diff-filter=AMR HEAD^1 HEAD -- 'packages/db/migrations/*.sql' > "$list"
+          if [ ! -s "$list" ]; then
+            echo "squawk: bu PR'da eklenen/değişen migration yok." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mapfile -t files < "$list"
+          printf 'squawk: %s\n' "${files[@]}"
+
+          bin="$RUNNER_TEMP/squawk"
+          curl -fsSL --retry 3 -o "$bin" \
+            "https://github.com/sbdchd/squawk/releases/download/v${SQUAWK_VERSION}/squawk-linux-x64"
+          echo "${SQUAWK_SHA256}  ${bin}" | sha256sum --check --strict
+          chmod +x "$bin"
+
+          # squawk exits 1 both for findings and for its own errors; only a
+          # parseable, non-empty JSON report tells the two apart.
+          report="$RUNNER_TEMP/squawk.json"
+          rc=0
+          "$bin" --config .squawk.toml --reporter json "${files[@]}" > "$report" || rc=$?
+
+          REPORT="$report" RC="$rc" FILE_COUNT="${#files[@]}" node <<'EOF'
+          const fs = require('node:fs');
+          const { REPORT, RC, FILE_COUNT, SQUAWK_VERSION, GITHUB_STEP_SUMMARY } = process.env;
+
+          let findings = null;
+          try {
+            findings = JSON.parse(fs.readFileSync(REPORT, 'utf8'));
+          } catch {
+            // handled below
+          }
+          if (!Array.isArray(findings) || !(RC === '0' || (RC === '1' && findings.length > 0))) {
+            console.log(`::error::squawk rapor üretemedi (çıkış kodu ${RC}).`);
+            process.exit(1);
+          }
+
+          const data = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+          const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+          const out = [
+            `## squawk ${SQUAWK_VERSION} (uyarı modu)`,
+            '',
+            `Taranan migration: ${FILE_COUNT} · bulgu: ${findings.length}`,
+            '',
+          ];
+          if (findings.length > 0) out.push('| Dosya | Satır | Kural | Bulgu | Öneri |', '|---|---|---|---|---|');
+          for (const f of findings) {
+            const line = f.line + 1; // squawk's JSON line numbers are 0-based
+            console.log(`::warning file=${f.file},line=${line},title=squawk ${f.rule_name}::${data(f.message)}`);
+            out.push(`| ${cell(f.file)} | ${line} | \`${f.rule_name}\` | ${cell(f.message)} | ${cell(f.help)} |`);
+          }
+          out.push('', '> squawk `DO $$ … $$` bloklarının içini görmez; temiz sonuç tek başına onay değildir.');
+          console.log(out.join('\n'));
+          fs.appendFileSync(GITHUB_STEP_SUMMARY, `${out.join('\n')}\n`);
+          EOF
+
   migration-check:
     runs-on: ubuntu-latest
     services:

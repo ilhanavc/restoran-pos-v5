@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — migration'larda squawk taraması (D8, 2026-12-05)
+
+Geliştirme aracı; uygulama davranışı değişmez. `Migration Check` iş akışına `squawk` job'u eklendi: PR'da eklenen/değişen `packages/db/migrations/*.sql` dosyalarında tabloyu kilitleyen ya da riskli DDL'i arar (sabit sürüm 2.74.0, sha256 doğrulamalı ikili). **Uyarı modunda:** bulgu PR'ı düşürmez, satır uyarısı ve job özeti üretir; rapor üretilemezse job kırmızı olur. Ayar `.squawk.toml` (dışlanan iki kural gerekçeli: `require-statement-timeout`, `prefer-bigint-over-int`). Bilinen kör nokta: `DO $$ … $$` bloklarının içi taranmaz.
+
 ### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
 
 Geliştirme süreci; uygulama davranışı değişmez. CLAUDE.md'nin her oturumda zorla yüklediği beş belge (`@import`, ~26 KB) kalktı. Yerine CLAUDE.md'de kısa değişmezler listesi ve "hangi belge ne zaman okunur" bilgisi geldi. Klasöre özel kurallar `.claude/rules/` altında yalnız o klasöre dokunulunca yükleniyor: `db`, `api`, `print-agent`, `tests` (yeni), `ui` (+1 satır). Ölçüm, aynı koşulda önce → sonra: davranış senaryoları E1–E7 7/7 → 7/7, yeni oturumun başlangıç bağlamı ~97,3 bin → ~85,3 bin token. Senaryo geçme ölçütleri, testte beklenen cevap bulunmasın diye depo dışına taşındı.
