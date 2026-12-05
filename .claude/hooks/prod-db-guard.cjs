@@ -1,53 +1,104 @@
 #!/usr/bin/env node
-// PreToolUse(Bash) guard: destructive SQL/psql commands aimed at prod ask for confirmation.
+// PreToolUse(Bash) guard: destructive commands aimed at prod ask for confirmation.
 // CLAUDE.md "Asla yapmayacaklarımız": kullanıcı verisini prod DB'de test amaçlı silmek.
 // Prod Postgres yalnız localhost dinler (docs/ops/deploy.md §2) — buraya ulaşan tek yol
-// SSH tüneli veya prod sunucu üzerinde çalışan komut; her ikisi de aşağıdaki işaretlerden
+// SSH veya prod sunucu üzerinde çalışan komut; her ikisi de aşağıdaki işaretlerden
 // birini taşır.
+//
+// Pattern-based, so this is a SECOND layer. Known blind spots: an ssh config alias or a
+// $HOST variable (no marker in the text — covered by the `ask` rule on ssh/scp/sftp/rsync
+// in settings.local.json) and a local script that connects to prod internally (no prod
+// credentials exist on the dev machine). Primary controls: that ssh `ask` rule and
+// server-side roles. Registered with onFailure:"block", so this script must never crash:
+// every path ends in exit 0. Tests: prod-db-guard.test.cjs (run in CI).
+
+const MAX_COMMAND_LENGTH = 200_000;
 
 const PROD_MARKERS = [
   '167.233.78.127',
+  'restoranpos.org',
   'pos_prod',
   'restoran_pos_ed25519',
+  '/etc/restoran-pos',
+  '/opt/restoran-pos',
+  'pos-secrets.env',
 ];
 
+// [label, pattern] — label is shown to the user in the confirmation reason.
 const DESTRUCTIVE_PATTERNS = [
-  /\bDROP\s+TABLE\b/i,
-  /\bDROP\s+DATABASE\b/i,
-  /\bTRUNCATE\b/i,
-  /\bDELETE\s+FROM\b/i,
+  ['DROP', /\bDROP\s+(TABLE|DATABASE|SCHEMA|ROLE|USER|INDEX|VIEW|MATERIALIZED\s+VIEW|FUNCTION|PROCEDURE|POLICY|TRIGGER|TYPE|EXTENSION|OWNED|SEQUENCE)\b/i],
+  ['TRUNCATE', /\bTRUNCATE\b/i],
+  ['DELETE FROM', /\bDELETE\s+FROM\b/i],
+  ['ALTER TABLE … DROP', /\bALTER\s+TABLE\b[^;]*\bDROP\b/i],
+  ['RLS kapatma', /\b(DISABLE|NO\s+FORCE)\s+ROW\s+LEVEL\s+SECURITY\b/i],
+  ['ALTER ROLE/USER', /\bALTER\s+(ROLE|USER)\b/i],
+  ['REVOKE', /\bREVOKE\b/i],
+  ['GRANT', /\bGRANT\b[^;]*\bTO\b/i],
+  ['UPDATE … WHERE true', /\bUPDATE\b[^;]*\bSET\b[^;]*\bWHERE\s+(TRUE|1\s*=\s*1)\b/i],
+  // SQL the guard cannot see: from a file, a redirect, a pipe or a psql include.
+  ['psql -f (dosyadan SQL)', /\bpsql\b[^;|&]*\s(-[a-zA-Z0-9]*f(\s|=)|--file\b)/],
+  ['psql < dosya', /\bpsql\b[^;|&]*\s<\s*[~./\w-]*\.(sql|dump|txt)\b/],
+  ['psql\'e boru', /\|[^;&]*\bpsql\b/],
+  ['psql \\i', /\\i[r]?\s/],
+  ['migration geri alma', /\bmigrate(\s+|:)down\b/i],
+  ['dropdb/dropuser', /\b(dropdb|dropuser)\b/],
+  ['pg_restore --clean', /\bpg_restore\b[^;|&]*\s(--clean|-c)\b/],
+  ['rm -r', /\brm\b[^;|&]*(\s-[a-zA-Z]*r[a-zA-Z]*\b|\s--recursive\b)/],
+  ['pm2 delete/kill/stop/restart', /\bpm2\s+(delete|kill|stop|restart|reload)\b/],
+  ['systemctl stop/restart/disable', /\bsystemctl\s+(stop|restart|disable|mask)\b/],
+  ['süreç öldürme', /\b(pkill|killall)\b|\bkill\s+-/],
+  // Command position only, so `last reboot` or `grep shutdown` do not trigger.
+  ['reboot/shutdown', /(^|[;&|(\n]\s*|["']\s*|\bsudo\s+|@[\w.-]+\s+)(reboot|shutdown)\b/],
+  ['ufw disable', /\bufw\s+disable\b/],
+  ['pos-release deploy/rollback', /\bpos-release\s+(deploy|rollback)\b/],
 ];
+
+const UNBOUNDED_UPDATE = /\bUPDATE\s+(ONLY\s+)?[\w."]+(\s+(AS\s+)?\w+)?\s+SET\b/i;
 
 let raw = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('error', () => process.exit(0));
 process.stdin.on('data', (chunk) => { raw += chunk; });
 process.stdin.on('end', () => {
-  let input;
   try {
-    input = JSON.parse(raw || '{}');
+    const out = evaluate(raw);
+    if (out) process.stdout.write(JSON.stringify(out));
   } catch {
-    process.exit(0);
-  }
-
-  if (input.tool_name !== 'Bash') process.exit(0);
-  const command = String(input.tool_input?.command ?? '');
-  if (!command) process.exit(0);
-
-  const touchesProd = PROD_MARKERS.some((m) => command.includes(m));
-  const isDestructive = DESTRUCTIVE_PATTERNS.some((p) => p.test(command));
-  // UPDATE without a WHERE clause is a full-table write — also treat as destructive.
-  const isUnboundedUpdate = /\bUPDATE\s+\S+\s+SET\b/i.test(command) && !/\bWHERE\b/i.test(command);
-
-  if (touchesProd && (isDestructive || isUnboundedUpdate)) {
-    const out = {
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'ask',
-        permissionDecisionReason:
-          'Bu komut prod veritabanına yıkıcı bir SQL işlemi (DROP/TRUNCATE/DELETE/WHEREsiz UPDATE) gönderiyor gibi görünüyor. ' +
-          'CLAUDE.md: "Asla kullanıcı verisini prod DB\'de test amaçlı silmek". Devam etmeden önce kullanıcıya onaylat.',
-      },
-    };
-    process.stdout.write(JSON.stringify(out));
+    // Fail open on our own bugs: a crash here would block every Bash call (onFailure=block).
   }
   process.exit(0);
 });
+
+function evaluate(text) {
+  let input;
+  try {
+    input = JSON.parse(text || '{}');
+  } catch {
+    return null;
+  }
+  if (!input || typeof input !== 'object' || input.tool_name !== 'Bash') return null;
+  const rawCommand = input.tool_input?.command;
+  if (typeof rawCommand !== 'string' || !rawCommand) return null;
+
+  // Strip SQL block comments so `DELETE/**/FROM` cannot split a keyword.
+  const command = rawCommand.slice(0, MAX_COMMAND_LENGTH).replace(/\/\*[\s\S]*?\*\//g, ' ');
+  if (!PROD_MARKERS.some((m) => command.includes(m))) return null;
+
+  const hits = DESTRUCTIVE_PATTERNS.filter(([, p]) => p.test(command)).map(([label]) => label);
+  // UPDATE without a WHERE clause is a full-table write. Checked per statement so a WHERE in
+  // a neighbouring query does not hide it.
+  if (command.split(';').some((s) => UNBOUNDED_UPDATE.test(s) && !/\bWHERE\b/i.test(s))) {
+    hits.push('WHEREsiz UPDATE');
+  }
+  if (hits.length === 0) return null;
+
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'ask',
+      permissionDecisionReason:
+        `Bu komut canlı sisteme yıkıcı bir işlem gönderiyor gibi görünüyor (${hits.join(', ')}). ` +
+        'CLAUDE.md: "Asla kullanıcı verisini prod DB\'de test amaçlı silmek". Devam etmeden önce kullanıcıya onaylat.',
+    },
+  };
+}
