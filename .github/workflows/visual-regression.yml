@@ -1,0 +1,199 @@
+name: Visual Regression
+
+# Görsel regresyon (2026-12-04 denetimi D12). ZORUNLU KONTROL DEĞİL — branch
+# korumasındaki `ci` + `Playwright Smoke (Chromium)` ile ilgisi yok; ayrı
+# config (`apps/web/playwright.visual.config.ts`) koşar, smoke'u yavaşlatmaz.
+#
+# İki kip:
+#   - pull_request (apps/web/** değişince): commit'li Linux temel görüntüleriyle
+#     karşılaştırır; fark varsa diff görselleri artifact olarak yüklenir.
+#   - workflow_dispatch + update_snapshots=true: temel görüntüleri bu Linux
+#     runner'da YENİDEN ÜRETİR ve `visual-baselines` artifact'ı olarak yükler.
+#     İndirip `apps/web/e2e/visual/__screenshots__/linux/` altına koy, commit et.
+#     (Windows/macOS'ta üretilen görüntü commit edilmez — yazı tipi render'ı farklı.)
+#     ⚠️ GitHub workflow_dispatch'i yalnız main'de var olan workflow için açar;
+#     o zamana dek temel görüntüler `visual-baseline-candidates` artifact'ından.
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - '.github/workflows/visual-regression.yml'
+  workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: 'Temel görüntüleri yeniden üret (artifact olarak yüklenir)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  visual:
+    name: Visual Regression (Chromium)
+    # e2e.yml ile aynı gerekçe: ubuntu-latest (26.04) sabitli Playwright'ı kırıyor.
+    # Temel görüntüler bu imajda üretildi — runner değişirse yeniden üret.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_dev
+      MIGRATOR_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_dev
+      JWT_ACCESS_SECRET: e2e-test-secret-min-32-characters-long-xx
+      JWT_AGENT_SECRET: e2e-agent-secret-min-32-characters-long-x
+      TENANT_ID: '00000000-0000-7000-8000-000000000001'
+      PORT: '4001'
+      WEB_ORIGIN: http://localhost:4173
+      E2E_BASE_URL: http://localhost:4173
+      E2E_API_URL: http://localhost:4001
+      DISABLE_CRON: '1'
+      NODE_ENV: test
+      TZ: UTC
+      CI: 'true'
+      E2E_BYPASS_LOGIN_LIMIT: '1'
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pos_dev
+          LANG: C.UTF-8
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pos_dev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: pnpm/action-setup@v4
+
+      - name: pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.pnpm-store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run DB migrations
+        run: pnpm --filter @restoran-pos/db migrate
+
+      - name: Install Playwright browsers
+        run: pnpm --filter @restoran-pos/web exec playwright install --with-deps chromium
+
+      - name: Build workspace packages
+        run: |
+          pnpm --filter @restoran-pos/shared-types build
+          pnpm --filter @restoran-pos/shared-domain build
+          pnpm --filter @restoran-pos/db build
+
+      - name: Build web
+        run: pnpm --filter @restoran-pos/web build
+
+      - name: Start API (background)
+        run: |
+          cd apps/api
+          nohup pnpm dev > ../../api.log 2>&1 &
+          echo $! > ../../api.pid
+          cd ../..
+          for i in $(seq 1 30); do
+            if curl -fsS "http://localhost:4001/health" > /dev/null 2>&1; then
+              echo "[visual-ci] API up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "[visual-ci] API failed to start; last log:"
+          tail -n 80 api.log || true
+          exit 1
+
+      - name: Start web preview (background)
+        run: |
+          cd apps/web
+          nohup pnpm exec vite preview --port 4173 --strictPort --host 127.0.0.1 > ../../web.log 2>&1 &
+          echo $! > ../../web.pid
+          cd ../..
+          for i in $(seq 1 30); do
+            if curl -fsS "http://localhost:4173" > /dev/null 2>&1; then
+              echo "[visual-ci] web up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "[visual-ci] web failed to start; last log:"
+          tail -n 80 web.log || true
+          exit 1
+
+      - name: Run visual tests (compare)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.update_snapshots) }}
+        working-directory: apps/web
+        run: pnpm exec playwright test --config playwright.visual.config.ts
+
+      - name: Regenerate baselines
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.update_snapshots }}
+        working-directory: apps/web
+        run: pnpm exec playwright test --config playwright.visual.config.ts --update-snapshots=all
+
+      - name: Upload baselines
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.update_snapshots }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baselines
+          path: apps/web/e2e/visual/__screenshots__/linux/
+          retention-days: 7
+
+      - name: Stop background services
+        if: always()
+        run: |
+          if [ -f api.pid ]; then kill "$(cat api.pid)" 2>/dev/null || true; fi
+          if [ -f web.pid ]; then kill "$(cat web.pid)" 2>/dev/null || true; fi
+
+      # Karşılaştırma kipinde eksik temel görüntüyü Playwright bu Linux
+      # runner'da yazar (test yine kırmızı). Yeni ekran eklenince ya da
+      # workflow henüz main'de yokken (workflow_dispatch çalışmaz) ilk temel
+      # görüntüler buradan indirilir.
+      - name: Upload baseline candidates
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baseline-candidates
+          path: apps/web/e2e/visual/__screenshots__/linux/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload diff images (actual / expected / diff)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-test-results
+          path: apps/web/test-results/
+          retention-days: 7
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 7
+
+      - name: Upload server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-server-logs
+          path: |
+            api.log
+            web.log
+          retention-days: 7

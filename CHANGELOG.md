@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — Web görsel regresyon testleri (D12, 2026-12-05)
+
+Test altyapısı; uygulama davranışı değişmez. Altı kritik web ekranının (giriş, salon/masa haritası, paket sipariş listesi, sipariş ekranı, hızlı ödeme penceresi, mutfak ekranı) ekran görüntüsü her `apps/web/**` değişikliğinde kayıtlı temel görüntüyle karşılaştırılıyor; düğme kayması, kaybolan alan, bozulan yazı otomatik yakalanır. Ayrı Playwright config'i (`apps/web/playwright.visual.config.ts`) ve ayrı, **zorunlu olmayan** workflow (`visual-regression.yml`); zorunlu smoke job'una dokunulmadı. Saat/süre sayaçları sabitlenmiş tarayıcı saatiyle donduruluyor, kenar çubuğundaki canlı saat maskeleniyor. Temel görüntüler yalnız Linux CI'da üretilir (güncelleme: `apps/web/e2e/visual/README.md`).
+
 ### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
 
 Geliştirme süreci; uygulama davranışı değişmez. CLAUDE.md'nin her oturumda zorla yüklediği beş belge (`@import`, ~26 KB) kalktı. Yerine CLAUDE.md'de kısa değişmezler listesi ve "hangi belge ne zaman okunur" bilgisi geldi. Klasöre özel kurallar `.claude/rules/` altında yalnız o klasöre dokunulunca yükleniyor: `db`, `api`, `print-agent`, `tests` (yeni), `ui` (+1 satır). Ölçüm, aynı koşulda önce → sonra: davranış senaryoları E1–E7 7/7 → 7/7, yeni oturumun başlangıç bağlamı ~97,3 bin → ~85,3 bin token. Senaryo geçme ölçütleri, testte beklenen cevap bulunmasın diye depo dışına taşındı.
