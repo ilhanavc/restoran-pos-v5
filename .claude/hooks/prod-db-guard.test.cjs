@@ -78,6 +78,9 @@ const MUST_ASK = {
   'rm -f -r': `${PROD} rm -f -r /opt/restoran-pos/apps`,
   'rm --recursive': `${PROD} rm --recursive /var/backups`,
   'sudo reboot': `${PROD} sudo reboot`,
+  // PR #891 review (codex) — regressions vs the old hook
+  'UPDATE with shell-escaped quoted table': `${PROD} 'psql pos_prod -c "UPDATE \\"orders\\" SET total=0"'`,
+  'comment delimiters inside string literals': `${PROD} "psql pos_prod -c \\"SELECT '/*'; DELETE FROM orders; SELECT '*/';\\""`,
 };
 
 const MUST_PASS = {

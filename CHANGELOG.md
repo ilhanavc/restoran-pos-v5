@@ -10,7 +10,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ### Düzeltildi — canlı DB koruma kancasının kapsamı genişletildi (SEC-11, 2026-12-04)
 
-Geliştirme aracı; uygulama davranışı değişmez. `.claude/hooks/prod-db-guard.cjs` canlıya giden yıkıcı komutların yalnız 4/13'ünü soruya çeviriyordu. Artık `DROP SCHEMA/ROLE/POLICY…`, `ALTER TABLE … DROP`, RLS kapatma, `REVOKE/GRANT`, `psql -f`, `migrate down`, `dropdb`, `pg_restore --clean`, `psql < dosya` / boru / `\i`, `rm -r`, `pm2 stop/delete/restart`, `systemctl stop/restart`, `pkill`, `reboot`, `pos-release deploy/rollback`, takma adlı veya `WHERE true` `UPDATE` ve `restoranpos.org` / sunucu yolu işaretlerini de yakalıyor. Kanca artık hiçbir girdide çökmüyor (çökme `onFailure: block` ile tüm Bash'i durdururdu). 71 vakalık kara kutu testi (`node --test .claude/hooks/prod-db-guard.test.cjs`) `ci` job'unda koşuyor.
+Geliştirme aracı; uygulama davranışı değişmez. `.claude/hooks/prod-db-guard.cjs` canlıya giden yıkıcı komutların yalnız 4/13'ünü soruya çeviriyordu. Artık `DROP SCHEMA/ROLE/POLICY…`, `ALTER TABLE … DROP`, RLS kapatma, `REVOKE/GRANT`, `psql -f`, `migrate down`, `dropdb`, `pg_restore --clean`, `psql < dosya` / boru / `\i`, `rm -r`, `pm2 stop/delete/restart`, `systemctl stop/restart`, `pkill`, `reboot`, `pos-release deploy/rollback`, takma adlı veya `WHERE true` `UPDATE` ve `restoranpos.org` / sunucu yolu işaretlerini de yakalıyor. Kanca artık hiçbir girdide çökmüyor (çökme `onFailure: block` ile tüm Bash'i durdururdu). 73 vakalık kara kutu testi (`node --test .claude/hooks/prod-db-guard.test.cjs`) `ci` job'unda koşuyor.
 
 ### Eklendi — self-servis kayıt şeması (ADR-055 PR-1, 2026-12-04)
 

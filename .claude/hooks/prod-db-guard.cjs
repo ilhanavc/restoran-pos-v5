@@ -53,7 +53,8 @@ const DESTRUCTIVE_PATTERNS = [
   ['pos-release deploy/rollback', /\bpos-release\s+(deploy|rollback)\b/],
 ];
 
-const UNBOUNDED_UPDATE = /\bUPDATE\s+(ONLY\s+)?[\w."]+(\s+(AS\s+)?\w+)?\s+SET\b/i;
+// \S+ keeps shell-escaped identifiers such as \"orders\" matching.
+const UNBOUNDED_UPDATE = /\bUPDATE\s+(ONLY\s+)?\S+(\s+(AS\s+)?\w+)?\s+SET\b/i;
 
 let raw = '';
 process.stdin.setEncoding('utf8');
@@ -80,16 +81,21 @@ function evaluate(text) {
   const rawCommand = input.tool_input?.command;
   if (typeof rawCommand !== 'string' || !rawCommand) return null;
 
-  // Strip SQL block comments so `DELETE/**/FROM` cannot split a keyword.
-  const command = rawCommand.slice(0, MAX_COMMAND_LENGTH).replace(/\/\*[\s\S]*?\*\//g, ' ');
-  if (!PROD_MARKERS.some((m) => command.includes(m))) return null;
+  const original = rawCommand.slice(0, MAX_COMMAND_LENGTH);
+  if (!PROD_MARKERS.some((m) => original.includes(m))) return null;
+  // Match against the original AND a copy with SQL block comments stripped: stripping catches
+  // `DELETE/**/FROM`, but `/*` inside a string literal would erase real statements, so the
+  // original must be checked too.
+  const variants = [original, original.replace(/\/\*[\s\S]*?\*\//g, ' ')];
 
-  const hits = DESTRUCTIVE_PATTERNS.filter(([, p]) => p.test(command)).map(([label]) => label);
+  const hits = DESTRUCTIVE_PATTERNS
+    .filter(([, p]) => variants.some((v) => p.test(v)))
+    .map(([label]) => label);
   // UPDATE without a WHERE clause is a full-table write. Checked per statement so a WHERE in
   // a neighbouring query does not hide it.
-  if (command.split(';').some((s) => UNBOUNDED_UPDATE.test(s) && !/\bWHERE\b/i.test(s))) {
-    hits.push('WHEREsiz UPDATE');
-  }
+  const hasUnboundedUpdate = variants.some((v) =>
+    v.split(';').some((s) => UNBOUNDED_UPDATE.test(s) && !/\bWHERE\b/i.test(s)));
+  if (hasUnboundedUpdate) hits.push('WHEREsiz UPDATE');
   if (hits.length === 0) return null;
 
   return {
