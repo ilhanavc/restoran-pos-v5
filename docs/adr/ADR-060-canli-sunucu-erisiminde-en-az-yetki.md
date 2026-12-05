@@ -30,9 +30,10 @@ Kod/belge kaynakları depodan doğrulandı (2026-12-05); "Kullanıcı gözlemi" 
 4. **Oturum varsayılanları** (`ALTER ROLE … SET`): `default_transaction_read_only = on` · `statement_timeout = 30s` (uzun SELECT'in tuttuğu kilit bir migration'ı bekletmesin) · `idle_in_transaction_session_timeout = 60s` · `lock_timeout = 2s`. ⚠️ `default_transaction_read_only` rolün kendisi tarafından kapatılabilir; **asıl güvence yazma GRANT'inin olmamasıdır**, salt-okur kipi kemer üstü askıdır.
 5. **RLS ve kiracılar — BYPASSRLS VERİLMEZ.** Gerekçe: (i) BYPASSRLS + geniş SELECT, bugünkü süper kullanıcı okumasının aynısıdır, SEC-12'yi kapatmaz; (ii) çok kiracılı üründe teşhis neredeyse hep **tek işletme** hakkındadır ("şu restoranın fişi neden basılmadı"). Teşhis şöyle yapılır: `BEGIN; SELECT set_config('app.current_tenant_id', '<uuid>', true); … COMMIT;` (ADR-041'in transaction-kapsamlı deseni). **Dürüst sınır:** rol herhangi bir kiracının kimliğini set edebilir; GUC bir güvenlik sınırı değil, **kazara çapraz-kiracı JOIN'i ve tüm kiracıları döken sorguyu imkânsızlaştıran bir disiplin**dir. Kişisel veriyi koruyan şey madde 3'tür.
 6. **Tüm kiracıları gören ihtiyaç:** RLS'siz platform tablolarından okunur (ADR-054 beyaz listesi: `tenants` iş kolonları, `tenant_subscriptions`, `email_deliveries` — alıcı yalnız HMAC, `pgmigrations`). Bunların yetmediği somut bir ihtiyaç çıkarsa kişisel kolon içermeyen **özet görünümler** ayrı bir amendment ile eklenir; ADR-054 gereği her görünüm bekçi beyaz listesinden geçer. Bu ADR görünüm **yazmaz**.
-7. **Katalog bekçisi:** `ops_readonly`, `CATALOG_GUARD_ROLES`'a eklenir; RLS'siz her tablo için yetki kümesi birebir sabitlenir, `public` CREATE = yok, `SECURITY DEFINER` fonksiyonlarda EXECUTE yok (ADR-054 K2/K4). Böylece rol sessizce genişleyemez; prod sürüklenmesi M6 ile görünür.
-8. **Bağlantı:** parola yerine **yerel soket + peer** ve kullanıcı eşlemesi: işletim sistemi kullanıcısı `ops` → DB rolü `ops_readonly` (`pg_ident.conf` eşlemesi + `pg_hba.conf`'ta genel satırlardan **önce** `local pos_prod ops_readonly peer map=…`). Yeni DB parolası doğmaz, komut satırına sır düşmez. Mevcut `pg_hba.conf` içeriği **doğrulanmadı** — gece penceresinde ilk iş okunur.
-9. (S5'e bağlı) Rolün sorguları PostgreSQL log'una yazılır (`log_statement = 'all'` yalnız bu rol için; süper kullanıcı ister). Madde 3 sayesinde sorgu metninde telefon/adres bulunamaz.
+7. **Katalog bekçisi (CI):** `ops_readonly`, `CATALOG_GUARD_ROLES`'a eklenir; RLS'siz her tablo için yetki kümesi birebir sabitlenir, `public` CREATE = yok, `SECURITY DEFINER` fonksiyonlarda EXECUTE yok (ADR-054 K2/K4). Bu yalnız **taze CI veritabanını** korur: migration'ın verdiği yetki kümesi sessizce genişleyemez.
+8. **Canlı izleme (M6 genişletmesi) — CI bekçisi canlıyı GÖRMEZ.** Kodda tespit: M6 her havuzu **kendi** `current_user`'ıyla okur (`apps/api/src/config/catalogStartupCheck.ts:84-85`: `readRole` → `readSnapshot(pool.db, [role])`) ve `apps/api/src/index.ts:225-227` yalnız `app` ve `cron` havuzlarını verir; `CATALOG_GUARD_ROLES` canlıda okunmaz. Yani `ops_readonly`'ye elle verilmiş fazladan bir yetki bugünkü M6 ile **görünmez**. Bu yüzden PR-1, M6'ya ayrı bir **"dış rol" kontrolü** ekler: API'nin `app` havuzu, `ops_readonly` için yetkileri **rol adıyla** okur (`has_table_privilege` / `has_column_privilege` / `has_function_privilege` başka rol adıyla sorgulanabilir; mevcut `readCatalogSnapshot` zaten `r.role` parametresiyle çalışır, `packages/db/src/catalog-snapshot.ts:77`). Kontrol edilenler, **pozitif beyaz liste** ile: (i) hiçbir tabloda INSERT/UPDATE/DELETE/TRUNCATE yok; (ii) SELECT yalnız beyaz listedeki kolonlarda (madde 3'teki kolonlar → hiç yok); (iii) SECURITY DEFINER fonksiyonlarda EXECUTE yok; (iv) `pg_roles`: NOSUPERUSER, NOBYPASSRLS, NOCREATEROLE, `app_admin` (ve başka hiçbir rol) üyeliği yok. Davranış M6 ile aynı: yalnız alarm (tek `logger.error` + Sentry), süreç çıkmaz. Canlıda rol **yoksa** da alarm (fail-closed; rol migration'la gelir, yokluğu sürüklenmedir). **Negatif test:** entegrasyon testi `ops_readonly`'ye yasak bir kolonda SELECT (ve ayrı vakada bir tabloda INSERT) verir → kontrol ihlali raporlamalı; yetki geri alınınca temiz.
+9. **Bağlantı:** parola yerine **yerel soket + peer** ve kullanıcı eşlemesi: işletim sistemi kullanıcısı `ops` → DB rolü `ops_readonly` (`pg_ident.conf` eşlemesi + `pg_hba.conf`'ta genel satırlardan **önce** `local pos_prod ops_readonly peer map=…`). Yeni DB parolası doğmaz, komut satırına sır düşmez. Mevcut `pg_hba.conf` içeriği **doğrulanmadı** — gece penceresinde ilk iş okunur.
+10. (S5'e bağlı) Rolün sorguları PostgreSQL log'una yazılır (`log_statement = 'all'` yalnız bu rol için; süper kullanıcı ister). Madde 3 sayesinde sorgu metninde telefon/adres bulunamaz.
 
 #### K2 — Root olmayan ssh kullanıcısı `ops`
 
@@ -55,13 +56,13 @@ Kod/belge kaynakları depodan doğrulandı (2026-12-05); "Kullanıcı gözlemi" 
 
 #### K5 — Uygulama sırası (restoran kapalıyken, 03:00–06:00 penceresi, ADR-050 S1)
 
-Ön koşul: K1 migration'ı + bekçi PR'ı normal `pos-release deploy` ile canlıda (rol NOLOGIN, zararsız) · K4 PR'ı hazır · yedek `Result=success`.
+Ön koşul: K1 migration'ı + bekçi + M6 dış rol kontrolü (PR-1) normal `pos-release deploy` ile canlıda (rol NOLOGIN, zararsız; yayının API yeniden başlatması M6'yı koşturur → `out.log`'da `ops_readonly` için ihlal alarmı **yok**) · K4 PR'ı hazır · yedek `Result=success`.
 
 | # | Adım | Doğrulama | Geri alma |
 |---|---|---|---|
 | 0 | Root ile **iki** oturum aç; A hiç kapanmaz (kilitlenme sigortası) | A ve B açık | — |
-| 1 | `pg_hba.conf` + `pg_ident.conf` yedeği → peer satırı → `ALTER ROLE ops_readonly LOGIN` + K1.4 ayarları → PostgreSQL **reload** (restart değil) | `ops` olarak `SELECT current_user` = `ops_readonly`; `INSERT` → 42501; `password_hash` SELECT → 42501; GUC'suz `orders` = 0 satır, GUC'lu > 0 | `.bak`'ları geri koy + reload; `ALTER ROLE ops_readonly NOLOGIN` |
-| 2 | `ops` kullanıcısı + yeni anahtar + `restrict` | B'den `ssh ops@…` girer; sır dosyaları okunamaz (K2.2) | `userdel -r ops` |
+| 1 | İşletim sistemi kullanıcısı `ops` + yeni anahtar + `restrict` (peer doğrulaması bu kullanıcıya dayandığı için **önce** o) | B'den `ssh ops@…` girer; sır dosyaları okunamaz (K2.2) | `userdel -r ops` (adım 2 yapıldıysa önce onu geri al) |
+| 2 | `pg_hba.conf` + `pg_ident.conf` yedeği → peer satırı → `ALTER ROLE ops_readonly LOGIN` + K1.4 ayarları → PostgreSQL **reload** (restart değil) | adım 1'deki `ops` oturumundan: `SELECT current_user` = `ops_readonly`; `INSERT` → 42501; `password_hash` SELECT → 42501; GUC'suz `orders` = 0 satır, GUC'lu > 0 | `.bak`'ları geri koy + reload; `ALTER ROLE ops_readonly NOLOGIN` |
 | 3 | Sarmalayıcı + `/etc/sudoers.d/pos-ops`: önce geçici dosyada `visudo -cf`, sonra yerine koy, sonra `visudo -c` | her alt komut çalışır; listede olmayan komut/argüman reddedilir; `sudo -l` yalnız sarmalayıcıyı gösterir | dosyayı sil (`visudo -c` ile teyit) |
 | 4 | Claude kurallarını çevir (K4 PR'ı birleşir, yerel izin dosyası güncellenir) | bir teşhis turu yalnız `ops` ile tamamlanır | PR'ı geri al |
 | 5 | **En son:** ürün sahibinin yeni parola korumalı root anahtarını `authorized_keys`'e ekle → B'den dene → eski `restoran_pos_ed25519` satırını kaldır. `sshd_config` değiştirilecekse (gerekmeyebilir) `sshd -t` + reload, A açıkken | yeni anahtarla root girişi B'den çalışır; eski anahtar reddedilir | `authorized_keys.bak`'ı geri koy (A oturumundan); en kötü durumda Hetzner Cloud konsolu |
@@ -86,7 +87,8 @@ Eski anahtar dosyası geliştirme makinesinde imha edilir. Her adım bağımsız
 
 - (+) Claude'un günlük teşhisi **sunucu tarafında** salt-okur: yanlış onaylanmış bir komut veri silemez, servisi durduramaz, sır okuyamaz.
 - (+) Parola özetleri, belirteçler ve müşteri kişisel verisi teşhis yolunda hiç görünmez → model bağlamına girmez (KVKK).
-- (+) Rol migration + katalog bekçisiyle tanımlı: sessizce genişleyemez, yedekten dönüşte aynen gelir.
+- (+) Rol migration + katalog bekçisiyle tanımlı: sessizce genişleyemez, yedekten dönüşte aynen gelir; canlıda elle verilen fazladan yetki M6 dış rol kontrolüyle alarm üretir.
+- (−) M6 yalnız API açılışında koşar: canlıdaki yetki kayması bir sonraki yayın/yeniden başlatmada görünür, anında değil.
 - (+) Yazma işleri görünür hâle gelir (kırık cam kaydı).
 - (−) Teşhis biraz zahmetli: her kiracı sorgusunda GUC set etmek; kişisel veriye bağlı bir hata (ör. müşteri kaydı) kırık cam ister.
 - (−) Yeni anahtar yönetilir; ürün sahibi kırık cam anahtarının parolasını taşır ve her yayında onu açar.
@@ -99,14 +101,14 @@ Eski anahtar dosyası geliştirme makinesinde imha edilir. Her adım bağımsız
 - **S2 — Sizin acil durum (root) yolunuz ne olsun?** Öneri: yeni, **parolalı** bir root anahtarı + yedek olarak Hetzner'in web konsolu. Alternatif: fiziksel güvenlik anahtarı (dokunmadan çalışmaz) — varsa en güçlüsü. *Neden önemli:* Claude sizin bilgisayarınızda, sizin kullanıcınızla çalışıyor; parolasız bir anahtar `~/.ssh`'de durdukça Claude da onu kullanabilir — sınır yine yalnız onay sorusu olur.
 - **S3 — Yayınları kim yapsın?** Öneri: Claude yapmaya devam etsin ama yalnız sizin açtığınız süreli kırık cam penceresinde (anahtarı siz açarsınız, süre dolunca kapanır). *Doğrulanmamış:* Windows'un yerleşik ssh-agent'ında süreli yükleme (`ssh-add -t`) çalışıyor mu — uygulama PR'ında denenir.
 - **S4 — Müşteri adı/telefonu/adresi teşhiste hiç görünmesin mi?** Öneri: evet, hiç; gerekirse kırık cam.
-- **S5 — Claude'un yaptığı her okuma sorgusu sunucuda kayda geçsin mi?** Öneri: evet (K1.9).
+- **S5 — Claude'un yaptığı her okuma sorgusu sunucuda kayda geçsin mi?** Öneri: evet (K1.10).
 - **S6 — Hangi gece?** Öneri: 4 Ocak 2027 rotasyon gecesinden **ayrı** bir gece (bir gecede tek büyük değişiklik); rotasyon gecesi yeni düzenle yapılır.
 
 ### Uygulama planı (onaydan sonra)
 
 | PR | İçerik | Kapı |
 |---|---|---|
-| PR-1 | Migration (rol NOLOGIN + kolon GRANT'leri) + bekçiye rol + testler (`app_tenant` emsali: yazma 42501, yasak kolon 42501, GUC'suz 0 satır) | `db-migration-guard` · `security-reviewer` |
+| PR-1 | Migration (rol NOLOGIN + kolon GRANT'leri) + bekçiye rol + M6 dış rol kontrolü (K1.8) + testler (`app_tenant` emsali: yazma 42501, yasak kolon 42501, GUC'suz 0 satır; M6 negatif testi: fazladan yetki → ihlal) | `db-migration-guard` · `security-reviewer` |
 | PR-2 | `prod-db-guard.cjs` işaretleri + testler · izin kuralı temizliği · `pos-ops-read` sarmalayıcısı (depoda, `pos-release` gibi kurulur) + kabuk-kaçışı testleri | `security-reviewer` |
 | PR-3 | Belgeler (K6) | ana context |
 | Gece | K5 tablosu, [USER] onayı ve Claude'un otomatik olmayan kipi ile | ürün sahibi |
