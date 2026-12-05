@@ -78,8 +78,8 @@ jobs:
           fi
           echo "Audit INSERT guard: OK"
 
-      - name: Prod-DB guard hook tests
-        run: node --test .claude/hooks/prod-db-guard.test.cjs
+      - name: Claude tooling tests (prod-DB guard, usage report)
+        run: node --test .claude/hooks/prod-db-guard.test.cjs .claude/tools/usage-report.test.cjs
 
       - name: i18n hardcoded-TR guard
         # CLAUDE.md Core Directive #4 — kullanıcıya görünen metin i18n-key'den
