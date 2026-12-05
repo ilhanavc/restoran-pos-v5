@@ -1,0 +1,119 @@
+name: Security Scan
+
+# SEC-15 (gitleaks) + D8 (osv-scanner) — 2026-12-04 denetimi.
+# Bu kontroller BİLGİ amaçlıdır: dal korumasında zorunlu (required) yapılmaz.
+# Kaynak kod dışarı gönderilmez: gitleaks tamamen koşucuda çalışır; osv-scanner
+# osv.dev'e yalnız paket adı/sürümü sorar, sonuçlar GitHub code scanning'e yazılır.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * 1' # Pazartesi 03:17 UTC (06:17 TR)
+  workflow_dispatch:
+
+# ci.yml `group: ${{ github.ref }}` kullanıyor; önek olmazsa bu iş onu iptal ederdi.
+concurrency:
+  group: security-scan-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    env:
+      # gitleaks-action yerine resmî CLI: sabit sürüm + checksum, lisans anahtarı yok.
+      # Dependabot bu sürümü izlemez; yükseltirken iki değeri birlikte değiştir.
+      GITLEAKS_VERSION: '8.30.1'
+      GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (checksum verified)
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" gitleaks
+
+      # PR: yalnız PR'ın commit'leri. main push: yalnız itilen aralık.
+      # Haftalık schedule ve elle çalıştırma: tüm geçmiş.
+      - name: Scan for secrets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          range=''
+          case "$EVENT_NAME" in
+            pull_request)
+              range="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+              ;;
+            push)
+              # Önceki uç bulunamıyorsa (ilk itme, force-push) tüm geçmişe düş.
+              if git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
+                range="${PUSH_BEFORE_SHA}..${PUSH_AFTER_SHA}"
+              fi
+              ;;
+          esac
+
+          args=(git . --redact=100 --no-banner
+            --report-format json --report-path "$RUNNER_TEMP/gitleaks.json")
+          if [ -n "$range" ]; then
+            # Geçersiz aralık sessizce "0 commit, temiz" olmasın.
+            echo "Taranan aralık: ${range} ($(git rev-list --count "$range") commit)"
+            args+=(--log-opts="$range")
+          else
+            echo "Taranan aralık: tüm geçmiş ($(git rev-list --count --all) commit)"
+          fi
+
+          status=0
+          "$RUNNER_TEMP/gitleaks" "${args[@]}" || status=$?
+
+          # Depo herkese açık, loglar da öyle: yalnız kural/dosya/satır/commit yazılır.
+          if [ -s "$RUNNER_TEMP/gitleaks.json" ]; then
+            jq -r '.[] | "\(.RuleID)  \(.File):\(.StartLine)  \(.Commit[0:12])"' \
+              "$RUNNER_TEMP/gitleaks.json"
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::error::gitleaks bulgu ya da hata bildirdi. Gerçek bir sırsa DEĞERİ HİÇBİR YERE yazma, rotasyon yap; test sabitiyse .gitleaks.toml'a dar bir istisna ekle."
+          fi
+          exit "$status"
+
+  # PR'da yalnız PR'ın GETİRDİĞİ yeni açıklar kırmızı verir (hedef dalla karşılaştırır).
+  osv-pr:
+    if: github.event_name == 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write # SARIF → Security > Code scanning
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.7.1
+    with:
+      scan-args: |-
+        --lockfile=./pnpm-lock.yaml
+
+  # Tam tarama. main push yalnız raporlar (mevcut açıklar her birleştirmeyi
+  # kırmızıya boyamasın); haftalık ve elle koşu açık varsa kırmızı verir.
+  osv-full:
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.7.1
+    with:
+      scan-args: |-
+        --lockfile=./pnpm-lock.yaml
+      fail-on-vuln: ${{ github.event_name != 'push' }}
