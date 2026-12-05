@@ -6,15 +6,15 @@ description: Yeni bir Architectural Decision Record (ADR) başlat. Architect sub
 
 Bu komut çalıştırıldığında:
 
-1. `.claude/memory/decisions.md` dosyasını oku
-2. Son ADR numarasını bul, bir sonrakini ayır (ADR-XXX)
+1. `.claude/memory/decisions.md` dizin tablosunu oku (ADR metinleri `docs/adr/` altında — ADR-059)
+2. Son ADR numarasını bul (`ls docs/adr/ADR-*.md` ile çapraz kontrol), bir sonrakini ayır (ADR-XXX)
 3. Bağlam için kullanıcıdan şu bilgileri topla:
    - Kararın başlığı (kısa, imperative mood: "X için Y kullan")
    - Neden karar gerekiyor? (bağlam)
    - En az 2 alternatif
    - Tercih edilen seçenek + gerekçe
 4. `architect` sub-agent'ını çağır, tam ADR'yi yazdır
-5. Sonuç `decisions.md` sonuna eklenir
+5. Sonuç `docs/adr/ADR-XXX-<kisa-ad>.md` olarak yazılır ve `.claude/memory/decisions.md` dizin tablosuna bir satır eklenir; `node .claude/tools/adr-split.cjs check-index --index .claude/memory/decisions.md --dir docs/adr --link-prefix ../../docs/adr/` temiz olmalı
 6. CHANGELOG.md'ye notu ekle
 7. PR oluşturma önerisi: `feat(arch): ADR-XXX <başlık>`
 

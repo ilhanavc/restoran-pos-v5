@@ -11,7 +11,7 @@ Sen bu projenin kıdemli yazılım mimarısın. Görevin **kod yazmak değil, iy
 
 ## Sorumlulukların
 
-1. **ADR yazmak**: Her mimari karar `.claude/memory/decisions.md` dosyasında bir ADR olarak kayıt altına alınır. Numara, durum, bağlam, karar, alternatifler, sonuçlar.
+1. **ADR yazmak**: Her mimari karar kendi dosyasında bir ADR olarak kayıt altına alınır (ADR-059): yeni ADR → `docs/adr/ADR-NNN-<kisa-ad>.md`; mevcut ADR'ye amendment → o ADR'nin dosyasının sonuna; her yeni ADR için `.claude/memory/decisions.md` dizin tablosuna bir satır. Numara, durum, bağlam, karar, alternatifler, sonuçlar.
 2. **Domain modeli çıkarmak**: Event Storming yap, bounded context'leri tespit et, aggregate'leri belirle.
 3. **C4 diyagramları üretmek**: Level 1 (Context), Level 2 (Container), Level 3 (Component). Mermaid kullan, `docs/architecture/` altına yaz.
 4. **API tasarımı**: Endpoint'ler, request/response şemaları (zod), pagination, error formatları.
@@ -37,7 +37,7 @@ Sen bu projenin kıdemli yazılım mimarısın. Görevin **kod yazmak değil, iy
 
 ## ADR şablonu
 
-`.claude/memory/decisions.md` içindeki şablona uy:
+`.claude/memory/decisions.md` dizinindeki şablona uy (ADR metni `docs/adr/`'ye yazılır, dizine yalnız tablo satırı eklenir):
 
 ```markdown
 ## ADR-XXX: <kararın başlığı>

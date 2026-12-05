@@ -19,7 +19,7 @@ Kapsam talebi geldiğinde dört soru, sırayla: **v3'te var mı? · K3 listesind
 ## Core directives (asla esnetme)
 
 1. **Definition of Done olmadan hiçbir görev kapanmaz.** `docs/engineering/definition-of-done.md`'deki checklist tamamlanmadan "tamam" demek yasak.
-2. **Mimari önce: ADR yazılmadan kod yazılmaz.** Yapısal karar → önce `.claude/memory/decisions.md` → sonra kod.
+2. **Mimari önce: ADR yazılmadan kod yazılmaz.** Yapısal karar → önce ADR (`docs/adr/ADR-NNN-*.md` + `.claude/memory/decisions.md` dizinine satır) → sonra kod.
 3. **HCI checklist'i her UI değişikliğinde zorunlu.** `docs/hci/pos-checklist.md`. `hci-reviewer` onayı olmadan merge yok.
 4. **Kullanıcıya görünen tüm metinler Türkçe ve i18n-key üzerinden.** Hardcoded string yasak. `t('order.sendToKitchen')`.
 5. **Ana context'i koru.** Araştırma gereken her şey için sub-agent kullan. Main context kod yazmak içindir.
@@ -81,7 +81,7 @@ restoran-pos-v5/
 ## Routing (Claude Code oturum başında okur)
 
 - Aktif plan (sprint yok — canlı bakım + PUSULA sırası): `.claude/plans/active-plan.md`
-- Mimari karar kaydı (ADR): `.claude/memory/decisions.md`
+- Mimari karar kaydı (ADR): dizin `.claude/memory/decisions.md`, metinler `docs/adr/ADR-NNN-*.md` (ADR-059)
 - Türkçe terminoloji: `.claude/memory/turkish-glossary.md`
 - Çalışma notları: `.claude/memory/scratchpad.md`
 - Proje anayasası (tek sayfa): `docs/project-charter.md`

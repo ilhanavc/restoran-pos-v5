@@ -1,0 +1,607 @@
+{
+  "adr": "ADR-059",
+  "sourceSha256": "cbf96796c6e50712503ec67b654766d2fa2a0fe7429282e925b33d236fb81b56",
+  "sourceLength": 2934704,
+  "sectionCount": 99,
+  "numberCount": 55,
+  "preamble": {
+    "file": "_preamble.md",
+    "length": 1312
+  },
+  "sections": [
+    {
+      "num": "005",
+      "file": "ADR-005-claude-code-otomasyon-katmani-mcp-skill-agent-hook.md",
+      "offset": 0,
+      "length": 1699
+    },
+    {
+      "num": "003",
+      "file": "ADR-003-db-sema-ilkeleri.md",
+      "offset": 0,
+      "length": 249967
+    },
+    {
+      "num": "001",
+      "file": "ADR-001-monorepo-yapisi-paket-isimlendirme-ve-ci-deploy-pi.md",
+      "offset": 0,
+      "length": 22641
+    },
+    {
+      "num": "002",
+      "file": "ADR-002-auth-stratejisi-jwt-token-tasima-refresh-rotation.md",
+      "offset": 0,
+      "length": 122903
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 0,
+      "length": 85046
+    },
+    {
+      "num": "006",
+      "file": "ADR-006-api-error-taxonomy-error-envelope-contract.md",
+      "offset": 0,
+      "length": 36161
+    },
+    {
+      "num": "008",
+      "file": "ADR-008-get-orders-abac-ertelemesi-sprint-3-prerequisite.md",
+      "offset": 0,
+      "length": 10739
+    },
+    {
+      "num": "009",
+      "file": "ADR-009-salon-bolgeleri-areas-domain.md",
+      "offset": 0,
+      "length": 16554
+    },
+    {
+      "num": "010",
+      "file": "ADR-010-socket-io-realtime-strategy.md",
+      "offset": 0,
+      "length": 45184
+    },
+    {
+      "num": "011",
+      "file": "ADR-011-web-ui-tasarim-kurallari.md",
+      "offset": 0,
+      "length": 43334
+    },
+    {
+      "num": "012",
+      "file": "ADR-012-attribute-groups-domain-v3-paritesi.md",
+      "offset": 0,
+      "length": 13200
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 0,
+      "length": 12307
+    },
+    {
+      "num": "014",
+      "file": "ADR-014-odeme-akisi-quick-pay-split-idempotency.md",
+      "offset": 0,
+      "length": 39787
+    },
+    {
+      "num": "015",
+      "file": "ADR-015-anasayfa-rapor-endpoint-leri-dashboard-reporting-a.md",
+      "offset": 0,
+      "length": 109825
+    },
+    {
+      "num": "016",
+      "file": "ADR-016-caller-id-musteri-yonetimi-inbound-call-pipeline-c.md",
+      "offset": 0,
+      "length": 60792
+    },
+    {
+      "num": "017",
+      "file": "ADR-017-paket-takeaway-siparis-akisi.md",
+      "offset": 0,
+      "length": 29632
+    },
+    {
+      "num": "018",
+      "file": "ADR-018-siparis-ekrani-birlestirme-orderpage-unification-d.md",
+      "offset": 0,
+      "length": 9766
+    },
+    {
+      "num": "019",
+      "file": "ADR-019-e2e-smoke-suite-stratejisi-sprint-9.md",
+      "offset": 0,
+      "length": 13208
+    },
+    {
+      "num": "020",
+      "file": "ADR-020-kds-ui-kitchen-routing-phase-3-sprint-12.md",
+      "offset": 0,
+      "length": 8916
+    },
+    {
+      "num": "021",
+      "file": "ADR-021-rapor-csv-export-sprint-14.md",
+      "offset": 0,
+      "length": 8005
+    },
+    {
+      "num": "022",
+      "file": "ADR-022-print-agent-v5-1-backlog-roadmap.md",
+      "offset": 0,
+      "length": 13381
+    },
+    {
+      "num": "023",
+      "file": "ADR-023-otomatik-db-yedek-automated-postgresql-backup.md",
+      "offset": 0,
+      "length": 20338
+    },
+    {
+      "num": "024",
+      "file": "ADR-024-audit-coverage-gap-closure-comp-void-dine-in-close.md",
+      "offset": 0,
+      "length": 14489
+    },
+    {
+      "num": "025",
+      "file": "ADR-025-mobil-garson-uygulamasi-kickoff-android-first-clou.md",
+      "offset": 0,
+      "length": 17930
+    },
+    {
+      "num": "026",
+      "file": "ADR-026-mobil-garson-ui-tasarim-kurallari.md",
+      "offset": 0,
+      "length": 26812
+    },
+    {
+      "num": "027",
+      "file": "ADR-027-mobil-operasyonel-terminal-genislemesi-3-nokta-aks.md",
+      "offset": 0,
+      "length": 31174
+    },
+    {
+      "num": "028",
+      "file": "ADR-028-masayi-degistir-aktif-siparisi-bos-masaya-tasima.md",
+      "offset": 0,
+      "length": 21622
+    },
+    {
+      "num": "029",
+      "file": "ADR-029-adisyon-birlestir-dolu-masanin-adisyonunu-baska-do.md",
+      "offset": 0,
+      "length": 28945
+    },
+    {
+      "num": "031",
+      "file": "ADR-031-phase-5-pilot-go-live-adisyo-v5-gecisi-v3-musteri.md",
+      "offset": 0,
+      "length": 33499
+    },
+    {
+      "num": "032",
+      "file": "ADR-032-ikincil-yazici-yonlendirmesi-mutfak-kasa-fisi-is-t.md",
+      "offset": 0,
+      "length": 9017
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 85046,
+      "length": 15279
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 100325,
+      "length": 23272
+    },
+    {
+      "num": "033",
+      "file": "ADR-033-odeme-duzeltme-ayni-gun-odeme-void-masa-adisyon-re.md",
+      "offset": 0,
+      "length": 18478
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 123597,
+      "length": 27073
+    },
+    {
+      "num": "034",
+      "file": "ADR-034-rbac-permissions-matrisi-kaderi-tek-kaynak-yanilsa.md",
+      "offset": 0,
+      "length": 18006
+    },
+    {
+      "num": "010",
+      "file": "ADR-010-socket-io-realtime-strategy.md",
+      "offset": 45184,
+      "length": 17798
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 12307,
+      "length": 21877
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 150670,
+      "length": 29280
+    },
+    {
+      "num": "014",
+      "file": "ADR-014-odeme-akisi-quick-pay-split-idempotency.md",
+      "offset": 39787,
+      "length": 6292
+    },
+    {
+      "num": "031",
+      "file": "ADR-031-phase-5-pilot-go-live-adisyo-v5-gecisi-v3-musteri.md",
+      "offset": 33499,
+      "length": 9037
+    },
+    {
+      "num": "026",
+      "file": "ADR-026-mobil-garson-ui-tasarim-kurallari.md",
+      "offset": 26812,
+      "length": 6656
+    },
+    {
+      "num": "024",
+      "file": "ADR-024-audit-coverage-gap-closure-comp-void-dine-in-close.md",
+      "offset": 14489,
+      "length": 4946
+    },
+    {
+      "num": "026",
+      "file": "ADR-026-mobil-garson-ui-tasarim-kurallari.md",
+      "offset": 33468,
+      "length": 4712
+    },
+    {
+      "num": "026",
+      "file": "ADR-026-mobil-garson-ui-tasarim-kurallari.md",
+      "offset": 38180,
+      "length": 13617
+    },
+    {
+      "num": "026",
+      "file": "ADR-026-mobil-garson-ui-tasarim-kurallari.md",
+      "offset": 51797,
+      "length": 14826
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 179950,
+      "length": 19003
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 198953,
+      "length": 3047
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 202000,
+      "length": 20378
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 222378,
+      "length": 17746
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 240124,
+      "length": 14513
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 254637,
+      "length": 5184
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 259821,
+      "length": 8254
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 268075,
+      "length": 10579
+    },
+    {
+      "num": "004",
+      "file": "ADR-004-print-agent-mimarisi.md",
+      "offset": 278654,
+      "length": 18023
+    },
+    {
+      "num": "032",
+      "file": "ADR-032-ikincil-yazici-yonlendirmesi-mutfak-kasa-fisi-is-t.md",
+      "offset": 9017,
+      "length": 47437
+    },
+    {
+      "num": "027",
+      "file": "ADR-027-mobil-operasyonel-terminal-genislemesi-3-nokta-aks.md",
+      "offset": 31174,
+      "length": 28796
+    },
+    {
+      "num": "032",
+      "file": "ADR-032-ikincil-yazici-yonlendirmesi-mutfak-kasa-fisi-is-t.md",
+      "offset": 56454,
+      "length": 47372
+    },
+    {
+      "num": "032",
+      "file": "ADR-032-ikincil-yazici-yonlendirmesi-mutfak-kasa-fisi-is-t.md",
+      "offset": 103826,
+      "length": 33536
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 34184,
+      "length": 3526
+    },
+    {
+      "num": "012",
+      "file": "ADR-012-attribute-groups-domain-v3-paritesi.md",
+      "offset": 13200,
+      "length": 2266
+    },
+    {
+      "num": "014",
+      "file": "ADR-014-odeme-akisi-quick-pay-split-idempotency.md",
+      "offset": 46079,
+      "length": 3091
+    },
+    {
+      "num": "031",
+      "file": "ADR-031-phase-5-pilot-go-live-adisyo-v5-gecisi-v3-musteri.md",
+      "offset": 42536,
+      "length": 5413
+    },
+    {
+      "num": "032",
+      "file": "ADR-032-ikincil-yazici-yonlendirmesi-mutfak-kasa-fisi-is-t.md",
+      "offset": 137362,
+      "length": 2219
+    },
+    {
+      "num": "031",
+      "file": "ADR-031-phase-5-pilot-go-live-adisyo-v5-gecisi-v3-musteri.md",
+      "offset": 47949,
+      "length": 2483
+    },
+    {
+      "num": "031",
+      "file": "ADR-031-phase-5-pilot-go-live-adisyo-v5-gecisi-v3-musteri.md",
+      "offset": 50432,
+      "length": 23028
+    },
+    {
+      "num": "027",
+      "file": "ADR-027-mobil-operasyonel-terminal-genislemesi-3-nokta-aks.md",
+      "offset": 59970,
+      "length": 4946
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 37710,
+      "length": 8216
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 45926,
+      "length": 3850
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 49776,
+      "length": 17466
+    },
+    {
+      "num": "035",
+      "file": "ADR-035-urun-bazli-adisyon-tasima-tek-kalemi-baska-masanin.md",
+      "offset": 0,
+      "length": 28017
+    },
+    {
+      "num": "014",
+      "file": "ADR-014-odeme-akisi-quick-pay-split-idempotency.md",
+      "offset": 49170,
+      "length": 5802
+    },
+    {
+      "num": "026",
+      "file": "ADR-026-mobil-garson-ui-tasarim-kurallari.md",
+      "offset": 66623,
+      "length": 38971
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 67242,
+      "length": 22025
+    },
+    {
+      "num": "013",
+      "file": "ADR-013-siparis-alma-ui-mimarisi-phase-2-order-screen.md",
+      "offset": 89267,
+      "length": 13225
+    },
+    {
+      "num": "037",
+      "file": "ADR-037-denetim-gunlugu-ekrani-audit-log-ui-okuma-api-si-a.md",
+      "offset": 0,
+      "length": 32298
+    },
+    {
+      "num": "032",
+      "file": "ADR-032-ikincil-yazici-yonlendirmesi-mutfak-kasa-fisi-is-t.md",
+      "offset": 139581,
+      "length": 27774
+    },
+    {
+      "num": "038",
+      "file": "ADR-038-musteri-siparis-gecmisi-okuma-modeli-musteri-detay.md",
+      "offset": 0,
+      "length": 27734
+    },
+    {
+      "num": "039",
+      "file": "ADR-039-mobil-garson-uygulamasinda-paket-siparis-olusturma.md",
+      "offset": 0,
+      "length": 150747
+    },
+    {
+      "num": "026",
+      "file": "ADR-026-mobil-garson-ui-tasarim-kurallari.md",
+      "offset": 105594,
+      "length": 18111
+    },
+    {
+      "num": "040",
+      "file": "ADR-040-observability-sentry-eu-yedek-basari-alarmi-off-si.md",
+      "offset": 0,
+      "length": 5469
+    },
+    {
+      "num": "041",
+      "file": "ADR-041-tenant-izolasyon-stratejisi-defense-in-depth-uygul.md",
+      "offset": 0,
+      "length": 194018
+    },
+    {
+      "num": "042",
+      "file": "ADR-042-coklu-tenant-kimlik-ve-tenant-cozumu-v5-1-faz-1-mi.md",
+      "offset": 0,
+      "length": 44975
+    },
+    {
+      "num": "043",
+      "file": "ADR-043-izole-demo-test-tenant-v5-1-faz-2-prod-db-de-sirad.md",
+      "offset": 0,
+      "length": 30397
+    },
+    {
+      "num": "044",
+      "file": "ADR-044-v5-1-faz-3-ajan-tenant-cozumu-mim-7b-kayit-anahtar.md",
+      "offset": 0,
+      "length": 62318
+    },
+    {
+      "num": "045",
+      "file": "ADR-045-isletmeye-ozel-baski-yapilandirmasi-musteriye-gide.md",
+      "offset": 0,
+      "length": 82239
+    },
+    {
+      "num": "044",
+      "file": "ADR-044-v5-1-faz-3-ajan-tenant-cozumu-mim-7b-kayit-anahtar.md",
+      "offset": 62318,
+      "length": 4835
+    },
+    {
+      "num": "046",
+      "file": "ADR-046-urun-siniri-degisikligi-kendi-restoranim-2-3-islet.md",
+      "offset": 0,
+      "length": 23512
+    },
+    {
+      "num": "047",
+      "file": "ADR-047-bulut-tarafi-surumlu-yayin-tek-komutla-geri-alma-o.md",
+      "offset": 0,
+      "length": 34860
+    },
+    {
+      "num": "049",
+      "file": "ADR-049-riskli-sema-degisikliginin-geri-donus-yolu-veri-2.md",
+      "offset": 0,
+      "length": 24708
+    },
+    {
+      "num": "050",
+      "file": "ADR-050-guncelleme-kesintisi-ve-sir-anahtar-parola-rotasyo.md",
+      "offset": 0,
+      "length": 18848
+    },
+    {
+      "num": "051",
+      "file": "ADR-051-tek-sunucu-spof-u-ops-1-mim-4-once-olculmus-soguk.md",
+      "offset": 0,
+      "length": 25959
+    },
+    {
+      "num": "052",
+      "file": "ADR-052-caller-id-kopru-anahtarinin-musteri-tenant-basina.md",
+      "offset": 0,
+      "length": 29769
+    },
+    {
+      "num": "053",
+      "file": "ADR-053-abonelik-durumu-deneme-aktif-kilitli-her-istekte-z.md",
+      "offset": 0,
+      "length": 60745
+    },
+    {
+      "num": "054",
+      "file": "ADR-054-rls-siz-platform-tablolarinda-app-tenant-icin-en-a.md",
+      "offset": 0,
+      "length": 44963
+    },
+    {
+      "num": "055",
+      "file": "ADR-055-self-servis-isletme-kaydi-adr-046-k3-s1-iki-adimli.md",
+      "offset": 0,
+      "length": 44169
+    },
+    {
+      "num": "056",
+      "file": "ADR-056-e-posta-dogrulama-ve-islemsel-e-posta-altyapisi-ad.md",
+      "offset": 0,
+      "length": 44545
+    },
+    {
+      "num": "057",
+      "file": "ADR-057-kayitta-sozlesme-aydinlatma-metni-onayinin-kaydi-a.md",
+      "offset": 0,
+      "length": 27760
+    },
+    {
+      "num": "058",
+      "file": "ADR-058-node-22-node-24-gecisi-kademeli-gelistirme-ci-sunu.md",
+      "offset": 0,
+      "length": 17954
+    },
+    {
+      "num": "059",
+      "file": "ADR-059-proje-bellegi-ve-belge-mimarisi-adr-ler-dosya-basi.md",
+      "offset": 0,
+      "length": 8251
+    }
+  ]
+}
