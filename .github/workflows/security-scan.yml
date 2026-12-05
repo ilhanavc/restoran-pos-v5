@@ -73,10 +73,13 @@ jobs:
             --report-format json --report-path "$RUNNER_TEMP/gitleaks.json")
           if [ -n "$range" ]; then
             # Geçersiz aralık sessizce "0 commit, temiz" olmasın.
-            echo "Taranan aralık: ${range} ($(git rev-list --count "$range") commit)"
+            # Ayrı atama: `echo "$(...)"` içindeki hata `set -e`yi tetiklemez.
+            count="$(git rev-list --count "$range")"
+            echo "Taranan aralık: ${range} (${count} commit)"
             args+=(--log-opts="$range")
           else
-            echo "Taranan aralık: tüm geçmiş ($(git rev-list --count --all) commit)"
+            count="$(git rev-list --count --all)"
+            echo "Taranan aralık: tüm geçmiş (${count} commit)"
           fi
 
           status=0
