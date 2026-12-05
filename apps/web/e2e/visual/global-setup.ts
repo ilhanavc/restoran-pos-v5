@@ -81,17 +81,29 @@ async function createTakeawayOrder(): Promise<void> {
 async function pinTimestamps(anchorMs: number): Promise<void> {
   const pinned = new Date(anchorMs - ELAPSED_OFFSET_MS);
   const pool = new Pool({ connectionString: DATABASE_URL, max: 1 });
+  const client = await pool.connect();
   try {
-    await pool.query(
+    // `created_at` kolonları append-only tetikleyiciyle korunuyor (canlı
+    // denetim izi). Bu, her koşuda sıfırlanan TEST DB'si; tetikleyiciler yalnız
+    // bu işlem süresince (SET LOCAL) kapatılır. Seed'in guard'ı
+    // (NODE_ENV=production / lokal pos_dev) bu noktaya gelmeden fail-fast eder.
+    await client.query('BEGIN');
+    await client.query('SET LOCAL session_replication_role = replica');
+    await client.query(
       'UPDATE orders SET created_at = $1, updated_at = $1',
       [pinned],
     );
-    await pool.query(
+    await client.query(
       'UPDATE order_items SET created_at = $1, updated_at = $1',
       [pinned],
     );
-    await pool.query('UPDATE payments SET created_at = $1', [pinned]);
+    await client.query('UPDATE payments SET created_at = $1', [pinned]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
   } finally {
+    client.release();
     await pool.end();
   }
 }
