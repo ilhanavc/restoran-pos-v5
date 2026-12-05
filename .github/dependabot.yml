@@ -1,0 +1,38 @@
+# D8 — 2026-12-04 denetimi. YALNIZ güvenlik güncellemeleri.
+#
+# `open-pull-requests-limit: 0` sıradan sürüm güncellemesi PR'larını kapatır;
+# güvenlik güncellemesi PR'ları bu sınırdan etkilenmez.
+#
+# Güvenlik PR'larının gelmesi için depo ayarında "Dependabot alerts" ve
+# "Dependabot security updates" açık olmalıdır (Settings > Code security).
+# Bu dosya o ayarları AÇMAZ. PR'lar otomatik birleştirilmez.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm-security-minor-patch:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions-security:
+        applies-to: security-updates
+        patterns: ['*']

@@ -1,0 +1,58 @@
+# gitleaks ayarı — varsayılan kurallar aynen geçerli, aşağıda yalnız DAR istisnalar.
+#
+# Her istisna "yol VE değer" birlikte eşleşirse uygulanır (condition = "AND"):
+# aynı dosyaya yazılan başka bir değer ya da aynı değerin başka yoldaki kopyası
+# yine yakalanır. 2026-12-05 tam geçmiş taramasındaki 66 bulgunun tamamı
+# aşağıdaki test sabitleri ve örnek yer tutuculardır; gerçek sır çıkmadı.
+#
+# Yeni istisna eklerken: gerçek bir sır ASLA buraya yazılmaz — rotasyon yapılır.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "API entegrasyon testlerinin kendi açtığı kullanıcıların sabit parolaları (yalnız test veritabanı)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/api/src/__tests__/[A-Za-z0-9._-]+\.test\.ts$''']
+regexes = [
+  '''^waiter(2|B)?pass12345?$''',
+  '''^(yanlissifre123|yeni-sifre-12345|softref1234567|wrongpass1234|newpass1234567)$''',
+]
+
+[[allowlists]]
+description = "E-posta testlerindeki uydurma Brevo anahtarı ve belirteç (ardışık rakam/harf dizisi)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^apps/api/src/email/[a-z-]+\.test\.ts$''',
+  '''^apps/api/src/__tests__/email-brevo\.test\.ts$''',
+]
+regexes = [
+  '''^xkeysib-(TEST|INTEGRATION)-0123456789abcdef$''',
+  '''^AbCdEfGhIjKlMnOpQrStUv0123456789_-$''',
+]
+
+[[allowlists]]
+description = "E2E ortamının herkese açık sabit JWT test sırrı (CI ve yerel E2E; canlıda kullanılmaz)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^\.github/workflows/e2e\.yml$''',
+  '''^apps/web/e2e/README\.md$''',
+]
+regexes = ['''^e2e-test-secret-min-32-characters-long-xx$''']
+
+[[allowlists]]
+description = "Örnek ortam dosyasındaki doldurulacak yer tutucu"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/api/\.env\.example$''']
+regexes = ['''^replace-with-32-char-secret$''']
+
+[[allowlists]]
+description = "ADR bölme aracının testinde dosya adı, sır değil"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^\.claude/tools/adr-split\.test\.cjs$''']
+regexes = ['''^ADR-060-yeni\.md$''']
