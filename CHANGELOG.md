@@ -10,7 +10,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ### Eklendi — Claude Code kullanım raporu (D5, 2026-12-05)
 
-Geliştirme aracı; uygulama davranışı değişmez. `.claude/tools/usage-report.cjs` yerel oturum kayıtlarından oturum veya dal başına token, en büyük bağlam, effort, alt-ajan payı ve ekran görüntüsü sayısını çıkarır. Mesaj içeriği okunmaz. Elle tutulan kota kaydını (`~/.claude/usage-log/kota.csv`, depo dışı) oturumlarla eşleştirir; masaüstü uygulaması durum satırını çalıştırmadığı için kota yalnız kullanım halkasından okunabiliyor. Kılavuz: `docs/engineering/claude-usage-measurement.md`. 6 test `ci` job'unda koşuyor.
+Geliştirme aracı; uygulama davranışı değişmez. `.claude/tools/usage-report.cjs` yerel oturum kayıtlarından oturum veya dal başına token, en büyük bağlam, effort, alt-ajan payı ve ekran görüntüsü sayısını çıkarır. Mesaj içeriği okunmaz. Elle tutulan kota kaydını (`~/.claude/usage-log/kota.csv`, depo dışı) oturumlarla eşleştirir; masaüstü uygulaması durum satırını çalıştırmadığı için kota yalnız kullanım halkasından okunabiliyor. Kılavuz: `docs/engineering/claude-usage-measurement.md`. 9 test `ci` job'unda koşuyor.
 
 ### Düzeltildi — canlı DB koruma kancasının kapsamı genişletildi (SEC-11, 2026-12-04)
 

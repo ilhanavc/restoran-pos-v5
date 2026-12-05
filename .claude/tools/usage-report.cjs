@@ -116,23 +116,29 @@ function parseQuotaCsv(text) {
   return rows.sort((a, b) => a.ts - b.ts);
 }
 
-// Quota change across each session: first and last reading taken between 15 min before
-// it started and 30 min after it ended. `mixed` = another session overlapped in time, so
-// the change is not this session's alone. `sessionReset` = the 5-hour window reset inside.
+// Quota change across each session. The opening reading is the one nearest the session
+// start (at most 15 min before or during it), the closing reading the one nearest its end
+// (at most 30 min after or during it). `mixed` = another session overlapped the interval
+// between those two readings, so the change is not this session's alone. `sessionReset` =
+// the 5-hour window dropped between any two consecutive readings in that interval.
 function quotaDeltas(sessions, quota) {
   const out = {};
   for (const s of sessions) {
     if (!Number.isFinite(s.start)) continue;
-    const inWindow = quota.filter((q) => q.ts >= s.start - QUOTA_BEFORE_MS && q.ts <= s.end + QUOTA_AFTER_MS);
-    if (inWindow.length < 2) continue;
-    const first = inWindow[0];
-    const last = inWindow[inWindow.length - 1];
-    const sessionDelta = last.session - first.session;
+    const candidates = quota.filter((q) => q.ts >= s.start - QUOTA_BEFORE_MS && q.ts <= s.end + QUOTA_AFTER_MS);
+    if (candidates.length < 2) continue;
+    const nearest = (t) => candidates.reduce((best, q) => (Math.abs(q.ts - t) < Math.abs(best.ts - t) ? q : best));
+    const first = nearest(s.start);
+    const last = nearest(s.end);
+    if (last.ts <= first.ts) continue;
+    const span = candidates.filter((q) => q.ts >= first.ts && q.ts <= last.ts);
+    const from = Math.min(first.ts, s.start);
+    const to = Math.max(last.ts, s.end);
     out[s.key] = {
-      session: sessionDelta,
+      session: last.session - first.session,
       weekly: last.weekly - first.weekly,
-      sessionReset: sessionDelta < 0,
-      mixed: sessions.some((o) => o !== s && o.start <= s.end && o.end >= s.start),
+      sessionReset: span.some((q, i) => i > 0 && q.session < span[i - 1].session),
+      mixed: sessions.some((o) => o !== s && o.start <= to && o.end >= from),
     };
   }
   return out;

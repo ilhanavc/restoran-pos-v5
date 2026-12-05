@@ -104,3 +104,36 @@ test('parses quota csv and computes deltas, flagging overlap and resets', () => 
   assert.equal(d.s3.sessionReset, true);
   assert.equal(d.s3.mixed, false);
 });
+
+// PR #892 review (codex)
+const at = (iso) => Date.parse(iso);
+const session = (key, startIso, endIso) => ({ key, start: at(startIso), end: at(endIso) });
+const reading = (iso, sessionPct, weeklyPct = 50) => ({ ts: at(iso), event: '', session: sessionPct, weekly: weeklyPct, note: '' });
+
+test('uses the readings nearest each session boundary, not a later session closing reading', () => {
+  const a = session('A', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z');
+  const b = session('B', '2026-12-01T11:10:00Z', '2026-12-01T11:20:00Z');
+  const quota = [reading('2026-12-01T09:59:00Z', 10), reading('2026-12-01T11:01:00Z', 20), reading('2026-12-01T11:21:00Z', 40)];
+  const d = quotaDeltas([a, b], quota);
+  assert.equal(d.A.session, 10);
+  assert.equal(d.A.mixed, false);
+});
+
+test('flags as mixed when another session overlaps the reading interval', () => {
+  const a = session('A', '2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z');
+  const b = session('B', '2026-12-01T11:05:00Z', '2026-12-01T11:20:00Z');
+  // A's closing reading came late, after B had started
+  const quota = [reading('2026-12-01T09:59:00Z', 10), reading('2026-12-01T11:10:00Z', 30)];
+  const d = quotaDeltas([a, b], quota);
+  assert.equal(d.A.mixed, true);
+});
+
+test('detects a 5-hour reset between consecutive readings even when the net delta is positive', () => {
+  const a = session('A', '2026-12-01T10:00:00Z', '2026-12-01T16:00:00Z');
+  const quota = [
+    reading('2026-12-01T10:00:00Z', 10), reading('2026-12-01T12:00:00Z', 90),
+    reading('2026-12-01T14:00:00Z', 0), reading('2026-12-01T16:00:00Z', 20),
+  ];
+  const d = quotaDeltas([a], quota);
+  assert.equal(d.A.sessionReset, true);
+});
