@@ -21,7 +21,7 @@ Orantılar rehber, katı kural değil. Ama **domain layer %80+ unit coverage zor
 | Integration (API) | Vitest + Supertest + test PostgreSQL | Test container veya docker-compose |
 | E2E (web) | Playwright | Chromium (required check: `Playwright Smoke (Chromium)`) |
 | E2E (mobile) | _v5.1 — henüz kurulmadı_ | Aday: Detox/Maestro (iOS simulator + Android emulator). Mobil şu an yalnız Vitest unit/integration (5 test). DD TEST-2 — stack iddiası gerçekle hizalandı. |
-| Visual regression | _henüz kurulmadı_ | Aday: Playwright `toHaveScreenshot` (kritik ekranlar) |
+| Visual regression | Playwright `toHaveScreenshot` (Chromium, ayrı config) | 6 kritik web ekranı (giriş, salon, paket listesi, sipariş, hızlı ödeme, mutfak) — `apps/web/e2e/visual/`. Workflow `visual-regression.yml`, `apps/web/**` değişen PR'da koşar, **zorunlu kontrol değil**. Temel görüntüler yalnız Linux CI'da üretilir; güncelleme: `apps/web/e2e/visual/README.md` |
 | Load/stress | _henüz kurulmadı_ | Aday: k6 (Cloud API endpoint'leri) |
 
 ## Ne test edilir?
