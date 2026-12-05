@@ -1,0 +1,26 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": true,
+  "workspaces": {
+    ".": {
+      "entry": [".claude/hooks/*.cjs", ".claude/tools/*.cjs", "load/*.mjs"],
+      "project": [".claude/hooks/*.cjs", ".claude/tools/*.cjs", "load/*.mjs", "*.{js,cjs,mjs}"]
+    },
+    "apps/api": {
+      "entry": ["scripts/**/*.ts"],
+      "ignoreDependencies": ["pino-pretty"]
+    },
+    "apps/web": {
+      "entry": ["audit/*.test.mjs"]
+    },
+    "apps/mobile": {
+      "ignoreDependencies": ["@expo/ngrok"]
+    },
+    "apps/print-agent": {},
+    "packages/db": {
+      "entry": ["src/apply-down-cli.ts"]
+    },
+    "packages/shared-domain": {},
+    "packages/shared-types": {}
+  }
+}

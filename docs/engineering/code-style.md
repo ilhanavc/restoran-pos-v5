@@ -95,7 +95,10 @@ Formatlayıcı: `formatTRY(2475)` → `"24,75 ₺"`
 
 - Absolute path: `@/domain/order`, `@/ui/Button`
 - Relative path sadece aynı klasör içinde: `./helpers`
-- Circular dependency yasak (araçla zorlanmıyor — review'da bakılır)
+- Circular dependency yasak. `pnpm depcruise` (`.dependency-cruiser.cjs`) raporlar; mevcut 2 döngü giderilene kadar bu kural yalnız `warn` (yeni döngü de uyarı verir, düşürmez)
+- `apps/*` birbirini import etmez (ortak kod `packages/*` üzerinden) ve `packages/shared-domain` Express/React/React Native import etmez — `pnpm depcruise` bu iki kuralda `error` verir
+- Kullanılmayan kod/bağımlılık: `pnpm knip` (`knip.json`) yalnız rapor eder; bulgular sorulmadan silinmez (CLAUDE.md Core 7)
+- İki araç `.github/workflows/code-hygiene.yml` içinde koşar; zorunlu kontrol değildir
 
 ## Lint config
 
