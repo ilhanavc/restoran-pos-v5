@@ -13,11 +13,15 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",
-    "dev": "turbo run dev"
+    "dev": "turbo run dev",
+    "depcruise": "depcruise apps packages --config .dependency-cruiser.cjs",
+    "knip": "knip --no-exit-code"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "dependency-cruiser": "18.9.0",
     "eslint": "^9.18.0",
+    "knip": "6.48.0",
     "turbo": "^2.10.12",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.20.0"

@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — mimari bağımlılık kuralları ve kullanılmayan kod raporu (D8, 2026-12-05)
+
+Geliştirme süreci; uygulama kodu ve davranışı değişmez. `pnpm depcruise` (dependency-cruiser 18.9.0, MIT) üç yazılı kuralı denetliyor: `shared-domain` framework import etmez ve `apps/*` birbirini import etmez (mevcut ihlal 0 → `error`), döngüsel bağımlılık yok (mevcut 2 döngü → `warn`). `pnpm knip` (knip 6.48.0, ISC) kullanılmayan kod/bağımlılığı yalnız raporluyor; hiçbir şey silinmedi. Yeni `code-hygiene.yml` iş akışı ikisini PR ve `main`'de koşuyor; zorunlu kontrol değil, `ci.yml` değişmedi.
+
 ### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
 
 Geliştirme süreci; uygulama davranışı değişmez. CLAUDE.md'nin her oturumda zorla yüklediği beş belge (`@import`, ~26 KB) kalktı. Yerine CLAUDE.md'de kısa değişmezler listesi ve "hangi belge ne zaman okunur" bilgisi geldi. Klasöre özel kurallar `.claude/rules/` altında yalnız o klasöre dokunulunca yükleniyor: `db`, `api`, `print-agent`, `tests` (yeni), `ui` (+1 satır). Ölçüm, aynı koşulda önce → sonra: davranış senaryoları E1–E7 7/7 → 7/7, yeni oturumun başlangıç bağlamı ~97,3 bin → ~85,3 bin token. Senaryo geçme ölçütleri, testte beklenen cevap bulunmasın diye depo dışına taşındı.

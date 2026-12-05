@@ -1,0 +1,13 @@
+{
+  // Yalnız dependency-cruiser okur (derlemede kullanılmaz). shared-types'ın
+  // package.json'ı dist/'i gösterir; burada kaynağa eşlenir ki analiz build
+  // istemesin ve paketler arası döngü görünür kalsın.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@restoran-pos/shared-types": ["packages/shared-types/src/index.ts"]
+    }
+  },
+  "files": []
+}

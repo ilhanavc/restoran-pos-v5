@@ -1,0 +1,50 @@
+name: Code Hygiene
+
+# Zorunlu kontrol DEĞİL (dal koruması yalnız `ci` + `Playwright Smoke` ister).
+# depcruise: `error` kuralı ihlalinde iş kırmızı olur; `warn` düşürmez.
+# knip: yalnız rapor (`--no-exit-code`) — bulgu düşürmez, yalnız araç/config
+# hatası düşürür.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-hygiene-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-hygiene:
+    name: depcruise + knip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: pnpm/action-setup@v4
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Mimari bağımlılık kuralları (dependency-cruiser)
+        run: pnpm depcruise
+
+      - name: Kullanılmayan kod/bağımlılık raporu (knip, yalnız rapor)
+        # depcruise kırmızı olsa da rapor üretilsin.
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          pnpm --silent knip --no-progress | tee knip.txt
+          {
+            echo '### knip (yalnız rapor)'
+            echo '```'
+            cat knip.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
