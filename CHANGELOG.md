@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — varsayılan effort medium, kritik işte high (D2, 2026-12-05)
+
+Geliştirme süreci. Proje ayarı `effortLevel` `high` → `medium`. Ürün sahibinin elle açtığı oturumlar zaten 15 Kasım'dan beri medium çalışıyordu; ayar yalnız Claude'un başlattığı oturumlarda geçerliydi. CLAUDE.md "Nasıl çalışırız"a kural eklendi: migration/RLS, auth/ödeme/KVKK, canlı yayın/geri alma, mimari ADR ve zor hatada işe başlamadan `/effort high`. Anchor §2 "Şimdi" güncellendi; önceki hâli arşivde.
+
 ### Eklendi — migration'larda squawk taraması (D8, 2026-12-05)
 
 Geliştirme aracı; uygulama davranışı değişmez. `Migration Check` iş akışına `squawk` job'u eklendi: PR'da eklenen/değişen `packages/db/migrations/*.sql` dosyalarında tabloyu kilitleyen ya da riskli DDL'i arar (sabit sürüm 2.74.0, sha256 doğrulamalı ikili). **Uyarı modunda:** bulgu PR'ı düşürmez, satır uyarısı ve job özeti üretir; rapor üretilemezse job kırmızı olur. Ayar `.squawk.toml` (dışlanan iki kural gerekçeli: `require-statement-timeout`, `prefer-bigint-over-int`). Bilinen kör nokta: `DO $$ … $$` bloklarının içi taranmaz.
