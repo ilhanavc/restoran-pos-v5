@@ -66,3 +66,20 @@ Bayat başlık bloğu ve tüm önceki oturum kayıtları birebir `docs/archive/c
 <!-- ADR-059 ACCEPTED 2026-12-05 · PROPOSED (2026-12-05) — D6: decisions.md 3,1 MB/~23k satır, 98 `## ADR-` bölümü/54 numara (007·030·036·048 bölümsüz), kronolojik değil, amendment'lar ayrı bölüm (ADR-004 ×14). Anchor 617 KB/1.978 satır, §2 ~1.900 satır günlük. K1 docs/adr/ADR-NNN-<kisa-ad>.md birebir, göreli sıra · K2 decisions.md aynı yolda dizin, ADR yazan akış dosyaları güncellenir · K3 _manifest.json + böl/birleştir betiği + bayt bayt gidiş-dönüş + 102/99 sayım + bağlantı kontrolü · K4 anchor §2 kısa "Şimdi" (≤60-80 satır, sabit başlıklar), eski kayıtlar docs/archive/context-anchor-oturumlar.md, kapanış değiştir+arşivle · K5 tek PR, silme yok, ADR-005 örtük ek. Red: A bırak, B 130 referansı çevir, C amendment başına dosya, D docs/now.md. Ölçüm usage-report.cjs. -->
 
 
+
+### Amendment 1 (2026-12-05) — talimat katmanları (D7b, ürün sahibi onayı)
+
+**Bağlam:** Her yeni oturum ~97 bin token bağlamla açılıyordu. Bunun proje payında CLAUDE.md (9,9 KB) ve `@import` ile her oturumda zorla yüklenen beş belge (~26 KB) vardı: code-style, test-strategy, git-workflow, definition-of-done, hci/pos-checklist. Resmî doküman şunları söylüyor: `@import` maliyeti düşürmez, kısmi kapsamlı talimat yol-kuralına (`.claude/rules`, `paths:`) gider.
+
+**Karar:**
+- **K0 — her oturum:** CLAUDE.md değişmezleri tutar (kod, test, git, "bitti" öncesi DoD, UI'da HCI listesi). `@import` satırları ve "Compact davranışı" bölümü kalktı; ikincisi #894'ten beri `PreCompact` kancasında.
+- **K1 — dosyaya dokununca:** `.claude/rules/` → `db.md` (packages/db), `api.md` (apps/api), `print-agent.md` (print-agent + yazıcı domain), `tests.md` (test dosyaları), `ui.md` (web/mobil).
+- **K2 — ihtiyaçta:** Beş belge aynen yerinde; K0 ve K1 onların ne zaman okunacağını söyler.
+- Kritik hiçbir kural yalnız isteğe bağlı bir skill'e taşınmadı.
+
+**Kanıt (önce → sonra, aynı koşul: `start_session`, Opus 5.5, high, aynı önek):**
+- Davranış senaryoları E1–E7: **7/7 → 7/7**.
+- Yeni oturumun ilk adımındaki bağlam: **~97,3 bin → ~85,3 bin token**.
+- `db.md` kuralının eşleşen dosya okununca bağlama yüklendiği ayrı bir oturumda doğrulandı.
+
+**Sınır:** E3 her iki koşuda da depodaki senaryo belgesinden beklenen cevabı okudu (sızıntı). Bu yüzden geçme ölçütleri depo dışına taşındı: `~/.claude/usage-log/davranis-senaryolari-olcutler.md`.

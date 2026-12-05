@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
+
+Geliştirme süreci; uygulama davranışı değişmez. CLAUDE.md'nin her oturumda zorla yüklediği beş belge (`@import`, ~26 KB) kalktı. Yerine CLAUDE.md'de kısa değişmezler listesi ve "hangi belge ne zaman okunur" bilgisi geldi. Klasöre özel kurallar `.claude/rules/` altında yalnız o klasöre dokunulunca yükleniyor: `db`, `api`, `print-agent`, `tests` (yeni), `ui` (+1 satır). Ölçüm, aynı koşulda önce → sonra: davranış senaryoları E1–E7 7/7 → 7/7, yeni oturumun başlangıç bağlamı ~97,3 bin → ~85,3 bin token. Senaryo geçme ölçütleri, testte beklenen cevap bulunmasın diye depo dışına taşındı.
+
 ### Düzeltildi — Claude çalışma kuralları, kısım 1 (D7a, 2026-12-05)
 
 Geliştirme süreci; uygulama davranışı değişmez. Modele hiç ulaşmayan iki hatırlatma kancası düzeltildi: commit biçimi hatırlatması JSON `additionalContext` oldu, UI inceleme hatırlatması Stop'tan `gh pr create` anına taşındı (7 test). Özetlemede korunacakları söyleyen `PreCompact` kancası eklendi. CLAUDE.md'deki "araştırma için daima sub-agent" kuralı ölçüme göre düzeltildi (geniş tarama → sub-agent, dar okuma → ana oturum, yeni iş = yeni oturum). Eski kapanış protokolüne "geçersiz" bandı, ADR-005'e kanca envanteri amendment'ı, git imzalama bölümüne gerçek durum. Yeni: `docs/engineering/claude-behavior-scenarios.md` (E1–E8 davranış senaryoları).
