@@ -79,7 +79,7 @@ jobs:
           echo "Audit INSERT guard: OK"
 
       - name: Claude tooling tests (prod-DB guard, usage report, ADR split)
-        run: node --test .claude/hooks/prod-db-guard.test.cjs .claude/tools/usage-report.test.cjs .claude/tools/adr-split.test.cjs
+        run: node --test .claude/hooks/prod-db-guard.test.cjs .claude/hooks/reminder-hooks.test.cjs .claude/tools/usage-report.test.cjs .claude/tools/adr-split.test.cjs
 
       - name: ADR index consistency (ADR-059)
         run: node .claude/tools/adr-split.cjs check-index --index .claude/memory/decisions.md --dir docs/adr --link-prefix ../../docs/adr/

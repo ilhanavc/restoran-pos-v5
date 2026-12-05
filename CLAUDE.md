@@ -22,7 +22,7 @@ Kapsam talebi geldiğinde dört soru, sırayla: **v3'te var mı? · K3 listesind
 2. **Mimari önce: ADR yazılmadan kod yazılmaz.** Yapısal karar → önce ADR (`docs/adr/ADR-NNN-*.md` + `.claude/memory/decisions.md` dizinine satır) → sonra kod.
 3. **HCI checklist'i her UI değişikliğinde zorunlu.** `docs/hci/pos-checklist.md`. `hci-reviewer` onayı olmadan merge yok.
 4. **Kullanıcıya görünen tüm metinler Türkçe ve i18n-key üzerinden.** Hardcoded string yasak. `t('order.sendToKitchen')`.
-5. **Ana context'i koru.** Araştırma gereken her şey için sub-agent kullan. Main context kod yazmak içindir.
+5. **Ana context'i koru.** Geniş/gürültülü araştırma (çok dosya, web) ve bağımsız inceleme → sub-agent (kısa özet iste). 1–3 dosyalık okuma ve küçük işler → ana oturum (sub-agent soğuk başlar, bağlamı yeniden kurar). Yeni iş = yeni oturum: uzun oturum ölçülmüş en büyük maliyettir (`docs/engineering/claude-usage-measurement.md`).
 6. **Kapsam kilidi.** v3'te ve ADR-046 K3 listesinde olmayan yeni "güzel olur" özelliği gelirse: önce ADR ile gerekçelendir veya backlog'a at.
 7. **Cerrahi değişiklik.** Her değişen satır kullanıcının talebine doğrudan izlenebilir olmalı. Bitişik kodu "iyileştirme", ilgisiz refactor, stil düzeltmesi yasak. Kendi değişikliğinin ürettiği orphan (kullanılmayan import/fonksiyon) temizlenir; önceden var olan dead code sorulmadan silinmez — fark edilirse bildirilir.
 
@@ -72,7 +72,7 @@ restoran-pos-v5/
 ## Nasıl çalışırız
 
 - **Yeni feature**: `architect` sub-agent ADR yazar → `implementer` kod yazar → `qa-engineer` test yazar → `hci-reviewer` UI denetler → merge
-- **Araştırma**: daima sub-agent. "use a subagent to investigate X"
+- **Araştırma**: geniş tarama/web → Explore veya general-purpose sub-agent (kısa özet); dar okuma → ana oturum
 - **UI değişikliği**: `hci-reviewer` + `turkish-ux-reviewer` onayı zorunlu
 - **DB şema değişikliği**: `db-migration-guard` migration script'i yazmadan merge yok
 - **Auth/payment/PII dokunan değişiklik**: `security-reviewer` zorunlu

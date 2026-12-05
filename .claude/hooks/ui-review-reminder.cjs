@@ -1,46 +1,54 @@
 #!/usr/bin/env node
-// Stop hook reminder: if this turn touched apps/web or apps/mobile UI code,
-// nudge toward hci-reviewer / i18n-key-checker / turkish-ux-reviewer before
-// the PR is opened (CLAUDE.md: "hci-reviewer onayı olmadan merge yok").
-// Non-blocking — informational only, never stops the session.
-// Known gap: `git status --porcelain` collapses a brand-new untracked
-// directory into one line (no file extension to match) — a first file
-// created inside a not-yet-tracked subfolder won't trigger this reminder.
+// PreToolUse(Bash) reminder when a PR is opened (`gh pr create`) with web/mobile UI source
+// changes: the UI review gate (hci-reviewer + i18n-key-checker + turkish-ux-reviewer).
+// It used to be a Stop hook printing plain text, which never reached the model. Now it is
+// JSON additionalContext at PR time. Reminder only: every path ends in exit 0.
+// UI_REVIEW_CHANGED_FILES (newline-separated) overrides git, for tests.
 
 const { execSync } = require('node:child_process');
 
+const UI_FILE = /^apps\/(web|mobile)\/src\/.*\.(tsx|ts)$/;
+
 let raw = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('error', () => process.exit(0));
 process.stdin.on('data', (chunk) => { raw += chunk; });
 process.stdin.on('end', () => {
-  let input;
   try {
-    input = JSON.parse(raw || '{}');
+    const input = JSON.parse(raw || 'null');
+    const command = input && typeof input === 'object' ? input.tool_input?.command : undefined;
+    if (input?.tool_name === 'Bash' && typeof command === 'string' && /\bgh\s+pr\s+create\b/.test(command)) {
+      const touchesUi = changedFiles(input.cwd).some((f) => UI_FILE.test(f) && !/\.(test|spec)\./.test(f));
+      if (touchesUi) {
+        process.stdout.write(JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            additionalContext:
+              'Hatırlatma (CLAUDE.md "Nasıl çalışırız" + .claude/rules/ui.md): bu PR apps/web veya apps/mobile UI ' +
+              'kodu değiştiriyor. PR açmadan önce hci-reviewer + i18n-key-checker + turkish-ux-reviewer ' +
+              'incelemeleri alındı mı? Alınmadıysa önce onları çalıştır.',
+          },
+        }));
+      }
+    }
   } catch {
-    process.exit(0);
-  }
-
-  let changed = '';
-  try {
-    changed = execSync('git status --porcelain', {
-      cwd: input.cwd || process.cwd(),
-      encoding: 'utf8',
-    });
-  } catch {
-    process.exit(0);
-  }
-
-  const uiFilePattern = /^(apps\/(web|mobile)\/src\/.*\.(tsx|ts))$/;
-  const files = changed
-    .split('\n')
-    .map((l) => l.slice(3).trim().replace(/\\/g, '/'))
-    .filter(Boolean);
-  const touchesUi = files.some((f) => uiFilePattern.test(f) && !f.includes('.test.'));
-
-  if (touchesUi) {
-    process.stdout.write(
-      "> Hatırlatma: apps/web veya apps/mobile UI kodu değişti. PR açmadan önce hci-reviewer + " +
-      "i18n-key-checker + turkish-ux-reviewer sub-agent'ları çağrıldı mı?",
-    );
+    // reminder only — never block
   }
   process.exit(0);
 });
+
+function changedFiles(cwd) {
+  if (process.env.UI_REVIEW_CHANGED_FILES !== undefined) {
+    return process.env.UI_REVIEW_CHANGED_FILES.split('\n').map((f) => f.trim()).filter(Boolean);
+  }
+  const run = (cmd) => {
+    try {
+      return execSync(cmd, { cwd: cwd || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      return '';
+    }
+  };
+  const branch = run('git diff --name-only origin/main...HEAD');
+  const working = run('git status --porcelain').split('\n').map((l) => l.slice(3));
+  return [...branch.split('\n'), ...working].map((f) => f.trim().replace(/\\/g, '/')).filter(Boolean);
+}

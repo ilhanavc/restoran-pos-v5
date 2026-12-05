@@ -1,3 +1,5 @@
+> **GEÇERSİZ (2026-12-05).** Bu protokol v3 röportaj dönemine aittir (`modules.md`, "X/15 modül"). Güncel kapanış: **ADR-059 K4** — `docs/context-anchor.md` §2 "Şimdi" bloğunu yeniden yaz, önceki hâlini `docs/archive/context-anchor-oturumlar.md` başına ekle. Metin tarihsel kayıt olarak aşağıda bırakıldı.
+
 Session kapanış protokolü. Şu adımları sırayla yap, her birini ayrı başlıkla cevapla:
 1. modules.md güncelle. Bu session'da tamamlanan modül(ler)i A/B/C/D formatıyla yaz. Eksik kalan alt başlıklar varsa [TODO: ...] etiketiyle bırak, atlama. "Tamam" diyemiyorsan hangi soruların cevapsız kaldığını belirt.
 2. Scratchpad güncelle. Bu session'da çıkan yeni v3 sinyallerini numaralı liste olarak ekle (önceki sinyallerin numarasını bozma, devam et). Ortaya çıkan yeni ADR adayı / stratejik karar varsa ayrı başlık aç.
