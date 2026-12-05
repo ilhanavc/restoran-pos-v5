@@ -86,24 +86,16 @@ restoran-pos-v5/
 - Çalışma notları: `.claude/memory/scratchpad.md`
 - Proje anayasası (tek sayfa): `docs/project-charter.md`
 
-## Standartlar
+## Standartlar (değişmezler — ayrıntı ilgili belgede)
 
-@docs/engineering/code-style.md
-@docs/engineering/test-strategy.md
-@docs/engineering/git-workflow.md
-@docs/engineering/definition-of-done.md
-@docs/hci/pos-checklist.md
+Her oturumda geçerli olanlar burada; ayrıntılı belgeler zorla yüklenmez, aşağıda yazan anda okunur (ADR-059 Amd1). Klasöre özel kurallar `.claude/rules/` altında, o klasördeki bir dosyaya dokunulunca otomatik yüklenir (db, api, print-agent, testler, ui).
 
-## Compact davranışı
-
-Auto-compaction sırasında SIRF şunları koru:
-- Aktif görev planı ve Definition of Done durumu
-- Son 5 commit ve gerekçeleri
-- Çözülmemiş hata mesajları
-- Açık TODO'lar
-- Değiştirilmiş dosyaların tam listesi
-
-Terk et: başarılı exploration attempt'leri, cache'den okunan dosya içerikleri, geçici debug log'ları.
+- **Kod:** TypeScript strict, `any` yok; API/DB/dış servis sınırlarında zod. `console.log` yok → `pino`; müşteri adı, telefonu, adresi log'a yazılmaz. Ayrıntı: `docs/engineering/code-style.md`.
+- **Test:** domain katmanında TDD; `type:fix`'te önce hatayı yeniden üreten **kırmızı** test, sonra düzeltme. Ayrıntı: `docs/engineering/test-strategy.md`.
+- **Git:** ilk commit'ten önce dal; Conventional Commits; PR → squash-merge; merge yalnız head SHA'da `ci` + `Playwright Smoke (Chromium)` yeşilken (auto-merge kapalı, elle). Ayrıntı: `docs/engineering/git-workflow.md`.
+- **Bitti demeden önce** `docs/engineering/definition-of-done.md` oku (iş tipine göre bölümler) ya da `/phase-done` çalıştır.
+- **UI değişikliğinde** `docs/hci/pos-checklist.md` oku; `hci-reviewer` + `turkish-ux-reviewer` onayı (Core 3).
+- Özetleme (compaction) sırasında korunacaklar `PreCompact` kancasında (`.claude/settings.json`).
 
 ## v3 referans erişimi
 
