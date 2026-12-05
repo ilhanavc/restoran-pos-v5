@@ -8,9 +8,9 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Eklendi — ADR-060 canlı sunucu erişiminde en az yetki (SEC-12, Proposed, 2026-12-05)
+### Değişti — varsayılan effort medium, kritik işte high (D2, 2026-12-05)
 
-Yalnız karar kaydı; kod ve canlı sunucu değişmez. Claude/operasyon teşhisi bugün root ssh ve `sudo -u postgres psql` (süper kullanıcı) ile yapılıyor; korumalar yalnız istemci tarafında (onay sorusu + `prod-db-guard` kancası). Öneri: salt-okur DB rolü `ops_readonly` (kolon düzeyi SELECT, BYPASSRLS yok, parola özeti/belirteç/müşteri kişisel verisi kapsam dışı, peer ile bağlanır) + root olmayan ssh kullanıcısı `ops` (tek okuma sarmalayıcısına dar sudo); yayın, migration, sır rotasyonu ve veri düzeltme yalnız parolalı ayrı root anahtarıyla "kırık cam" yolundan, ürün sahibi onayıyla ve kayda geçerek. Uygulama üç PR + bir gece penceresi (adım adım geri alınabilir); ürün sahibine açık sorular S1–S6 ADR'de.
+Geliştirme süreci. Proje ayarı `effortLevel` `high` → `medium`. Ürün sahibinin elle açtığı oturumlar zaten 15 Kasım'dan beri medium çalışıyordu; ayar yalnız Claude'un başlattığı oturumlarda geçerliydi. CLAUDE.md "Nasıl çalışırız"a kural eklendi: migration/RLS, auth/ödeme/KVKK, canlı yayın/geri alma, mimari ADR ve zor hatada işe başlamadan `/effort high`. Anchor §2 "Şimdi" güncellendi; önceki hâli arşivde.
 
 ### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
 
@@ -19,6 +19,10 @@ Geliştirme süreci; uygulama davranışı değişmez. CLAUDE.md'nin her oturumd
 ### Düzeltildi — Claude çalışma kuralları, kısım 1 (D7a, 2026-12-05)
 
 Geliştirme süreci; uygulama davranışı değişmez. Modele hiç ulaşmayan iki hatırlatma kancası düzeltildi: commit biçimi hatırlatması JSON `additionalContext` oldu, UI inceleme hatırlatması Stop'tan `gh pr create` anına taşındı (7 test). Özetlemede korunacakları söyleyen `PreCompact` kancası eklendi. CLAUDE.md'deki "araştırma için daima sub-agent" kuralı ölçüme göre düzeltildi (geniş tarama → sub-agent, dar okuma → ana oturum, yeni iş = yeni oturum). Eski kapanış protokolüne "geçersiz" bandı, ADR-005'e kanca envanteri amendment'ı, git imzalama bölümüne gerçek durum. Yeni: `docs/engineering/claude-behavior-scenarios.md` (E1–E8 davranış senaryoları).
+
+### Eklendi — ADR-060 canlı sunucu erişiminde en az yetki (SEC-12, Proposed, 2026-12-05)
+
+Yalnız karar kaydı; kod ve canlı sunucu değişmez. Claude/operasyon teşhisi bugün root ssh ve `sudo -u postgres psql` (süper kullanıcı) ile yapılıyor; korumalar yalnız istemci tarafında (onay sorusu + `prod-db-guard` kancası). Öneri: salt-okur DB rolü `ops_readonly` (kolon düzeyi SELECT, BYPASSRLS yok, parola özeti/belirteç/müşteri kişisel verisi kapsam dışı, peer ile bağlanır) + root olmayan ssh kullanıcısı `ops` (tek okuma sarmalayıcısına dar sudo); yayın, migration, sır rotasyonu ve veri düzeltme yalnız parolalı ayrı root anahtarıyla "kırık cam" yolundan, ürün sahibi onayıyla ve kayda geçerek. Uygulama üç PR + bir gece penceresi (adım adım geri alınabilir); ürün sahibine açık sorular S1–S6 ADR'de.
 
 ### Değişti — proje belleği ve belge mimarisi (ADR-059, 2026-12-05)
 
