@@ -27,5 +27,13 @@ Aşağıdaki katmanı **CLAUDE.md anayasası altına** ekliyoruz:
 - CLAUDE.md → Core directives 1–7
 - docs/project-charter.md → MVP / v5.1 ayrımı
 
+### Amendment 1 (2026-12-05) — kanca envanteri gerçeğe göre
+
+Karar metnindeki kancalar zamanla değişti; ADR-005'in kararı (otomasyonu araç katmanına devretmek) aynen geçerli.
+- `PostToolUse(Edit|Write)` → `tsc --noEmit` kancası **#866'da (2026-12-01) kaldırıldı**; tip kontrolü CI'daki `ci` job'unda.
+- `prod-db-guard` (PreToolUse Bash) **#891'de** kapsamı genişletildi, 73 vakalık testle CI'da koşuyor.
+- Düz `echo` basan iki hatırlatma kancası modele hiç ulaşmıyordu (PreToolUse/Stop düz çıktısı modele gitmez): commit biçimi hatırlatması `commit-format-reminder.cjs` ile JSON `additionalContext` oldu; UI inceleme hatırlatması Stop'tan `gh pr create` anına taşındı. Yeni `PreCompact` kancası özetlemede korunacakları söyler. Testler: `.claude/hooks/reminder-hooks.test.cjs`.
+- ADR'lerin yeri ADR-059 ile `docs/adr/`'ye taşındı.
+
 ---
 

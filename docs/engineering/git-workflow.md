@@ -104,7 +104,8 @@ Her PR şu başlıkları içerir:
 
 ## Commit imzalama
 
-- GPG veya SSH ile commit'ler imzalanır (zorunlu, `commit.gpgsign = true`)
+- **Bugünkü gerçek (2026-12-05 ölçüldü):** yerel `commit.gpgsign` **kapalı**, dal commit'leri imzasız. `main`'e giren her commit GitHub squash-merge imzasını taşır (dal koruması + squash-merge). Önceki "zorunlu, `commit.gpgsign = true`" ifadesi uygulanmıyordu.
+- Yerel imzalamayı açmak (SSH anahtarıyla `gpg.format=ssh`) ayrı bir karar; açılırsa bu madde güncellenir.
 
 ## .gitattributes
 

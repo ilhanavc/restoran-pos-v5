@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — Claude çalışma kuralları, kısım 1 (D7a, 2026-12-05)
+
+Geliştirme süreci; uygulama davranışı değişmez. Modele hiç ulaşmayan iki hatırlatma kancası düzeltildi: commit biçimi hatırlatması JSON `additionalContext` oldu, UI inceleme hatırlatması Stop'tan `gh pr create` anına taşındı (7 test). Özetlemede korunacakları söyleyen `PreCompact` kancası eklendi. CLAUDE.md'deki "araştırma için daima sub-agent" kuralı ölçüme göre düzeltildi (geniş tarama → sub-agent, dar okuma → ana oturum, yeni iş = yeni oturum). Eski kapanış protokolüne "geçersiz" bandı, ADR-005'e kanca envanteri amendment'ı, git imzalama bölümüne gerçek durum. Yeni: `docs/engineering/claude-behavior-scenarios.md` (E1–E8 davranış senaryoları).
+
 ### Değişti — proje belleği ve belge mimarisi (ADR-059, 2026-12-05)
 
 Geliştirme belgeleri; uygulama davranışı değişmez. 3,1 MB'lık `.claude/memory/decisions.md` içindeki 99 ADR bölümü (55 numara) `docs/adr/ADR-NNN-<kisa-ad>.md` dosyalarına **birebir** taşındı; aynı numaranın amendment'ları tek dosyada özgün sırasıyla. `decisions.md` aynı yolda 25 KB'lık **dizin** oldu (mevcut referanslar çözülmeye devam eder). Kayıpsızlık kanıtı: `docs/adr/_manifest.json` + `node .claude/tools/adr-split.cjs verify` — birleştirilen dosyalar özgün dosyayla bayt bayt eşit. `docs/context-anchor.md` 617 KB → 13 KB: §2 kısa ve sabit başlıklı "Şimdi" bloğu; eski oturum kayıtları birebir `docs/archive/context-anchor-oturumlar.md`'de. ADR yazan ajan/komut/skill dosyaları, CLAUDE.md ve DoD yeni yolları gösteriyor. CI: `adr-split` testleri + dizin tutarlılık kontrolü.

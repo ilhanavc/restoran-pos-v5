@@ -18,7 +18,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Şu an: **D6 belge mimarisi** — [ADR-059](adr/ADR-059-proje-bellegi-ve-belge-mimarisi-adr-ler-dosya-basi.md) (Accepted 5 Ara). ADR'ler `docs/adr/`'ye taşındı, `.claude/memory/decisions.md` dizin oldu, bu dosyanın eski §2'si arşive gitti.
 
 ### Aktif dal / PR
-- `docs/adr-059-docs-architecture` (D6 PR'ı, ürün sahibi onayıyla birleşir).
+- `chore/claude-rules-d7a` (D7a PR'ı, ürün sahibi onayıyla birleşir). Sonra D7b: önce E1–E8 "önce" ölçümü, sonra CLAUDE.md sadeleştirme.
 
 ### Son test / CI
 - `main` = `e5a91de` (#892) — `ci` + `ci-node24` + Playwright yeşil.
@@ -29,7 +29,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **D4** — sır doğrulaması (canlıda salt-okur, değer göstermeden): JWT/köprü/e-posta/pepper/yazıcı kayıt anahtarları **sızmamış**. Yerel oturum kayıtlarında **geçerli 2 sır**: `PG_APP_PASSWORD` ve `PG_MIGRATOR_PASSWORD` (DB yalnız 127.0.0.1 dinliyor → 4 Oca rotasyonu yeterli).
 - **#891** (`98b6830`) — canlı DB koruma kancası 4/13 → tam kapsam + 73 vakalık CI testi; kanca hiçbir girdide çökmez.
 - **#892** (`e5a91de`) — D5 kullanım raporu `.claude/tools/usage-report.cjs` + elle kota kaydı `~/.claude/usage-log/kota.csv` (masaüstü uygulaması statusline çalıştırmıyor — iki oturumda denendi).
-- **D6** — ADR-059 + bölme (bu PR).
+- **#893** (`e5b291b`) — D6 / ADR-059: ADR'ler `docs/adr/`, `decisions.md` dizin, bu dosya 617 → 13 KB.
+- **D1 doğrulandı (5 Ara):** oturum kaydında ssh komutlarının izin kararı `rule:localSettings · once` — auto modda da soru çıkıyor.
+- **D7a** — çalışmayan iki kanca JSON'a çevrildi, `PreCompact` kancası, "daima alt-ajan" kuralı düzeltildi, bayat belgeler, davranış senaryoları (bu PR).
 
 ### Bekleyen (sırayla)
 1. **Gece yayını (restoran kapalıyken, prod-yazma kipi):** canlı `20261203T082234Z-4230c25` (mig 077). Bekleyen: mig **078** (onay tabloları) + **079** (kayıt şeması, `app_signup` rolü) + #884-#889 kodu. Prod `migrator` `rolcreaterole=t`. Yayın sonrası `\du app_signup` (NOLOGIN), M6 temiz.
@@ -39,18 +41,18 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Onaylanan kararlar
 - 2026-12-04 · D1 (yalnız yerel izin dosyası).
-- 2026-12-05 · D4 salt-okur doğrulama · D3'ün kanca kısmı (#891) · D5 ölçüm (#892) · D6 / ADR-059 Accepted.
+- 2026-12-05 · D4 salt-okur doğrulama · D3'ün kanca kısmı (#891) · D5 ölçüm (#892) · D6 / ADR-059 Accepted (#893) · D7a.
+- `pos-feature` skill'i hesap düzeyinde (claude.ai skill'leri) — kapatmak global karar, ürün sahibinde.
 - Diğer D paketleri **onaylanmadı**.
 
 ### Açık riskler
 - Kanca desen tabanlı (ikinci katman); canlıda Claude komutları hâlâ **root** ile çalışıyor (SEC-12 yok).
 - `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD` yerel kayıtlarda geçerli → **4 Oca 2027 rotasyonunda mutlaka**; rotasyon sonrası D4 karşılaştırması tekrar (`eşleşme yok` beklenir).
-- D1 `ask` kuralının masaüstünde gerçekten soru çıkardığı doğrulanmadı → yeni oturumda zararsız `ssh -V` ile dene.
 - Uzun oturum maliyeti: oturumların ortanca en büyük bağlamı ~790 bin token. **Yeni iş = yeni oturum** (OPT-02).
 - "Kullanımı alt-ajanlar yiyor" (S158 notu) **ölçümle çürüdü** → bellek `project_usage_measurement`.
 
 ### TEK sonraki adım
-- Bu PR (D6) birleşince **yeni oturum** aç; ilk iş: `ssh -V` ile D1 sorusunu doğrula, sonra Bekleyen madde 1 (gece yayını) ya da ürün sahibinin seçtiği D paketi.
+- D7a birleşince **yeni oturum** aç; Bekleyen madde 1 (gece yayını) ya da ürün sahibinin seçtiği D paketi (D7b için önce E1–E8 "önce" ölçümü).
 
 ### [USER] işleri
 - Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni · IP HMAC özetinin ispat yeterliliği · onay saklama süresi.
