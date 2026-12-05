@@ -11,55 +11,49 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-05 · Session 159 (2026-12-04 → 05) · Session 158 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-05 (öğleden sonra) · Session 159 (2026-12-04 → 05) · Session 158 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Claude Code çalışma sistemi denetimi** (4–5 Ara) → karar paketleri **D1–D12**. Ürün koduna dokunmayan geliştirme süreci işi.
-- Şu an: **D6 belge mimarisi** — [ADR-059](adr/ADR-059-proje-bellegi-ve-belge-mimarisi-adr-ler-dosya-basi.md) (Accepted 5 Ara). ADR'ler `docs/adr/`'ye taşındı, `.claude/memory/decisions.md` dizin oldu, bu dosyanın eski §2'si arşive gitti.
+- **Claude Code çalışma sistemi denetimi** (4–5 Ara) → karar paketleri **D1–D12**. Ürün koduna dokunmayan geliştirme süreci işi; büyük kısmı bitti.
+- Paralel oturumlarda açık işler: **gitleaks + osv-scanner + Dependabot** (SEC-15/D8) · **squawk** (D8) · **görsel regresyon** (D12) · **SEC-12 ADR taslağı** (salt-okur DB rolü + root olmayan ssh; yalnız karar kaydı) · **dependency-cruiser + knip** (D8, rapor modu). Her biri kendi dalında, kendi PR'ında; birleştirme ürün sahibi onayıyla.
 
 ### Aktif dal / PR
-- `chore/claude-rules-d7a` (D7a PR'ı, ürün sahibi onayıyla birleşir). Sonra D7b: önce E1–E8 "önce" ölçümü, sonra CLAUDE.md sadeleştirme.
+- `chore/effort-medium-d2` (D2) + yukarıdaki beş oturumun PR'ları. `CHANGELOG.md` başı her PR'da değişiyor → birleştirirken çakışma çözümü gerekebilir.
 
 ### Son test / CI
-- `main` = `e5a91de` (#892) — `ci` + `ci-node24` + Playwright yeşil.
-- D6: `adr-split verify` → 99 bölüm / 55 numara, özgün dosyayla bayt bayt **EŞİT** · `check-index` temiz · `node --test` (adr-split 6, usage-report 9, prod-db-guard 73) yeşil.
+- `main` = `8dafafa` (#895) — `ci` + `ci-node24` + Playwright yeşil. Araç testleri 95/95, ADR dizini temiz.
 
-### Tamamlanan (S159)
-- **D1** — canlıya sorgusuz kök/süper kullanıcı yetkisi veren 6 yerel izin kuralı silindi; `ssh/scp/sftp/rsync` ve `~/.ssh` okuma artık **sorar** (yalnız yerel `settings.local.json`, yedek `~/.claude/backups/settings.local.json.D1-oncesi-2026-12-04`).
-- **D4** — sır doğrulaması (canlıda salt-okur, değer göstermeden): JWT/köprü/e-posta/pepper/yazıcı kayıt anahtarları **sızmamış**. Yerel oturum kayıtlarında **geçerli 2 sır**: `PG_APP_PASSWORD` ve `PG_MIGRATOR_PASSWORD` (DB yalnız 127.0.0.1 dinliyor → 4 Oca rotasyonu yeterli).
-- **#891** (`98b6830`) — canlı DB koruma kancası 4/13 → tam kapsam + 73 vakalık CI testi; kanca hiçbir girdide çökmez.
-- **#892** (`e5a91de`) — D5 kullanım raporu `.claude/tools/usage-report.cjs` + elle kota kaydı `~/.claude/usage-log/kota.csv` (masaüstü uygulaması statusline çalıştırmıyor — iki oturumda denendi).
-- **#893** (`e5b291b`) — D6 / ADR-059: ADR'ler `docs/adr/`, `decisions.md` dizin, bu dosya 617 → 13 KB.
-- **D1 doğrulandı (5 Ara):** oturum kaydında ssh komutlarının izin kararı `rule:localSettings · once` — auto modda da soru çıkıyor.
-- **D7a** — çalışmayan iki kanca JSON'a çevrildi, `PreCompact` kancası, "daima alt-ajan" kuralı düzeltildi, bayat belgeler, davranış senaryoları (bu PR).
+### Tamamlanan (S159, 4–5 Ara)
+- **D1** — canlıya sorgusuz kök/süper kullanıcı yetkisi veren 6 yerel izin kuralı silindi; `ssh/scp/sftp/rsync` ve `~/.ssh` okuma artık **sorar**. Doğrulandı: oturum kaydında izin kararı `rule:localSettings · once`, auto modda da.
+- **D4** — sır doğrulaması (salt-okur, değer göstermeden): internetten kullanılabilir sırlar **sızmamış**. Yerel kayıtlarda **geçerli 2 sır**: `PG_APP_PASSWORD`, `PG_MIGRATOR_PASSWORD` (DB yalnız 127.0.0.1) → 4 Oca rotasyonunda.
+- **#891** koruma kancası tam kapsam + 73 test · **#892** kullanım raporu (`.claude/tools/usage-report.cjs`) · **#893** ADR-059: ADR'ler `docs/adr/`, bu dosya 617 → 13 KB · **#894** D7a: kancalar Claude'a ulaşıyor, `PreCompact`, E1–E8 senaryoları · **#895** D7b: CLAUDE.md `@import`'suz + `.claude/rules/` (db/api/print-agent/tests/ui); E1–E7 7/7 → 7/7, yeni oturum başlangıcı ~97 → ~85 bin token.
+- **D2** — varsayılan effort `medium`; kritik işte `/effort high` (CLAUDE.md "Nasıl çalışırız").
 
 ### Bekleyen (sırayla)
 1. **Gece yayını (restoran kapalıyken, prod-yazma kipi):** canlı `20261203T082234Z-4230c25` (mig 077). Bekleyen: mig **078** (onay tabloları) + **079** (kayıt şeması, `app_signup` rolü) + #884-#889 kodu. Prod `migrator` `rolcreaterole=t`. Yayın sonrası `\du app_signup` (NOLOGIN), M6 temiz.
 2. **ADR-055 PR-2 (API uçları) — önce 3 karar:** 401 `provider_auth` sonrası devre kesici mi · `owner.newSignup`'a kaydolanın e-postası (PII) · Brevo `List-Unsubscribe`. Sert koşullar S158 arşiv notunda.
 3. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027 gecesi, **4 Ocak sır rotasyonu gecesi DEĞİL**; önce PR-0 ölçümleri.
-4. **Denetim paketleri:** D2 effort kararı (öneri: medium varsayılan, kritik işte high — önce uygulamanın effort seçicisi doğrulanmalı) · D3 kalanı (SEC-12 salt-okur DB rolü + kök olmayan ssh → ADR gerekir; SEC-15 gitleaks) · D7 kurallar + davranış senaryoları · D8 CI araçları (tek tek) · D10 pilot · D11 kayıt saklama (dikkatle) · D12 görsel regresyon · D9 global ayarlar (beklet).
+4. **Denetimden kalanlar:** paralel 5 PR'ın incelenip birleştirilmesi · SEC-12 ADR kabul edilirse canlı uygulama (gece, ayrı onay) · D10 pilot (oturum açılış/kapanışında kota okuması) · D9 global ayarlar (beklet) · D11 kayıt saklama (gerek yok: rotasyon sonrası eski sırlar zararsız).
 
 ### Onaylanan kararlar
-- 2026-12-04 · D1 (yalnız yerel izin dosyası).
-- 2026-12-05 · D4 salt-okur doğrulama · D3'ün kanca kısmı (#891) · D5 ölçüm (#892) · D6 / ADR-059 Accepted (#893) · D7a.
+- 2026-12-04 · D1.
+- 2026-12-05 · D4 · D3 kanca (#891) · D5 (#892) · D6 / ADR-059 (#893) · D7a (#894) · D7b / ADR-059 Amd1 (#895) · D2 medium + kritikte high · SEC-15, D8 (squawk, dep-cruiser, knip rapor), D12 ve SEC-12 **ADR taslağı** paralel oturumlarda.
 - `pos-feature` skill'i hesap düzeyinde (claude.ai skill'leri) — kapatmak global karar, ürün sahibinde.
-- Diğer D paketleri **onaylanmadı**.
 
 ### Açık riskler
-- Kanca desen tabanlı (ikinci katman); canlıda Claude komutları hâlâ **root** ile çalışıyor (SEC-12 yok).
-- `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD` yerel kayıtlarda geçerli → **4 Oca 2027 rotasyonunda mutlaka**; rotasyon sonrası D4 karşılaştırması tekrar (`eşleşme yok` beklenir).
-- Uzun oturum maliyeti: oturumların ortanca en büyük bağlamı ~790 bin token. **Yeni iş = yeni oturum** (OPT-02).
-- "Kullanımı alt-ajanlar yiyor" (S158 notu) **ölçümle çürüdü** → bellek `project_usage_measurement`.
+- Canlıda Claude komutları hâlâ **root** ile çalışıyor (SEC-12 uygulanana kadar); koruma kancası desen tabanlı ikinci katman.
+- `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD` yerel kayıtlarda geçerli → **4 Oca 2027 rotasyonunda mutlaka**; sonra D4 karşılaştırması tekrar (`eşleşme yok` beklenir).
+- Uzun oturum maliyeti: ortanca en büyük bağlam ~790 bin token. **Yeni iş = yeni oturum.**
+- Davranış senaryolarının ölçütleri depo dışında (`~/.claude/usage-log/davranis-senaryolari-olcutler.md`); depoda dursa test sızar (E3'te oldu).
 
 ### TEK sonraki adım
-- D7a birleşince **yeni oturum** aç; Bekleyen madde 1 (gece yayını) ya da ürün sahibinin seçtiği D paketi (D7b için önce E1–E8 "önce" ölçümü).
+- Paralel 5 PR'ı (ve D2 PR'ını) head SHA'da CI yeşil + inceleme yorumları kapalıyken birleştir; ardından **yeni oturumda** Bekleyen madde 1 (gece yayını).
 
 ### [USER] işleri
 - Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni · IP HMAC özetinin ispat yeterliliği · onay saklama süresi.
 - Fırın yazıcısının fişi prize · Fırat'ın iPhone'u App Store'dan · PR-5b OTA (önce cihaz) · glossary terimleri · dükkân PC'de `wave-d-backup` sil (S152).
-- Pilot (D10) başlayınca: oturum açılış/kapanışında kullanım halkasındaki iki yüzdeyi söyle.
-- "Durum satırı denemesi" oturumunu arşivle.
-
+- Pilot (D10): oturum açılış/kapanışında kullanım halkasındaki iki yüzdeyi söyle.
+- Kenar çubuğundaki test oturumlarını (durum satırı denemesi, E1–E7 önce/sonra, kural yüklenme) arşivle.
 
 ## 3. Senin rolün (Claude.ai)
 
