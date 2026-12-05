@@ -8,9 +8,9 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Eklendi — mimari bağımlılık kuralları ve kullanılmayan kod raporu (D8, 2026-12-05)
+### Değişti — varsayılan effort medium, kritik işte high (D2, 2026-12-05)
 
-Geliştirme süreci; uygulama kodu ve davranışı değişmez. `pnpm depcruise` (dependency-cruiser 18.9.0, MIT) üç yazılı kuralı denetliyor: `shared-domain` framework import etmez ve `apps/*` birbirini import etmez (mevcut ihlal 0 → `error`), döngüsel bağımlılık yok (mevcut 2 döngü → `warn`). `pnpm knip` (knip 6.48.0, ISC) kullanılmayan kod/bağımlılığı yalnız raporluyor; hiçbir şey silinmedi. Yeni `code-hygiene.yml` iş akışı ikisini PR ve `main`'de koşuyor; zorunlu kontrol değil, `ci.yml` değişmedi.
+Geliştirme süreci. Proje ayarı `effortLevel` `high` → `medium`. Ürün sahibinin elle açtığı oturumlar zaten 15 Kasım'dan beri medium çalışıyordu; ayar yalnız Claude'un başlattığı oturumlarda geçerliydi. CLAUDE.md "Nasıl çalışırız"a kural eklendi: migration/RLS, auth/ödeme/KVKK, canlı yayın/geri alma, mimari ADR ve zor hatada işe başlamadan `/effort high`. Anchor §2 "Şimdi" güncellendi; önceki hâli arşivde.
 
 ### Değişti — Claude çalışma kuralları, kısım 2: talimat katmanları (D7b, ADR-059 Amd1, 2026-12-05)
 
@@ -23,6 +23,10 @@ Geliştirme süreci; uygulama davranışı değişmez. Modele hiç ulaşmayan ik
 ### Değişti — proje belleği ve belge mimarisi (ADR-059, 2026-12-05)
 
 Geliştirme belgeleri; uygulama davranışı değişmez. 3,1 MB'lık `.claude/memory/decisions.md` içindeki 99 ADR bölümü (55 numara) `docs/adr/ADR-NNN-<kisa-ad>.md` dosyalarına **birebir** taşındı; aynı numaranın amendment'ları tek dosyada özgün sırasıyla. `decisions.md` aynı yolda 25 KB'lık **dizin** oldu (mevcut referanslar çözülmeye devam eder). Kayıpsızlık kanıtı: `docs/adr/_manifest.json` + `node .claude/tools/adr-split.cjs verify` — birleştirilen dosyalar özgün dosyayla bayt bayt eşit. `docs/context-anchor.md` 617 KB → 13 KB: §2 kısa ve sabit başlıklı "Şimdi" bloğu; eski oturum kayıtları birebir `docs/archive/context-anchor-oturumlar.md`'de. ADR yazan ajan/komut/skill dosyaları, CLAUDE.md ve DoD yeni yolları gösteriyor. CI: `adr-split` testleri + dizin tutarlılık kontrolü.
+
+### Eklendi — mimari bağımlılık kuralları ve kullanılmayan kod raporu (D8, 2026-12-05)
+
+Geliştirme süreci; uygulama kodu ve davranışı değişmez. `pnpm depcruise` (dependency-cruiser 18.9.0, MIT) üç yazılı kuralı denetliyor: `shared-domain` framework import etmez ve `apps/*` birbirini import etmez (mevcut ihlal 0 → `error`), döngüsel bağımlılık yok (mevcut 2 döngü → `warn`). `pnpm knip` (knip 6.48.0, ISC) kullanılmayan kod/bağımlılığı yalnız raporluyor; hiçbir şey silinmedi. Yeni `code-hygiene.yml` iş akışı ikisini PR ve `main`'de koşuyor; zorunlu kontrol değil, `ci.yml` değişmedi.
 
 ### Eklendi — Claude Code kullanım raporu (D5, 2026-12-05)
 

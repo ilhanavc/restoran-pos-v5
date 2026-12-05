@@ -77,6 +77,7 @@ restoran-pos-v5/
 - **DB şema değişikliği**: `db-migration-guard` migration script'i yazmadan merge yok
 - **Auth/payment/PII dokunan değişiklik**: `security-reviewer` zorunlu
 - **Plan Mode (Shift+Tab)**: Birden fazla dosyayı etkileyen her değişiklikte zorunlu
+- **Effort**: varsayılan `medium`. Migration/RLS/tenant izolasyonu, auth/ödeme/KVKK, canlı yayın veya geri alma, mimari ADR ve tanıdık olmayan kodda zor hata → işe başlamadan `/effort high` (gerekirse `xhigh`); iş bitince `medium`'a dön. `max` yalnız denenip kanıtlanırsa.
 
 ## Routing (Claude Code oturum başında okur)
 
