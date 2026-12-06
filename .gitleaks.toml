@@ -18,6 +18,7 @@ paths = ['''^apps/api/src/__tests__/[A-Za-z0-9._-]+\.test\.ts$''']
 regexes = [
   '''^waiter(2|B)?pass12345?$''',
   '''^(yanlissifre123|yeni-sifre-12345|softref1234567|wrongpass1234|newpass1234567)$''',
+  '''^Guclu-Sifre-2026$''', # ADR-055 PR-2 signup-routes.test.ts: test applicant's password
 ]
 
 [[allowlists]]

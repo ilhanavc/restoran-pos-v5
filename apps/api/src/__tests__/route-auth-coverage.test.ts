@@ -93,6 +93,10 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'auth.ts POST /login',
   'auth.ts POST /refresh',
   'auth.ts POST /logout',
+  // signup.ts — ADR-055 K1 self-servis kayıt: henüz kullanıcı yok, bu yüzden public.
+  // Koruma: bayrak kapısı (404), K5.1 limiter'ları, yalnız EXECUTE taşıyan app_signup havuzu.
+  'signup.ts POST /',
+  'signup.ts POST /verify',
   // caller-id — Caller Bridge webhook (X-Bridge-Token + X-Tenant-Id middleware)
   'caller-id/index.ts POST /incoming',
   // print-jobs — agent bootstrap: apiKey'in KENDİSİ kimlik kanıtı (register
