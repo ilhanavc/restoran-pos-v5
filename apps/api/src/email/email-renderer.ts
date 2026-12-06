@@ -114,6 +114,8 @@ export const EMAIL_TEMPLATE_LAYOUTS: Readonly<
     facts: [
       { label: "email.owner.newSignup.nameLabel", value: "tenantName" },
       { label: "email.owner.newSignup.slugLabel", value: "tenantSlug" },
+      // ADR-055 Amd 2-2 — escaped like every fact (renderHtml).
+      { label: "email.owner.newSignup.emailLabel", value: "signupEmail" },
     ],
     button: null,
     footer: "email.owner.newSignup.footer",

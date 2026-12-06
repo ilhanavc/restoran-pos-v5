@@ -44,7 +44,16 @@ export const EmailTemplateVarsSchemas = {
   'signup.verify': z.object({ token: LinkTokenSchema }).strict(),
   'signup.contactUs': z.object({}).strict(),
   'signup.welcome': z.object({ tenantName: TenantNameSchema, tenantSlug: TenantSlugSchema }).strict(),
-  'owner.newSignup': z.object({ tenantName: TenantNameSchema, tenantSlug: TenantSlugSchema }).strict(),
+  // ADR-055 Amd 2-2: the owner's notification also carries the signer's address
+  // (same-day support contact). It goes into the email body only — never into
+  // the ledger, logs or Sentry (the sender logs template/key/status only).
+  'owner.newSignup': z
+    .object({
+      tenantName: TenantNameSchema,
+      tenantSlug: TenantSlugSchema,
+      signupEmail: z.string().trim().email().max(254),
+    })
+    .strict(),
   'subscription.trialEnding': z
     .object({ tenantName: TenantNameSchema, trialEndsOn: IsoDateSchema })
     .strict(),

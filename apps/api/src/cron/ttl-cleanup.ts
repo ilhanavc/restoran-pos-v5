@@ -19,6 +19,11 @@
  *                        NULL'lar (anonimleştirme). Gerekçe aşağıda.
  *   - purgeEmailDeliveries → email_deliveries WHERE created_at < now() - 90 days
  *                        (ADR-056 K3.2; platform tablosu, tenant-loop yok)
+ *   - ADR-055 kayıt tabloları (platform, tenant-loop yok): purgeSignupRequests
+ *                        (expires_at geçmiş başvuru) · purgeSignupInvites (süresi
+ *                        dolmuş kullanılmamış + 24 ayı geçmiş kullanılmış davet) ·
+ *                        anonymizeSignupFingerprintIps (ip_hmac 30 günde NULL) ·
+ *                        purgeSignupFingerprints (24 ayda satır silinir)
  *
  * Tasarım kuralları (§13.2):
  *   - Tenant döngüsü: her tenant'a ayrı DELETE (cross-tenant impact yok).
@@ -866,6 +871,188 @@ export async function purgeEmailDeliveries(deps: TtlCleanupDeps): Promise<void> 
 }
 
 /**
+ * ADR-055 K6.3 — IP digest lifetime in `signup_fingerprints` (the row stays, the
+ * column is set to NULL). The email digest lives 24 months (`SIGNUP_FINGERPRINT_RETENTION_MONTHS`).
+ */
+export const SIGNUP_FINGERPRINT_IP_RETENTION_DAYS = 30;
+/**
+ * ADR-055 K6.3 — email digest lifetime; also the "used invite" proof lifetime.
+ * Same unit as `signup_request_create`'s `interval '24 months'` window, so a row
+ * is never deleted while the function still counts it.
+ */
+export const SIGNUP_FINGERPRINT_RETENTION_MONTHS = 24;
+
+/** Calendar months back from now, UTC (matches PostgreSQL `now() - interval 'N months'`). */
+function monthsAgoIso(months: number): string {
+  const d = new Date();
+  d.setUTCMonth(d.getUTCMonth() - months);
+  return d.toISOString();
+}
+
+interface SignupPurgeSpec {
+  readonly task: string;
+  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints';
+  readonly lockId: bigint;
+  readonly cutoff: string;
+  readonly operation?: 'anonymize';
+  /** One batch of at most `BATCH_LIMIT` rows; returns how many rows it touched. */
+  readonly batch: (db: Kysely<DB>, cutoff: string) => Promise<number>;
+}
+
+/**
+ * ADR-055 PR-1 "Sapma 2" — the signup tables' cleanup, same shape as
+ * `purgeEmailDeliveries`: advisory lock (silent exit if taken) → batched pass on
+ * the cron_purger pool (mig 079: SELECT + DELETE, UPDATE only on
+ * `signup_fingerprints.ip_hmac`) → one `audit.purge` self-audit per run (the
+ * retention watchdog's evidence). Platform tables: no tenant loop, no RLS.
+ */
+async function runSignupPurge(deps: TtlCleanupDeps, spec: SignupPurgeSpec): Promise<void> {
+  const startedAt = Date.now();
+  const lock = await tryAcquireLock(deps.pool, spec.lockId);
+  if (lock === null) {
+    logger.warn({ task: spec.task }, '[ttl-cleanup] advisory lock taken; silent exit');
+    return;
+  }
+  try {
+    let out: BatchOutcome = { deleted: 0, batches: 0 };
+    try {
+      for (;;) {
+        const affected = await spec.batch(deps.db, spec.cutoff);
+        out = { deleted: out.deleted + affected, batches: out.batches + 1 };
+        if (affected < BATCH_LIMIT) break;
+      }
+      logger.info(
+        { task: spec.task, deleted_count: out.deleted, batch_count: out.batches, duration_ms: Date.now() - startedAt },
+        `[ttl-cleanup] ${spec.task} batch done`,
+      );
+    } catch (err) {
+      logger.error({ task: spec.task, err }, `[ttl-cleanup] ${spec.task} batch failed`);
+    }
+    try {
+      await writeAudit(deps.db, {
+        tenantId: null,
+        eventType: 'audit.purge',
+        actorUserId: null,
+        actor: { user_agent: 'cron/ttl-cleanup' },
+        rawPayload: {
+          table: spec.table,
+          ...(spec.operation !== undefined ? { operation: spec.operation } : {}),
+          deleted_count: out.deleted,
+          batch_count: out.batches,
+          duration_ms: Date.now() - startedAt,
+          cutoff_date: spec.cutoff,
+        },
+      });
+    } catch (err) {
+      logger.error({ task: spec.task, err }, '[ttl-cleanup] self-audit write failed');
+    }
+  } finally {
+    await lock.release();
+  }
+}
+
+/** ADR-055 K1/K3 — pending applications past `expires_at` (24 h; plain email + bcrypt digest). */
+export async function purgeSignupRequests(deps: TtlCleanupDeps): Promise<void> {
+  await runSignupPurge(deps, {
+    task: 'signup_requests',
+    table: 'signup_requests',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_SIGNUP_REQUESTS,
+    cutoff: new Date().toISOString(),
+    batch: async (db, cutoff) => {
+      const result = await sql<{ deleted_id: string }>`
+        WITH victims AS (
+          SELECT id FROM signup_requests WHERE expires_at <= ${cutoff}::timestamptz LIMIT ${BATCH_LIMIT}
+        )
+        DELETE FROM signup_requests USING victims
+         WHERE signup_requests.id = victims.id
+         RETURNING signup_requests.id AS deleted_id
+      `.execute(db);
+      return result.rows.length;
+    },
+  });
+}
+
+/**
+ * ADR-055 K9 — invites: an unused invite past `expires_at` is deleted (it can no
+ * longer be used); a used invite is kept as proof for 24 months after use, then
+ * deleted. The ADR names no retention for invites; 24 months mirrors the
+ * fingerprint email digest (decision recorded in the ADR-055 PR-2 note).
+ */
+export async function purgeSignupInvites(deps: TtlCleanupDeps): Promise<void> {
+  const now = new Date().toISOString();
+  await runSignupPurge(deps, {
+    task: 'signup_invites',
+    table: 'signup_invites',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_SIGNUP_INVITES,
+    cutoff: monthsAgoIso(SIGNUP_FINGERPRINT_RETENTION_MONTHS),
+    batch: async (db, usedCutoff) => {
+      const result = await sql<{ deleted_hash: string }>`
+        WITH victims AS (
+          SELECT invite_hash FROM signup_invites
+           WHERE (used_at IS NULL AND expires_at <= ${now}::timestamptz)
+              OR (used_at IS NOT NULL AND used_at < ${usedCutoff}::timestamptz)
+           LIMIT ${BATCH_LIMIT}
+        )
+        DELETE FROM signup_invites USING victims
+         WHERE signup_invites.invite_hash = victims.invite_hash
+         RETURNING signup_invites.invite_hash AS deleted_hash
+      `.execute(db);
+      return result.rows.length;
+    },
+  });
+}
+
+/**
+ * ADR-055 K6.3 — the IP digest is set to NULL after 30 days; the row (email
+ * digest) stays. `deleted_count` means "anonymised rows" here, like
+ * `refresh_tokens` (`operation: 'anonymize'`, watchdog contract unchanged).
+ */
+export async function anonymizeSignupFingerprintIps(deps: TtlCleanupDeps): Promise<void> {
+  await runSignupPurge(deps, {
+    task: 'signup_fingerprint_ips',
+    table: 'signup_fingerprints',
+    operation: 'anonymize',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_SIGNUP_FINGERPRINT_IPS,
+    cutoff: cutoffIso(SIGNUP_FINGERPRINT_IP_RETENTION_DAYS),
+    batch: async (db, cutoff) => {
+      const result = await sql<{ id: string }>`
+        WITH victims AS (
+          SELECT id FROM signup_fingerprints
+           WHERE ip_hmac IS NOT NULL AND created_at < ${cutoff}::timestamptz
+           LIMIT ${BATCH_LIMIT}
+        )
+        UPDATE signup_fingerprints SET ip_hmac = NULL
+          FROM victims
+         WHERE signup_fingerprints.id = victims.id
+         RETURNING signup_fingerprints.id
+      `.execute(db);
+      return result.rows.length;
+    },
+  });
+}
+
+/** ADR-055 K6.3 — fingerprint rows (email digest) deleted after 24 months. */
+export async function purgeSignupFingerprints(deps: TtlCleanupDeps): Promise<void> {
+  await runSignupPurge(deps, {
+    task: 'signup_fingerprints',
+    table: 'signup_fingerprints',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_SIGNUP_FINGERPRINTS,
+    cutoff: monthsAgoIso(SIGNUP_FINGERPRINT_RETENTION_MONTHS),
+    batch: async (db, cutoff) => {
+      const result = await sql<{ deleted_id: string }>`
+        WITH victims AS (
+          SELECT id FROM signup_fingerprints WHERE created_at < ${cutoff}::timestamptz LIMIT ${BATCH_LIMIT}
+        )
+        DELETE FROM signup_fingerprints USING victims
+         WHERE signup_fingerprints.id = victims.id
+         RETURNING signup_fingerprints.id AS deleted_id
+      `.execute(db);
+      return result.rows.length;
+    },
+  });
+}
+
+/**
  * Schedule all tasks daily at 03:30 Europe/Istanbul.
  * Returns the scheduled task handle so callers can stop it (tests).
  */
@@ -898,6 +1085,20 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
           await purgeEmailDeliveries(deps);
         } catch (err) {
           logger.error({ err }, '[ttl-cleanup] purgeEmailDeliveries crashed');
+        }
+        // ADR-055 — signup tables (PR-1 "Sapma 2"; must run in prod before
+        // `app_signup` gets LOGIN — security review S3 condition 3).
+        for (const [name, task] of [
+          ['purgeSignupRequests', purgeSignupRequests],
+          ['purgeSignupInvites', purgeSignupInvites],
+          ['anonymizeSignupFingerprintIps', anonymizeSignupFingerprintIps],
+          ['purgeSignupFingerprints', purgeSignupFingerprints],
+        ] as const) {
+          try {
+            await task(deps);
+          } catch (err) {
+            logger.error({ err }, `[ttl-cleanup] ${name} crashed`);
+          }
         }
       })();
     },

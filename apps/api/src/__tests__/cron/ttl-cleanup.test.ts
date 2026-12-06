@@ -28,6 +28,10 @@ import {
   purgeCallLogs,
   purgePrintJobs,
   purgeRefreshTokens,
+  purgeSignupRequests,
+  purgeSignupInvites,
+  anonymizeSignupFingerprintIps,
+  purgeSignupFingerprints,
 } from '../../cron/ttl-cleanup.js';
 
 const DATABASE_URL = process.env['DATABASE_URL'];
@@ -774,5 +778,90 @@ describeDb('ttl-cleanup cron (ADR-002 §13)', () => {
       .where('id', '=', oldId)
       .execute();
     expect(after).toHaveLength(0);
+  });
+  /**
+   * ADR-055 PR-2 (PR-1 "Sapma 2") — signup tables, run on the cron_purger pool
+   * (mig 079: SELECT + DELETE, UPDATE only on signup_fingerprints.ip_hmac).
+   * Each case seeds one row that MUST go and one that MUST stay
+   * ([[feedback_test_picked_non_triggering_case]]).
+   */
+  describe('ADR-055 signup cleanup', () => {
+    const hex = (): string => randomUUID().replace(/-/g, '').padEnd(64, 'a');
+    const BCRYPT = `$2b$12$${'a'.repeat(22)}${'b'.repeat(31)}`;
+
+    async function insertRequest(ageHours: number): Promise<string> {
+      const res = await sql<{ id: string }>`
+        INSERT INTO signup_requests (email, password_hash, tenant_name, consents, email_hmac, ip_hmac,
+                                     token_hash, created_at, expires_at)
+        VALUES (${`ttl-${randomUUID().slice(0, 8)}@example.com`}, ${BCRYPT}, 'TTL Lokanta',
+                '[{"kind":"terms"},{"kind":"privacy_notice"}]'::jsonb, ${hex()}, ${hex()}, ${hex()},
+                now() - make_interval(hours => ${ageHours}::int),
+                now() - make_interval(hours => ${ageHours}::int) + interval '24 hours')
+        RETURNING id`.execute(db);
+      return res.rows[0]?.id ?? '';
+    }
+
+    async function lastPurgeTrace(table: string): Promise<Record<string, unknown> | undefined> {
+      const res = await sql<{ payload: Record<string, unknown> }>`
+        SELECT payload FROM audit_logs
+         WHERE tenant_id IS NULL AND event_type = 'audit.purge' AND payload->>'table' = ${table}
+         ORDER BY created_at DESC LIMIT 1`.execute(db);
+      return res.rows[0]?.payload;
+    }
+
+    it('purgeSignupRequests: expired application deleted, pending one kept, audit.purge trace', async () => {
+      const expired = await insertRequest(25);
+      const pending = await insertRequest(1);
+      await purgeSignupRequests({ pool: cronPool, db: cronDb });
+      const left = await sql<{ id: string }>`SELECT id FROM signup_requests WHERE id IN (${expired}::uuid, ${pending}::uuid)`.execute(db);
+      expect(left.rows.map((r) => r.id)).toEqual([pending]);
+      expect(await lastPurgeTrace('signup_requests')).toMatchObject({ table: 'signup_requests' });
+      await sql`DELETE FROM signup_requests WHERE id = ${pending}::uuid`.execute(db);
+    });
+
+    it('purgeSignupInvites: expired-unused and >24-month-used deleted; live and recently used kept', async () => {
+      const [expiredUnused, liveUnused, oldUsed, recentUsed] = [hex(), hex(), hex(), hex()];
+      await sql`
+        INSERT INTO signup_invites (invite_hash, created_at, expires_at, used_at, used_tenant_id) VALUES
+          (${expiredUnused}, now() - interval '10 days', now() - interval '1 day', NULL, NULL),
+          (${liveUnused}, now(), now() + interval '7 days', NULL, NULL),
+          (${oldUsed}, now() - interval '26 months', now() - interval '25 months', now() - interval '25 months', gen_random_uuid()),
+          (${recentUsed}, now() - interval '20 days', now() - interval '10 days', now() - interval '15 days', gen_random_uuid())
+      `.execute(db);
+      await purgeSignupInvites({ pool: cronPool, db: cronDb });
+      const left = await sql<{ invite_hash: string }>`
+        SELECT invite_hash FROM signup_invites
+         WHERE invite_hash IN (${expiredUnused}, ${liveUnused}, ${oldUsed}, ${recentUsed})`.execute(db);
+      expect(left.rows.map((r) => r.invite_hash).sort()).toEqual([liveUnused, recentUsed].sort());
+      expect(await lastPurgeTrace('signup_invites')).toMatchObject({ table: 'signup_invites' });
+      await sql`DELETE FROM signup_invites WHERE invite_hash IN (${liveUnused}, ${recentUsed})`.execute(db);
+    });
+
+    it('fingerprints: IP digest NULL after 30 days (row stays), row deleted after 24 months', async () => {
+      const ids = { fresh: randomUUID(), ipOld: randomUUID(), expired: randomUUID() };
+      await sql`
+        INSERT INTO signup_fingerprints (id, email_hmac, ip_hmac, tenant_id, created_at) VALUES
+          (${ids.fresh}::uuid, ${hex()}, ${hex()}, gen_random_uuid(), now() - interval '10 days'),
+          (${ids.ipOld}::uuid, ${hex()}, ${hex()}, gen_random_uuid(), now() - interval '31 days'),
+          (${ids.expired}::uuid, ${hex()}, ${hex()}, gen_random_uuid(), now() - interval '25 months')
+      `.execute(db);
+      await anonymizeSignupFingerprintIps({ pool: cronPool, db: cronDb });
+      await purgeSignupFingerprints({ pool: cronPool, db: cronDb });
+      const left = await sql<{ id: string; has_ip: boolean }>`
+        SELECT id, ip_hmac IS NOT NULL AS has_ip FROM signup_fingerprints
+         WHERE id IN (${ids.fresh}::uuid, ${ids.ipOld}::uuid, ${ids.expired}::uuid)
+         ORDER BY created_at DESC`.execute(db);
+      expect(left.rows).toEqual([
+        { id: ids.fresh, has_ip: true },
+        { id: ids.ipOld, has_ip: false },
+      ]);
+      const traces = await sql<{ payload: Record<string, unknown> }>`
+        SELECT payload FROM audit_logs
+         WHERE tenant_id IS NULL AND event_type = 'audit.purge' AND payload->>'table' = 'signup_fingerprints'
+           AND created_at > now() - interval '5 minutes'`.execute(db);
+      expect(traces.rows.some((r) => r.payload['operation'] === 'anonymize')).toBe(true);
+      expect(traces.rows.some((r) => r.payload['operation'] === undefined)).toBe(true);
+      await sql`DELETE FROM signup_fingerprints WHERE id IN (${ids.fresh}::uuid, ${ids.ipOld}::uuid)`.execute(db);
+    });
   });
 });

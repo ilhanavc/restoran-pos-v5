@@ -380,7 +380,7 @@ describe('EmailSender (ADR-056 K4)', () => {
       const owner = {
         template: 'owner.newSignup' as const,
         to: ADDRESS,
-        vars: { tenantName: 'Lezzet Pide', tenantSlug: 'lezzet-pide' },
+        vars: { tenantName: 'Lezzet Pide', tenantSlug: 'lezzet-pide', signupEmail: 'sahip@example.test' },
         idempotencyKey: 'owner.newSignup:t1',
         tenantId: '00000000-0000-4000-8000-000000000001',
       };
@@ -653,6 +653,84 @@ describe('EmailSender (ADR-056 K4)', () => {
       expect(h.alarms).not.toContain(FAILURE_RATE_ALARM);
       await sendInOrder(h, ['d', 'd', 'd']);
       expect(h.alarms.filter((a) => a === FAILURE_RATE_ALARM)).toHaveLength(1);
+    });
+  });
+
+  describe('ADR-055 Amd 2-1 — provider_auth circuit breaker', () => {
+    const AUTH_ALARM = 'E-posta sağlayıcısı anahtarı reddetti (provider_auth) — kayıt kapandı, yeniden başlatmaya dek (ADR-055 Amd 2-1)';
+    const authFailure: ProviderResult = { ok: false, errorCode: 'provider_auth', permanent: false };
+
+    it('a provider_auth result turns isEnabled off for the rest of the process, with ONE alarm', async () => {
+      const provider = createFakeEmailProvider({ respond: () => Promise.resolve(authFailure) });
+      const h = buildHarness({ provider });
+      expect(h.sender.isEnabled).toBe(true);
+      await h.sender.send(verify('signup.verify:a1:1'));
+      await settle(h);
+      expect(h.sender.isEnabled).toBe(false);
+      await h.sender.send(verify('signup.verify:a2:1', 'b@example.test'));
+      await settle(h);
+      expect(h.alarms.filter((a) => a === AUTH_ALARM)).toHaveLength(1);
+      expect(h.logLines.join('')).toContain('email.alarm.provider_auth');
+      expect(h.logLines.join('')).not.toContain(ADDRESS);
+      expectOnlyK64Fields(h.logLines);
+    });
+
+    it('other failures (quota, rejected, unavailable) do not trip it', async () => {
+      const results: ProviderResult[] = [
+        { ok: false, errorCode: 'provider_quota', permanent: false },
+        { ok: false, errorCode: 'provider_rejected', permanent: true },
+        { ok: false, errorCode: 'provider_unavailable', permanent: false },
+      ];
+      let i = 0;
+      const provider = createFakeEmailProvider({
+        respond: () => Promise.resolve(results[i++ % results.length] ?? authFailure),
+      });
+      const h = buildHarness({ provider });
+      for (let n = 1; n <= 3; n += 1) await h.sender.send(verify(`signup.verify:o${String(n)}:1`, `o${String(n)}@example.test`));
+      await settle(h);
+      expect(h.sender.isEnabled).toBe(true);
+      expect(h.alarms).not.toContain(AUTH_ALARM);
+    });
+  });
+
+  describe('ADR-055 Amd 2-2 — the signer address in owner.newSignup never reaches logs or Sentry', () => {
+    const SIGNER = 'imza.sahibi+etiket@lezzetpide.example';
+    const owner = (key: string) => ({
+      template: 'owner.newSignup' as const,
+      to: 'destek@example.test',
+      vars: { tenantName: 'Lezzet Pide', tenantSlug: 'lezzet-pide-k7m2', signupEmail: SIGNER },
+      idempotencyKey: key,
+      tenantId: '00000000-0000-4000-8000-000000000001',
+    });
+
+    it.each<[string, ProviderResult | null]>([
+      ['delivered', null],
+      ['failed (retryable, retries used up)', { ok: false, errorCode: 'provider_unavailable', permanent: false }],
+      ['dropped', { ok: false, errorCode: 'provider_rejected', permanent: true }],
+      ['provider_auth (breaker alarm)', { ok: false, errorCode: 'provider_auth', permanent: false }],
+    ])('%s: the address is in the message only', async (_case, result) => {
+      const provider =
+        result === null
+          ? createFakeEmailProvider()
+          : createFakeEmailProvider({ respond: () => Promise.resolve(result) });
+      const h = buildHarness({ provider });
+      await h.sender.send(owner('owner.newSignup:t-amd2'));
+      await settle(h);
+      expect(JSON.stringify(h.logLines)).not.toContain('imza.sahibi');
+      expect(JSON.stringify(h.alarms)).not.toContain('imza.sahibi');
+      expect(JSON.stringify([...h.ledger.rows.values()])).not.toContain('imza.sahibi');
+      if (result === null) expect(h.provider.delivered[0]?.vars).toMatchObject({ signupEmail: SIGNER });
+    });
+
+    it('a throwing provider: the thrown text (which may quote the address) is not logged', async () => {
+      const provider = createFakeEmailProvider({
+        respond: () => Promise.reject(new Error(`Brevo said: bad recipient ${SIGNER}`)),
+      });
+      const h = buildHarness({ provider });
+      await h.sender.send(owner('owner.newSignup:t-amd2-throw'));
+      await settle(h);
+      expect(JSON.stringify(h.logLines)).not.toContain('imza.sahibi');
+      expect(JSON.stringify(h.alarms)).not.toContain('imza.sahibi');
     });
   });
 });

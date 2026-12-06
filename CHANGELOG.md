@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — self-servis kayıt API uçları, bayrak kapalı (ADR-055 PR-2 + Amd 2, 2026-12-06)
+
+Canlı davranış değişmez: `SIGNUP_ENABLED` varsayılan kapalı → `/signup*` 404, `app_signup` havuzu açılmaz. `POST /signup` (başvuru) ve `POST /signup/verify` (e-posta bağlantısı → işletme + 15 gün deneme) eklendi. Rotaya özel 8 KB gövde sınırı (413), K5.1 hız sınırları (IP 5/sa + 20/gün, aynı e-posta 3/24 sa, küresel 30/sa + Sentry, doğrulama 20/sa → 429), tuzak alan + en kısa 3 sn, gömülü tek kullanımlık alan adı listesi (CC0, 10.520 alan; açık 422), bayat onay metni 409. Kişiye bağlı her ret dalı aynı `202 {"accepted":true}` döner, bcrypt her dalda koşar, e-posta yanıttan sonra gider (zamanlama testli). Doğrulama belirtecini sunucu üretir (256 bit), DB yalnız SHA-256'sını görür. Mig `080` (`additive`): `signup_complete` artık e-posta + işletme adını da döndürür (hoş geldin + ürün sahibi bildirimi için). Amd 2-1: Brevo `provider_auth` dönerse gönderici kendini kapatır → kayıt 404 + tek Sentry alarmı (yeniden başlatmaya dek). Amd 2-2: `owner.newSignup` kaydolanın e-postasını taşır (log/Sentry/deftere yazılmaz, testli; KVKK envanterine satır). Gecelik temizlik: süresi dolan başvuru/davet silinir, IP özeti 30 günde NULL, e-posta özeti 24 ayda silinir (`ttl-cleanup` + retention watchdog'a üç tablo). Açılışta M7: kayıt bağlantısı süper/BYPASSRLS ise API çıkar.
+
 ### Değişti — varsayılan effort medium, kritik işte high (D2, 2026-12-05)
 
 Geliştirme süreci. Proje ayarı `effortLevel` `high` → `medium`. Ürün sahibinin elle açtığı oturumlar zaten 15 Kasım'dan beri medium çalışıyordu; ayar yalnız Claude'un başlattığı oturumlarda geçerliydi. CLAUDE.md "Nasıl çalışırız"a kural eklendi: migration/RLS, auth/ödeme/KVKK, canlı yayın/geri alma, mimari ADR ve zor hatada işe başlamadan `/effort high`. Anchor §2 "Şimdi" güncellendi; önceki hâli arşivde.

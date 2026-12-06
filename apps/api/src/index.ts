@@ -25,6 +25,7 @@ import { buildEmailSender, isEmailSendingAvailable } from './email/build-email-s
 import { startEmailDailySummary } from './email/email-daily-summary.js';
 import { createKyselyEmailLedger } from './email/email-ledger.js';
 import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './legal/legal-register-check.js';
+import { resolveSignupConfig } from './signup/config.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -131,6 +132,32 @@ if (cronDatabaseUrlEnv !== undefined) {
   delete process.env['CRON_DATABASE_URL'];
 }
 
+// ADR-055 K3.1 / K9 — self-service signup pool (`app_signup`: EXECUTE on the two
+// SECURITY DEFINER signup functions, NO table privilege). `SIGNUP_ENABLED` is off
+// by default → the pool is never opened and a missing env is not an error. When
+// on but the URL is missing, signup stays closed (404) and an alarm is raised.
+// `signupDb` is handed to the signup router ONLY (plus the startup checks below).
+const signupConfig = resolveSignupConfig(process.env);
+const signupDatabaseUrlEnv = process.env['SIGNUP_DATABASE_URL'];
+const signupProblems = [...signupConfig.problems];
+if (signupConfig.enabled && (signupDatabaseUrlEnv === undefined || signupDatabaseUrlEnv === '')) {
+  signupProblems.push('SIGNUP_ENABLED=1 ama SIGNUP_DATABASE_URL yok — kayıt uçları 404 davranır (ADR-055 K3.1)');
+}
+for (const problem of signupProblems) {
+  logger.error(`[signup] ${problem}`);
+  captureError(new Error(`[signup] ${problem}`));
+}
+const signupPool =
+  signupConfig.enabled && signupDatabaseUrlEnv !== undefined && signupDatabaseUrlEnv !== ''
+    ? createPool({ connectionString: signupDatabaseUrlEnv, max: 2 })
+    : null;
+const signupDb = signupPool !== null ? createKysely(signupPool) : null;
+// Same reasoning as CRON_DATABASE_URL above (S134): no dependency may read the
+// credential from the environment and open its own pool.
+if (signupDatabaseUrlEnv !== undefined) {
+  delete process.env['SIGNUP_DATABASE_URL'];
+}
+
 // M4 (ADR-041 Amendment 1) — RLS'in gerçekten ısırdığının runtime kanıtı.
 // Prod'da uygulama `app_tenant` (NOBYPASSRLS) rolüyle bağlanmalı; superuser
 // veya BYPASSRLS bir rolle bağlanırsa `FORCE ROW LEVEL SECURITY` **sessizce
@@ -216,6 +243,41 @@ if (process.env['NODE_ENV'] === 'production' && cronDb !== null) {
   })();
 }
 
+// M7 (ADR-055 K3.1, M4 emsali) — the signup pool must NOT bypass RLS and must
+// not be a superuser: its whole safety is "EXECUTE on two functions, nothing
+// else". Unlike M4/M5 this runs in every environment, because the pool exists
+// only when SIGNUP_ENABLED=1 was set on purpose. Wrong role → the process exits.
+// Awaited (not fire-and-forget) so no signup request is served before it passes,
+// and it pins the role NAME too: any other NOBYPASSRLS role would be wrong as well.
+if (signupDb !== null) {
+  await (async () => {
+    try {
+      const result = await sql<{
+        rolname: string;
+        rolbypassrls: boolean;
+        rolsuper: boolean;
+      }>`select rolname, rolbypassrls, rolsuper from pg_roles where rolname = current_user`.execute(
+        signupDb,
+      );
+      const role = result.rows[0];
+      if (role === undefined || role.rolname !== 'app_signup' || role.rolbypassrls || role.rolsuper) {
+        logger.error(
+          { rolname: role?.rolname, rolbypassrls: role?.rolbypassrls, rolsuper: role?.rolsuper },
+          '[api] M7 FAIL: kayıt bağlantısı app_signup rolüyle bağlı değil ya da BYPASSRLS/superuser. SIGNUP_DATABASE_URL app_signup (NOBYPASSRLS, tablo yetkisiz) olmalı. Kapatılıyor.',
+        );
+        process.exit(1);
+      }
+      logger.info('[api] M7 OK: kayıt bağlantısı app_signup + NOBYPASSRLS + non-superuser');
+    } catch (err) {
+      logger.error(
+        { err: err instanceof Error ? err.message : String(err) },
+        '[api] M7: kayıt DB rol doğrulaması başarısız — kapatılıyor',
+      );
+      process.exit(1);
+    }
+  })();
+}
+
 // M6 (ADR-054 K4) — katalog bekçisi, her havuz kendi rolüyle (app → app_tenant,
 // cron → cron_purger). YALNIZ ALARM: ihlalde tek logger.error + Sentry, süreç
 // ÇIKMAZ ve listen'i beklemez (fire-and-forget; fonksiyon reject etmez).
@@ -223,7 +285,12 @@ if (process.env['NODE_ENV'] === 'production' && cronDb !== null) {
 // Gerekçe ve fail-closed rol kuralı: config/catalogStartupCheck.ts
 if (process.env['NODE_ENV'] === 'production') {
   void runStartupCatalogCheck(
-    [{ name: 'app', db }, ...(cronDb !== null ? [{ name: 'cron', db: cronDb }] : [])],
+    [
+      { name: 'app', db },
+      ...(cronDb !== null ? [{ name: 'cron', db: cronDb }] : []),
+      // ADR-055 K3.1 — only exists with SIGNUP_ENABLED=1.
+      ...(signupDb !== null ? [{ name: 'signup', db: signupDb }] : []),
+    ],
     { logger, captureError },
   );
 }
@@ -283,6 +350,21 @@ const realtime = createRealtimeServer({
     buildMostRecentPendingCall(db, replayTenantId, 300),
 });
 
+// ADR-056 PR-1/PR-2 — transactional email sender (app pool). `EMAIL_PROVIDER` unset →
+// `disabled`. PR-3: `brevo` renders the Turkish templates; links come from WEB_ORIGIN
+// (missing/invalid → disabled). Built before the app: ADR-055 PR-2's signup routes take it.
+const emailSender = buildEmailSender({ env: process.env, db, logger, captureError });
+
+// ADR-057 K3.5 — legal text register vs manifest, checked once (app pool). With
+// SIGNUP_ENABLED unset no query is made; a mismatch only alarms, never stops the API.
+// The signup routes read `isLegalRegisterCurrent()` per request (404 when false).
+const legalRegister = startLegalRegisterCheck({
+  env: process.env,
+  readCurrentRows: createKyselyLegalRegisterReader(db),
+  logger,
+  captureError,
+});
+
 // 3. Express app — io referansı ile build (deps.io tanımlı; ordersRouter
 //    ve diğer route'lar emit edebilir)
 const app = buildApp({
@@ -294,6 +376,9 @@ const app = buildApp({
   webOrigin: process.env['WEB_ORIGIN'] ?? 'http://localhost:5173',
   io: realtime.io,
   ...(bridgeToken !== undefined ? { bridgeToken } : {}),
+  emailSender,
+  legalRegister,
+  signup: { db: signupDb, config: signupConfig },
 });
 
 // 4. HTTP request handler olarak app'i bağla (Socket.IO upgrade events
@@ -305,21 +390,6 @@ httpServer.listen(port, () => {
   // ADR-047 K9 — one startup line naming the live release (pos-release layout only).
   const releaseId = currentReleaseId();
   logger.info({ releaseId: releaseId ?? null }, '[api] Sürüm: %s', releaseId ?? 'bilinmiyor (pos-release dışı)');
-});
-
-// ADR-056 PR-1/PR-2 — transactional email sender (app pool). `EMAIL_PROVIDER` unset →
-// `disabled`: no caller yet, prod behaviour unchanged. ADR-055 will pass it to buildApp.
-// PR-3: `brevo` renders the Turkish templates; links come from WEB_ORIGIN (missing/invalid → disabled).
-const emailSender = buildEmailSender({ env: process.env, db, logger, captureError });
-
-// ADR-057 K3.5 — legal text register vs manifest, checked once (app pool). With
-// SIGNUP_ENABLED unset no query is made; a mismatch only alarms, never stops the API.
-// ADR-055 PR-2 passes `legalRegister.isLegalRegisterCurrent` to the signup routes (404 when false).
-const legalRegister = startLegalRegisterCheck({
-  env: process.env,
-  readCurrentRows: createKyselyLegalRegisterReader(db),
-  logger,
-  captureError,
 });
 
 // ADR-050 K3 — cron tasks are collected so the shutdown handler can stop them first.
@@ -389,7 +459,7 @@ const shutdown = createGracefulShutdown({
   // parallel with the HTTP drain), awaited before the pools close so the ledger
   // outcome is still written. Whatever is left stays `queued` in the ledger.
   backgroundDrains: [() => emailSender.drain(5_000)],
-  pools: cronPool !== null ? [pool, cronPool] : [pool],
+  pools: [pool, ...(cronPool !== null ? [cronPool] : []), ...(signupPool !== null ? [signupPool] : [])],
   log: (msg, extra) => logger.info(extra ?? {}, msg),
   exit: (code) => process.exit(code),
 });

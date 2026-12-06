@@ -31,6 +31,7 @@ const SAMPLE_VARS: Record<EmailTemplate, Record<string, string>> = {
   "owner.newSignup": {
     tenantName: "Lezzet Pide",
     tenantSlug: "lezzet-pide-k7m2",
+    signupEmail: "sahip@lezzetpide.example",
   },
   "subscription.trialEnding": {
     tenantName: "Lezzet Pide",
@@ -194,6 +195,20 @@ describe("renderer (K7.2)", () => {
     );
     expect(text).toContain("İşletme kodunuz: lezzet-pide-k7m2");
     expect(text).toContain(`Giriş yap:\n${ORIGIN}/login`);
+  });
+
+  it("owner.newSignup shows name, code and the signer's address (ADR-055 Amd 2-2)", () => {
+    const { html, text } = render(message("owner.newSignup"));
+    expect(text).toContain("İşletme adı: Lezzet Pide");
+    expect(text).toContain("İşletme kodu: lezzet-pide-k7m2");
+    expect(text).toContain("Kaydolanın e-posta adresi: sahip@lezzetpide.example");
+    expect(html).toContain("sahip@lezzetpide.example");
+  });
+
+  it("owner.newSignup without the signer's address is refused (strict vars)", () => {
+    expect(() =>
+      render(message("owner.newSignup", { tenantName: "A", tenantSlug: "a-b1c2" })),
+    ).toThrow("email.render.invalid_vars");
   });
 
   it("subscription.trialEnding prints the end date in Turkish", () => {

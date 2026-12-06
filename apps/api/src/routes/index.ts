@@ -44,3 +44,5 @@ export { auditLogsRouter } from './audit-logs.js';
 export type { AuditLogsRouterDeps } from './audit-logs.js';
 export { subscriptionRouter } from './subscription.js';
 export type { SubscriptionRouterDeps } from './subscription.js';
+export { signupRouter } from './signup.js';
+export type { SignupRouterDeps, SignupLimits } from './signup.js';
