@@ -30,7 +30,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - D10 pilotu: `kota.csv`'ye 11:31 satırı (oturum %56, haftalık %8 — oturum ortasında okundu).
 
 ### Bekleyen (sırayla)
-1. **ADR-055 PR-2 (API uçları) — önce 3 karar:** 401 `provider_auth` sonrası devre kesici mi · `owner.newSignup`'a kaydolanın e-postası (PII) · Brevo `List-Unsubscribe`. Sert koşullar S158 arşiv notunda.
+1. **ADR-055 PR-2 (API uçları):** 3 karar verildi (ADR-055 Amd 2, 6 Ara) — devre kesici · bildirimde kaydolanın e-postası · `List-Unsubscribe` kabul + fark et. Sıradaki: PR-2 kodu. Sert koşullar S158 arşiv notunda.
 2. **ADR-060 uygulaması:** PR-1… planı (`docs/adr/ADR-060-…md`), her adım ayrı onay; canlı adım **4 Ocak rotasyon gecesinden AYRI** bir gece.
 3. **4 Oca 2027 sır rotasyonu:** `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD` mutlaka; sonra D4 karşılaştırması tekrar (`eşleşme yok` beklenir).
 4. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027 gecesi, rotasyon gecesi DEĞİL; önce PR-0 ölçümleri.
@@ -50,10 +50,10 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Uzun oturum maliyeti: **yeni iş = yeni oturum.**
 
 ### TEK sonraki adım
-- **Yeni oturum aç → ADR-055 PR-2'nin 3 kararı** (ürün sahibine sade dille sorulur, sonra kod).
+- **Yeni oturum aç → ADR-055 PR-2 kodu** (kararlar Amd 2'de; `implementer` + `security-reviewer`).
 
 ### [USER] işleri
-- Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni · IP HMAC özetinin ispat yeterliliği · onay saklama süresi.
+- Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni · IP HMAC özetinin ispat yeterliliği · onay saklama süresi · aydınlatma metnine "destek ve kurulum için sizinle iletişime geçilir" (ADR-055 Amd 2).
 - Fırın yazıcısının fişi prize · Fırat'ın iPhone'u App Store'dan · PR-5b OTA (önce cihaz) · glossary terimleri · dükkân PC'de `wave-d-backup` sil (S152).
 - Pilot (D10): oturum açılış/kapanışında kullanım halkasındaki iki yüzdeyi söyle.
 
