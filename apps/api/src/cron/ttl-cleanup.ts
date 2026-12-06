@@ -883,10 +883,15 @@ export const SIGNUP_FINGERPRINT_IP_RETENTION_DAYS = 30;
 export const SIGNUP_FINGERPRINT_RETENTION_MONTHS = 24;
 
 /** Calendar months back from now, UTC (matches PostgreSQL `now() - interval 'N months'`). */
-function monthsAgoIso(months: number): string {
-  const d = new Date();
-  d.setUTCMonth(d.getUTCMonth() - months);
-  return d.toISOString();
+export function monthsAgoIso(months: number, now: Date = new Date()): string {
+  // `setUTCMonth` would overflow (Feb 29 − 24 months → Mar 1); PostgreSQL clamps
+  // to the target month's last day instead, so do the same.
+  const target = new Date(now.getTime());
+  target.setUTCDate(1);
+  target.setUTCMonth(target.getUTCMonth() - months);
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(now.getUTCDate(), lastDay));
+  return target.toISOString();
 }
 
 interface SignupPurgeSpec {
