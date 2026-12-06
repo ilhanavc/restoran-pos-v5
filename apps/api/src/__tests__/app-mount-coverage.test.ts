@@ -37,13 +37,13 @@ describe('app.ts — mount() kapsamı', () => {
     expect(direct, `mount() atlanmış: ${direct.join(', ')}`).toEqual([]);
   });
 
-  it('mount() ile kayıtlı router sayısı 22', () => {
+  it('mount() ile kayıtlı router sayısı 23', () => {
     // Sayı bilinçli olarak sabit: yeni bir router eklenince bu test kırılır ve
     // ekleyen kişi mount() kullandığını teyit etmiş olur. Sayıyı güncellemek
     // bilinçli bir adım olmalı, sessiz bir artış değil.
     const mounted = [...code.matchAll(/mount\(\s*app,\s*'([^']+)'/g)].map((m) => m[1]);
-    // 22 — ADR-004 Amd15 `/print-alerts`.
-    expect(mounted).toHaveLength(22);
+    // 22 — ADR-004 Amd15 `/print-alerts`. 23 — ADR-055 PR-2 `/signup`.
+    expect(mounted).toHaveLength(23);
   });
 
   it('parametreli mount desenleri hâlâ kayıtlı (PII vakasının kaynağı)', () => {

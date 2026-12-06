@@ -52,7 +52,8 @@ export function buildEmailSender(deps: BuildEmailSenderDeps): EmailSender {
 /**
  * ADR-056 K4.5 / ADR-055 K9 — the signup routes (ADR-055 PR-2) must behave as 404
  * whenever this is `false`, even with `SIGNUP_ENABLED=1`: a signup that cannot
- * send its verification link must not be reachable.
+ * send its verification link must not be reachable. Read on every request: the
+ * ADR-055 Amd 2-1 breaker turns it off at runtime after a `provider_auth` answer.
  */
 export function isEmailSendingAvailable(sender: Pick<EmailSender, 'isEnabled'>): boolean {
   return sender.isEnabled;

@@ -41,7 +41,10 @@ export interface SendInput<T extends EmailTemplate> {
 }
 
 export interface EmailSender {
-  /** `false` in `disabled` mode (ADR-055 uses it to keep signup closed, K4.5). */
+  /**
+   * `false` in `disabled` mode (ADR-055 uses it to keep signup closed, K4.5), and
+   * from the first `provider_auth` answer on (ADR-055 Amd 2-1 circuit breaker).
+   */
   readonly isEnabled: boolean;
   send<T extends EmailTemplate>(input: SendInput<T>): Promise<EmailSendStatus>;
   /** Graceful shutdown (ADR-050 K3): stop accepting, wait ≤ `timeoutMs` for the queue. */
@@ -162,6 +165,13 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
   let failureRateAlarmedAt: number | null = null;
   /** K8.3: final `failed` outcomes in a row (`sent` resets; `dropped` is the recipient's). */
   let consecutiveFailed = 0;
+  /**
+   * ADR-055 Amd 2-1 — circuit breaker: once the provider refuses our key
+   * (`provider_auth`), `isEnabled` turns `false` so the signup routes 404 instead
+   * of accepting applications whose link can never arrive. In-process only: it is
+   * cleared by fixing the key and restarting the API.
+   */
+  let authTripped = false;
 
   function alarm(message: string): void {
     // Fixed text only: Sentry never sees a recipient, key or provider body.
@@ -191,6 +201,14 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
     if (consecutiveFailed !== CONSECUTIVE_FAILED_ALARM) return;
     logger.error({ ...base, status: 'alarm' }, 'email.alarm.consecutive_failed');
     alarm('E-posta art arda 3 kez gönderilemedi (ADR-056 K8.3)');
+  }
+
+  /** Amd 2-1: the first `provider_auth` trips the breaker and raises ONE alarm (fixed text, no PII). */
+  function trackAuth(result: ProviderResult, base: { template: string; idempotencyKey: string }): void {
+    if (result.ok || result.errorCode !== 'provider_auth' || authTripped) return;
+    authTripped = true;
+    logger.error({ ...base, status: 'alarm', error_code: 'provider_auth' }, 'email.alarm.provider_auth');
+    alarm('E-posta sağlayıcısı anahtarı reddetti (provider_auth) — kayıt kapandı, yeniden başlatmaya dek (ADR-055 Amd 2-1)');
   }
 
   /** `null` = no retry: success, a final error, retries used up, or shutting down. */
@@ -250,6 +268,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
     for (let attempt = 1; ; attempt += 1) {
       const result = await callProvider(job.message);
       trackAttempt(result.ok, base);
+      trackAuth(result, base);
       const delay = retryDelay(result, attempt);
       if (result.ok || delay === null) {
         await finish(job, result, attempt, now() - startedAt, true);
@@ -366,7 +385,10 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
   }
 
   return {
-    isEnabled: provider !== null,
+    // A getter, not a snapshot: the Amd 2-1 breaker can turn it off at runtime.
+    get isEnabled(): boolean {
+      return provider !== null && !authTripped;
+    },
 
     async send(input) {
       if (provider === null || closing) {

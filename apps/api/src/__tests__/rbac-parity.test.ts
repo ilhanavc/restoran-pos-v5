@@ -303,6 +303,7 @@ const EXEMPT_FILES: readonly string[] = [
   'areas.ts',
   'attribute-groups.ts', // authorize([...READ_ROLES]) spread — literal-parse edilmez
   'auth.ts', // rol-dışı: login/refresh (authenticate, authorize yok)
+  'signup.ts', // ADR-055 K1 — kimliksiz self-servis kayıt (henüz kullanıcı yok); kapı bayrak + limiter + app_signup havuzu
   'print-jobs.ts', // Print Agent JWT (requireAgentJwt, authorize yok)
   'subscription.ts', // ADR-053 K8.1 — admin-only read of the platform subscription state; no matrix action
   'print-alerts.ts', // ADR-004 Amd15 K4 — admin+cashier lost-ticket alerts; no matrix action (role test in print-alerts.test.ts)

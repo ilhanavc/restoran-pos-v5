@@ -134,6 +134,13 @@ const WATCHED_TASKS = [
   // ADR-056 K3 — 90-day purge. Empty until real sending ships, so zero deletes
   // are normal; the watch still alarms if the task leaves no trace at all.
   { table: 'email_deliveries', zeroIsSuspicious: false },
+  // ADR-055 — signup cleanup (PR-1 "Sapma 2"). Zero is normal (signup closed or
+  // quiet day); the watch proves the tasks RAN, which the security review made a
+  // condition for giving `app_signup` LOGIN. `signup_fingerprints` gets two traces
+  // per night (IP anonymise + 24-month delete); one is enough to count as "ran".
+  { table: 'signup_requests', zeroIsSuspicious: false },
+  { table: 'signup_invites', zeroIsSuspicious: false },
+  { table: 'signup_fingerprints', zeroIsSuspicious: false },
 ] as const;
 
 export interface RetentionWatchdogDeps {

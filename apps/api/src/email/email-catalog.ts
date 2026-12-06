@@ -56,6 +56,8 @@ export const EMAIL_CATALOG = {
     "Deneme süresi başladı.",
   "email.owner.newSignup.nameLabel": "İşletme adı",
   "email.owner.newSignup.slugLabel": "İşletme kodu",
+  // ADR-055 Amd 2-2 — same-day contact for setup/support.
+  "email.owner.newSignup.emailLabel": "Kaydolanın e-posta adresi",
   "email.owner.newSignup.footer":
     "Bu e-postayı yeni kayıt bildirimleri bu adrese geldiği için aldınız.",
 

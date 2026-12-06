@@ -52,7 +52,9 @@
 | `EMAIL_FROM_ADDRESS=bildirim@posta.restoranpos.org` | Gönderen adres (ADR-056 S2); alan adı Brevo'da doğrulanmış olmalı (§14.2) |
 | `EMAIL_FROM_NAME` | İsteğe bağlı; yoksa `Restoran POS` |
 | `SIGNUP_HMAC_PEPPER` | **Sır** (§12.2) — `openssl rand -hex 32`, en az 32 karakter, baş/son boşluk **yok**. Teslim defterindeki alıcı özetinin anahtarı; ADR-055 kayıt akışı da aynı değeri kullanır. Yoksa e-posta açılmaz |
-| `SIGNUP_ENABLED` | Kayıt uçlarını açar (ADR-055). **§14.4 duman testi geçmeden `1` yapılmaz**; e-posta kapalıyken `1` olsa da kayıt 404 kalır |
+| `SIGNUP_ENABLED` | Kayıt uçlarını açar (ADR-055). **§14.4 duman testi geçmeden `1` yapılmaz**; e-posta kapalıyken `1` olsa da kayıt 404 kalır. Yalnız tam `1` açar; yoksa/başka değer → kapalı, `app_signup` havuzu **hiç açılmaz**. Açıkken bile `POST /signup*` şu durumlarda 404'tür: `SIGNUP_DATABASE_URL` yok · pepper kullanılamaz · e-posta kapalı **ya da sağlayıcı anahtarı reddetti** (`provider_auth` → devre kesici, ADR-055 Amd 2-1; anahtar düzeltilip `pm2 restart pos-api --update-env` ile kalkar) · hukuki metin kütüğü güncel değil (§15). **Bugün kapalı kalır** — açma reçetesi PR-6/PR-7 |
+| `SIGNUP_MODE` | `invite` (varsayılan; davet kodu zorunlu) \| `open` (herkese açık — PoW PR-3 gelmeden kullanılmaz). Bilinmeyen değer → `invite` + alarm |
+| `SIGNUP_DATABASE_URL` | **Sır** — `app_signup` rolünün bağlantı dizesi (ADR-055 K3.1; yalnız iki kayıt fonksiyonunu çağırabilir, tablo yetkisi yok). Yalnız `SIGNUP_ENABLED=1` iken okunur; açılışta env'den silinir. Rol süper kullanıcı/BYPASSRLS ise API **çıkar** (M7). Rol bugün `NOLOGIN`: LOGIN + parola + ADR-050 sır envanteri satırı **PR-6** işi, ve ancak gecelik kayıt temizliği (`ttl-cleanup` `signup_*` görevleri + watchdog izi) canlıda koştuktan sonra (güvenlik koşulu S3-3) |
 
 Sırların tamamı, rotasyon sıklığı ve reçeteleri: **§12**.
 

@@ -316,6 +316,19 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   // quota, 30/min (429). Turkish web texts arrive with PR-3.
   PRINT_ALERT_NOT_REPRINTABLE: 'error.printAlert.notReprintable',
   PRINT_ALERT_RATE_LIMITED: 'error.printAlert.rateLimited',
+  // ADR-055 PR-2 — self-service signup (`/signup`, `/signup/verify`). The web
+  // Turkish texts (`error.{CODE}`) arrive with the signup pages (PR-5).
+  // 429 from any K5.1 signup bucket (IP hourly/daily, same email, global, verify).
+  SIGNUP_RATE_LIMITED: 'error.signup.rateLimited',
+  // 409 — the accepted text versions are not the current ones (ADR-055 Amd
+  // 2026-12-03 (b): the one allowed exception to the identical 202; "refresh the page").
+  SIGNUP_CONSENT_STALE: 'error.signup.consentStale',
+  // 422 — disposable email domain (K1.4 / K5.3: said openly, it is about a service).
+  SIGNUP_EMAIL_DISPOSABLE: 'error.signup.emailDisposable',
+  // 400 — verification link unknown, expired, already used or malformed (one code for all).
+  SIGNUP_LINK_INVALID: 'error.signup.linkInvalid',
+  // 413 — signup body over the route's own 8 KB limit (K5.1).
+  SIGNUP_BODY_TOO_LARGE: 'error.signup.bodyTooLarge',
 };
 
 /**

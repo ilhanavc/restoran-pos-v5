@@ -182,6 +182,8 @@ async function requestCreate(client: PoolClient, input: SignupInput): Promise<st
 interface Opened {
   tenant_id: string;
   slug: string;
+  email: string;
+  tenant_name: string;
 }
 
 async function complete(client: PoolClient, tokenHash: string): Promise<Opened[]> {
@@ -517,6 +519,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-055 PR-1 — s
 
         const opened = await complete(c, input.tokenHash);
         expect(opened).toHaveLength(1);
+        // mig 080: the contact columns the API needs for the welcome + owner e-mails.
+        expect(opened[0]).toMatchObject({ email: input.email, tenant_name: input.tenantName });
         const { tenant_id: tenantId, slug } = opened[0] ?? { tenant_id: '', slug: '' };
         // K2.1: Turkish letters simplified, non [a-z0-9] → '-', base ≤ 27, + 4-char suffix.
         expect(slug).toMatch(/^cagri-sisli-pide-kebap-salo-[a-z0-9]{4}$/);

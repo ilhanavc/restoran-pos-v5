@@ -21,3 +21,4 @@ export * from './pii.js';
 export * from './subscription.js';
 export * from './email.js';
 export * from './legal.js';
+export * from './signup.js';

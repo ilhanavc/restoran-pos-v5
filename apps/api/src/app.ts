@@ -29,7 +29,12 @@ import {
   printAlertsRouter,
   auditLogsRouter,
   subscriptionRouter,
+  signupRouter,
+  type SignupLimits,
 } from './routes';
+import type { EmailSender } from './email/email-sender.js';
+import type { LegalRegisterGate } from './legal/legal-register-check.js';
+import { SIGNUP_DISABLED, type SignupConfig } from './signup/config.js';
 import { errorHandler } from './middleware/errorHandler.js';
 // ADR-006 §2 Amendment (2026-11-05) — her router `mount()` üzerinden eklenir.
 // Router'ı doğrudan yol vererek eklemek 5xx log satırını öneksiz bırakır;
@@ -60,6 +65,24 @@ export interface BuildAppOptions {
    * stub geçerek emit assert edebilir (kitchen.orderSent, orders.created vs.).
    */
   io?: IoServer;
+  /**
+   * ADR-056 transactional email sender. Today only the signup routes take it
+   * (ADR-055 PR-2: gate + verification/welcome/owner emails). `undefined` →
+   * signup closed (404).
+   */
+  emailSender?: EmailSender;
+  /** ADR-057 K3.5 startup check result; signup answers 404 unless it is current. */
+  legalRegister?: Pick<LegalRegisterGate, 'isLegalRegisterCurrent'>;
+  /**
+   * ADR-055 PR-2 — `db` is the `app_signup` pool (`null` while `SIGNUP_ENABLED`
+   * is off: the pool is never opened). It reaches the signup router ONLY.
+   * `undefined` → signup closed (404). `limits` is a test seam.
+   */
+  signup?: {
+    db: Kysely<DB> | null;
+    config: SignupConfig;
+    limits?: Partial<SignupLimits>;
+  };
 }
 
 /**
@@ -72,6 +95,21 @@ export function buildApp(opts: BuildAppOptions): Express {
   app.use(helmet());
   app.use(cors({ origin: opts.webOrigin, credentials: true }));
   app.use(cookieParser());
+  // ADR-055 PR-2 — self-service signup (`/signup`, `/signup/verify`). Mounted
+  // BEFORE the app-wide 10 MB JSON parser: the router reads its own body with an
+  // 8 KB limit (K5.1). Always mounted; closed → the request falls through to the
+  // ordinary 404 (K9), the router does not even read the body.
+  mount(
+    app,
+    '/signup',
+    signupRouter({
+      db: opts.signup?.db ?? null,
+      config: opts.signup?.config ?? SIGNUP_DISABLED,
+      emailSender: opts.emailSender ?? null,
+      legalRegister: opts.legalRegister ?? null,
+      ...(opts.signup?.limits !== undefined ? { limits: opts.signup.limits } : {}),
+    }),
+  );
   // Bulk import (Excel müşteri içe aktarma 1000+ satır) için 10mb limit.
   app.use(express.json({ limit: '10mb' }));
 

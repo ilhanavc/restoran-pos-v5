@@ -27,6 +27,14 @@ export const CRON_LOCK_IDS = {
   TTL_CLEANUP_REFRESH_TOKENS: 4_201_005n,
   /** ADR-056 K3.2 — `email_deliveries` 90 gün saklama (PII'siz teslim defteri). */
   TTL_CLEANUP_EMAIL_DELIVERIES: 4_201_006n,
+  /** ADR-055 K1/K3 — expired `signup_requests` (24 h pending applications, plain email). */
+  TTL_CLEANUP_SIGNUP_REQUESTS: 4_201_007n,
+  /** ADR-055 K9 — expired unused invites; used invites after 24 months. */
+  TTL_CLEANUP_SIGNUP_INVITES: 4_201_008n,
+  /** ADR-055 K6.3 — `signup_fingerprints.ip_hmac` set to NULL after 30 days. */
+  TTL_CLEANUP_SIGNUP_FINGERPRINT_IPS: 4_201_009n,
+  /** ADR-055 K6.3 — `signup_fingerprints` rows deleted after 24 months. */
+  TTL_CLEANUP_SIGNUP_FINGERPRINTS: 4_201_010n,
   /**
    * ADR-056 K6.5 — NOT a cron: transaction-scoped lock (`pg_advisory_xact_lock`)
    * that serialises "count limits + claim" for every email send, so concurrent
