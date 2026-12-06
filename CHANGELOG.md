@@ -28,6 +28,10 @@ Geliştirme süreci; uygulama davranışı değişmez. Yeni `Security Scan` iş 
 
 Geliştirme süreci; uygulama davranışı değişmez. Modele hiç ulaşmayan iki hatırlatma kancası düzeltildi: commit biçimi hatırlatması JSON `additionalContext` oldu, UI inceleme hatırlatması Stop'tan `gh pr create` anına taşındı (7 test). Özetlemede korunacakları söyleyen `PreCompact` kancası eklendi. CLAUDE.md'deki "araştırma için daima sub-agent" kuralı ölçüme göre düzeltildi (geniş tarama → sub-agent, dar okuma → ana oturum, yeni iş = yeni oturum). Eski kapanış protokolüne "geçersiz" bandı, ADR-005'e kanca envanteri amendment'ı, git imzalama bölümüne gerçek durum. Yeni: `docs/engineering/claude-behavior-scenarios.md` (E1–E8 davranış senaryoları).
 
+### Değişti — ADR-060 kabul edildi (2026-12-06)
+
+Ürün sahibi S1–S6 önerilerine aynen katıldı. Bu bir karar kaydı; canlıya henüz bir şey yapılmadı, uygulama planı her adımda ayrı onayla yürür.
+
 ### Eklendi — ADR-060 canlı sunucu erişiminde en az yetki (SEC-12, Proposed, 2026-12-05)
 
 Yalnız karar kaydı; kod ve canlı sunucu değişmez. Claude/operasyon teşhisi bugün root ssh ve `sudo -u postgres psql` (süper kullanıcı) ile yapılıyor; korumalar yalnız istemci tarafında (onay sorusu + `prod-db-guard` kancası). Öneri: salt-okur DB rolü `ops_readonly` (kolon düzeyi SELECT, BYPASSRLS yok, parola özeti/belirteç/müşteri kişisel verisi kapsam dışı, peer ile bağlanır) + root olmayan ssh kullanıcısı `ops` (tek okuma sarmalayıcısına dar sudo); yayın, migration, sır rotasyonu ve veri düzeltme yalnız parolalı ayrı root anahtarıyla "kırık cam" yolundan, ürün sahibi onayıyla ve kayda geçerek. Uygulama üç PR + bir gece penceresi (adım adım geri alınabilir); ürün sahibine açık sorular S1–S6 ADR'de.

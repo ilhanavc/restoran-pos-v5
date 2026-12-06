@@ -1,6 +1,6 @@
 ## ADR-060: Canlı sunucu erişiminde en az yetki — salt-okur DB rolü `ops_readonly` + root olmayan ssh kullanıcısı `ops`; yazma işleri yalnız "kırık cam" yoluyla
 
-- **Durum**: Proposed
+- **Durum**: Accepted (2026-12-06, ürün sahibi S1–S6 önerilerine aynen katıldı)
 - **Tarih**: 2026-12-05
 - **İlişki**: **ADR-041** (force-RLS, `app.current_tenant_id`) · **ADR-054** (RLS'siz platform tablolarında en az yetki + katalog bekçisi) · **ADR-055** (`app_signup` rol emsali) · **ADR-047** (`pos-release`) · **ADR-049** (şema geri alma `postgres` peer ile; `node-pg-migrate down` asla) · **ADR-050** (sır envanteri, yıllık rotasyon) · denetim bulgusu **SEC-12** (`docs/context-anchor.md` §2)
 - **Bu ADR ne DEĞİL:** kod değişikliği ya da canlı sunucu değişikliği **değildir**. Hiçbir rol, kullanıcı, anahtar, izin kuralı bu ADR ile oluşmaz. Ürün sahibi yalnız karar kaydını onayladı; uygulama ayrı PR'larla ve ayrı onayla bir gece penceresinde yapılır (K5).
@@ -103,6 +103,16 @@ Eski anahtar dosyası geliştirme makinesinde imha edilir. Her adım bağımsız
 - **S4 — Müşteri adı/telefonu/adresi teşhiste hiç görünmesin mi?** Öneri: evet, hiç; gerekirse kırık cam.
 - **S5 — Claude'un yaptığı her okuma sorgusu sunucuda kayda geçsin mi?** Öneri: evet (K1.10).
 - **S6 — Hangi gece?** Öneri: 4 Ocak 2027 rotasyon gecesinden **ayrı** bir gece (bir gecede tek büyük değişiklik); rotasyon gecesi yeni düzenle yapılır.
+
+**Kararlar (2026-12-06, ürün sahibi):** S1–S6'nın altısında da öneri aynen kabul edildi:
+- **S1:** Tek işletme bakışı; toplu görünüm yalnız kişisel bilgi içermeyen özetlerle.
+- **S2:** Yeni **parolalı** acil durum root anahtarı + yedek olarak Hetzner web konsolu.
+- **S3:** Yayınları Claude yapar, ama yalnız ürün sahibinin açtığı süreli kırık cam penceresinde.
+- **S4:** Teşhiste müşteri adı, telefonu ve adresi hiç görünmez.
+- **S5:** Claude'un her okuma sorgusu sunucuda kayda geçer.
+- **S6:** 4 Ocak 2027 rotasyon gecesinden ayrı bir gece.
+
+Canlı uygulama aşağıdaki plana göre yapılır; her PR ve gece penceresi ayrıca onaylanır.
 
 ### Uygulama planı (onaydan sonra)
 
