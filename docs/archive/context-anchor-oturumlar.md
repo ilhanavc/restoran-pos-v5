@@ -2,6 +2,52 @@
 
 > ADR-059 (2026-12-05) gereği `docs/context-anchor.md` dosyasından **olduğu gibi** taşındı. En yeni üstte. Yeni oturum kapanışlarında anchor §2 "Şimdi" bloğunun önceki hâli bu başlığın altına, en üste eklenir.
 
+## Anchor §2 "Şimdi" — 2026-12-06 hâli (S159 kapanışı)
+
+### Aktif görev ve kapsam
+- **Session 159 KAPANDI (4–6 Ara).** Claude Code çalışma sistemi denetimi (D1–D12) uygulandı; ürün koduna dokunulmadı. Açık iş yok, tüm PR'lar birleşti.
+- Sıradaki ürün işi: **Bekleyen 1 — gece yayını.**
+
+### Aktif dal / PR
+- Yok. `main` = bu kapanış PR'ı birleşince güncel.
+
+### Son test / CI
+- `main` = `053e82b` (#902) — `ci` + Playwright yeşil. Yeni CI işleri (zorunlu değil): Security Scan (gitleaks + osv), Code Hygiene (depcruise + knip), Visual Regression, squawk (Migration Check içinde). Araç testleri 95/95, ADR dizini temiz.
+
+### Tamamlanan (S159)
+- **Güvenlik:** D1 tehlikeli izinler silindi, ssh/scp/sftp/rsync artık sorar (doğrulandı) · D4 sır doğrulama → yalnız `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD` yerelde geçerli · #891 koruma kancası (73 test) · #898 gitleaks + osv + Dependabot · #900/#902 **ADR-060 Accepted** (en az yetki; S1–S6 önerileri aynen).
+- **Bellek/kurallar:** #893 ADR-059 (ADR'ler `docs/adr/`, bu dosya 617 → 13 KB) · #894 D7a kancalar Claude'a ulaşıyor + `PreCompact` + E1–E8 senaryoları · #895 D7b CLAUDE.md `@import`'suz + `.claude/rules/` (E1–E7 7/7 → 7/7, oturum başı ~97 → ~85 bin token) · #896 D2 effort medium, kritikte high.
+- **Ölçüm/kalite:** #892 kullanım raporu (`.claude/tools/usage-report.cjs` + elle `~/.claude/usage-log/kota.csv`) · #897 squawk · #899 görsel regresyon (6 ekran) · #901 dependency-cruiser + knip (rapor).
+
+### Bekleyen (sırayla)
+1. **Gece yayını (restoran kapalıyken, prod-yazma kipi, `/effort high`):** canlı `20261203T082234Z-4230c25` (mig 077). Bekleyen: mig **078** (onay tabloları) + **079** (kayıt şeması, `app_signup` rolü) + #884-#889 kodu. Prod `migrator` `rolcreaterole=t`. Yayın sonrası `\du app_signup` (NOLOGIN), M6 temiz.
+2. **ADR-055 PR-2 (API uçları) — önce 3 karar:** 401 `provider_auth` sonrası devre kesici mi · `owner.newSignup`'a kaydolanın e-postası (PII) · Brevo `List-Unsubscribe`. Sert koşullar S158 arşiv notunda.
+3. **ADR-060 uygulaması:** PR-1… planı (`docs/adr/ADR-060-…md`), her adım ayrı onay; canlı adım **4 Ocak rotasyon gecesinden AYRI** bir gece.
+4. **4 Oca 2027 sır rotasyonu:** `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD` mutlaka; sonra D4 karşılaştırması tekrar (`eşleşme yok` beklenir).
+5. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027 gecesi, rotasyon gecesi DEĞİL; önce PR-0 ölçümleri.
+6. **osv'nin 225 bağımlılık açığı:** triyaj (hangisi gerçekten önemli) — ayrı iş.
+7. **D10 pilot:** her çalışma oturumunun açılış/kapanışında kullanım halkasındaki iki yüzde → `kota.csv`. D9 (global ayarlar) beklemede; D11 gereksiz (rotasyon sonrası eski sırlar zararsız).
+
+### Onaylanan kararlar
+- 2026-12-04 · D1.
+- 2026-12-05 · D4 · D3 kanca · D5 · D6 / ADR-059 · D7a · D7b / ADR-059 Amd1 · D2 medium + kritikte high · SEC-15 · D8 (squawk, dep-cruiser, knip rapor) · D12.
+- 2026-12-06 · ADR-060 Accepted (S1 tek işletme bakışı · S2 parolalı acil root anahtarı + Hetzner konsolu · S3 Claude yayını süreli kırık-cam penceresinde · S4 teşhiste PII yok · S5 okumalar kayda · S6 ayrı gece).
+- `pos-feature` skill'i hesap düzeyinde (claude.ai skill'leri) — kapatmak global karar, ürün sahibinde.
+
+### Açık riskler
+- Canlıda Claude komutları hâlâ **root** ile (ADR-060 uygulanana kadar); koruma kancası desen tabanlı ikinci katman; ssh her seferinde sorar.
+- `~/.ssh` anahtarı parolasız — ADR-060 S2 ile değişecek.
+- 225 bağımlılık açığı incelenmedi.
+- Uzun oturum maliyeti: **yeni iş = yeni oturum.** Davranış senaryosu ölçütleri depo dışında (`~/.claude/usage-log/davranis-senaryolari-olcutler.md`).
+
+### TEK sonraki adım
+- **Yeni oturum aç → Bekleyen 1 (gece yayını) hazırlığı:** yayın öncesi kontroller gündüz, yayın restoran kapalıyken.
+
+### [USER] işleri
+- Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni · IP HMAC özetinin ispat yeterliliği · onay saklama süresi.
+- Fırın yazıcısının fişi prize · Fırat'ın iPhone'u App Store'dan · PR-5b OTA (önce cihaz) · glossary terimleri · dükkân PC'de `wave-d-backup` sil (S152).
+- Pilot (D10): oturum açılış/kapanışında kullanım halkasındaki iki yüzdeyi söyle.
+
 ## Anchor §2 "Şimdi" — 2026-12-05 akşam hâli (S159, kapanış öncesi)
 
 ### Aktif görev ve kapsam
