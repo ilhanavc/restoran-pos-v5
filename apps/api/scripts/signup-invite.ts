@@ -32,7 +32,7 @@ import { createPool, createKysely, type DB } from '@restoran-pos/db';
 import { SignupInviteCodeSchema } from '@restoran-pos/shared-types';
 import { inviteCodeHash } from '../src/signup/digests.js';
 import { resolveEmailWebOrigin } from '../src/email/email-renderer.js';
-import { assertBypassRlsRole, BootstrapRefusedError, resolveMigratorConnectionString } from './bootstrap-prod.js';
+import { BootstrapRefusedError, resolveMigratorConnectionString } from './bootstrap-prod.js';
 
 const MODES = ['create', 'list', 'revoke'] as const;
 type Mode = (typeof MODES)[number];
@@ -185,9 +185,10 @@ export function buildInviteLink(webOrigin: string, code: string): string {
 
 /**
  * `signup_invites` is owned by `migrator` (mig 079, PR-1 note: only the ops
- * script writes it). Runs after `assertBypassRlsRole`, which already refuses
- * `app_tenant` and a production superuser; this one also refuses any other
- * BYPASSRLS role (e.g. `cron_purger`).
+ * script writes it). The table has no RLS, so BYPASSRLS is NOT required (the
+ * bootstrap guard demanded it; CI's migrator lacks it). The only accepted
+ * identity is `migrator`; every other role — `app_tenant`, `cron_purger`, a
+ * production superuser — is refused. A superuser passes only in dev/test.
  */
 export async function assertInviteOwnerRole(db: Db): Promise<void> {
   const result = await sql<{ role: string; rolsuper: boolean }>`
@@ -360,7 +361,6 @@ async function main(): Promise<void> {
   const webOrigin = cmd.mode === 'create' ? resolveWebOrigin() : null;
   const db = createKysely(createPool({ connectionString: resolveMigratorConnectionString(process.env), max: 1 }));
   try {
-    await assertBypassRlsRole(db);
     await assertInviteOwnerRole(db);
     printResult(await runSignupInviteCommand(db, cmd), cmd, webOrigin);
   } finally {

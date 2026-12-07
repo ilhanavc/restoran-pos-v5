@@ -269,11 +269,11 @@ describe.skipIf(!HAS_DB)('signup-invite CLI (spawned)', { timeout: 60_000 }, () 
       runCli({ MIGRATOR_DATABASE_URL: DATABASE_URL ?? '' }, ['list']),
     ]);
     expect(tenant.status).toBe(1);
-    expect(tenant.stderr).toContain('BYPASSRLS değil');
+    expect(tenant.stderr).toContain('bağlı rol "app_tenant" migrator değil');
     expect(cron.status).toBe(1);
     expect(cron.stderr).toContain('bağlı rol "cron_purger" migrator değil');
     expect(prod.status).toBe(1);
-    expect(prod.stderr).toContain('süper kullanıcı');
+    expect(prod.stderr).toContain('migrator değil');
     expect(unset.status).toBe(1);
     expect(unset.stderr).toContain('migrator değil');
   });
