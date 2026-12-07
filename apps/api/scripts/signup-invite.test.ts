@@ -65,9 +65,11 @@ describe('parseSignupInviteArgs', () => {
     }
     expect(() => parseSignupInviteArgs(['create', '--days'])).toThrow('bir değer bekliyor');
     expect(() => parseSignupInviteArgs(['create', '--days', '--dry-run'])).toThrow('bir değer bekliyor');
-    for (const note of ['ali@example.com', '+90 555 000 00 00', 'x'.repeat(41)]) {
+    for (const note of ['ali@example.com', '+90 555 000 00 00', '0555 000 00 00', '555-123-4567', 'pilot 1234567', 'x'.repeat(41)]) {
       expect(() => parseSignupInviteArgs(['create', '--note', note])).toThrow('--note');
     }
+    // Up to 6 digits stays a label (dates, short numbers).
+    expect(parseSignupInviteArgs(['create', '--note', 'pilot 2026-12'])).toMatchObject({ note: 'pilot 2026-12' });
     expect(() => parseSignupInviteArgs(['revoke'])).toThrow('özet öneki');
     for (const prefix of ['abc1234', 'xyz12345', 'a'.repeat(65)]) {
       expect(() => parseSignupInviteArgs(['revoke', prefix])).toThrow('Özet öneki');
@@ -99,6 +101,8 @@ describe('generateInviteCode', () => {
     expect(stored).toMatch(/^[0-9a-f]{64}$/);
     // The route parses with the schema (trim) and then hashes — same digest.
     expect(inviteCodeHash(SignupInviteCodeSchema.parse(`  ${code}\n`))).toBe(stored);
+    // Crockford is case-insensitive: a code retyped in lower case passes the schema and hashes the same.
+    expect(inviteCodeHash(SignupInviteCodeSchema.parse(code.toLowerCase()))).toBe(stored);
     // The link carries the code verbatim (URL-safe alphabet).
     const link = new URL(buildInviteLink('https://restoranpos.org', code));
     expect(link.pathname).toBe('/kayit');
@@ -159,6 +163,7 @@ describe.skipIf(!HAS_DB)('signup-invite — DB writes (always rolled back)', () 
 
       // Accepted by the gate (it then stops on the consent check or succeeds — never `invite_invalid`).
       expect(await requestOutcome(trx, hash)).not.toBe('invite_invalid');
+      expect(await requestOutcome(trx, inviteCodeHash(invite.code.toLowerCase()))).not.toBe('invite_invalid');
       expect(await requestOutcome(trx, inviteCodeHash(generateInviteCode()))).toBe('invite_invalid');
 
       const listed = (await listInvites(trx)).find((r) => r.hash === invite.hashPrefix);

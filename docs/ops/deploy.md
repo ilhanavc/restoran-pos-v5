@@ -307,6 +307,8 @@ Okuma: `tenants` yalnız SELECT (`kolon_sel` = `t` normal: tablo düzeyi SELECT 
 
 - **Yedek `074`'ten eskiyse** (yukarıdaki `max(name)` < `074_revoke_platform_table_writes`): `app_tenant` satırları `t|t|t|t|f|t|t` görünür — **beklenen**, dur değil. 5. adımdaki `pos-release deploy main` `074`'ü `migrator` ile uygular ve REVOKE o anda etkili olur; bu sorgu **deploy'dan sonra** tekrar koşulur ve yukarıdaki çıktıyı vermelidir.
 - **Head ≥ `074` ama çıktı farklıysa → DUR.** Önce sahibi gör: `sudo -u postgres psql -d pos_prod -At -c "SELECT relname, relowner::regrole FROM pg_class WHERE relname IN ('tenants','pgmigrations')"` → ikisi de `migrator` olmalı (değilse döküm `--no-owner`'la açılmıştır: §6 sahiplik reçetesi). Sonra `074`'ün ifadeleri **`migrator` kimliğiyle** elle yeniden koşulur (idempotent; REVOKE'u sahip/veren koşmazsa sessizce hiçbir şey yapmaz — ADR-054 bulgu j) ve sorgu tekrarlanır; olay ADR-051 kaydına yazılır (komut aşağıda).
+- **`app_signup` (ADR-055, mig 079+):** rol yedekte yoksa (eski yedek) sorgu satır döndürmez — 5. adımdaki deploy 079'la `NOLOGIN` kurar, beklenen budur. Varsa:
+  `sudo -u postgres psql -d pos_prod -At -c "SELECT rolcanlogin, rolbypassrls, rolsuper, rolcreaterole, rolcreatedb, rolreplication, has_table_privilege(rolname, 'public.tenants', 'SELECT'), has_table_privilege(rolname, 'public.pgmigrations', 'SELECT'), has_schema_privilege(rolname, 'public', 'CREATE') FROM pg_roles WHERE rolname = 'app_signup'"` → `f|f|f|f|f|f|f|f|f` (§16.1 hiç yapılmadıysa) ya da `t|f|f|f|f|f|f|f|f` (kayıt açılmıştı → 4. adımdaki `app_signup` eki **şart**). Başka her çıktı → DUR.
 - API açıldıktan sonra ikinci kanıt: `out.log`'da `M6 OK` satırı (§4 "M6 açılış kontrolü").
 
 ```bash
@@ -322,7 +324,7 @@ COMMIT;
 SQL
 ```
 
-⚠️ 26 Kasım 2026'dan **eski** bir yedekten dönülüyorsa `.globals.sql.age` yoktur → rolleri elle kur: §6 (sahiplik + default ACL), §6.1 (`migrator BYPASSRLS`), §6.1.1 (`cron_purger LOGIN … CONNECTION LIMIT 4`); `app_tenant` `LOGIN NOBYPASSRLS`.
+⚠️ 26 Kasım 2026'dan **eski** bir yedekten dönülüyorsa `.globals.sql.age` yoktur → rolleri elle kur: §6 (sahiplik + default ACL), §6.1 (`migrator BYPASSRLS`), §6.1.1 (`cron_purger LOGIN … CONNECTION LIMIT 4`); `app_tenant` `LOGIN NOBYPASSRLS`. `app_signup` elle **kurulmaz**: mig 079 onu `NOLOGIN` kurar (bu tarihten eski yedekte rol de 079 de yoktur); kayıt yeniden açılacaksa yayından sonra §16.1 baştan.
 
 **4) Sırlar — hepsi YENİ üretilir** (eski `api.env`/`pos-secrets.env` sunucuyla gitti; §12 kuralları: sunucuda üret, ekrana basma):
 
@@ -356,6 +358,24 @@ PG_CRON_PURGER_PASSWORD=${CRON}
 EOF
 unset APP CRON MIG JA JG BT
 ```
+**`app_signup` eki (yalnız 3a'daki `app_signup` sorgusu `t|…` verdiyse — kayıt eski sunucuda açılmıştı):** yedekteki eski parola özeti geçersiz sayılır, yeni parola §16.1'in sır-güvenli yoluyla verilir (ortamdan `\getenv`, log kapalı); `SIGNUP_ENABLED` bu adımda **yazılmaz** (kayıt kapalı açılır, §16.3 ayrı karar):
+```bash
+umask 077; export P=$(openssl rand -hex 32)
+if sudo --preserve-env=P -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -q <<'SQL'
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_error_statement = 'panic';
+SET pg_stat_statements.track_utility = off;
+\getenv pw P
+ALTER ROLE app_signup LOGIN PASSWORD :'pw';
+SQL
+then printf 'PG_APP_SIGNUP_PASSWORD=%s\n' "$P" >> /root/pos-secrets.env
+     printf 'SIGNUP_DATABASE_URL=postgresql://app_signup:%s@127.0.0.1:5432/pos_prod\n' "$P" >> /etc/restoran-pos/api.env
+else echo "DUR: ALTER ROLE başarısız"; fi
+unset P
+```
+Sonra §16.1 "Doğrulama" bloğu. `SIGNUP_HMAC_PEPPER` ve `EMAIL_*` satırları §14.3 ile (pepper yeni üretilirse §12.2 satırındaki etkisi geçerlidir).
+
 `SENTRY_DSN` boş kalabilir (kod no-op). `PRINT_AGENT_API_KEY` (eski `pk_`) **yeniden yazılmaz** — ajanlar `pk2_` kullanıyor ve onun hash'i DB'de, yedekle geldi. Sonuç: yazıcı ajanları **aynı anahtarla** yeni sunucuya kendiliğinden yeniden kaydolur (§12.9 tatbikatı), garson/kasa oturumları DB'deki yenileme jetonlarıyla **açık kalır**.
 
 **5) Kod + yayın düzeni** — dizüstünde (yeni IP ile):
@@ -1997,9 +2017,11 @@ Beklenen: `signup_fingerprints` (iki satır: `anonymize` + silme) · `signup_inv
  else
    P=$(openssl rand -hex 32); export P
    # Parola psql'e ORTAMDAN gelir (\getenv, psql ≥ 15): argv'de, ekranda, geçmişte yok.
-   # log_statement kapatılır → ALTER ROLE metni sunucu log'una düşmez.
+   # log_statement / süre günlüğü / hata-deyim günlüğü kapatılır → ALTER ROLE metni sunucu log'una düşmez.
+   # auto_explain yüklüyse (shared_preload_libraries) yardımcı deyimleri zaten kaydetmez; yine de kontrol: SHOW shared_preload_libraries.
    if sudo --preserve-env=P -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -q <<'SQL'
 SET log_statement = 'none';
+SET log_min_duration_statement = -1;
 SET log_min_error_statement = 'panic';
 SET pg_stat_statements.track_utility = off;
 \getenv pw P
@@ -2021,15 +2043,17 @@ SQL
  ( set -a; . /root/pos-secrets.env; set +a
    PGPASSWORD="$PG_APP_SIGNUP_PASSWORD" psql -h 127.0.0.1 -U app_signup -d pos_prod -Atc "SELECT current_user"      # → app_signup
    PGPASSWORD="$PG_APP_SIGNUP_PASSWORD" psql -h 127.0.0.1 -U app_signup -d pos_prod -Atc "SELECT 1 FROM tenants LIMIT 1"  # → permission denied (42501) BEKLENİR
-   grep -c "^SIGNUP_DATABASE_URL=postgresql://app_signup:${PG_APP_SIGNUP_PASSWORD}@" /etc/restoran-pos/api.env )      # → 1 (iki dosya aynı parola)
- sudo -u postgres psql -d pos_prod -Atc "SELECT rolcanlogin, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'app_signup'"   # → t|f|f
+   # İki dosya aynı parolayı mı taşıyor — kabuk içi karşılaştırma (§12.3 kalıbı); sır hiçbir komutun argv'sine girmez
+   S_SIGNUP=$PG_APP_SIGNUP_PASSWORD; . /etc/restoran-pos/api.env
+   [ "$SIGNUP_DATABASE_URL" = "postgresql://app_signup:${S_SIGNUP}@${SIGNUP_DATABASE_URL#*@}" ] && echo "signup: AYNI" || echo "signup: FARKLI" )
+ sudo -u postgres psql -d pos_prod -Atc "SELECT rolcanlogin, rolbypassrls, rolsuper, rolcreaterole, rolcreatedb, rolreplication FROM pg_roles WHERE rolname = 'app_signup'"   # → t|f|f|f|f|f
 ```
 
 *Doğrulanmamış (sunucuda ilk koşumda görülür):* `sudo --preserve-env=P` reddedilirse (`not allowed to preserve the environment`) aynı satırda `sudo --preserve-env=P -u postgres` yerine `runuser -u postgres --` kullan (ortamı korur). `\getenv` yoksa psql 15'ten eski demektir → DUR.
 
-`password authentication failed` → `pg_hba.conf`'ta 127.0.0.1 satırı (`scram-sha-256`) diğer uygulama rolleriyle aynı mı bak; `pos-secrets.env` ile `api.env` aynı parolayı mı taşıyor (yukarıdaki `grep -c`). Geri alma: `sudo -u postgres psql -d pos_prod -c "ALTER ROLE app_signup NOLOGIN PASSWORD NULL"` + iki dosyadan iki satırı sil (ya da `.bak-$TS`'e dön).
+`password authentication failed` → `pg_hba.conf`'ta 127.0.0.1 satırı (`scram-sha-256`) diğer uygulama rolleriyle aynı mı bak; `pos-secrets.env` ile `api.env` aynı parolayı mı taşıyor (yukarıdaki `signup: AYNI`). Geri alma: `sudo -u postgres psql -d pos_prod -c "ALTER ROLE app_signup NOLOGIN PASSWORD NULL"` + iki dosyadan iki satırı sil (ya da `.bak-$TS`'e dön).
 
-⚠️ **Sıfırdan migration tuzağı:** mig 079'un doğrulama bloğu `app_signup`'ın `NOLOGIN` olmasını şart koşar. 079 **zaten uygulanmış** bir veritabanında bu bir şey değiştirmez; ama roller duran bir kümede **boş bir veritabanına** baştan `migrate up` koşulursa (ör. yeni sunucuda yedekten değil sıfırdan kurulum) 079 `app_signup LOGIN … taşıyor` ile durur → önce `ALTER ROLE app_signup NOLOGIN`, migration, sonra bu adım yeniden. §5'teki yedekten geri dönüş (`pgmigrations` tablosu da gelir) etkilenmez.
+⚠️ **Sıfırdan migration tuzağı:** mig 079'un doğrulama bloğu `app_signup`'ın `NOLOGIN` olmasını şart koşar. 079 **zaten uygulanmış** bir veritabanında bu bir şey değiştirmez; ama roller duran bir kümede **boş bir veritabanına** baştan `migrate up` koşulursa (ör. yeni sunucuda yedekten değil sıfırdan kurulum) 079 `app_signup LOGIN … taşıyor` ile durur → `sudo -u postgres psql -c "ALTER ROLE app_signup NOLOGIN"` → migration → `sudo -u postgres psql -c "ALTER ROLE app_signup LOGIN"` (parola rolde **korunur**; yeni sır üretilmez, dosyalara dokunulmaz). §5'teki yedekten geri dönüş (`pgmigrations` tablosu da gelir) etkilenmez.
 
 ### 16.2 Ortam değişkenleri ve sır envanteri
 

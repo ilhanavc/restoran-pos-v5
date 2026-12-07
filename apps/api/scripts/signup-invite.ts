@@ -44,11 +44,18 @@ const MIN_PREFIX_LENGTH = 8;
 const LIST_PREFIX_LENGTH = 12;
 const PREFIX_RE = /^[0-9a-f]+$/;
 const DAYS_RE = /^\d{1,2}$/;
-/** Short label only: no `@`, no `+` — an e-mail or phone number does not fit. */
+/**
+ * Short label only (≤ 40 letters/digits/space/`._-`). No `@` → no e-mail address;
+ * a phone number written with spaces/dashes still fits the charset, so 7 or more
+ * digits in total are refused separately (NOTE_MAX_DIGITS).
+ */
 const NOTE_RE = /^[\p{L}\p{N} ._-]{1,40}$/u;
+const NOTE_MAX_DIGITS = 6;
 
 /**
- * Crockford base32 (no I, L, O, U): unambiguous when read aloud or retyped.
+ * Crockford base32 (no I, L, O, U): unambiguous when read aloud or retyped, and
+ * case-insensitive — `inviteCodeHash` upper-cases before hashing, so a code
+ * retyped in lower case still matches the stored digest.
  * 32 symbols → every random byte masked to 5 bits is uniform (256 % 32 = 0).
  */
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -148,7 +155,7 @@ export function parseSignupInviteArgs(argv: readonly string[]): SignupInviteComm
     return { mode: 'revoke', hashPrefix: prefix, dryRun };
   }
   const note = flagValue(argv, '--note') ?? null;
-  if (note !== null && !NOTE_RE.test(note)) {
+  if (note !== null && (!NOTE_RE.test(note) || (note.match(/\p{N}/gu)?.length ?? 0) > NOTE_MAX_DIGITS)) {
     refuse('--note en çok 40 karakterlik kısa etiket olmalı (harf, rakam, boşluk, . _ -) — e-posta/telefon yazılmaz.');
   }
   return { mode: 'create', days: parseDays(flagValue(argv, '--days')), note, dryRun };
