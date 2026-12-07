@@ -6,10 +6,9 @@
  * inserting such rows; orders are NEVER blocked (priority #3), they only feed
  * the daily alarm in `cron/subscription-sweep.ts`.
  *
- * The status is read from `tenant_subscriptions` inside the caller's tenant
- * transaction (no cache) so the check and the INSERT see the same snapshot.
- * Two concurrent inserts can still overshoot the limit by a few rows — this is
- * an abuse brake, not a security boundary (ADR-055 PR-4 note).
+ * The status comes from the subscription cache (ADR-053 K3.5: no per-request
+ * query); the row count runs inside the caller's tenant transaction, under a
+ * per-tenant/kind advisory lock, so concurrent inserts cannot both pass.
  *
  * `active`, `complimentary`, `locked` (the lock gate already refuses writes)
  * and tenants without a subscription row are not limited here.
@@ -17,6 +16,7 @@
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
 import { domainError } from '../errors.js';
+import { subscriptionCache } from './cache.js';
 
 export type TrialQuotaKind = 'customers' | 'products' | 'users' | 'tables';
 
@@ -102,12 +102,10 @@ export async function assertTrialQuota(
   adding = 1,
 ): Promise<void> {
   if (adding <= 0) return;
-  const sub = await trx
-    .selectFrom('tenant_subscriptions')
-    .select(['status'])
-    .where('tenant_id', '=', tenantId)
-    .executeTakeFirst();
-  if (sub?.status !== 'trial') return;
+  // ADR-053 K3.5: subscription status comes from the in-process cache, never a
+  // per-request query of tenant_subscriptions (subscription-gate.test.ts pins
+  // this). Lag ≤ one refresh interval — acceptable for an abuse brake.
+  if (!subscriptionCache.isTrial(tenantId)) return;
 
   // Serialise concurrent inserts of the same kind for this tenant until the
   // transaction ends, so two parallel imports cannot both pass the count.

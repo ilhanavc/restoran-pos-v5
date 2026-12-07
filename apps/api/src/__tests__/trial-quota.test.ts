@@ -29,6 +29,8 @@ import {
   setTrialQuotaLimitsForTesting,
 } from '../subscriptions/trial-quota';
 import { runSubscriptionSweep } from '../cron/subscription-sweep';
+import { subscriptionCache } from '../subscriptions/cache';
+import { startSubscriptionCacheRefresher } from '../subscriptions/cache-refresher';
 import { createAppTenantPool } from './helpers/appTenantPool';
 import { createCronPurgerPool } from './helpers/cronPurgerPool';
 
@@ -73,6 +75,7 @@ interface Ctx {
   appDb: Kysely<DB>;
   cronDb: Kysely<DB>;
   app: Express;
+  stopRefresher: () => void;
 }
 const ctx: Partial<Ctx> = {};
 
@@ -258,6 +261,18 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-055 K7 trial d
       tenantId: randomUUID(), // legacy bridge tenant — unused here
       webOrigin: 'http://localhost:5173',
     });
+
+    // The quota reads status from the cache (ADR-053 K3.5): load it after the rows.
+    subscriptionCache.reset();
+    const refresher = startSubscriptionCacheRefresher({
+      db: appDb,
+      liveTenantId: randomUUID(),
+      logger: { info: vi.fn(), error: vi.fn() },
+      captureError: vi.fn(),
+      intervalMs: 60 * 60 * 1000, // the test never waits for a tick
+    });
+    await refresher.firstLoad;
+    ctx.stopRefresher = (): void => refresher.stop();
   });
 
   afterEach(() => {
@@ -265,6 +280,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-055 K7 trial d
   });
 
   afterAll(async () => {
+    ctx.stopRefresher?.();
+    subscriptionCache.reset();
     setTrialQuotaLimitsForTesting(null);
     const db = ctx.db;
     if (db !== undefined) {
