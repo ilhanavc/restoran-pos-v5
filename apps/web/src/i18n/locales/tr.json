@@ -42,6 +42,92 @@
       "networkError": "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin."
     }
   },
+  "signup": {
+    "form": {
+      "brand": "Restoran POS",
+      "title": "İşletme kaydı",
+      "subtitle": "15 gün ücretsiz deneyin",
+      "tenantName": {
+        "label": "İşletme adı",
+        "placeholder": "Örnek: Lezzet Pide",
+        "invalid": "İşletme adını yazın (en fazla 80 karakter)."
+      },
+      "email": {
+        "label": "E-posta",
+        "placeholder": "ornek@restoran.com",
+        "invalid": "Geçerli bir e-posta adresi yazın."
+      },
+      "password": {
+        "label": "Şifre",
+        "placeholder": "En az 10 karakter",
+        "invalid": "Şifre en az 10 karakter olmalı.",
+        "hint": "En az 10 karakter.",
+        "show": "Şifreyi göster",
+        "hide": "Şifreyi gizle"
+      },
+      "inviteCode": {
+        "label": "Davet kodu",
+        "placeholder": "Size iletilen davet kodu",
+        "required": "Davet kodunu yazın."
+      },
+      "consent": {
+        "terms": "Kullanım sözleşmesini okudum, kabul ediyorum.",
+        "readTerms": "Sözleşmeyi oku",
+        "termsRequired": "Devam etmek için kullanım sözleşmesini kabul edin.",
+        "privacy": "Aydınlatma metnini okudum.",
+        "readPrivacy": "Metni oku",
+        "privacyRequired": "Devam etmek için aydınlatma metnini okuduğunuzu işaretleyin.",
+        "newTab": "(yeni sekmede açılır)"
+      },
+      "honeypot": "Web siteniz",
+      "submit": "Kaydol",
+      "submitting": "Gönderiliyor..."
+    },
+    "sent": {
+      "title": "E-postanızı kontrol edin",
+      "body": "E-postanıza doğrulama bağlantısı gönderdik. Bağlantı 24 saat geçerli. Kaydı tamamlamak için bağlantıya tıklayın.",
+      "spamHint": "E-posta birkaç dakika içinde gelmezse gereksiz (spam) klasörüne de bakın.",
+      "resend": "Bağlantıyı yeniden gönder",
+      "resending": "Gönderiliyor...",
+      "resent": "Bağlantıyı yeniden gönderdik. Yalnız en son gelen bağlantı geçerlidir.",
+      "contactSupport": "E-posta hâlâ gelmediyse davet bağlantısını size ileten kişiye ulaşın.",
+      "sentTo": "Gönderilen adres: {{email}}",
+      "editEmail": "E-postayı düzelt"
+    },
+    "closed": {
+      "title": "Kayıt şu an kapalı",
+      "body": "Şu an yeni işletme kaydı alınmıyor. Davetiniz varsa daha sonra tekrar deneyin.",
+      "verifyBody": "Bağlantınız 24 saat geçerli; kayıt açılınca tekrar deneyin."
+    },
+    "verify": {
+      "verifying": "Kaydınız tamamlanıyor...",
+      "retry": "Tekrar dene",
+      "success": {
+        "title": "Kaydınız tamamlandı",
+        "codeIntro": "İşletme kodunuz:",
+        "copy": "Kodu kopyala",
+        "copied": "Kod kopyalandı.",
+        "copyFailed": "Kod kopyalanamadı. Kodu not alın.",
+        "codeHint": "Giriş yaparken bu kod gerekir. Bir yere not edin.",
+        "login": "Giriş yap",
+        "printerNote": "Fiş yazıcısı kurulumu için davet bağlantısını size ileten kişiye ulaşın."
+      },
+      "invalid": {
+        "title": "Bağlantı geçersiz ya da süresi dolmuş",
+        "body": "Bağlantı süresi dolmuş ya da daha önce kullanılmış. Kayıt tamamlandıysa hoş geldin e-postasındaki işletme kodunuzla giriş yapın; tamamlanmadıysa kayıt formunu yeniden doldurun.",
+        "backToSignup": "Kayıt formuna dön",
+        "login": "Giriş yap"
+      }
+    },
+    "legal": {
+      "title": {
+        "terms": "Kullanım Sözleşmesi",
+        "privacy_notice": "Aydınlatma Metni"
+      },
+      "version": "Sürüm: {{version}}",
+      "missing": "Metin yüklenemedi. Sayfayı yenileyin."
+    }
+  },
   "dashboard": {
     "hourlyRevenue": {
       "axisMax": "₺0K"
@@ -1460,7 +1546,12 @@
     "TRIAL_QUOTA_EXCEEDED": "Deneme sürümünün sınırına ulaşıldı (en fazla {{limit}} adet). Sınırı kaldırmak için bizimle iletişime geçin.",
     "PRINT_ALERT_NOT_REPRINTABLE": "Bu fiş artık tekrar basılamaz. Liste güncellendi.",
     "PRINT_ALERT_RATE_LIMITED": "Çok sık deneme yapıldı. Bir dakika sonra tekrar deneyin.",
-    "PRINT_JOB_NOT_FOUND": "Fiş bulunamadı. Liste güncellendi."
+    "PRINT_JOB_NOT_FOUND": "Fiş bulunamadı. Liste güncellendi.",
+    "SIGNUP_CONSENT_STALE": "Metinler güncellendi. Sayfayı yenileyip yeniden onaylayın.",
+    "SIGNUP_EMAIL_DISPOSABLE": "Geçici e-posta adresleri kabul edilmiyor. Kalıcı bir adres yazın.",
+    "SIGNUP_RATE_LIMITED": "Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.",
+    "SIGNUP_BODY_TOO_LARGE": "Form gönderilemedi. Alanları kısaltıp yeniden deneyin.",
+    "SIGNUP_LINK_INVALID": "Bağlantı geçersiz ya da süresi dolmuş. Kayıt formunu yeniden doldurun."
   },
   "caller": {
     "incomingCall": "Gelen Arama",
