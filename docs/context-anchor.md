@@ -11,16 +11,16 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-07 · Session 160 KAPANIŞI (6–7 Ara, mig 080 yayını dahil) · Session 159 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-07 · Session 160 KAPANIŞI (6–7 Ara, mig 080 yayını + ADR-055 PR-4/5/6/7 dahil) · Session 159 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Session 160 KAPANDI.** Mig 078 + 079 canlıda (6 Ara, servis saatinde, ürün sahibi kararı) · ADR-055 Amd 2 (#905) · **ADR-055 PR-2 kayıt API uçları + mig 080 CANLIDA (7 Ara 10:55 TR, `--servis-icinde`, ürün sahibi kararı)**, bayrak kapalı.
+- **Session 160 KAPANDI.** Mig 078 + 079 canlıda (6 Ara, servis saatinde, ürün sahibi kararı) · ADR-055 Amd 2 (#905) · **ADR-055 PR-2 kayıt API uçları + mig 080 CANLIDA (7 Ara 10:55 TR, `--servis-icinde`, ürün sahibi kararı)**, bayrak kapalı. **PR-4 (#909), PR-5 (#911), PR-6 (#910) CANLIDA (7 Ara 16:32 TR, `--servis-icinde`, ürün sahibi kararı), bayrak kapalı**; PR-7 tatbikatı 8/8 PASS (yerel). PR-3'ün davet kısmı PR-2'de bitti, PoW herkese açık kipe ertelendi.
 
 ### Aktif dal / PR
-- `docs/s160-deploy-080` — bu güncelleme (yalnız belge).
+- `docs/adr-055-pr7-drill` — bu güncelleme (yalnız belge).
 
 ### Son test / CI
-- `main` = `f5911e0` (#906) — `ci`, `ci-node24`, Playwright, gitleaks, migration-check, squawk yeşil. Tam API suite CI'da ~5 dk; **yerelde (Windows) tam suite asılı kalıyor** — değişen dosyaları `DATABASE_URL=…/pos_test` ile tek tek koş.
+- `main` = `159353f` (#910) — `ci`, `ci-node24`, Playwright, gitleaks, migration-check, squawk yeşil. Tam API suite CI'da ~5 dk; **yerelde (Windows) tam suite asılı kalıyor** — değişen dosyaları `DATABASE_URL=…/pos_test` ile tek tek koş.
 
 ### Tamamlanan (S160)
 - **Yayın (6 Ara 11:33 TR, `--servis-icinde`):** canlı `20261206T083332Z-9f8d11b`, DB head `079`; geçiş + smoke 8 sn; `app_signup` NOLOGIN; M6 OK; ajanlar 17 sn; hata 0.
@@ -29,10 +29,15 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Güvenlik kararı (ürün sahibi):** önceden hesap açtırma riski davetli kipte kabul; **`SIGNUP_MODE=open` kodda kilitli** (doğrulamada şifre şartı + PoW gelene dek) — ADR-055 PR-2 notu.
 - Codex bulgusu düzeltildi: 29 Şubat'ta 24 ay hesabı (`monthsAgoIso`).
 - **Yayın 2 (7 Ara 10:55 TR, `--servis-icinde`):** canlı `20261207T075513Z-7448603`, DB head `080`; geçiş + smoke 12 sn; `signup_complete` → `TABLE(tenant_id, slug, email, tenant_name)`, SECURITY DEFINER, `search_path` pg_temp sonda, sahibi `migrator`, EXECUTE yalnız `app_signup` (+ sahip); `app_signup` NOLOGIN; M6 OK (07:55:48Z); ajanlar 15 sn; hata 0; restart sonrası 502 0; `POST /api/signup` → **404** (bayrak kapalı).
+- **PR-4 (#909):** deneme kotası 6 uçta (müşteri 5.500 · ürün 1.000 · kullanıcı 30 · masa 200), durum önbellekten (ADR-053 K3.5), advisory lock; sipariş engellenmez, 04:10 alarmı > 3.500/15 gün.
+- **PR-5 (#911):** `/kayit`, `/kayit/dogrula`, hukuki metin sayfaları (gömülü, SHA-256 testli); ürün adı (restoran logosu değil); davet kodu zorunlu.
+- **PR-6 (#910):** `signup-invite.ts` (100 bit, yalnız özet, `migrator` kimliği), runbook §16 (`app_signup` LOGIN sırsız komutla, bayrak aç/kapa, davet akışı).
+- **PR-7 tatbikat:** 8/8 PASS — ADR-055 PR-7 notu.
+- **Yayın 3 (7 Ara 16:32 TR, `--servis-icinde`):** canlı `20261207T133153Z-159353f`, migration yok (head `080`); geçiş + smoke 12 sn; M6 OK (13:32:27Z); ajanlar 22 sn içinde; hata 0; 502 yalnız restart saniyelerinde (13:32:24–26Z); `POST /api/signup` → 404 (bayrak kapalı); `/kayit` → 200, paket kayıt metnini içeriyor.
 - D10: `kota.csv` 6 Ara 11:31 (oturum %56, haftalık %8).
 
 ### Bekleyen (sırayla)
-1. **ADR-055 sıradaki PR'lar:** PR-3 (PoW + davet doğrulaması) ve PR-4 (deneme kotası) paralel → PR-5 web sayfaları (hci + turkish-ux) → PR-6 ops (`app_signup` LOGIN, davet betiği) → PR-7 tatbikat. **Herkese açık kip için ayrıca:** doğrulamada şifre şartı (yeni migration + ADR amendment).
+1. **Kaydı açmaya hazırlık:** (ayrı onay) §16.1: `app_signup` LOGIN + `SIGNUP_*` env; bayrağı açmak [USER] — **avukat metinleri** gelmeden açılamaz. Herkese açık kip için ayrıca: doğrulamada şifre şartı (yeni migration + ADR amendment) + PoW (PR-3).
 2. **ADR-060 uygulaması:** her adım ayrı onay; canlı adım **4 Ocak rotasyon gecesinden AYRI** bir gece.
 3. **4 Oca 2027 sır rotasyonu:** `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD`; sonra D4 karşılaştırması.
 4. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027 gecesi, rotasyon gecesi DEĞİL.
@@ -54,7 +59,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Yerelde tam API suite asılı kalıyor (kök neden bilinmiyor; CI'da sorun yok).
 
 ### TEK sonraki adım
-- **ADR-055 PR-3 (PoW + davet doğrulaması) ve PR-4 (deneme kotası)** — paralel yazılabilir; önce ADR-055 ilgili bölümleri.
+- **Avukat metinleri** gelince: `legal-publish` → §16.1 `app_signup` LOGIN + `SIGNUP_*` env → bayrak [USER].
 
 ### [USER] işleri
 - Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni (+ "destek ve kurulum için sizinle iletişime geçilir", Amd 2) · IP HMAC özetinin ispat yeterliliği · onay saklama süresi.
