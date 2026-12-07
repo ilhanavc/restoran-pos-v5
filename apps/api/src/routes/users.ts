@@ -33,6 +33,7 @@ import {
 import { hashPassword, verifyPassword } from '../auth/password';
 import { writeAudit } from '../audit/writeAudit.js';
 import { AuthError, AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
+import { assertTrialQuota } from '../subscriptions/trial-quota.js';
 
 export interface UsersRouterDeps {
   db: Kysely<DB>;
@@ -148,6 +149,8 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
         // yazımını policy'ye uygun kılar. Sarım sökülürse audit tarafı 500
         // (WITH CHECK), `users` SELECT tarafı ise sessizce 0 satır döner.
         const created = await withTenant(deps.db, req.user!.tenantId, async (trx) => {
+          // ADR-055 K7 — trial user quota.
+          await assertTrialQuota(trx, req.user!.tenantId, 'users');
           const repo = createUsersRepository(trx);
           const row = await repo.create({
             id: userId,

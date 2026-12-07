@@ -14,6 +14,20 @@ interface ErrorEnvelope {
 }
 
 /**
+ * Picks the interpolation values a code text may use from `details`.
+ * Only a numeric `limit` today (`TRIAL_QUOTA_EXCEEDED`, ADR-055 K7) — an
+ * explicit allowlist, so arbitrary detail keys never reach i18next options.
+ */
+function interpolationFrom(details: unknown): { limit?: string } {
+  if (typeof details === 'object' && details !== null && 'limit' in details) {
+    const limit = (details as { limit: unknown }).limit;
+    // Turkish digit grouping (5500 → "5.500"); still numeric-only input.
+    if (typeof limit === 'number' && Number.isFinite(limit)) return { limit: limit.toLocaleString('tr-TR') };
+  }
+  return {};
+}
+
+/**
  * Extracts a localized, user-facing message from an unknown error.
  * Lookup order:
  *   1. error.{CODE} from registry — **the contract** (ADR-006 §2 Amd, S141)
@@ -42,7 +56,7 @@ export function getErrorMessage(error: unknown): string {
     const code = data?.error?.code;
     if (code) {
       const codeKey = `error.${code}`;
-      if (i18n.exists(codeKey)) return i18n.t(codeKey);
+      if (i18n.exists(codeKey)) return i18n.t(codeKey, interpolationFrom(data?.error?.details));
     }
     const messageKey = data?.error?.message_key;
     if (messageKey && i18n.exists(messageKey)) {

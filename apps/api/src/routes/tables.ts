@@ -32,6 +32,7 @@ import {
 import { writeAudit } from '../audit/writeAudit.js';
 import { emitToTenant } from '../realtime/emit.js';
 import { AuthError, AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
+import { assertTrialQuota } from '../subscriptions/trial-quota.js';
 
 export interface TablesRouterDeps {
   db: Kysely<DB>;
@@ -99,6 +100,8 @@ export function tablesRouter(deps: TablesRouterDeps): ExpressRouter {
         // set_config('app.current_tenant_id', tenantId, true) → RLS policy'yi
         // besler. Emit trx dışında (commit sonrası) kalır; davranış birebir.
         const table = await withTenant(deps.db, tenantId, async (trx) => {
+          // ADR-055 K7 — trial table quota.
+          await assertTrialQuota(trx, tenantId, 'tables');
           const repo = createTablesRepository(trx);
           const row = await repo.create(tenantId, {
             id: tableId,

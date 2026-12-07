@@ -33,6 +33,7 @@ import { writeAudit } from '../audit/writeAudit.js';
 import { emitToTenant } from '../realtime/emit.js';
 import { AreaService } from '../domain/areas/AreaService.js';
 import { AuthError, AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
+import { assertTrialQuota } from '../subscriptions/trial-quota.js';
 
 export interface AreasRouterDeps {
   db: Kysely<DB>;
@@ -310,6 +311,8 @@ export function areasRouter(deps: AreasRouterDeps): ExpressRouter {
           if (targetCount > currentCount) {
             const maxCode = await tablesRepo.findMaxCodeNumber(tenantId);
             const toCreate = targetCount - currentCount;
+            // ADR-055 K7 — the whole batch counts; over quota → 403, none added.
+            await assertTrialQuota(trx, tenantId, 'tables', toCreate);
             const rows = Array.from({ length: toCreate }, (_, i) => ({
               id: randomUUID(),
               code: String(maxCode + i + 1),

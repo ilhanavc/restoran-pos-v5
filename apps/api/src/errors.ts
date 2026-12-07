@@ -311,6 +311,9 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   // ADR-053 K9.1 — 429 when a TRIAL tenant exceeds its per-minute write quota
   // (`authenticate()`); Turkish web/mobile text arrives with PR-5, like the above.
   TRIAL_RATE_LIMITED: 'error.subscription.trialRateLimited',
+  // ADR-055 K7 — 403 when a TRIAL tenant would exceed its customers/products/
+  // users/tables quota (`subscriptions/trial-quota.ts`); details `{ kind, limit }`.
+  TRIAL_QUOTA_EXCEEDED: 'error.subscription.trialQuotaExceeded',
   // ADR-004 Amd15 K5 — "Tekrar bas" on a job that is not a cancelled
   // kitchen-station ticket from the last 24 h (409). K4 — per-user reprint
   // quota, 30/min (429). Turkish web texts arrive with PR-3.

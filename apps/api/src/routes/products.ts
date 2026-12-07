@@ -38,6 +38,7 @@ import {
 import { writeAudit } from '../audit/writeAudit.js';
 import { emitToTenant } from '../realtime/emit.js';
 import { AuthError, AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
+import { assertTrialQuota } from '../subscriptions/trial-quota.js';
 
 export interface ProductsRouterDeps {
   db: Kysely<DB>;
@@ -264,6 +265,9 @@ export function productsRouter(deps: ProductsRouterDeps): ExpressRouter {
           if (category === null) {
             throw domainError('MENU_CATEGORY_NOT_FOUND', 404);
           }
+
+          // ADR-055 K7 — trial product quota.
+          await assertTrialQuota(trx, tenantId, 'products');
 
           const repo = createProductsRepository(trx);
           const productRow = await repo.create({
