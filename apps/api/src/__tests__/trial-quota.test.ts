@@ -433,7 +433,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-055 K7 trial d
         // Constant text (one Sentry issue); the count is in the log fields above.
         expect.stringContaining('sipariş eşiğini aştı'),
       ]);
-      expect(String(calls[0]?.[1])).not.toContain('3 sipariş');
+      const firstCall = calls[0] as readonly unknown[] | undefined;
+      expect(String(firstCall?.[1])).not.toContain('3 sipariş');
       expect(result.trialOrderAlarms ?? 0).toBeGreaterThanOrEqual(1);
       expect(captureError).toHaveBeenCalled();
       expect(alarmsFor(logger, T_ACTIVE)).toHaveLength(0);
