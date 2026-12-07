@@ -11,49 +11,53 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-06 · Session 160 (yayın) · Session 159 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-07 · Session 160 KAPANIŞI (6–7 Ara) · Session 159 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Session 160 (6 Ara):** Bekleyen 1 — **mig 078 + 079 yayını CANLIDA.** Ürün sahibi kararıyla **servis saatinde** (`--servis-icinde`, 11:33 TR) yapıldı; ADR-050 S1 bakım penceresinin bilinçli istisnası, ölçülen etki aşağıda.
+- **Session 160 KAPANDI.** Mig 078 + 079 canlıda (6 Ara, servis saatinde, ürün sahibi kararı) · ADR-055 Amd 2 (#905) · **ADR-055 PR-2 kayıt API uçları + mig 080 `main`'de (#906)**, bayrak kapalı, **henüz canlıda DEĞİL**.
 
 ### Aktif dal / PR
-- `docs/s160-deploy-078-079` — bu güncelleme (yalnız belge).
+- `docs/s160-close` — bu güncelleme (yalnız belge).
 
 ### Son test / CI
-- `main` = `9f8d11b` (#903) — CI, E2E, Security Scan, Code Hygiene yeşil.
+- `main` = `f5911e0` (#906) — `ci`, `ci-node24`, Playwright, gitleaks, migration-check, squawk yeşil. Tam API suite CI'da ~5 dk; **yerelde (Windows) tam suite asılı kalıyor** — değişen dosyaları `DATABASE_URL=…/pos_test` ile tek tek koş.
 
 ### Tamamlanan (S160)
-- **Canlı sürüm `20261206T083332Z-9f8d11b`** (önceki `20261203T082234Z-4230c25`). DB head = sürüm migration'ı = `079_create_signup_schema`.
-- `pos-release deploy 9f8d11b0 --servis-icinde`: yedek `Result=success` → 078 + 079 → geçiş + smoke **8 sn**, tüm smoke yeşil, pm2 kararlı.
-- Doğrulama: `app_signup` → `rolcanlogin=f`, BYPASSRLS/SUPERUSER/CREATEROLE yok · **M6 OK** (08:34:03Z, `app`/`app_tenant` + `cron`/`cron_purger`) · grill/kasa/win32 ajanları 17 sn içinde · `signup_requests` boş · restart sonrası `level` 50/60 hata **0** · 502 yalnız restart saniyesinde (08:34:03Z), sonrası 0.
-- Kayıt özelliği kapalı (`SIGNUP_ENABLED` yok) — restoranın akışı değişmedi.
-- D10 pilotu: `kota.csv`'ye 11:31 satırı (oturum %56, haftalık %8 — oturum ortasında okundu).
+- **Yayın (6 Ara 11:33 TR, `--servis-icinde`):** canlı `20261206T083332Z-9f8d11b`, DB head `079`; geçiş + smoke 8 sn; `app_signup` NOLOGIN; M6 OK; ajanlar 17 sn; hata 0.
+- **#905 ADR-055 Amd 2:** `provider_auth` devre kesici · `owner.newSignup`'a kaydolanın e-postası · `List-Unsubscribe` kabul (fallback PR-5).
+- **#906 PR-2:** `POST /signup` + `/signup/verify`, ayrı `app_signup` havuzu + M7 (`listen` öncesi, rol adı), kapı 404, 8 KB, K5.1 limiter'ları, tuzak + 3 sn, tek kullanımlık alan listesi, HMAC, aynı `202`, e-posta yanıttan sonra, `ttl-cleanup` dört görev. **Mig 080** (`additive`): `signup_complete` + `email`, `tenant_name`. db-migration-guard APPROVE; security-reviewer bulguları işlendi.
+- **Güvenlik kararı (ürün sahibi):** önceden hesap açtırma riski davetli kipte kabul; **`SIGNUP_MODE=open` kodda kilitli** (doğrulamada şifre şartı + PoW gelene dek) — ADR-055 PR-2 notu.
+- Codex bulgusu düzeltildi: 29 Şubat'ta 24 ay hesabı (`monthsAgoIso`).
+- D10: `kota.csv` 6 Ara 11:31 (oturum %56, haftalık %8).
 
 ### Bekleyen (sırayla)
-1. **ADR-055 PR-2 (API uçları):** 3 karar verildi (ADR-055 Amd 2, 6 Ara) — devre kesici · bildirimde kaydolanın e-postası · `List-Unsubscribe` kabul + fark et. Sıradaki: PR-2 kodu. Sert koşullar S158 arşiv notunda.
-2. **ADR-060 uygulaması:** PR-1… planı (`docs/adr/ADR-060-…md`), her adım ayrı onay; canlı adım **4 Ocak rotasyon gecesinden AYRI** bir gece.
-3. **4 Oca 2027 sır rotasyonu:** `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD` mutlaka; sonra D4 karşılaştırması tekrar (`eşleşme yok` beklenir).
-4. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027 gecesi, rotasyon gecesi DEĞİL; önce PR-0 ölçümleri.
-5. **osv'nin 225 bağımlılık açığı:** triyaj (hangisi gerçekten önemli) — ayrı iş.
-6. **D10 pilot:** her çalışma oturumunun açılış/kapanışında kullanım halkasındaki iki yüzde → `kota.csv`. D9 (global ayarlar) beklemede; D11 gereksiz.
+1. **Gece yayını (03:00–06:00, prod-yazma kipi, `/effort high`):** `main` (`f5911e0`) → mig **080** + PR-2 kodu. Bayrak kapalı kalır. Sonra: `\df+ signup_complete` dönüş kolonları, M6 OK, ajanlar, hata 0. Geri alma: kod `pos-release rollback` (080 additive).
+2. **ADR-055 sıradaki PR'lar:** PR-3 (PoW + davet doğrulaması) ve PR-4 (deneme kotası) paralel → PR-5 web sayfaları (hci + turkish-ux) → PR-6 ops (`app_signup` LOGIN, davet betiği) → PR-7 tatbikat. **Herkese açık kip için ayrıca:** doğrulamada şifre şartı (yeni migration + ADR amendment).
+3. **ADR-060 uygulaması:** her adım ayrı onay; canlı adım **4 Ocak rotasyon gecesinden AYRI** bir gece.
+4. **4 Oca 2027 sır rotasyonu:** `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD`; sonra D4 karşılaştırması.
+5. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027 gecesi, rotasyon gecesi DEĞİL.
+6. **osv'nin 225 bağımlılık açığı:** triyaj — ayrı iş.
+7. **D10 pilot:** oturum açılış/kapanışında iki yüzde → `kota.csv`.
 
 ### Onaylanan kararlar
-- 2026-12-06 · S160: 078 + 079 yayını **servis saatinde** (`--servis-icinde`) — ürün sahibi, kesinti riski (5–10 sn) söylendikten sonra açıkça seçti. Kural (ADR-050 S1) değişmedi; bu tek seferlik istisna.
-- 2026-12-06 · ADR-060 Accepted (S1–S6) · 2026-12-04/05 · D1–D12 kararları → arşiv.
-- `pos-feature` skill'i hesap düzeyinde (claude.ai skill'leri) — kapatmak global karar, ürün sahibinde.
+- 2026-12-06 · 078 + 079 yayını servis saatinde (tek seferlik istisna; ADR-050 S1 değişmedi).
+- 2026-12-06 · ADR-055 Amd 2 (devre kesici · bildirimde e-posta · List-Unsubscribe kabul + fark et).
+- 2026-12-06 · Önceden hesap açtırma: davetli kipte kabul, herkese açık kip kilitli (ADR-055 PR-2 notu).
+- 2026-12-06 · ADR-060 Accepted (S1–S6) · D1–D12 → arşiv.
+- `pos-feature` skill'i hesap düzeyinde — kapatmak global karar, ürün sahibinde.
 
 ### Açık riskler
-- Canlıda Claude komutları hâlâ **root** ile (ADR-060 uygulanana kadar); koruma kancası desen tabanlı ikinci katman; ssh her seferinde sorar.
+- Canlıda Claude komutları hâlâ **root** ile (ADR-060 uygulanana kadar); ssh her seferinde sorar.
 - `~/.ssh` anahtarı parolasız — ADR-060 S2 ile değişecek.
 - 225 bağımlılık açığı incelenmedi.
-- 079'u aşan geri almada M6 `table-without-rls` + `security-definer-not-allowlisted` alarmı beklenir (deploy.md §11.3) — kesinti değil.
-- Uzun oturum maliyeti: **yeni iş = yeni oturum.**
+- Kabul edilen kayıt riskleri (zamanlama farkı, hedefli 24 sa engelleme) — ADR-055 PR-2 notu.
+- Yerelde tam API suite asılı kalıyor (kök neden bilinmiyor; CI'da sorun yok).
 
 ### TEK sonraki adım
-- **Yeni oturum aç → ADR-055 PR-2 kodu** (kararlar Amd 2'de; `implementer` + `security-reviewer`).
+- **Bu gece 03:00–06:00: mig 080 + PR-2 kodu yayını** (yeni oturum, Auto kapalı, `/effort high`).
 
 ### [USER] işleri
-- Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni · IP HMAC özetinin ispat yeterliliği · onay saklama süresi · aydınlatma metnine "destek ve kurulum için sizinle iletişime geçilir" (ADR-055 Amd 2).
+- Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni (+ "destek ve kurulum için sizinle iletişime geçilir", Amd 2) · IP HMAC özetinin ispat yeterliliği · onay saklama süresi.
 - Fırın yazıcısının fişi prize · Fırat'ın iPhone'u App Store'dan · PR-5b OTA (önce cihaz) · glossary terimleri · dükkân PC'de `wave-d-backup` sil (S152).
 - Pilot (D10): oturum açılış/kapanışında kullanım halkasındaki iki yüzdeyi söyle.
 
