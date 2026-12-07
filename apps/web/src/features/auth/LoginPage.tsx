@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Mail, Lock, Loader2, ArrowRight, Store, ChevronDown } from 'lucide-react';
@@ -50,6 +50,20 @@ function persistTenantSlug(slug: string | undefined): void {
   }
 }
 
+/**
+ * ADR-055 K1.2 — the signup success screen opens this page with the new
+ * business code in the navigation state (`{ tenantSlug }`). It is only a
+ * prefill: validated with the login schema, and remembered (like a typed code)
+ * only after a successful login.
+ */
+function slugFromNavigationState(state: unknown): string | null {
+  if (typeof state !== 'object' || state === null || !('tenantSlug' in state)) return null;
+  const parsed = LoginRequestSchema.shape.tenantSlug.safeParse(
+    (state as { tenantSlug: unknown }).tenantSlug,
+  );
+  return parsed.success && parsed.data !== undefined ? parsed.data : null;
+}
+
 export default function LoginPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -71,7 +85,10 @@ export default function LoginPage() {
    */
   const [sessionEnded] = useState(() => wasSessionRecentlyEnded());
 
-  const [storedSlug] = useState(readStoredTenantSlug);
+  const location = useLocation();
+  const [storedSlug] = useState(
+    () => slugFromNavigationState(location.state) ?? readStoredTenantSlug(),
+  );
   const [slugOpen, setSlugOpen] = useState(false);
   const [loginFailed, setLoginFailed] = useState(false);
 
