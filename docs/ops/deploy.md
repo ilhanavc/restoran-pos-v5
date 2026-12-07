@@ -52,16 +52,16 @@
 | `EMAIL_FROM_ADDRESS=bildirim@posta.restoranpos.org` | Gönderen adres (ADR-056 S2); alan adı Brevo'da doğrulanmış olmalı (§14.2) |
 | `EMAIL_FROM_NAME` | İsteğe bağlı; yoksa `Restoran POS` |
 | `SIGNUP_HMAC_PEPPER` | **Sır** (§12.2) — `openssl rand -hex 32`, en az 32 karakter, baş/son boşluk **yok**. Teslim defterindeki alıcı özetinin anahtarı; ADR-055 kayıt akışı da aynı değeri kullanır. Yoksa e-posta açılmaz |
-| `SIGNUP_ENABLED` | Kayıt uçlarını açar (ADR-055). **§14.4 duman testi geçmeden `1` yapılmaz**; e-posta kapalıyken `1` olsa da kayıt 404 kalır. Yalnız tam `1` açar; yoksa/başka değer → kapalı, `app_signup` havuzu **hiç açılmaz**. Açıkken bile `POST /signup*` şu durumlarda 404'tür: `SIGNUP_DATABASE_URL` yok · pepper kullanılamaz · e-posta kapalı **ya da sağlayıcı anahtarı reddetti** (`provider_auth` → devre kesici, ADR-055 Amd 2-1; anahtar düzeltilip `pm2 restart pos-api --update-env` ile kalkar) · hukuki metin kütüğü güncel değil (§15). **Bugün kapalı kalır** — açma reçetesi PR-6/PR-7 |
+| `SIGNUP_ENABLED` | Kayıt uçlarını açar (ADR-055). **§14.4 duman testi geçmeden `1` yapılmaz**; e-posta kapalıyken `1` olsa da kayıt 404 kalır. Yalnız tam `1` açar; yoksa/başka değer → kapalı, `app_signup` havuzu **hiç açılmaz**. Açıkken bile `POST /signup*` şu durumlarda 404'tür: `SIGNUP_DATABASE_URL` yok · pepper kullanılamaz · e-posta kapalı **ya da sağlayıcı anahtarı reddetti** (`provider_auth` → devre kesici, ADR-055 Amd 2-1; anahtar düzeltilip `pm2 restart pos-api --update-env` ile kalkar) · hukuki metin kütüğü güncel değil (§15). **Bugün kapalı kalır** — aç/kapa reçetesi **§16.3** (PR-7 tatbikatından sonra, [USER]) |
 | `SIGNUP_MODE` | `invite` (varsayılan; davet kodu zorunlu) \| `open` (herkese açık — PoW PR-3 gelmeden kullanılmaz). Bilinmeyen değer → `invite` + alarm |
-| `SIGNUP_DATABASE_URL` | **Sır** — `app_signup` rolünün bağlantı dizesi (ADR-055 K3.1; yalnız iki kayıt fonksiyonunu çağırabilir, tablo yetkisi yok). Yalnız `SIGNUP_ENABLED=1` iken okunur; açılışta env'den silinir. Rol süper kullanıcı/BYPASSRLS ise API **çıkar** (M7). Rol bugün `NOLOGIN`: LOGIN + parola + ADR-050 sır envanteri satırı **PR-6** işi, ve ancak gecelik kayıt temizliği (`ttl-cleanup` `signup_*` görevleri + watchdog izi) canlıda koştuktan sonra (güvenlik koşulu S3-3) |
+| `SIGNUP_DATABASE_URL` | **Sır** — `app_signup` rolünün bağlantı dizesi (ADR-055 K3.1; yalnız iki kayıt fonksiyonunu çağırabilir, tablo yetkisi yok). Yalnız `SIGNUP_ENABLED=1` iken okunur; açılışta env'den silinir. Rol süper kullanıcı/BYPASSRLS ise API **çıkar** (M7). Rol `NOLOGIN` doğar: LOGIN + parola + bu satır **§16.1** (bir kez; ön koşul: gecelik kayıt temizliği canlıda koştu — güvenlik koşulu S3-3). Parola `pos-secrets.env`'de `PG_APP_SIGNUP_PASSWORD` (§12.2) |
 
 Sırların tamamı, rotasyon sıklığı ve reçeteleri: **§12**.
 
 Migration için ayrıca: `MIGRATOR_DATABASE_URL` = `postgresql://migrator:<PG_MIGRATOR_PASSWORD>@127.0.0.1:5432/pos_prod` (kalıcı env'e yazılmaz; deploy anında `/root/pos-secrets.env`'den türetilir).
 
 ⚠️ **Secrets dosyası tuzağı:** dosya üretimi `if [ ! -f ]` guard'lıysa eski/yarım dosya korunur → değişkenler boş gider. Kullanmadan önce doğrula:
-`awk -F= '{print NR": "$1" len="length($2)}' /root/pos-secrets.env` (**7 satır**, len>0 olmalı — 2026-11-25 sunucudan okundu: `JWT_ACCESS_SECRET` · `JWT_AGENT_SECRET` · `BRIDGE_TOKEN` · `PG_MIGRATOR_PASSWORD` · `PG_APP_PASSWORD` · `PRINT_AGENT_API_KEY` · `PG_CRON_PURGER_PASSWORD`). **ADR-056 §14.3 ilk açılışından sonra 9 satır:** + `SIGNUP_HMAC_PEPPER` · `EMAIL_PROVIDER_API_KEY`.
+`awk -F= '{print NR": "$1" len="length($2)}' /root/pos-secrets.env` (**7 satır**, len>0 olmalı — 2026-11-25 sunucudan okundu: `JWT_ACCESS_SECRET` · `JWT_AGENT_SECRET` · `BRIDGE_TOKEN` · `PG_MIGRATOR_PASSWORD` · `PG_APP_PASSWORD` · `PRINT_AGENT_API_KEY` · `PG_CRON_PURGER_PASSWORD`). **ADR-056 §14.3 ilk açılışından sonra 9 satır:** + `SIGNUP_HMAC_PEPPER` · `EMAIL_PROVIDER_API_KEY`. **ADR-055 §16.1'den sonra 10 satır:** + `PG_APP_SIGNUP_PASSWORD`.
 
 ℹ️ API bu dosyayı **okumaz** — çalışan değerler `api.env`'dedir (`run-api.sh` → `set -a; source`). `pos-secrets.env` üretim değerlerinin kaydı ve migrator şifresinin kaynağıdır; bir sır değişince **ikisi birlikte** güncellenir (§12).
 
@@ -1316,7 +1316,9 @@ Kabul kanıtı (o gece): `pm2 restart pos-api` → `pos-api-out.log`'da `Kapanı
 | Ajan kayıt anahtarı (`pk2_`) | **Müşteri (tenant)** | DB (hash) + ajan PC'si servis ortamı | Şüphede / cihaz el değiştirince — yıllık toplu geceye **dahil değil** | O müşterinin ajanları | §10.4 Dalga D yordamı (`rotate-agent-key.ts`) |
 | `PRINT_AGENT_API_KEY` | Müşteri (tek, eski) | yalnız `pos-secrets.env` | **Döndürülmez** | — | ADR-044 öncesi eski `pk_` anahtarının kaydı. Ajanlar 2026-11-17'den beri `pk2_` kullanıyor; eski dal kodda durdukça bu değer geçerlidir (§10.4 son not). Eski dal kaldırılınca satır silinir |
 | `EMAIL_PROVIDER_API_KEY` (Brevo, ADR-056) | Platform | `api.env` + `pos-secrets.env` | **Yılda 1 zorunlu** — Brevo anahtarı kendisi bitiyor (ilk anahtar **2027-12-03**) + şüphede. ⚠️ 90 gün kullanılmazsa da biter → aylık duman testi (§14.4) | Değiştiği andan `pm2 restart`'a dek gönderimler `provider_auth` ile `failed` (art arda 3 → Sentry alarmı); restoran hizmeti etkilenmez | §14.7 |
-| `SIGNUP_HMAC_PEPPER` (ADR-055/056) | Platform | `api.env` + `pos-secrets.env` | **Döndürülmez** — yalnız sızıntıda | Defterdeki eski özetler yeni anahtarla eşleşmez → alıcı başına günlük sınır o gün sıfırlanır; ADR-055 kayıt akışının özetleri de (ADR-055 canlıya çıkınca bu satır yeniden değerlendirilir). Sızıntının kendisi: adres tahmin edilirse defterdeki özetle eşleştirilebilir (adres düz tutulmadığı için tek risk bu) | §14.7 |
+| `SIGNUP_HMAC_PEPPER` (ADR-055/056) | Platform | `api.env` + `pos-secrets.env` | **Döndürülmez** — yalnız sızıntıda | Defterdeki eski özetler yeni anahtarla eşleşmez → alıcı başına günlük sınır o gün sıfırlanır. **Kayıt (ADR-055, §16 ile yeniden değerlendirildi):** `signup_fingerprints`'teki e-posta/IP özetleri de eşleşmez → "aynı e-postayla 24 ayda bir deneme" ve "aynı IP'den 30 günde 3 kayıt" tespiti o güne dek **sıfırlanır** (bir kişi ikinci deneme açabilir) — bu yüzden döndürülmez. Sızıntının kendisi: adres tahmin edilirse defterdeki/izdeki özetle eşleştirilebilir (adres düz tutulmadığı için tek risk bu) | §14.7 |
+| `PG_APP_SIGNUP_PASSWORD` (ADR-055) | Platform | `pos-secrets.env` + `api.env` `SIGNUP_DATABASE_URL` içinde | Şüphede; yıllık geceye ilk yıllık gecede eklenmesi değerlendirilir | Yalnız kayıt uçları. Kayıt açıkken yanlış parola → M7 **API'yi kapatır** → önce bayrağı kapat (§16.3) | §16.1 / §16.7 |
+| Davet kodu (ADR-055 K9) | Müşteri adayı — tek kullanımlık | DB (`signup_invites`, yalnız SHA-256) + davetlinin elindeki bağlantı | Yok — 1–30 gün (varsayılan 7) sonra kendiliğinden geçersiz | Sızarsa biri o davetle **bir** deneme işletmesi açabilir (e-posta doğrulaması yine şart) → `revoke` + yeni davet | §16.4 (`signup-invite.ts`) |
 | `age` özel anahtarı | Platform | **sunucu DIŞI** (kasa + çevrimdışı kopya) | **Periyodik değil**, yalnız sızıntıda | Eski yedekler eski anahtarla açılır | `backup-strategy.md` §5.1 |
 | Storage Box SSH anahtarları (**iki**) | Platform | yedek işi: `/var/lib/postgresql/.ssh/storagebox` (postgres kullanıcısının rclone'u) · elle işlemler: `/root/.ssh/storagebox` | Yılda 1 + şüphede | Bir sonraki saatlik yedek | `backup-strategy.md` §5.2 |
 | IONOS erişim anahtarı (ikinci yedek kopyası, ADR-051 K3) | Platform | postgres kullanıcısının rclone'u (`ionos:` remote) | Yılda 1 + şüphede | Sızarsa: Object Lock sayesinde kopyalar **silinemez/değiştirilemez**, ama yedekler indirilebilir (`age` ile şifreli → okunamaz) | IONOS panelinde yeni anahtar → `sudo -u postgres rclone config update ionos … >/dev/null` (çıktı sırrı basabilir) → eski anahtarı sil → `pg-backup.service` + hc2 teyidi (`backup-strategy.md` §4.2) |
@@ -1699,6 +1701,7 @@ Sonra §12.4 yeniden. JWT dönüşü kimseyi çıkarmaz (aynı sessiz yenileme).
 | `PG_APP_PASSWORD` | *Doğrulanmamış* — aynı | |
 | `PG_CRON_PURGER_PASSWORD` | *Doğrulanmamış* — §6.1.1 aktivasyonundan beri | |
 | `PG_MIGRATOR_PASSWORD` | *Doğrulanmamış* — §7 elle rotasyonu kayda geçmemiş | |
+| `PG_APP_SIGNUP_PASSWORD` | Henüz üretilmedi (§16.1) | İlk üretim tarihi buraya |
 | `BRIDGE_TOKEN` | *Doğrulanmamış* — ilk kurulumdan beri | |
 | Ajan kayıt anahtarı (`pk2_`, canlı tenant) | **2026-11-17** (ADR-044 Dalga D) | |
 | Caller ID köprü anahtarı (`cb1_`, canlı tenant) | **2026-11-28** (ADR-052 K7 C, `issue`, id `cf65cfea`) | Servis saatinde, ürün sahibi riski kabul etti (emsal değil). Kanıt: test araması → açılır pencere · `last_used_at` 15:49:09 TR = arama saniyesi · `legacy_token` sayacı geçişten önceki 3'te durdu · ters çapraz (canlı anahtar + demo başlığı) → 401, demo +0 · sunucu ve dizüstü kopyası silindi. Eski ortak `BRIDGE_TOKEN` kaldırma (PR-5) en erken **2026-12-05** (§12.5 f) |
@@ -1957,3 +1960,177 @@ sudo -u postgres psql -d pos_prod -c "SET ROLE app_admin; SELECT document_kind, 
 ```
 
 Metnin kendisi: `content_sha256`'yı depodaki dosyanın özetiyle eşleştir (`sha256sum docs/legal/<tür>/<sürüm>.md`). Canlı restoran ve `demo` için onay satırı **yoktur** (bilinçli, ADR-057 K5.3).
+
+## 16. Self-servis kayıt (ADR-055)
+
+Kayıt uçları (`POST /signup`, `POST /signup/verify`) ve web sayfaları (`/kayit`, `/kayit/dogrula`) canlıda **bayrak kapalı** durur (`SIGNUP_ENABLED` yok/`0` → uçlar 404, sayfa "kayıt şu an kapalı"). İlk açılış **davetli pilot** (`SIGNUP_MODE=invite`): yalnız bu bölümdeki betikle üretilen tek kullanımlık davet koduyla kayıt olunur. `open` kipi kodda kilitli (PoW + doğrulamada şifre şartı gelmeden açılamaz — ADR-055 PR-2 notu).
+
+🔴 Bu bölümdeki her adım **prod'a yazar** → Claude oturumu **otomatik kipte değil** (kipi ürün sahibi değiştirir). Sırlar sunucuda üretilir, **komut satırına yazılmaz, ekrana basılmaz, sohbete yapıştırılmaz** (§12.1; onaylanan bir komuttaki sır izin dosyasına düz metin yazılır — S156 dersi). Komutlar `root`'ta, satırlar **boşlukla** başlar (geçmişe düşmesin).
+
+Sıra: **16.1 (bir kez) → 16.2 kontrol → PR-7 tatbikatı + `security-reviewer` imzası → 16.3 bayrağı aç [USER] → 16.4 davet.** 16.5–16.6 kayıt açıkken günlük işler.
+
+### 16.1 `app_signup` LOGIN + parola — BİR KEZ
+
+`app_signup` rolü mig 079'dan beri `NOLOGIN` (yalnız iki kayıt fonksiyonunu çağırabilir, hiçbir tabloda yetkisi yok). Bu adım ona giriş ve parola verir ve bağlantı dizesini `api.env`'e yazar. **API yeniden başlatılmaz**; bayrak kapalıyken `SIGNUP_DATABASE_URL` hiç okunmaz → canlı davranış değişmez.
+
+**Ön koşullar:**
+
+1. Mig **080** canlıda: `sudo -u postgres psql -d pos_prod -Atc "SELECT max(name) FROM pgmigrations"` → `080_…` ya da sonrası.
+2. **Güvenlik koşulu S3-3:** kayıt tablolarının gece temizliği canlıda koştu — dört satır, her biri son 24 saat içinde:
+
+```bash
+sudo -u postgres psql -d pos_prod -c "SELECT payload->>'table' AS tablo, coalesce(payload->>'operation','delete') AS islem, max(created_at) AS son FROM audit_logs WHERE event_type = 'audit.purge' AND payload->>'table' LIKE 'signup\_%' GROUP BY 1, 2 ORDER BY 1, 2"
+```
+
+Beklenen: `signup_fingerprints` (iki satır: `anonymize` + silme) · `signup_invites` · `signup_requests`. Eksikse DUR — LOGIN verilmez.
+
+**Adımlar** (yeni kabuk; `umask 077` atlanırsa iki dosya 644 izniyle yazılabilir):
+
+```bash
+ echo "$HISTCONTROL"    # ignorespace/ignoreboth içermeli
+ umask 077; TS=$(date -u +%Y%m%dT%H%M%SZ)
+ A=/etc/restoran-pos/api.env; S=/root/pos-secrets.env
+ cp -p $A $A.bak-$TS; cp -p $S $S.bak-$TS
+ add_line() { [ -z "$(tail -c1 "$1")" ] || echo >> "$1"; printf '%s=%s\n' "$2" "$3" >> "$1"; }
+ has() { grep -q "^$2=" "$1"; }
+ if has $S PG_APP_SIGNUP_PASSWORD || has $A SIGNUP_DATABASE_URL; then echo "VAR — DUR (bu adım bir kez; parola değişimi §16.7)"
+ else
+   P=$(openssl rand -hex 32); export P
+   # Parola psql'e ORTAMDAN gelir (\getenv, psql ≥ 15): argv'de, ekranda, geçmişte yok.
+   # log_statement kapatılır → ALTER ROLE metni sunucu log'una düşmez.
+   if sudo --preserve-env=P -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -q <<'SQL'
+SET log_statement = 'none';
+SET log_min_error_statement = 'panic';
+SET pg_stat_statements.track_utility = off;
+\getenv pw P
+ALTER ROLE app_signup LOGIN PASSWORD :'pw';
+SQL
+   then add_line $S PG_APP_SIGNUP_PASSWORD "$P"
+        add_line $A SIGNUP_DATABASE_URL "postgresql://app_signup:${P}@127.0.0.1:5432/pos_prod"; echo "yazıldı"
+   else echo "DUR: ALTER ROLE başarısız — dosyalara yazılmadı"; fi
+   unset P
+ fi
+ # kontrol — yalnız adlar ve uzunluklar
+ for f in $A $S; do echo "== $f"; grep -E '^(SIGNUP_DATABASE_URL|PG_APP_SIGNUP_PASSWORD)=' "$f" | awk -F= '{print $1" len="length(substr($0,index($0,"=")+1))}'; done
+ stat -c '%a %U %n' $S $A    # 600 root
+```
+
+**Doğrulama** (parola ortamdan, `PGPASSWORD` ile — argv'ye girmez):
+
+```bash
+ ( set -a; . /root/pos-secrets.env; set +a
+   PGPASSWORD="$PG_APP_SIGNUP_PASSWORD" psql -h 127.0.0.1 -U app_signup -d pos_prod -Atc "SELECT current_user"      # → app_signup
+   PGPASSWORD="$PG_APP_SIGNUP_PASSWORD" psql -h 127.0.0.1 -U app_signup -d pos_prod -Atc "SELECT 1 FROM tenants LIMIT 1"  # → permission denied (42501) BEKLENİR
+   grep -c "^SIGNUP_DATABASE_URL=postgresql://app_signup:${PG_APP_SIGNUP_PASSWORD}@" /etc/restoran-pos/api.env )      # → 1 (iki dosya aynı parola)
+ sudo -u postgres psql -d pos_prod -Atc "SELECT rolcanlogin, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = 'app_signup'"   # → t|f|f
+```
+
+*Doğrulanmamış (sunucuda ilk koşumda görülür):* `sudo --preserve-env=P` reddedilirse (`not allowed to preserve the environment`) aynı satırda `sudo --preserve-env=P -u postgres` yerine `runuser -u postgres --` kullan (ortamı korur). `\getenv` yoksa psql 15'ten eski demektir → DUR.
+
+`password authentication failed` → `pg_hba.conf`'ta 127.0.0.1 satırı (`scram-sha-256`) diğer uygulama rolleriyle aynı mı bak; `pos-secrets.env` ile `api.env` aynı parolayı mı taşıyor (yukarıdaki `grep -c`). Geri alma: `sudo -u postgres psql -d pos_prod -c "ALTER ROLE app_signup NOLOGIN PASSWORD NULL"` + iki dosyadan iki satırı sil (ya da `.bak-$TS`'e dön).
+
+⚠️ **Sıfırdan migration tuzağı:** mig 079'un doğrulama bloğu `app_signup`'ın `NOLOGIN` olmasını şart koşar. 079 **zaten uygulanmış** bir veritabanında bu bir şey değiştirmez; ama roller duran bir kümede **boş bir veritabanına** baştan `migrate up` koşulursa (ör. yeni sunucuda yedekten değil sıfırdan kurulum) 079 `app_signup LOGIN … taşıyor` ile durur → önce `ALTER ROLE app_signup NOLOGIN`, migration, sonra bu adım yeniden. §5'teki yedekten geri dönüş (`pgmigrations` tablosu da gelir) etkilenmez.
+
+### 16.2 Ortam değişkenleri ve sır envanteri
+
+| `api.env` satırı | Değer | Not |
+|---|---|---|
+| `SIGNUP_ENABLED` | `0` (varsayılan; satır yoksa da kapalı) · `1` | Yalnız tam `1` açar. Kapatmak için satırı silme, `0` yap (§16.3) |
+| `SIGNUP_MODE` | `invite` | `open` kodda kilitli (açılmaz + Sentry). Bilinmeyen değer → `invite` + alarm |
+| `SIGNUP_DATABASE_URL` | `postgresql://app_signup:<PG_APP_SIGNUP_PASSWORD>@127.0.0.1:5432/pos_prod` | **Sır** — 16.1 yazar. Yalnız `SIGNUP_ENABLED=1` iken okunur, açılışta env'den silinir |
+| `SIGNUP_HMAC_PEPPER` | (§14.3'te kuruldu) | **Sır**, **döndürülmez** — kayıt tekrar tespitinin (24 ay) anahtarı (§12.2) |
+| `SUPPORT_EMAIL` | (ADR-053'ten beri var) | Ürün sahibine "yeni kayıt" postasının (`owner.newSignup`) alıcısı; yoksa posta atlanır + açılış alarmı. Değer depoya yazılmaz |
+
+Sır envanteri (§12.2) bu bölümle **iki satır** aldı: `PG_APP_SIGNUP_PASSWORD` ve davet kodu; `SIGNUP_HMAC_PEPPER` satırı kayıt için yeniden değerlendirildi. `pos-secrets.env` 16.1'den sonra **10 satır** (§3 awk kontrolü).
+
+### 16.3 Bayrağı aç / kapat — **[USER]**
+
+**Açmadan önce hepsi ✅** (ADR-055 K9 tablosunun `invite` sütunu): PR-7 yerel tatbikatı + `security-reviewer` kapı imzası · §14.4 duman testi bu ay geçti · §15 `status` → iki türde de `"inSync": true` · 16.1 yapıldı ve doğrulandı · `SUPPORT_EMAIL` dolu · restoran kapalı (yeniden başlatma var).
+
+```bash
+ umask 077; TS=$(date -u +%Y%m%dT%H%M%SZ); A=/etc/restoran-pos/api.env
+ cp -p $A $A.bak-$TS
+ set_flag() { if grep -q "^$1=" $A; then sed -i "s/^$1=.*/$1=$2/" $A; else [ -z "$(tail -c1 $A)" ] || echo >> $A; echo "$1=$2" >> $A; fi; }
+ set_flag SIGNUP_MODE invite
+ set_flag SIGNUP_ENABLED 1
+ grep -E '^SIGNUP_(ENABLED|MODE)=' $A     # sır değil: SIGNUP_ENABLED=1 · SIGNUP_MODE=invite
+ pm2 restart pos-api --update-env
+```
+
+**Beklenen açılış satırları** (`out.log`'da — `error.log`'da DEĞİL, §9.1):
+
+```bash
+grep -hE 'M6|M7|\[signup\]|\[legal\]|\[email\]' /root/.pm2/logs/pos-api-out*.log | tail -8
+```
+
+- `[api] M7 OK: kayıt bağlantısı app_signup + NOBYPASSRLS + non-superuser` — **şart**. `M7 FAIL` / `M7: kayıt DB rol doğrulaması başarısız` → API **kapanır** (yanlış parola dahil) → hemen aşağıdaki acil kapama.
+- `[api] M6 OK: katalog bekçisi temiz …` ve `checked` alanında `{"pool":"signup","role":"app_signup"}`. `M6 FAIL` → API çalışır ama kapat ve incele.
+- **Hiç** `[signup] …` satırı yok (pepper/URL/kip sorunu), **hiç** `[legal] …` satırı yok (kütük güncel; başarı satırı yoktur, sessizlik = güncel), **hiç** `[email] …` satırı yok.
+
+**Duman:** asıl kanıt 16.4'te üretilen bir davetle ürün sahibinin **kendi** adresiyle, PR-7 tatbikatındaki sırayla yapılan bir kayıttır (posta → bağlantı → işletme kodu → giriş). O deneme işletmesinin sonrası (§13) ürün sahibinin kararı.
+
+**Kapatmak / acil kapama** (veri kaybı yok — bekleyen başvurular 24 saatte kendiliğinden silinir, açılmış işletmeler ve davetler yerinde kalır):
+
+```bash
+ A=/etc/restoran-pos/api.env; cp -p $A $A.bak-$(date -u +%Y%m%dT%H%M%SZ)
+ sed -i 's/^SIGNUP_ENABLED=.*/SIGNUP_ENABLED=0/' $A && grep '^SIGNUP_ENABLED=' $A
+ pm2 restart pos-api --update-env
+ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://restoranpos.org/api/signup    # → 404
+```
+
+API M7 yüzünden hiç açılmıyorsa da aynı komut yeter: bayrak `0` iken kayıt havuzu açılmaz, M7 koşmaz.
+
+### 16.4 Davet kodu üret / gönder / iptal et
+
+Kod: 4×5 karakter (`XXXXX-XXXXX-XXXXX-XXXXX`, 100 bit rastgelelik, karışan harfler — I, L, O, U — yok), **tek kullanımlık**, varsayılan **7 gün** geçerli (`--days 1–30`). Veritabanına yalnız SHA-256 özeti girer; kod **bir kez** ekrana basılır, bir daha hiçbir yerden okunamaz. Betik yalnız `migrator` ile çalışır (`app_tenant`, `cron_purger`, üretimde süper kullanıcı reddedilir; `api.env` yüklenmediyse de).
+
+```bash
+ cd /srv/restoran-pos/current/apps/api
+ ( set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+   MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+   ./node_modules/.bin/tsx scripts/signup-invite.ts list )
+```
+
+| İş | Komut (`… scripts/signup-invite.ts` sonrası) | Not |
+|---|---|---|
+| Önce deneme | `create --dry-run` | Gerçekten geri alınır; kod basılmaz |
+| Davet üret | `create` · `create --days 3 --note kebapci-pilot` | Çıktı: kod + `https://restoranpos.org/kayit?davet=<kod>` bağlantısı + `hash=<12 karakter>`. `--note` **kaydedilmez** (tabloda yeri yok), yalnız çıktı satırına eklenir; e-posta/telefon kabul etmez |
+| Listele (salt-okur) | `list` | Özet öneki, oluşturma, bitiş, durum (`gecerli` · `kullanildi` · `suresi_doldu`), kullanılan işletme kimliği. Kod **gösterilmez** |
+| İptal | `revoke <özet öneki> --dry-run` → aynı komut `--dry-run`'sız | ≥ 8 karakter önek (`list`'teki `hash`); kullanılmamış daveti siler. Kullanılmış davet reddedilir (işletme açılmış — kilit/iptal §13), birden çok eşleşme reddedilir |
+
+**Gönderme:** bağlantı davetliye ürün sahibinin **kendi** kanalıyla (kendi e-postası / mesajı) iletilir — sohbete, belgeye, depoya, Claude'a yazılmaz. Terminal kaydırma geçmişinde kalır → iletildikten sonra `clear`. Kodu kime verdiğini kendi notuna `hash` önekiyle yaz (betik kişi bilgisi tutmaz). Kod kaybolursa/yanlış kişiye gittiyse: `revoke` + yeni `create`. Süresi dolan kullanılmamış davetler ve 24 aydan eski kullanılmış davetler gece temizliğinde kendiliğinden silinir.
+
+**Reddettikleri** (`[signup-invite] reddedildi:`, çıkış `1`, hiçbir şey yazılmaz): `MIGRATOR_DATABASE_URL` yok · rol `migrator` değil · `create`'te `WEB_ORIGIN` yok/geçersiz (bağlantı kurulamaz) · `--days` 1–30 dışı · tanınmayan, yanlış yazılmış ya da iki kez verilmiş bayrak (`--dryrun` dahil).
+
+### 16.5 Yeni kayıtlar — ops sorgusu (K8.4, salt-okur)
+
+Her tamamlanan kayıtta ürün sahibine `owner.newSignup` postası gider (işletme adı + kod + kaydolanın e-postası — ADR-055 Amd 2). Ekran (S6) gelene dek liste bu sorguyla; **e-posta/telefon/IP sorguya alınmaz** (iletişim adresi zaten o postada):
+
+```bash
+sudo -u postgres psql -d pos_prod -c "SELECT a.created_at AS acildi, t.slug AS isletme_kodu, t.name AS isletme, s.status, s.trial_ends_at AS deneme_biter, (SELECT count(*) FROM orders o WHERE o.tenant_id = t.id) AS siparis FROM audit_logs a JOIN tenants t ON t.id = a.tenant_id LEFT JOIN tenant_subscriptions s ON s.tenant_id = t.id WHERE a.event_type = 'tenant.created' AND a.payload->>'via' = 'signup' AND a.created_at > now() - interval '30 days' ORDER BY a.created_at DESC"
+sudo -u postgres psql -d pos_prod -Atc "SELECT count(*) AS bekleyen_basvuru, min(created_at) AS en_eski FROM signup_requests WHERE expires_at > now()"
+```
+
+Sayaçlar `out.log`'da: `signup.requested` · `signup.rejected` (`reason` alanı) · `signup.verified` — neden kodu dışında alan yok. Deneme kotası ve günlük sipariş alarmı: ADR-055 PR-4 notu.
+
+### 16.6 İlk yazıcı anahtarı (K10) — uzaktan kurulum oturumunda
+
+Kayıt yazıcı anahtarı **üretmez**. Müşteri "Fiş yazıcısı kurulumu için bize ulaşın" der → uzaktan destek oturumunda, ajan kurulmadan hemen önce, ilk anahtar mevcut rotasyon betiğiyle üretilir (ilk koşumda "eski anahtar" sıfırdır, ayrı bir ilk-anahtar yolu yok):
+
+```bash
+ cd /srv/restoran-pos/current/apps/api
+ TID=$(sudo -u postgres psql -d pos_prod -Atc "SELECT id FROM tenants WHERE slug = '<işletme kodu>'"); echo "$TID"
+ ( set -a; . /etc/restoran-pos/api.env; set +a
+   ./node_modules/.bin/tsx scripts/rotate-agent-key.ts --tenant-id "$TID" --actor admin --dry-run )
+ #   → "DRY-RUN: 0 eski anahtara … yazılacaktı" — 0 değilse DUR (bu işletmede zaten anahtar var → §10.4 rotasyon)
+ ( set -a; . /etc/restoran-pos/api.env; set +a
+   ./node_modules/.bin/tsx scripts/rotate-agent-key.ts --tenant-id "$TID" --actor admin )
+```
+
+`--actor admin`: kayıtla açılan işletmenin ilk yöneticisinin kullanıcı adı her zaman `admin`'dir (mig 080) → müşterinin e-postası komut satırına yazılmaz. Betik `DATABASE_URL` (`app_tenant`) ile bağlanır, `withTenant` içinde koşar. Çıktıdaki `pk2_…` anahtarı **bir kez** basılır → ADR-044 sır taşıma reçetesiyle (dosya + uzaktan dosya aktarma; **yapıştırma yok**) ajan PC'sinin servis ortamına girer, sonra `clear`. Kabul: `SELECT device_fingerprint, registration_key_id, last_seen_at FROM agents WHERE tenant_id = '<TID>' AND revoked_at IS NULL` → yeni anahtarın id'si. Denetim izinde `printer.registration_key_rotated` (`affected_key_count: 0`) görünür — ilk anahtar da bu olayla kaydolur. Caller ID köprü anahtarı (`cb1_`) aynı oturumda §12.5 ile.
+
+✅ **Yerel doğrulama (ADR-055 PR-6, 2026-12-07, `pos_test`):** hiç anahtarı olmayan geçici bir işletme + `admin` kullanıcısı; `app_tenant` rolüyle `--dry-run` → `0 eski anahtar`, çıkış 0; gerçek koşum → anahtar bir kez basıldı, çıkış 0; satır `valid_until` NULL, `revoked_at` NULL, `created_by_user_id` dolu; denetim satırı `affected_key_count: 0`. Geçici işletme sonra silindi. Düzeltme gerekmedi.
+
+### 16.7 `app_signup` parolasını değiştirmek
+
+Yıllık toplu geceye (§12.3) henüz **eklenmedi** — ilk yıllık gecede değerlendirilir; o zamana dek yalnız şüphede. Sıra: bayrak açıksa **önce kapat** (§16.3; yanlış parola M7'de API'yi kapatır) → 16.1 adımlarını `ALTER ROLE app_signup PASSWORD :'pw'` ile, iki dosyadaki satırları `set_secret` (§12.3) ile değiştirerek tekrarla → 16.1 doğrulaması → bayrağı yeniden aç. §12.8'e tarih düş.
