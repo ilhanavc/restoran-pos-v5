@@ -41,9 +41,10 @@ function interpolationFrom(details: unknown): { limit?: string } {
  * tarafındaki `AUTH_MESSAGE_KEYS`'e girdi eklemek kullanıcıya metin göstermez,
  * sessizce 4. adıma ("Beklenmeyen hata oluştu") düşer.
  *
- * ℹ️ Kullanıcı yönetimi ekranı bu fonksiyonu KULLANMAZ; kendi namespace'inde
+ * ℹ️ Kullanıcı yönetimi ekranı bu fonksiyonu genelde KULLANMAZ; kendi namespace'inde
  * `admin.users.errors.{CODE}` arar (`UsersPage.tsx`). Yeni bir `/users` hata
- * kodunun metni oraya yazılır.
+ * kodunun metni oraya yazılır. İstisna: `TRIAL_QUOTA_EXCEEDED` (ADR-055 K7) —
+ * kullanıcı, müşteri, içe aktarma, ürün ve salon ekranları bu kodu buraya yollar.
  *
  * Never returns raw stack traces or backend messages — all UI text passes through i18n.
  */

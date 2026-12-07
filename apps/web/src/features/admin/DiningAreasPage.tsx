@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
+import { getErrorMessage } from '../../lib/error';
 import i18n from 'i18next';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -77,6 +78,8 @@ export default function DiningAreasPage() {
       // i18n `error.{CODE}` registry'sinde varsa Türkçe mesajı göster (hardcoded
       // string yasağı). Yoksa modül-özel fallback.
       const code = data?.error?.code;
+      // ADR-055 K7: the shared text carries the trial limit ({{limit}}).
+      if (code === 'TRIAL_QUOTA_EXCEEDED') return getErrorMessage(err);
       if (code !== undefined) {
         const codeKey = `error.${code}`;
         if (i18n.exists(codeKey)) return i18n.t(codeKey);

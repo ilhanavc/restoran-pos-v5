@@ -5,6 +5,7 @@ import { ArrowLeft, Layers, Loader2, Plus, Save, SlidersHorizontal, Trash2 } fro
 import { AttributeGroupAssignment } from './components/AttributeGroupAssignment';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
+import { getErrorMessage } from '../../../lib/error';
 import { AppShell } from '../../../components/layout/AppShell';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '../../../components/ui/button';
@@ -246,6 +247,8 @@ export default function ProductEditorPage({ mode }: ProductEditorPageProps) {
       if (code === 'MENU_CATEGORY_NOT_FOUND') {
         return t('admin.menuDefinitions.products.errors.categoryNotFound');
       }
+      // ADR-055 K7: the shared text carries the trial limit ({{limit}}).
+      if (code === 'TRIAL_QUOTA_EXCEEDED') return getErrorMessage(err);
       return data?.error?.message ?? fallback;
     }
     return fallback;
