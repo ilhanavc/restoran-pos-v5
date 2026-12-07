@@ -7,6 +7,7 @@ import {
 import { lazy, Suspense } from 'react';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoadingSkeleton } from './components/LoadingSkeleton';
+import { LEGAL_TEXT_PATHS } from './features/legal/legalPaths';
 
 const LoginPage = lazy(() => import('./features/auth/LoginPage'));
 const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage'));
@@ -29,6 +30,9 @@ const KdsPage = lazy(() => import('./features/kds/KdsPage'));
 const ReportsPage = lazy(() => import('./features/reports/ReportsPage'));
 const ClosedOrdersPage = lazy(() => import('./features/reports/ClosedOrdersPage'));
 const PrivacyPolicyPage = lazy(() => import('./features/legal/PrivacyPolicyPage'));
+const LegalDocumentPage = lazy(() => import('./features/legal/LegalDocumentPage'));
+const SignupPage = lazy(() => import('./features/signup/SignupPage'));
+const SignupVerifyPage = lazy(() => import('./features/signup/SignupVerifyPage'));
 
 /**
  * Sipariş ekranı route sarmalayıcısı — her navigasyonda TAZE instance garantisi.
@@ -83,6 +87,42 @@ export const routes: RouteObject[] = [
     element: (
       <Suspense fallback={<LoadingSkeleton />}>
         <PrivacyPolicyPage />
+      </Suspense>
+    ),
+  },
+  // ADR-055 K1 — self-service signup (invite pilot). PUBLIC like `/login`:
+  // outside `ProtectedRoute`. Deliberately NOT linked from the login page —
+  // the invite link (`/kayit?davet=<kod>`) is the only way in during the pilot.
+  {
+    path: '/kayit',
+    element: (
+      <Suspense fallback={<LoadingSkeleton />}>
+        <SignupPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/kayit/dogrula',
+    element: (
+      <Suspense fallback={<LoadingSkeleton />}>
+        <SignupVerifyPage />
+      </Suspense>
+    ),
+  },
+  // ADR-057 K3.1 — the two texts the signup consent boxes link to.
+  {
+    path: LEGAL_TEXT_PATHS.terms,
+    element: (
+      <Suspense fallback={<LoadingSkeleton />}>
+        <LegalDocumentPage kind="terms" />
+      </Suspense>
+    ),
+  },
+  {
+    path: LEGAL_TEXT_PATHS.privacy_notice,
+    element: (
+      <Suspense fallback={<LoadingSkeleton />}>
+        <LegalDocumentPage kind="privacy_notice" />
       </Suspense>
     ),
   },
