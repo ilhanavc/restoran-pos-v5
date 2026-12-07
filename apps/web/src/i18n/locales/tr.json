@@ -44,6 +44,7 @@
   },
   "signup": {
     "form": {
+      "brand": "Restoran POS",
       "title": "İşletme kaydı",
       "subtitle": "15 gün ücretsiz deneyin",
       "tenantName": {

@@ -200,12 +200,10 @@ export default function SignupPage(): JSX.Element {
   return (
     <SignupScreen>
       <div className="mb-8 flex flex-col items-center text-center">
-        <img
-          src="/brand/favicon.svg"
-          alt=""
-          aria-hidden="true"
-          className="mb-4 h-16 w-16 rounded-2xl shadow-md shadow-amber-500/20"
-        />
+        {/* Product name, not the live restaurant's logo: other businesses sign up here. */}
+        <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-orange-700">
+          {t('signup.form.brand')}
+        </p>
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
           {t('signup.form.title')}
         </h1>
@@ -425,7 +423,7 @@ function ConsentCheckbox({
   const errorId = `${id}-error`;
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-x-2">
+      <div className="flex flex-col items-start">
         <label
           htmlFor={id}
           className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-foreground"
@@ -444,7 +442,7 @@ function ConsentCheckbox({
           href={LEGAL_TEXT_PATHS[kind]}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center rounded-sm px-1 text-sm font-medium text-orange-700 underline underline-offset-4 hover:text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
+          className="-mt-2 ml-7 inline-flex min-h-11 items-center rounded-sm px-1 text-sm font-medium text-orange-700 underline underline-offset-4 hover:text-orange-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
         >
           {linkText}
           <span className="sr-only"> {newTabText}</span>
