@@ -291,12 +291,12 @@ describe.skipIf(!HAS_DB)('signup-invite CLI (spawned)', { timeout: 60_000 }, () 
 
   it('as migrator: create prints the code once + link; list shows only the hash; revoke deletes it', async () => {
     const dry = await runCli(MIGRATOR, ['create', '--dry-run']);
-    expect(dry.status).toBe(0);
+    expect(dry.status, dry.stderr).toBe(0);
     expect(dry.stdout).toContain('DRY-RUN');
     expect(dry.stdout).not.toMatch(new RegExp(CODE_RE.source.slice(1, -1)));
 
     const created = await runCli(MIGRATOR, ['create', '--days', '2', '--note', 'test']);
-    expect(created.status).toBe(0);
+    expect(created.status, created.stderr).toBe(0);
     const code = /\b([0-9A-Z]{5}(?:-[0-9A-Z]{5}){3})\b/.exec(created.stdout)?.[1] ?? '';
     expect(code).toMatch(CODE_RE);
     const hash = inviteCodeHash(code);
@@ -305,12 +305,12 @@ describe.skipIf(!HAS_DB)('signup-invite CLI (spawned)', { timeout: 60_000 }, () 
     expect(created.stdout.split(code).length - 1).toBe(2); // the code line + the link, nothing else
 
     const listed = await runCli(MIGRATOR, ['list']);
-    expect(listed.status).toBe(0);
+    expect(listed.status, listed.stderr).toBe(0);
     expect(listed.stdout).toContain(hash.slice(0, 12));
     expect(listed.stdout).not.toContain(code);
 
     const revoked = await runCli(MIGRATOR, ['revoke', hash.slice(0, 16)]);
-    expect(revoked.status).toBe(0);
+    expect(revoked.status, revoked.stderr).toBe(0);
     expect(revoked.stdout).toContain('silindi');
     expect((await runCli(MIGRATOR, ['list'])).stdout).not.toContain(hash.slice(0, 12));
   });
