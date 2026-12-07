@@ -96,7 +96,7 @@
     "closed": {
       "title": "Kayıt şu an kapalı",
       "body": "Şu an yeni işletme kaydı alınmıyor. Davetiniz varsa daha sonra tekrar deneyin.",
-      "verifyBody": "Bağlantınız 24 saat geçerlidir; daha sonra tekrar deneyin."
+      "verifyBody": "Bağlantınız 24 saat geçerli; kayıt açılınca tekrar deneyin."
     },
     "verify": {
       "verifying": "Kaydınız tamamlanıyor...",
@@ -113,7 +113,7 @@
       },
       "invalid": {
         "title": "Bağlantı geçersiz ya da süresi dolmuş",
-        "body": "Doğrulama bağlantısı 24 saat geçerlidir ve yalnız bir kez kullanılabilir. Kaydınız zaten tamamlandıysa işletme kodunuz hoş geldin e-postasındadır; giriş yapmayı deneyin. Tamamlanmadıysa kayıt formunu yeniden doldurun.",
+        "body": "Bağlantı süresi dolmuş ya da daha önce kullanılmış. Kayıt tamamlandıysa hoş geldin e-postasındaki işletme kodunuzla giriş yapın; tamamlanmadıysa kayıt formunu yeniden doldurun.",
         "backToSignup": "Kayıt formuna dön",
         "login": "Giriş yap"
       }
