@@ -66,8 +66,10 @@ describe('signup digests (ADR-055 K6.2 / K4.2)', () => {
     expect(first.tokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('invite code hash ignores surrounding whitespace only', () => {
+  it('invite code hash ignores surrounding whitespace and letter case (Crockford base32)', () => {
     expect(inviteCodeHash('  PILOT-1  ')).toBe(inviteCodeHash('PILOT-1'));
-    expect(inviteCodeHash('pilot-1')).not.toBe(inviteCodeHash('PILOT-1'));
+    expect(inviteCodeHash('pilot-1')).toBe(inviteCodeHash('PILOT-1'));
+    expect(inviteCodeHash('PILOT-1')).toBe(sha256Hex('PILOT-1'));
+    expect(inviteCodeHash('PILOT-2')).not.toBe(inviteCodeHash('PILOT-1'));
   });
 });

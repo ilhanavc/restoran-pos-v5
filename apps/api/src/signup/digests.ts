@@ -35,9 +35,11 @@ export function generateVerificationToken(): { token: string; tokenHash: string 
 }
 
 /**
- * K9 invite code → `p_invite_hash`: SHA-256 hex of the trimmed code exactly as
- * handed out. The PR-6 ops script that creates invites must use this function.
+ * K9 invite code → `p_invite_hash`: SHA-256 hex of the trimmed, UPPER-CASED code.
+ * Codes are Crockford base32 (case-insensitive), so a code retyped in lower case
+ * must still match (PR-6 security review). The ops script that creates invites
+ * (`scripts/signup-invite.ts`) stores exactly this digest.
  */
 export function inviteCodeHash(code: string): string {
-  return sha256Hex(code.trim());
+  return sha256Hex(code.trim().toUpperCase());
 }
