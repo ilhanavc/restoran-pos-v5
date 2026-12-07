@@ -1457,6 +1457,7 @@
     "_unknown": "Beklenmeyen hata oluştu",
     "SUBSCRIPTION_LOCKED": "Hesap kilitli — yeni işlem için ödeme gerekiyor.",
     "TRIAL_RATE_LIMITED": "Deneme sürümünde işlem sınırına ulaşıldı. Bir dakika sonra tekrar deneyin.",
+    "TRIAL_QUOTA_EXCEEDED": "Deneme sürümünün sınırına ulaşıldı (en fazla {{limit}} adet). Sınırı kaldırmak için bizimle iletişime geçin.",
     "PRINT_ALERT_NOT_REPRINTABLE": "Bu fiş artık tekrar basılamaz. Liste güncellendi.",
     "PRINT_ALERT_RATE_LIMITED": "Çok sık deneme yapıldı. Bir dakika sonra tekrar deneyin.",
     "PRINT_JOB_NOT_FOUND": "Fiş bulunamadı. Liste güncellendi."

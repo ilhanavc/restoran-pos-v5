@@ -13,20 +13,28 @@
  *   4. once a day (04:10 Istanbul) alarms on tenants without a subscription
  *      row — the gate lets those through (K3.5 fail-open, K4.8),
  *   5. hands over to the e-mail producer (ADR-056 PR-4), which reads with the
- *      APP pool, not this one.
+ *      APP pool, not this one,
+ *   6. on the same daily run alarms on `trial` tenants with more than 3 500
+ *      orders in 15 days (ADR-055 K7.2 — never a block). Orders are counted
+ *      with the APP pool under `withTenant`; `cron_purger` has no `orders`
+ *      grant and gets none.
  *
  * Runs on the `cron_purger` pool, whose only write path to
  * `tenant_subscriptions` is `lock_subscription()` (EXECUTE).
  */
 import cron, { type ScheduledTask } from 'node-cron';
 import { sql, type Kysely } from 'kysely';
-import type { DB } from '@restoran-pos/db';
+import { withTenant, type DB } from '@restoran-pos/db';
 import { logger as defaultLogger } from '../logger.js';
 import { subscriptionCache, tenantIdKey, type SubscriptionCache } from '../subscriptions/cache.js';
 import {
   runSubscriptionNotices,
   type SubscriptionNoticeDeps,
 } from '../subscriptions/subscription-notices.js';
+import {
+  TRIAL_ORDER_ALARM_THRESHOLD,
+  TRIAL_ORDER_ALARM_WINDOW_DAYS,
+} from '../subscriptions/trial-quota.js';
 
 /** K4.1 — every hour at :10 (03:30 `ttl-cleanup` never collides). */
 export const SUBSCRIPTION_SWEEP_SCHEDULE = '0 10 * * * *';
@@ -54,6 +62,13 @@ export interface SubscriptionSweepDeps {
    * carries (users' e-mails are never read with `cron_purger`).
    */
   notices?: SubscriptionNoticeDeps;
+  /**
+   * ADR-055 K7.2 — APP pool (`app_tenant`) for the daily trial order count
+   * (`withTenant`). Absent → the order alarm does not run (`trialOrderAlarms: null`).
+   */
+  appDb?: Kysely<DB>;
+  /** Test seam; defaults to `TRIAL_ORDER_ALARM_THRESHOLD` (3 500). */
+  trialOrderAlarmThreshold?: number;
 }
 
 export interface SubscriptionSweepOptions {
@@ -73,6 +88,11 @@ export interface SubscriptionSweepResult {
   failed: number;
   /** Tenants without a subscription row (only when `checkOrphans`). */
   missingRows: number | null;
+  /**
+   * ADR-055 K7.2 — trial tenants above the 15-day order threshold (only on
+   * the daily run and when `appDb` is given; otherwise `null`).
+   */
+  trialOrderAlarms: number | null;
 }
 
 interface LockRow {
@@ -105,6 +125,61 @@ export async function countTenantsWithoutSubscription(db: Kysely<DB>): Promise<n
   return res.rows[0]?.n ?? 0;
 }
 
+/** K7.2 — `trial` tenants (cron_purger may SELECT `tenant_subscriptions`). */
+export async function listTrialTenants(db: Kysely<DB>): Promise<string[]> {
+  const res = await sql<{ tenant_id: string }>`
+    SELECT tenant_id FROM tenant_subscriptions WHERE status = 'trial' ORDER BY tenant_id`.execute(db);
+  return res.rows.map((row) => row.tenant_id);
+}
+
+/** K7.2 — orders the tenant created in the last 15 days (APP pool, tenant context). */
+export async function countRecentOrders(appDb: Kysely<DB>, tenantId: string): Promise<number> {
+  return withTenant(appDb, tenantId, async (trx) => {
+    const res = await sql<{ n: number }>`
+      SELECT count(*)::int AS n
+        FROM orders
+       WHERE tenant_id = ${tenantId}::uuid
+         AND created_at >= now() - make_interval(days => ${TRIAL_ORDER_ALARM_WINDOW_DAYS})`.execute(trx);
+    return res.rows[0]?.n ?? 0;
+  });
+}
+
+/**
+ * K7.2 — alarm (log.error + Sentry) for each trial tenant above the order
+ * threshold. Logs only the tenant id and the count (no personal data).
+ * Per-tenant failures are logged and skipped. Returns the alarm count.
+ */
+async function checkTrialOrderVolume(
+  deps: SubscriptionSweepDeps,
+  appDb: Kysely<DB>,
+  log: SweepLogger,
+  live: string | null,
+): Promise<number> {
+  const threshold = deps.trialOrderAlarmThreshold ?? TRIAL_ORDER_ALARM_THRESHOLD;
+  let alarms = 0;
+  for (const tenantId of await listTrialTenants(deps.db)) {
+    if (tenantIdKey(tenantId) === live) continue;
+    try {
+      const orders = await countRecentOrders(appDb, tenantId);
+      if (orders > threshold) {
+        alarms += 1;
+        // Constant Sentry message (one issue, not a new one per day's count);
+        // the figures live in the log line.
+        const message = `[subscription-sweep] Deneme işletmesi son ${TRIAL_ORDER_ALARM_WINDOW_DAYS} günde sipariş eşiğini aştı (ADR-055 K7.2, engellenmedi)`;
+        log.error({ tenantId, orders, threshold }, message);
+        deps.captureError(new Error(message));
+      }
+    } catch (err) {
+      log.error(
+        { tenantId, err: errorMessage(err) },
+        '[subscription-sweep] Deneme sipariş sayımı başarısız — yarın yeniden denenecek',
+      );
+      deps.captureError(err);
+    }
+  }
+  return alarms;
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -125,6 +200,7 @@ export async function runSubscriptionSweep(
     skipped: 0,
     failed: 0,
     missingRows: null,
+    trialOrderAlarms: null,
   };
 
   const candidates = await listSweepCandidates(deps.db);
@@ -186,6 +262,15 @@ export async function runSubscriptionSweep(
       const message = `[subscription-sweep] Abonelik satırı olmayan ${missing} işletme var — kapı bunları kilitleyemez (ADR-053 K4.8)`;
       log.error({ missing }, message);
       deps.captureError(new Error(message));
+    }
+    if (deps.appDb !== undefined) {
+      // An alarm-only check must never stop the sweep from finishing.
+      try {
+        result.trialOrderAlarms = await checkTrialOrderVolume(deps, deps.appDb, log, live);
+      } catch (err) {
+        log.error({ err: errorMessage(err) }, '[subscription-sweep] Deneme sipariş alarmı koşamadı');
+        deps.captureError(err);
+      }
     }
   }
 

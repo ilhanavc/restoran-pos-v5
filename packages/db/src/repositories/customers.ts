@@ -47,6 +47,15 @@ export interface CustomerCreatePayload {
   }[];
 }
 
+export interface CreateCustomerOptions {
+  /**
+   * Runs inside the same tenant transaction before the INSERT. Lets the
+   * caller enforce a pre-condition (e.g. ADR-055 K7 trial quota) atomically;
+   * throwing rolls the whole create back.
+   */
+  beforeInsert?: (trx: DbExecutor) => Promise<void>;
+}
+
 export interface CustomerUpdatePayload {
   fullName?: string;
   notes?: string | null;
@@ -81,6 +90,7 @@ export interface CustomersRepository {
   createCustomer(
     tenantId: string,
     payload: CustomerCreatePayload,
+    options?: CreateCustomerOptions,
   ): Promise<CustomerAggregate>;
 
   getCustomerById(
@@ -252,11 +262,14 @@ export function createCustomersRepository(
   }
 
   return {
-    async createCustomer(tenantId, payload) {
+    async createCustomer(tenantId, payload, options) {
       // ADR-041 F4c — customers/customer_phones/customer_addresses RLS'li →
       // kendi tx'ini açan bu metod withTenant context'i olmadan app_tenant
       // altında 0 satır görür/yazar (bulkDelete dersi, S127 HIGH).
       return withTenant(db, tenantId, async (trx) => {
+        if (options?.beforeInsert !== undefined) {
+          await options.beforeInsert(trx);
+        }
         try {
           await trx
             .insertInto('customers')

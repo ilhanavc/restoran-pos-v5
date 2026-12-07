@@ -38,6 +38,7 @@ import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { writeAudit } from '../../audit/writeAudit.js';
 import { logger } from '../../logger.js';
 import { AUTH_MESSAGE_KEYS, domainError } from '../../errors.js';
+import { assertTrialQuota } from '../../subscriptions/trial-quota.js';
 
 export interface CustomersRouterDeps {
   db: Kysely<DB>;
@@ -498,6 +499,9 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         // ADR-041 F4c — customers/customer_phones/customer_addresses RLS'li →
         // toplu INSERT withTenant context'i altında koşar (WITH CHECK).
         await withTenant(deps.db, tenantId, async (trx) => {
+          // ADR-055 K7 — the whole batch counts; over the trial quota → 403,
+          // nothing inserted.
+          await assertTrialQuota(trx, tenantId, 'customers', entry.rows.length);
           for (const item of entry.rows) {
             const src = item.source;
             const fullName = src.fullName.trim();
@@ -837,6 +841,9 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
           addresses: addressesPayload as NonNullable<
             Parameters<typeof repo.createCustomer>[1]['addresses']
           >,
+        }, {
+          // ADR-055 K7 — checked in the repo's own tenant transaction.
+          beforeInsert: (trx) => assertTrialQuota(trx, tenantId, 'customers'),
         });
         // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
         await withTenant(deps.db, tenantId, (trx) =>

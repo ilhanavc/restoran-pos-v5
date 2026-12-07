@@ -138,6 +138,24 @@ const LOCKED_WRITE_ALLOWLIST = new Set<string>([
   'customers/index.ts DELETE /:id/addresses/:addressId',
 ]);
 
+/**
+ * ADR-055 K7 — the CLOSED list of routes that insert customers / products /
+ * users / tables and therefore call `assertTrialQuota(`. A new insert path
+ * that forgets the quota, or a stray call, turns the equality below red.
+ */
+const TRIAL_QUOTA_ROUTES = new Set<string>([
+  'customers/index.ts POST /',
+  'customers/index.ts POST /import/commit',
+  'products.ts POST /',
+  'users.ts POST /',
+  'tables.ts POST /',
+  'areas.ts POST /:id/sync-tables',
+]);
+
+function hasTrialQuota(r: RouteReg): boolean {
+  return /\bassertTrialQuota\s*\(/.test(r.call);
+}
+
 function hasAllowWhenLocked(r: RouteReg): boolean {
   return /\bauthenticate\s*\([^)]*\ballowWhenLocked\s*:\s*true\b/.test(r.call);
 }
@@ -176,7 +194,12 @@ describe('route yetkilendirme kapsamı (DD GUV-1)', () => {
 
   it('allowlist girdileri gerçek route kayıtlarına işaret eder (bayat-istisna guard)', () => {
     const real = new Set(routes.map(id));
-    const stale = [...PUBLIC_ALLOWLIST, ...NO_AUTHORIZE, ...LOCKED_WRITE_ALLOWLIST].filter(
+    const stale = [
+      ...PUBLIC_ALLOWLIST,
+      ...NO_AUTHORIZE,
+      ...LOCKED_WRITE_ALLOWLIST,
+      ...TRIAL_QUOTA_ROUTES,
+    ].filter(
       (e) => !real.has(e),
     );
     expect(stale).toEqual([]);
@@ -194,5 +217,17 @@ describe('route yetkilendirme kapsamı (DD GUV-1)', () => {
       .map((rel) => readFileSync(fileURLToPath(new URL(`../routes/${rel}`, import.meta.url)), 'utf8'))
       .reduce((n, src) => n + (src.match(/\ballowWhenLocked\b/g)?.length ?? 0), 0);
     expect(totalMarkers).toBe(LOCKED_WRITE_ALLOWLIST.size);
+  });
+
+  it('ADR-055 K7: routes calling assertTrialQuota( == TRIAL_QUOTA_ROUTES (no extra, none missing)', () => {
+    const marked = routes.filter(hasTrialQuota).map(id).sort();
+    expect(marked).toEqual([...TRIAL_QUOTA_ROUTES].sort());
+  });
+
+  it('ADR-055 K7: assertTrialQuota( appears only inside those route registrations (one call each)', () => {
+    const totalCalls = listRouteFiles()
+      .map((rel) => readFileSync(fileURLToPath(new URL(`../routes/${rel}`, import.meta.url)), 'utf8'))
+      .reduce((n, src) => n + (src.match(/\bassertTrialQuota\s*\(/g)?.length ?? 0), 0);
+    expect(totalCalls).toBe(TRIAL_QUOTA_ROUTES.size);
   });
 });

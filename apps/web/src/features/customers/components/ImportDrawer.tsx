@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
+import { getErrorMessage } from '../../../lib/error';
 import { useQueryClient } from '@tanstack/react-query';
 import type {
   ImportRow,
@@ -149,9 +150,12 @@ export function ImportDrawer({ open, onOpenChange }: ImportDrawerProps): JSX.Ele
       const code = isAxiosError(err)
         ? ((err.response?.data as { error?: { code?: string } } | undefined)?.error?.code ?? null)
         : null;
-      const localized = code
-        ? t(`customers.import.errors.${code}`, { defaultValue: '' })
-        : '';
+      const localized =
+        code === 'TRIAL_QUOTA_EXCEEDED'
+          ? getErrorMessage(err) // ADR-055 K7: shared text with the trial limit
+          : code
+            ? t(`customers.import.errors.${code}`, { defaultValue: '' })
+            : '';
       if (isNetwork) {
         toast.warning(t('customers.import.commitMaybeSucceeded'), {
           action: {

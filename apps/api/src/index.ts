@@ -431,6 +431,8 @@ if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {
         db: cronDb,
         liveTenantId: tenantId,
         captureError,
+        // ADR-055 K7.2 — daily trial order-volume alarm counts with the APP pool.
+        appDb: db,
         notices: {
           db,
           sender: emailSender,

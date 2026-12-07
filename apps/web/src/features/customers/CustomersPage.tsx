@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Download, Loader2, Pencil, Plus, Search, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
+import { getErrorMessage } from '../../lib/error';
 import type { CustomerExportRow } from '@restoran-pos/shared-types';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -143,6 +144,8 @@ export default function CustomersPage(): JSX.Element {
         | { error?: { code?: string; message?: string } }
         | undefined;
       const code = data?.error?.code;
+      // ADR-055 K7: the shared text carries the trial limit ({{limit}}).
+      if (code === 'TRIAL_QUOTA_EXCEEDED') return getErrorMessage(err);
       if (code) {
         const localized = t(`customers.errors.${code}`, { defaultValue: '' });
         if (localized) return localized;

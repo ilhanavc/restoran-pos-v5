@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, KeyRound, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
+import { getErrorMessage } from '../../lib/error';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/ui/button';
@@ -74,6 +75,8 @@ export default function UsersPage() {
         | { error?: { code?: string; message?: string } }
         | undefined;
       const code = data?.error?.code;
+      // ADR-055 K7: the shared text carries the trial limit ({{limit}}).
+      if (code === 'TRIAL_QUOTA_EXCEEDED') return getErrorMessage(err);
       if (code) {
         const localized = t(`admin.users.errors.${code}`, { defaultValue: '' });
         if (localized) return localized;
