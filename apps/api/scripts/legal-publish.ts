@@ -4,14 +4,17 @@
  *
  * Modes:
  *   status                                                   read-only: register rows + manifest comparison
- *   publish --kind terms|privacy_notice --approved-by-lawyer YYYY-MM-DD --operator <kısa ad>
+ *   publish --kind terms|privacy_notice --operator <kısa ad>
+ *           (--approved-by-lawyer YYYY-MM-DD | --owner-approved-without-lawyer YYYY-MM-DD)
  *           [--reconsent-adr ADR-NNN] [--dry-run]
+ *   Exactly one approval flag is required. The owner variant (ADR-057 Amd 2026-12-08)
+ *   is the honest record of a temporary text published WITHOUT a lawyer's review.
  *   A real publish prints the row for the "Yayın kaydı" table in docs/legal/README.md.
  *
  * `publish` registers the manifest's CURRENT entry for the kind
  * (`LEGAL_DOCUMENTS` in shared-types). It refuses:
  *   · a text carrying `<!-- TASLAK -->` (K3.4-i)
- *   · a missing / malformed / future `--approved-by-lawyer` date (K3.4-i)
+ *   · a missing / malformed / future approval date, or both approval flags (K3.4-i, Amd 2026-12-08)
  *   · a file whose SHA-256 differs from the manifest digest
  *   · a second version while the kind already has a current one, unless
  *     `--reconsent-adr` names the ADR that designed re-consent (K5.2)
@@ -58,13 +61,24 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ADR_RE = /^ADR-\d{3}$/;
 /** Same handle rule as the subscription script (ADR-053 K7): never a person's full name. */
 const OPERATOR_RE = /^[a-z][a-z0-9_-]{1,31}$/;
+const LAWYER_FLAG = '--approved-by-lawyer';
+const OWNER_FLAG = '--owner-approved-without-lawyer';
+
+/**
+ * Who approved the text and when. `owner_without_lawyer` = ADR-057 Amd 2026-12-08:
+ * the product owner published a temporary text no lawyer has reviewed — the
+ * record must say so; a lawyer date is never invented.
+ */
+export type LegalApproval =
+  | { readonly by: 'lawyer'; readonly date: string }
+  | { readonly by: 'owner_without_lawyer'; readonly date: string };
 
 export type LegalPublishCommand =
   | { mode: 'status' }
   | {
       mode: 'publish';
       kind: LegalDocumentKind;
-      approvedByLawyer: string;
+      approval: LegalApproval;
       reconsentAdr: string | null;
       operator: string;
       dryRun: boolean;
@@ -93,7 +107,7 @@ function refuse(message: string): never {
 /** Value flags per mode; `--dry-run` (no value) is allowed for `publish` only. */
 const VALUE_FLAGS: Record<Mode, readonly string[]> = {
   status: [],
-  publish: ['--kind', '--approved-by-lawyer', '--reconsent-adr', '--operator'],
+  publish: ['--kind', LAWYER_FLAG, OWNER_FLAG, '--reconsent-adr', '--operator'],
 };
 
 /** A typo'd `--dry-run` must never turn into a real, irreversible register write. */
@@ -123,11 +137,27 @@ function localDate(now: Date): string {
 }
 
 /** A real calendar date (no 2026-02-30), not later than today in Istanbul. */
-function assertApprovalDate(raw: string, now: Date): void {
+function assertApprovalDate(flag: string, raw: string, now: Date): void {
   const parsed = new Date(`${raw}T00:00:00Z`);
   const isRealDate = DATE_RE.test(raw) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(raw);
-  if (!isRealDate) refuse('--approved-by-lawyer geçerli bir tarih olmalı (YYYY-MM-DD).');
-  if (raw > localDate(now)) refuse('--approved-by-lawyer gelecekte olamaz — hukukçu onayı verilmiş olmalı.');
+  if (!isRealDate) refuse(`${flag} geçerli bir tarih olmalı (YYYY-MM-DD).`);
+  if (raw > localDate(now)) refuse(`${flag} gelecekte olamaz — onay verilmiş olmalı.`);
+}
+
+/** Exactly one of the two approval flags (ADR-057 Amd 2026-12-08). */
+function resolveApproval(lawyerDate: string | undefined, ownerDate: string | undefined, now: Date): LegalApproval {
+  if (lawyerDate !== undefined && ownerDate !== undefined) {
+    refuse(`${LAWYER_FLAG} ile ${OWNER_FLAG} birlikte verilemez — yalnız biri.`);
+  }
+  if (lawyerDate !== undefined) {
+    assertApprovalDate(LAWYER_FLAG, lawyerDate, now);
+    return { by: 'lawyer', date: lawyerDate };
+  }
+  if (ownerDate !== undefined) {
+    assertApprovalDate(OWNER_FLAG, ownerDate, now);
+    return { by: 'owner_without_lawyer', date: ownerDate };
+  }
+  return refuse(`Onay zorunlu: ${LAWYER_FLAG} YYYY-MM-DD ya da ${OWNER_FLAG} YYYY-MM-DD (yalnız biri).`);
 }
 
 export function parseLegalPublishArgs(argv: readonly string[], now: Date = new Date()): LegalPublishCommand {
@@ -150,8 +180,7 @@ export function parseLegalPublishArgs(argv: readonly string[], now: Date = new D
 
   const kind = LegalDocumentKindSchema.safeParse(need('--kind'));
   if (!kind.success) refuse(`--kind şunlardan biri olmalı: ${LEGAL_DOCUMENT_KINDS.join(' | ')}.`);
-  const approvedByLawyer = need('--approved-by-lawyer');
-  assertApprovalDate(approvedByLawyer, now);
+  const approval = resolveApproval(get(LAWYER_FLAG), get(OWNER_FLAG), now);
   const reconsentAdr = get('--reconsent-adr') ?? null;
   if (reconsentAdr !== null && !ADR_RE.test(reconsentAdr)) refuse('--reconsent-adr ADR-NNN biçiminde olmalı.');
   const operator = need('--operator');
@@ -159,7 +188,7 @@ export function parseLegalPublishArgs(argv: readonly string[], now: Date = new D
   return {
     mode: 'publish',
     kind: kind.data,
-    approvedByLawyer,
+    approval,
     reconsentAdr,
     operator,
     dryRun: argv.includes('--dry-run'),
@@ -233,7 +262,7 @@ export interface PublishResult {
   readonly kind: LegalDocumentKind;
   readonly version: string;
   readonly sha256: string;
-  readonly approvedByLawyer: string;
+  readonly approval: LegalApproval;
   readonly publishedAt: string;
   readonly operator: string;
   readonly supersededVersion: string | null;
@@ -308,29 +337,38 @@ export async function publishLegalDocument(
     kind,
     version: entry.version,
     sha256: entry.sha256,
-    approvedByLawyer: cmd.approvedByLawyer,
+    approval: cmd.approval,
     publishedAt,
     operator: cmd.operator,
     supersededVersion: current?.document_version ?? null,
     reconsentAdr: cmd.reconsentAdr,
-    publicationLogRow: publicationLogRow(kind, entry.version, entry.sha256, cmd.approvedByLawyer, publishedAt, cmd.operator),
+    publicationLogRow: publicationLogRow(kind, entry.version, entry.sha256, cmd.approval, publishedAt, cmd.operator),
   };
 }
 
 /**
  * Security review S2 — the lawyer's approval date has no DB column; its evidence
  * is the "Yayın kaydı" table in docs/legal/README.md (signed approval kept
- * offline). The script prints exactly the row to paste there.
+ * offline). The script prints exactly the row to paste there. An owner-only
+ * approval (ADR-057 Amd 2026-12-08) is written as "YOK — ürün sahibi onayı <date>"
+ * in the "Hukukçu onayı" column, so the record can never read as a lawyer's approval.
  */
 export function publicationLogRow(
   kind: LegalDocumentKind,
   version: string,
   sha256: string,
-  approvedByLawyer: string,
+  approval: LegalApproval,
   publishedAt: string,
   operator: string,
 ): string {
-  return `| ${kind} | ${version} | \`${sha256}\` | ${approvedByLawyer} | ${publishedAt} | ${operator} |`;
+  return `| ${kind} | ${version} | \`${sha256}\` | ${approvalCell(approval)} | ${publishedAt} | ${operator} |`;
+}
+
+/** "Hukukçu onayı" column: the lawyer's date, or an explicit "YOK" for an owner-only approval. */
+export function approvalCell(approval: LegalApproval): string {
+  return approval.by === 'lawyer'
+    ? approval.date
+    : `YOK — ürün sahibi onayı ${approval.date} (ADR-057 Amd 2026-12-08)`;
 }
 
 export interface LegalStatusView {
@@ -420,6 +458,12 @@ async function main(): Promise<void> {
     const note = cmd.mode === 'status' ? '' : cmd.dryRun ? ' (DRY-RUN — hiçbir şey yazılmadı)' : ' — kütüğe yazıldı';
     console.log(`[legal-publish] ${cmd.mode} tamam${note}.`);
     console.log(JSON.stringify(result, null, 2));
+    if (cmd.mode === 'publish' && cmd.approval.by === 'owner_without_lawyer') {
+      console.log(
+        `[legal-publish] DİKKAT: hukukçu onayı yok — ürün sahibi onayı ${cmd.approval.date} ile geçici yayın ` +
+          '(ADR-057 Amd 2026-12-08); hukukçu incelemesinden sonra yeni sürüm + yeniden onay gerekir.',
+      );
+    }
     if (cmd.mode === 'publish' && !cmd.dryRun && 'publicationLogRow' in result) {
       console.log('[legal-publish] ZORUNLU: şu satırı docs/legal/README.md "Yayın kaydı" tablosuna ekleyin:');
       console.log(result.publicationLogRow);

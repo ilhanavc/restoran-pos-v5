@@ -50,7 +50,8 @@ describe('parseLegalPublishArgs', () => {
   it('parses status and publish (with and without --reconsent-adr / --dry-run)', () => {
     expect(parseLegalPublishArgs(['status'], NOW)).toEqual({ mode: 'status' });
     expect(parseLegalPublishArgs(base, NOW)).toEqual({
-      mode: 'publish', kind: 'terms', approvedByLawyer: '2026-12-01', reconsentAdr: null, operator: 'ilhan',
+      mode: 'publish', kind: 'terms', approval: { by: 'lawyer', date: '2026-12-01' }, reconsentAdr: null,
+      operator: 'ilhan',
       dryRun: false,
     });
     expect(parseLegalPublishArgs([...base, '--reconsent-adr', 'ADR-061', '--dry-run'], NOW)).toMatchObject({
@@ -86,14 +87,49 @@ describe('parseLegalPublishArgs', () => {
 
   it('--approved-by-lawyer is required, a real date, and not in the future (Istanbul calendar)', () => {
     const withDate = (d: string) => ['publish', '--kind', 'terms', '--approved-by-lawyer', d, '--operator', 'ilhan'];
-    expect(() => parseLegalPublishArgs(['publish', '--kind', 'terms'], NOW)).toThrow('--approved-by-lawyer zorunlu');
     for (const bad of ['2026-02-30', '2026-13-01', '01.12.2026', '2026-12-1', 'dün']) {
-      expect(() => parseLegalPublishArgs(withDate(bad), NOW)).toThrow('geçerli bir tarih');
+      expect(() => parseLegalPublishArgs(withDate(bad), NOW)).toThrow('--approved-by-lawyer geçerli bir tarih');
     }
     expect(() => parseLegalPublishArgs(withDate('2026-12-04'), NOW)).toThrow('gelecekte');
     // 2026-12-03T22:30Z is already 2026-12-04 in Istanbul (UTC+3).
     const lateEvening = new Date('2026-12-03T22:30:00Z');
-    expect(parseLegalPublishArgs(withDate('2026-12-04'), lateEvening)).toMatchObject({ approvedByLawyer: '2026-12-04' });
+    expect(parseLegalPublishArgs(withDate('2026-12-04'), lateEvening)).toMatchObject({
+      approval: { by: 'lawyer', date: '2026-12-04' },
+    });
+  });
+
+  describe('approval flag: exactly one of lawyer / owner-without-lawyer (ADR-057 Amd 2026-12-08)', () => {
+    const noApproval = ['publish', '--kind', 'terms', '--operator', 'ilhan'];
+    const owner = (d: string) => [...noApproval, '--owner-approved-without-lawyer', d];
+
+    it('neither flag → refused', () => {
+      expect(() => parseLegalPublishArgs(noApproval, NOW)).toThrow('Onay zorunlu');
+    });
+
+    it('both flags → refused (an owner approval never sits next to a lawyer date)', () => {
+      expect(() => parseLegalPublishArgs([...owner('2026-12-01'), '--approved-by-lawyer', '2026-12-01'], NOW)).toThrow(
+        'birlikte verilemez',
+      );
+    });
+
+    it('owner flag alone → accepted as an owner-only approval', () => {
+      expect(parseLegalPublishArgs(owner('2026-12-01'), NOW)).toEqual({
+        mode: 'publish', kind: 'terms', approval: { by: 'owner_without_lawyer', date: '2026-12-01' },
+        reconsentAdr: null, operator: 'ilhan', dryRun: false,
+      });
+    });
+
+    it('owner flag with a bad or future date → refused', () => {
+      for (const bad of ['2026-02-30', '08.12.2026', 'bugün']) {
+        expect(() => parseLegalPublishArgs(owner(bad), NOW)).toThrow(
+          '--owner-approved-without-lawyer geçerli bir tarih',
+        );
+      }
+      expect(() => parseLegalPublishArgs(owner('2026-12-04'), NOW)).toThrow('gelecekte');
+      expect(() => parseLegalPublishArgs([...noApproval, '--owner-approved-without-lawyer'], NOW)).toThrow(
+        'bir değer bekliyor',
+      );
+    });
   });
 
   it('--reconsent-adr must look like ADR-NNN', () => {
@@ -112,9 +148,19 @@ describe('parseLegalPublishArgs', () => {
 
 describe('publicationLogRow (security review S2)', () => {
   it('prints exactly one markdown row for the README "Yayın kaydı" table', () => {
-    expect(publicationLogRow('terms', '2027-01-15', 'a'.repeat(64), '2027-01-14', '2027-01-15T08:00:00.000Z', 'ilhan')).toBe(
+    const lawyer = { by: 'lawyer', date: '2027-01-14' } as const;
+    expect(publicationLogRow('terms', '2027-01-15', 'a'.repeat(64), lawyer, '2027-01-15T08:00:00.000Z', 'ilhan')).toBe(
       `| terms | 2027-01-15 | \`${'a'.repeat(64)}\` | 2027-01-14 | 2027-01-15T08:00:00.000Z | ilhan |`,
     );
+  });
+
+  it('owner-only approval: the "Hukukçu onayı" column says YOK — never a lawyer date (Amd 2026-12-08)', () => {
+    const owner = { by: 'owner_without_lawyer', date: '2026-12-08' } as const;
+    expect(publicationLogRow('privacy_notice', '2026-12-08', 'b'.repeat(64), owner, '2026-12-08T09:00:00.000Z', 'ilhan'))
+      .toBe(
+        `| privacy_notice | 2026-12-08 | \`${'b'.repeat(64)}\` | YOK — ürün sahibi onayı 2026-12-08 (ADR-057 Amd 2026-12-08) ` +
+          '| 2026-12-08T09:00:00.000Z | ilhan |',
+      );
   });
 });
 
@@ -144,7 +190,9 @@ function publishCmd(
   kind: LegalDocumentKind,
   reconsentAdr: string | null = null,
 ): Extract<LegalPublishCommand, { mode: 'publish' }> {
-  return { mode: 'publish', kind, approvedByLawyer: '2026-12-01', reconsentAdr, operator: 'ilhan', dryRun: false };
+  return {
+    mode: 'publish', kind, approval: { by: 'lawyer', date: '2026-12-01' }, reconsentAdr, operator: 'ilhan', dryRun: false,
+  };
 }
 
 class Rollback extends Error {}
@@ -278,7 +326,7 @@ describe.skipIf(!HAS_DB)('legal-publish — register writes under a BYPASSRLS ow
       const result = await publishLegalDocument(trx, publishCmd('terms'), deps({}));
       expect(result).toMatchObject({ kind: 'terms', version: V1, sha256: sha256(APPROVED_V1), supersededVersion: null });
       expect(result.publicationLogRow).toBe(
-        publicationLogRow('terms', V1, sha256(APPROVED_V1), '2026-12-01', result.publishedAt, 'ilhan'),
+        publicationLogRow('terms', V1, sha256(APPROVED_V1), { by: 'lawyer', date: '2026-12-01' }, result.publishedAt, 'ilhan'),
       );
       expect(await registerRows(trx, 'terms')).toEqual([
         { document_version: V1, content_sha256: sha256(APPROVED_V1), superseded_at: null },
@@ -420,6 +468,19 @@ describe.skipIf(!HAS_DB)('legal-publish CLI (spawned; publish ALWAYS with --dry-
       expect(r.stderr).toContain(`[legal-publish] reddedildi: ${TERMS.file} TASLAK işaretli`);
     } else {
       expect(r.stdout).toContain('DRY-RUN');
+    }
+  });
+
+  it('owner-approved publish (Amd 2026-12-08): TASLAK still refused; otherwise the run says "hukukçu onayı yok"', () => {
+    const args = ['publish', '--kind', 'terms', '--owner-approved-without-lawyer', '2026-12-01', '--operator', 'ilhan',
+      '--dry-run'];
+    const r = runCli(SUPERUSER_TEST, args);
+    if (isDraft('terms')) {
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(`[legal-publish] reddedildi: ${TERMS.file} TASLAK işaretli`);
+    } else {
+      expect(r.stdout).toContain('DRY-RUN');
+      expect(r.stdout).toContain('hukukçu onayı yok');
     }
   });
 });
