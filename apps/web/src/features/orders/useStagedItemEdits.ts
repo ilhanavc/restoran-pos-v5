@@ -218,3 +218,19 @@ export function mergeStagedItem(
     variant_name_snapshot: variantName,
   };
 }
+
+/**
+ * Preview of the persisted part of the adisyon total while edits are staged
+ * (Amd4 K6). Mirrors the server's `orders.total_cents` rule: cancelled and
+ * comped rows are excluded. The server keeps the original `total_cents` on
+ * such rows, so summing `total_cents` alone would count a row voided earlier.
+ */
+export function previewPersistedTotalCents(
+  mergedItems: readonly ApiOrderItem[],
+): number {
+  return mergedItems.reduce(
+    (acc, it) =>
+      it.status === 'cancelled' || it.is_comped ? acc : acc + it.total_cents,
+    0,
+  );
+}

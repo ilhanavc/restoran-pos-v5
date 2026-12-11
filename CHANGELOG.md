@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — adisyonda silinecek işaretlenince toplam şişiyordu (2026-12-11)
+
+- Kaydet öncesi ön-gösterim toplamı, daha önce iptal edilmiş/ikram edilmiş kalemlerin tutarını da topluyordu (canlı: ₺540 → ₺890; doğrusu ₺90). Ön-gösterim artık sunucu kuralıyla aynı: iptal ve ikram kalemleri hariç (`previewPersistedTotalCents`). Kaydedilen toplam, ödeme ve fiş etkilenmemişti.
+
 ### Eklendi — deneme hesabı veri kotası ve sipariş alarmı (ADR-055 PR-4 / K7, 2026-12-07)
 
 Canlı restoran ve ücretli/ikram hesaplar etkilenmez; migration yok. `trial` durumundaki işletme en fazla 5.500 müşteri, 1.000 ürün, 30 kullanıcı ve 200 masa tutabilir; aşan ekleme `403 TRIAL_QUOTA_EXCEEDED` (`details {kind, limit}`) alır ve hiç satır yazılmaz (toplu müşteri içe aktarma ve bölge masa eşitleme dahil — parti tümüyle reddedilir). Kontrol altı uçta (`POST /customers`, `/customers/import/commit`, `/products`, `/users`, `/tables`, `/areas/:id/sync-tables`), INSERT'le aynı işletme transaction'ında; liste `route-auth-coverage.test.ts`'te eşitlik testiyle kilitli. `createCustomer` repository'sine opsiyonel `beforeInsert` kancası eklendi. Sipariş hiçbir zaman engellenmez: abonelik süpürmesinin 04:10 koşusu, son 15 günde 3.500'den fazla sipariş açan deneme işletmesi için hata günlüğü + Sentry alarmı üretir (uygulama havuzu, `withTenant`; yalnız işletme kimliği ve sayı). Web: `error.TRIAL_QUOTA_EXCEEDED` Türkçe metni; `getErrorMessage` hata ayrıntısındaki sayısal `limit`'i metne aktarır.
