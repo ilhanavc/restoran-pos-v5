@@ -741,3 +741,60 @@ export function resolveEffectiveUnitPriceCents(
 
 ---
 
+## ADR-013 Amendment 7 — Tek anahtar, tek kalem yazımı: "oluştur → yanıt kayboldu → kalem ekle" tekrarında sepet ikinci kez eklenmez (denetim N-03 / F2-03)
+
+- **Durum**: **Accepted** (2026-12-15 — bağımsız denetim (Codex) bulgusu N-03, ekip tarafından kodda doğrulandı; ürün sahibi onayladı: "Onaylıyorum")
+- **Tarih**: 2026-12-15
+- **İlişki**: **Amendment 1** K1/K6/K7/K9 (bu amendment K1'in "iki endpoint, iki mekanizma" kararındaki **boşluğu** kapatır, mekanizmaları değiştirmez) · **ADR-039 K1** (mobil paket oluşturma anahtarı — web paket oluşturma bu kurala hizalanır) · Migration 045.
+- **Kapsam kilidi (ADR-046 kapısı):** v3'te var (sipariş kaydetme) · K3 kalemi değil, gerek yok · "Hedef değil" listesinde değil · PUSULA sırası gerekmez — mevcut kapsam içinde **veri bütünlüğü hatası düzeltmesi**.
+- **Migration**: **YOK.** `order_item_batches` (045) ve `orders.idempotency_key` mevcut; yalnız yazma kuralı değişir.
+
+### Bağlam
+
+Amendment 1 anahtarı iki ayrı yerde arar: oluşturma `orders.idempotency_key`'de, kalem ekleme `order_item_batches.batch_key`'de. İstemci aynı denemede **aynı anahtarı** taşır ama denemeler arasında **yolu değiştirebilir**:
+
+- **Kodda tespit:** web `OrderScreenPage.tsx` `handleSave` (~845–883) her denemede masayı yeniden okur (`tablesQuery.refetch()`). İlk deneme `POST /orders` ile siparişi yaratıp yanıtı kaybederse, ikinci deneme masada açık sipariş görür ve **aynı anahtarla** `addItems`'a gider. `addItemsTx` (`packages/db/src/repositories/orders.ts` ~1049–1086) anahtarı yalnız `order_item_batches`'te arar → bulamaz → kalemler **ikinci kez** eklenir, route ikinci mutfak fişini kuyruğa alır. Adisyon şişer, mutfak aynı siparişi iki kez yapar.
+- **Kodda tespit:** mobil `OrderScreen.tsx` `handleSave` (~427–476) aynı oluştur/ekle dallanmasını taşır; aktif sipariş sorgusu arka planda tazelenirse aynı kusura düşer.
+- **Kodda tespit:** web paket oluşturma (`handleTakeawayPaymentSelect`, ~916–925) **hiç anahtar göndermez** → yanıt kaybında "Tekrar" ikinci paket siparişi açar. Sunucu tarafı zaten hazır (`createTakeawayOrder` ~1468, ADR-039 K1 — mobil anahtarlı gönderiyor).
+
+### Kararlar
+
+**K1 — Kural: bir anahtar en fazla BİR kez kalem yazar, hangi uçtan gelirse gelsin.** Anahtar ad alanı tektir; "kalem yazdım" kaydı `order_item_batches`'tir. Oluşturmanın ilk kalemleri de bir partidir.
+
+**K2 — Oluşturma da parti işaretçisi yazar.** `create` ve `createTakeawayOrder`, anahtar doluysa ve **yeni** sipariş yazdıysa (replay dalında değil), aynı transaction'da `order_item_batches` satırı ekler (`order_id` = yeni sipariş, `batch_key` = aynı anahtar, `created_by_user_id` = siparişi açan kullanıcı ya da `NULL`). Böylece sonradan aynı anahtarla gelen `addItems`, Amendment 1 K7'nin **mevcut** `ON CONFLICT (tenant_id, batch_key) DO NOTHING` yolunda çakışır → kalem eklenmez, güncel sipariş `replayed: true` döner, route K6 gereği mutfak fişi/realtime yaymaz. `addItemsTx` kodu **değişmez**.
+
+**K3 — Ters yön de kapanır.** `create`'in mevcut ön-kontrolü (`orders.idempotency_key`) yanına `order_item_batches.batch_key` ön-kontrolü eklenir: anahtar daha önce bir `addItems` partisi yazmışsa yeni sipariş açılmaz, o partinin siparişi `replayed: true` ile döner. (Senaryo: ilk deneme `addItems` başarılı, yanıt kayboldu, arada adisyon kapandı, ikinci deneme boş masa görüp oluşturmaya gitti.) İşaretçi ekleme düz `INSERT`'tür; beklenmedik eşzamanlı çakışma `23505` → işlem geri alınır, kalem **çoğalmaz** (güvenli hata).
+
+**K4 — İstemci: anahtar deneme boyunca sabit, yalnız başarıda yenilenir.** Web dine_in (`saveKeyRef`, ~215/882) ve mobil (`saveKeyRef`, ~427–474) bugün zaten böyle — korunur, yorumla sabitlenir. **Web paket oluşturma** `useRef` ile deneme-sabit `idempotencyKey` gönderir (mobil `resolveIdempotencyKey` paritesi: ilk denemede üret, hata/yeniden denemede aynısı, başarıda sıfırla); `apps/web/src/features/orders/api.ts` paket oluşturma girdisine `idempotencyKey` alanı eklenir.
+
+**Sepet değişirse (ürün sahibi onayıyla kapsama alındı, 2026-12-15):** hata ile yeniden deneme arasında sepete kalem eklenirse aynı anahtar ilk denemenin sonucunu döndürür. Bu yüzden istemci başarıda sepeti toptan **temizlemez**: denemenin gönderdiği satırların anlık görüntüsünü (snapshot) tutar, başarı/replay sonrası **yalnız o satırları** sepetten düşer. Sonradan eklenen satırlar sepette bekler ve bir sonraki Kaydet'te **yeni** anahtarla gider. Böylece kalem sessizce kaybolmaz (web dine_in + takeaway, mobil). Test: başarısız kayıt → kalem ekle → tekrar dene → ilk kalemler bir kez yazılır, yeni kalem sepette kalır ve sonraki Kaydet'te tek kez yazılır.
+
+### Alternatifler
+
+- **(A) `addItemsTx`'te "anahtar = hedef siparişin `orders.idempotency_key`'i ise replay" karşılaştırması** (ekibin ilk önerisi). Çalışır ve daha küçüktür, ama yalnız **hedef siparişe** bakar: arada masa birleştirme/taşıma olmuşsa ya da ters yön (K3) yaşanmışsa kaçırır; iki tabloyu özel bir kuralla birbirine bağlar. **Reddedildi** — K2 aynı maliyete yakın ve kuralı tek yere (parti işaretçisi) toplar.
+- **(B) İstemcide oluştur/ekle dalını ilk denemeye kilitlemek** (retry hep aynı uca gider). Reddedildi: aynı anahtarla tekrar oluşturma sunucuda replay döndürür ama masaya o arada başkası sipariş açtıysa `TABLE_ALREADY_OCCUPIED` belirsizliği geri gelir; eski mobil sürümleri korumaz. Sunucu kuralı her istemciyi korur.
+- **(C) Ortak `order_write_keys` tablosu + migration.** Reddedildi: mevcut `order_item_batches` zaten tam bu işi görüyor; migration gereksiz.
+
+### Gerekli testler (fix'siz KIRMIZI doğrulanır; `pos_test`)
+
+1. **Oluştur → yanıt kayboldu → aynı anahtarla `addItems`:** sipariş tek, kalem seti tek, `total_cents` değişmez, ikinci çağrı `200 replayed: true`, **`print_jobs` mutfak işi sayısı 1** kalır, realtime yayını yok.
+2. **Ters yön (K3):** `addItems(K)` işlenir, sipariş kapatılır, aynı masaya `create(K)` → yeni sipariş **açılmaz**, `replayed: true`, mutfak işi eklenmez.
+3. **Çift tıklama / paralel:** aynı anahtarla eşzamanlı iki `create` → tek sipariş, tek kalem seti, tek mutfak işi, 500 yok.
+4. **Web paket oluşturma tekrarı:** aynı anahtarla iki `POST /orders type=takeaway` → tek sipariş, tek mutfak işi; web birim testi: başarısız denemeden sonra ikinci çağrı **aynı** anahtarı taşır, başarıdan sonra anahtar yenilenir.
+5. **Regresyon:** Amendment 1 testleri (a)–(g) yeşil kalır; anahtarsız eski istemci (legacy) davranışı değişmez; `DELETE FROM tenants` CASCADE ile işaretçiler temizlenir.
+6. **Web `handleSave` bileşen testi:** ilk `createOrder` ağ hatası + masa yenilemesi açık sipariş gösteriyor → ikinci deneme `addItems`'a **aynı** `batchKey` ile gider (istemci sözleşmesi kanıtı).
+
+### Geri alma
+
+Migration yok → tek PR revert + API yeniden yükleme + web build. Yeni kodun yazdığı işaretçi satırları eski kodla uyumludur (eski `addItemsTx` onları zaten "işlenmiş parti" sayar = yine güvenli). Veri düzeltmesi gerekmez.
+
+### Sonuçlar
+
+- (+) Sepet tekrar eklenmesi ve ikinci mutfak fişi her iki yönde de biter; web paket tekrarında çift sipariş biter. Veri bütünlüğü (öncelik #2).
+- (+) `addItemsTx` dokunulmaz; mevcut, test edilmiş çakışma yolu yeniden kullanılır.
+- (−) Her anahtarlı oluşturma bir işaretçi satırı daha yazar (sipariş başına 1 küçük satır).
+- (−) Yeniden denemede değişen sepetin farkı gönderilmez (Açık kalan, yukarıda).
+- **Kapılar:** `security-reviewer` (sipariş/para bütünlüğü) · `qa-engineer` · `db-migration-guard` gerekmez (şema yok) · web değişikliği görünür metin eklemez → `hci-reviewer` hızlı geçiş.
+
+---
+

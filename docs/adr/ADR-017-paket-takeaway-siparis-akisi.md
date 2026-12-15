@@ -356,4 +356,34 @@ Mevcut şubenin ekranı **1024×768** (ürün sahibi teyidi). Panel yüksekliği
 
 **Kapılar:** `hci-reviewer` (yoğunluk + hiyerarşi) · `i18n-key-checker` (`apps/web` dokunuluyor) · `turkish-ux-reviewer` (yeni metin yok, font değişikliği okunurluğu etkilediği için bilgilendirme). Ders: [[feedback_v3_screenshots_reference]] (v3'ten sapma gerekçelendirilir, sessizce yapılmaz).
 
+### Amendment 4 (2026-12-15) — Paket siparişin ödemesi YALNIZ teslimde alınır: genel ödeme/kapatma yolları paket siparişi reddeder (denetim N-10 / F2-10)
+
+- **Durum**: **Accepted** (2026-12-15 — ürün sahibi kararı *"Ödeme yalnız teslimde alınsın"*; teknik ayrıntı onaylandı: "Onaylıyorum")
+- **İlişki**: bu ADR §1 (`paid` ← yalnız `delivered` geçişi) · **ADR-014** (genel ödeme akışı; Amd3 "kapanış kuralı tek") · **ADR-033 K5** (paket ödemesi geri alınamaz — `PAYMENT_VOID_TAKEAWAY_UNSUPPORTED`) · **ADR-039 Amd4 K5** (mobil paket kipinde ödeme menüsü zaten yok) · **ADR-003** (ön ödeme v5.1).
+- **Neden bu ADR'de (ADR-014'te değil):** kusur ödeme mekaniğinde değil, **paket yaşam döngüsünde**: §1 "`paid` yalnız teslimde" der; genel ödeme yolları bu değişmezi delip siparişi `takeaway_stage` ilerlemeden `paid` yapıyor. Kuralın sahibi bu ADR; ADR-014 yalnız ihlal edilen yoldur.
+- **Kapsam kilidi (ADR-046 kapısı):** v3'te var (paket teslimde tahsilat) · K3 kalemi değil · "Hedef değil" listesinde değil · PUSULA sırası gerekmez — mevcut kapsam içinde hata düzeltmesi. **Ön ödeme (teslimden önce tahsilat) v5.1'de kalır; bu amendment onu açmaz.**
+- **Migration**: YOK.
+
+**Bağlam (kodda tespit):** web paket düzenleme ekranı (`OrderScreenPage.tsx`, ~1025–1051) kalemler kayıtlıyken **Ödeme / Hızlı Öde** gösterir; dine_in/paket ayrımı yok. `payments.ts` `createTx` (`closeOrder=true` dalı, ~488–497) ve `orders.ts` `payOrderTx` (~1384–1389, `PATCH status=paid`) siparişi `status='paid'` yapar, `takeaway_stage`'e dokunmaz. Açık paket listesi (`orders.ts` ~1667), KDS (`apps/api/src/routes/kds.ts` ~108) ve aşama geçişi (`updateTakeawayStage` ~1701–1713) `status='open'` ister → sipariş listeden ve mutfaktan **kaybolur**, bir daha "Teslim edildi"ye ulaşamaz. Paket ödemesi geri alınamadığı için (ADR-033 K5) kasiyer hatayı da düzeltemez.
+
+**K1 — Sunucu kuralı: paket siparişte genel ödeme yolu YOK.** Tek tahsilat noktası `updateTakeawayStage(→delivered)`'dir (kendi `payments` satırını yazar, bu kurala tabi değildir). Şunlar `order_type='takeaway'` ise **sipariş durumundan bağımsız** reddedilir:
+- `paymentsRepo.createTx` — **her operasyon** (`pay`, `pay_and_close`, kalem bazlı / ayrı ayrı). Kontrol, sipariş satırı `FOR UPDATE` kilitlendikten hemen sonra, mevcut durum kontrolünün yanında (`select`'e `order_type` eklenir).
+- `ordersRepo.payOrderTx` (`PATCH /orders/:id status=paid`, "Masayı Kapat").
+
+**K2 — Kısmi ödeme de reddedilir.** Gerekçe: (a) ürün kuralı "ödeme yalnız teslimde" — kısmi ödeme de teslimden önce tahsilattır; (b) paket ödemesi geri alınamaz (ADR-033 K5), yanlış alınan kısmi ödeme düzeltilemez; (c) ADR-014'ün ayrı-ayrı/kalem bazlı akışları masa (dine_in) senaryosu için tasarlandı. `updateTakeawayStage`'deki "teslimden önce alınmış ödemeleri düş" mantığı (2026-11-26) **silinmez** — canlıda kalmış olası eski kısmi ödemeler için savunma olarak kalır.
+
+**K3 — Hata kodu: `TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY` (409, yeni).** Mevcut kodlardan hiçbiri anlamı taşımıyor (`ORDER_INVARIANT_VIOLATED` genel ve kasiyere yol göstermez; `PAYMENT_VOID_TAKEAWAY_UNSUPPORTED` void'e özel). `RepositoryError('check', 'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY')`; ADR-014 Amd3 K4 dersi gereği iki route'ta (`payments`, `orders` PATCH) **özel eşlenir** (yoksa `check` dalı `ORDER_INVARIANT_VIOLATED`'a düzleştirir). `apps/api/src/errors.ts` → `message_key: 'error.payment.takeawayAtDeliveryOnly'`; web ve mobil `tr.json` `error.TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY` = *"Paket siparişin ödemesi teslimde alınır. Siparişi teslim edildi olarak işaretleyin."* (metin `turkish-ux-reviewer` onayına tabi; hata kodu listesi/enum'u varsa shared-types ve `errors.test.ts` kaynak taraması da güncellenir).
+
+**K4 — Web: paket siparişte Ödeme / Hızlı Öde gösterilmez.** `OrderScreenPage` `actionsSlot`: `isTakeaway` iken kayıtlı-ve-temiz durumda iki düğme yerine tek satır bilgi metni (`order.adisyon.takeawayPaysOnDelivery` = *"Ödeme teslimde alınır."*) — kullanıcı düğmenin neden olmadığını görür. Kaydet (kirli durum) aynen kalır. Görünüm `hci-reviewer` + `turkish-ux-reviewer` onayına tabi. **Mobil:** paket kipinde ödeme menüsü zaten render edilmiyor (ADR-039 Amd4 K5, `OrderScreen.tsx` ~676–679) → UI değişikliği yok; sunucu kuralı her istemciyi korur.
+
+**K5 — Canlı veri:** yayından önce salt-okur sayım: `order_type='takeaway' AND status='paid' AND takeaway_stage IS DISTINCT FROM 'delivered'`. Sonuç ürün sahibine raporlanır; **veri düzeltmesi bu amendment'ta yok**, gerekirse ayrı onayla.
+
+**Reddedilen alternatifler:** (a) ödeme yollarında paket siparişi otomatik `delivered`'a çekmek — aşamayı atlatır (Amd2 "sıralı akış zorunlu" kararını deler) ve kurye dönmeden "teslim edildi" yazar; (b) yalnız UI'da gizlemek — eski web sekmesi/istemci veya doğrudan API çağrısı kusuru yeniden üretir; (c) ön ödeme desteği — v5.1, kapsam dışı (ADR-046 kapısı).
+
+**Gerekli testler (fix'siz KIRMIZI; `pos_test`):** (1) açık paket siparişe `POST /payments operation=pay_and_close` → 409 `TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY`, sipariş `open`, aşama değişmedi, `payments` satırı yok; (2) aynı, `operation=pay` (kısmi) → 409, satır yok; (3) `PATCH /orders/:id status=paid` paket → 409, sipariş `open`; (4) red sonrası sipariş açık paket listesinde ve KDS'de görünür, `preparing→out_for_delivery→delivered` başarıyla tamamlanır, teslimde tek ödeme satırı = `total_cents`; (5) dine_in regresyonu: Hızlı Öde / Ödeme / Masayı Kapat aynen çalışır; (6) teslimden önce eski kısmi ödemesi olan sipariş (fixture ile doğrudan DB'ye) → teslimde yalnız kalan tahsil edilir (2026-11-26 savunması korunur); (7) web bileşen testi: paket düzenlemede Ödeme/Hızlı Öde düğmeleri yok, bilgi satırı var; dine_in'de düğmeler var; (8) hata kodu `error.<KOD>` çevirisi web + mobil `tr.json`'da mevcut (i18n kapısı).
+
+**Geri alma:** migration yok → PR revert + API yeniden yükleme + web build. Revert, kusurlu eski davranışı geri getirir (paket erken kapanabilir) ama veri kaybı yaratmaz.
+
+**Sonuçlar:** (+) Paket sipariş teslim edilmeden kapanamaz; listeden/mutfaktan kaybolma biter; tahsilat tek noktada. (−) Kasiyer teslimden önce para alamaz (bilinçli ürün kuralı; ön ödeme v5.1). (−) Yeni hata kodu dört yere işlenir (errors.ts, iki route eşlemesi, web+mobil tr.json). **Kapılar:** `security-reviewer` (ödeme) · `qa-engineer` · `hci-reviewer` + `turkish-ux-reviewer` (web düğme/metin) · `db-migration-guard` gerekmez.
+
 
