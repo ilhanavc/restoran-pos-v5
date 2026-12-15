@@ -88,9 +88,12 @@ export default function CustomersPage(): JSX.Element {
   }, [search]);
 
   // search değiştiğinde liste sıfırlansın
+  // Audit N-31: seçim de sıfırlanır — görünmeyen bir satır seçili kalıp
+  // geri alınamaz toplu silmeye girmesin.
   useEffect(() => {
     setPage(1);
     setAccumulated([]);
+    setSelectedIds(new Set());
   }, [debouncedSearch]);
 
   const searchActive = debouncedSearch.length > 0;
@@ -246,6 +249,12 @@ export default function CustomersPage(): JSX.Element {
   const toggleSelectAllVisible = async () => {
     if (allVisibleSelected) {
       setSelectedIds(new Set());
+      return;
+    }
+    // Audit N-31: arama açıkken yalnız görünen sonuçlar seçilir; tüm rehberi
+    // seçmek yalnız arama yokken (ekran zaten bütün listeyi anlatırken).
+    if (searchActive) {
+      setSelectedIds(new Set(customers.map((c) => c.id)));
       return;
     }
     setSelectingAll(true);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Layers, Loader2, Plus, Save, SlidersHorizontal, Trash2 } from 'lucide-react';
@@ -118,9 +118,16 @@ export default function ProductEditorPage({ mode }: ProductEditorPageProps) {
     return productsQuery.data?.find((p) => p.id === id);
   }, [mode, id, productsQuery.data]);
 
+  // Audit N-35: prefill once per product. This effect also re-runs when
+  // `categoryId` changes (create branch) and when a background refetch hands
+  // a new `initialProduct` reference — without this guard it reset the form.
+  const prefilledProductIdRef = useRef<string | null>(null);
+
   // Edit mode'da prefill
   useEffect(() => {
     if (mode === 'edit' && initialProduct) {
+      if (prefilledProductIdRef.current === initialProduct.id) return;
+      prefilledProductIdRef.current = initialProduct.id;
       setName(initialProduct.name);
       setCategoryId(initialProduct.categoryId);
       setDescription(initialProduct.description ?? '');
