@@ -258,9 +258,17 @@ Remove-Item "$env:PROGRAMDATA\restoran-pos\logs" -Recurse
 
 ## 8) Sürüm Yükseltme
 
-Yeni MSI dosyasını çalıştırmanız yeterli — eski sürüm otomatik kaldırılır ve config dosyası korunur. **Major upgrade** WiX `MajorUpgrade` direktifi ile gerçekleşir.
+> ⚠️ **Kurulu bir restoranda yeni MSI ÇALIŞTIRMAYIN.** MSI yükseltmesi servisi yeniden kaydeder ve servise gömülü ortam değişkenlerini (ör. `PRINT_AGENT_API_KEY`) siler; o restorandaki **bütün yazıcılar birden susar** (ADR-044 K5).
 
-Sürüm yükseltme öncesi servisi durdurmanız **gerekmez** — installer otomatik yapar.
+Güncelleme yalnız yeni `print-agent.exe` dosyasının kopyalanmasıyla, `update-agents.ps1` betiğiyle yapılır. Betik servisleri sırayla durdurur, exe'yi değiştirir, sürümü doğrular ve hata olursa kendiliğinden geri alır:
+
+```powershell
+.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion <sürüm> -DryRun   # önce plan
+.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion <sürüm>           # sonra uygula
+.\update-agents.ps1 -Rollback                                                             # gerekirse geri al
+```
+
+Adım adım yordam: `docs/ops/restaurant-pc-install.md` §9. MSI yalnız **ilk kurulumda** (bu belgenin §1–§6) kullanılır.
 
 ---
 
