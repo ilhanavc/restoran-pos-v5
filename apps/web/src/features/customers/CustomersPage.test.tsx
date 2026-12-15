@@ -116,12 +116,12 @@ describe('CustomersPage — select all', () => {
   it('clears the selection when the search changes', () => {
     render();
     const box = container.querySelector<HTMLInputElement>(
-      `input[type="checkbox"][aria-label="${i18n.t('customers.selectCustomer', { name: 'Müşteri 5' })}"]`,
+      `input[type="checkbox"][aria-label="${i18n.t('customers.selectCustomer', { name: ALL[4]!.fullName })}"]`,
     )!;
     act(() => box.click());
     expect(container.textContent).toContain(i18n.t('customers.selectedCount', { count: 1 }));
 
-    // Müşteri 5 is not among the search hits: keeping it selected would let
+    // The 5th customer is not among the search hits: keeping it selected would let
     // the delete hit a row the user can no longer see.
     typeSearch('Müşteri');
 
