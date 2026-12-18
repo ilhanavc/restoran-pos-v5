@@ -8,6 +8,11 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — ürün kategorisi değiştirilemiyordu; aramada "Tümünü seç" bütün rehberi seçiyordu (denetim N-35, N-31, 2026-12-15)
+
+- Ürün düzenlemede kategori değişince form başa dönüyor, kaydedilmemiş ad/fiyat siliniyordu; ilk doldurma artık ürün başına bir kez.
+- Müşteri listesinde arama açıkken "Tümünü seç" yalnız görünen sonuçları seçer; arama değişince seçim temizlenir (geri alınamaz toplu silme).
+
 ### Düzeltildi — adisyonda silinecek işaretlenince toplam şişiyordu (2026-12-11)
 
 - Kaydet öncesi ön-gösterim toplamı, daha önce iptal edilmiş/ikram edilmiş kalemlerin tutarını da topluyordu (canlı: ₺540 → ₺890; doğrusu ₺90). Ön-gösterim artık sunucu kuralıyla aynı: iptal ve ikram kalemleri hariç (`previewPersistedTotalCents`). Kaydedilen toplam, ödeme ve fiş etkilenmemişti.
