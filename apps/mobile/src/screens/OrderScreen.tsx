@@ -318,6 +318,13 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
   // garantiler. Başarıda null'a çekilir (sonraki batch için taze key).
   const saveKeyRef = useRef<string | null>(null);
 
+  // Audit N-38 (F9-01): the Alert "Tekrar Dene" buttons must call the LATEST
+  // handleSave. A handleSave captured by an earlier render still sees the
+  // cart lines that were already saved (and cleared) — retrying it resent
+  // them under a fresh idempotency key, so the items were added twice.
+  const handleSaveRef = useRef(handleSave);
+  handleSaveRef.current = handleSave;
+
   /**
    * Amd4 K9 revizyonu (S105 ürün sahibi kararı) — KAYITLI kaleme dokunulmuşsa
    * (düzenleme veya "silinecek" işareti) Kaydet'siz çıkışta onay sorulur.
@@ -494,7 +501,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
               {
                 text: t('common.retry'),
                 onPress: () => {
-                  void handleSave();
+                  void handleSaveRef.current();
                 },
               },
             ],
@@ -532,7 +539,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
         {
           text: t('common.retry'),
           onPress: () => {
-            void handleSave();
+            void handleSaveRef.current();
           },
         },
       ]);
