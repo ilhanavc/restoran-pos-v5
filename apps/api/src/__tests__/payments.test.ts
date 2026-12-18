@@ -587,7 +587,11 @@ describe.skipIf(DB_URL === undefined)('POST /payments (PR-7a, ADR-014)', () => {
     expect(await billJobVariants(orderId)).toEqual(['bill']);
   });
 
-  it('canlı bug 2026-11-29: takeaway pay_and_print → PAKET fişi (variant packing), masa adisyonu değil', async () => {
+  // ADR-017 Amd4 (N-10) — a takeaway is no longer payable via /payments (paid
+  // only at delivery). The 2026-11-29 "packing receipt on takeaway payment"
+  // case is therefore unreachable; the assertion now locks that the rejected
+  // payment prints NOTHING (no stray table bill for a takeaway).
+  it('ADR-017 Amd4: takeaway pay_and_print_close → 409, no bill job printed', async () => {
     const customerId = randomUUID();
     await ctx.db!
       .insertInto('customers')
@@ -618,11 +622,9 @@ describe.skipIf(DB_URL === undefined)('POST /payments (PR-7a, ADR-014)', () => {
         idempotencyKey: randomUUID(),
         operation: 'pay_and_print_close',
       });
-    expect(res.status).toBe(201);
-    const after = await billJobVariants(orderId);
-    // Ödeme tam bir fiş ekler ve o fiş paket fişidir.
-    expect(after).toHaveLength(before.length + 1);
-    expect(after[after.length - 1]).toBe('packing');
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY');
+    expect(await billJobVariants(orderId)).toEqual(before);
   });
 
   it('PR-7c opt-in negatif: pay → 0 bill print_job', async () => {

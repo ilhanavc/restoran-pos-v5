@@ -431,5 +431,8 @@
     "rateLimitedTitle": "Çok sık işlem",
     "rateLimitedMessage": "Çok sık işlem yapıldı. 1 dakika sonra tekrar deneyin.",
     "ok": "Tamam"
+  },
+  "error": {
+    "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin."
   }
 }

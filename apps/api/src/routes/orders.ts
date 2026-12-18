@@ -1871,6 +1871,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    *   - 404 ORDER_NOT_FOUND
    *   - 409 ORDER_CANCEL_NOT_ALLOWED (terminal status, cancel)
    *   - 409 ORDER_INVARIANT_VIOLATED (terminal status, paid)
+   *   - 409 TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY (paid on a takeaway — ADR-017 Amd4)
    *   - 400 PAYMENT_INSUFFICIENT_FOR_CLOSE (paid amount < order total)
    */
   router.patch(
@@ -2006,6 +2007,11 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           }
           if (err.cause === 'check' && err.messageKey === 'ORDER_INVARIANT_VIOLATED') {
             return next(domainError('ORDER_INVARIANT_VIOLATED', 409));
+          }
+          // ADR-017 Amd4 K3 — takeaway is closed only at delivery; own mapping
+          // (the generic `check` path would say ORDER_INVARIANT_VIOLATED).
+          if (err.cause === 'check' && err.messageKey === 'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY') {
+            return next(domainError('TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY', 409));
           }
           if (err.cause === 'check' && err.messageKey === 'PAYMENT_INSUFFICIENT_FOR_CLOSE') {
             return next(domainError('PAYMENT_INSUFFICIENT_FOR_CLOSE', 400));

@@ -37,6 +37,12 @@ import { MoveTableModal } from '../tables/components/MoveTableModal';
 import { MergeTableModal } from '../tables/components/MergeTableModal';
 import { useOrderCart, type CartItem } from './useOrderCart';
 import {
+  isDefiniteRejection,
+  linesLeftAfterSave,
+  resolveSaveAttempt,
+  type SaveAttempt,
+} from './saveAttempt';
+import {
   useStagedItemEdits,
   mergeStagedItem,
   previewPersistedTotalCents,
@@ -87,10 +93,20 @@ export default function OrderScreenPage() {
         ? 'takeaway'
         : 'dine_in';
   const isTakeaway = orderType === 'takeaway';
+  // ADR-013 Amd7 K4 — a takeaway was created while newer lines were added to
+  // the cart (failed save → line added → retry). The screen continues as that
+  // order's edit view so the leftover lines go to it via addItems with a new
+  // key. Kept in state, NOT in the URL (router.tsx: a URL change remounts the
+  // screen and would drop the cart).
+  const [createdTakeawayOrderId, setCreatedTakeawayOrderId] = useState<
+    string | null
+  >(null);
   // ADR-017 + v3 paritesi (App.jsx:167): paket kartına tıklayınca
   // ?orderId=<uuid> ile mevcut siparişi düzenleme moduna açılır.
   // dine_in modunda göz ardı edilir.
-  const takeawayEditOrderId = isTakeaway ? searchParams.get('orderId') : null;
+  const takeawayEditOrderId = isTakeaway
+    ? (searchParams.get('orderId') ?? createdTakeawayOrderId)
+    : null;
   const isTakeawayEdit = isTakeaway && takeawayEditOrderId !== null;
 
   // Caller ID "Sipariş Aç" (ADR-016 §11) — yeni paket siparişte müşteri
@@ -211,12 +227,19 @@ export default function OrderScreenPage() {
     createTakeaway.isPending ||
     updateItem.isPending;
 
-  // ADR-013 Amendment 1 K9 — attempt-sabit idempotency key. Aynı Kaydet
-  // denemesinin retry'ları (ör. timeout sonrası tekrar tıklama) AYNI key'i
-  // gönderir → sunucu tek sipariş / tek batch garantiler (200 replay, duplike
-  // yok). Başarıda taze key üretilir (sonraki batch için). create =
-  // idempotencyKey, addItems = batchKey — ikisi de bu attempt token'ı taşır.
-  const saveKeyRef = useRef<string>(crypto.randomUUID());
+  // ADR-013 Amendment 1 K9 + Amendment 7 K4 — attempt-sabit idempotency key
+  // VE bu key'in taşıdığı sepet satırları (snapshot). Aynı Kaydet denemesinin
+  // retry'ları (hata sonrası tekrar Kaydet) AYNI key'i ve AYNI satırları
+  // gönderir — hangi uca (create / addItems) düşerse düşsün sunucu bir key
+  // ile kalemleri en fazla bir kez yazar. Key yalnız başarıda (veya kesin 4xx
+  // retinde) yenilenir. create = idempotencyKey, addItems = batchKey.
+  const pendingSaveRef = useRef<SaveAttempt<CartItem> | null>(null);
+  // Güncel sepet satırları — `await` sonrası hesap için (handleSave closure'ı
+  // tıklama anındaki sepeti görür; kayıt sürerken eklenen satır kaybolmasın).
+  const cartItemsRef = useRef<CartItem[]>(cart.items);
+  useEffect(() => {
+    cartItemsRef.current = cart.items;
+  }, [cart.items]);
 
   // Müşteri picker state — v3 paritesi: hem dine_in hem takeaway'de
   // kullanılır. Takeaway için zorunlu (ADR-017), dine_in için opsiyonel
@@ -669,8 +692,8 @@ export default function OrderScreenPage() {
    * Pending cart -> server payload. dine_in + takeaway için ortak şekil
    * (TakeawayOrderItemInput dine_in OrderItemCreateInput superset'idir).
    */
-  const buildItemsPayload = () =>
-    cart.items.map((it) => ({
+  const buildItemsPayload = (lines: readonly CartItem[]) =>
+    lines.map((it) => ({
       productId: it.productId,
       quantity: it.quantity,
       ...(it.note !== null ? { note: it.note } : {}),
@@ -784,6 +807,29 @@ export default function OrderScreenPage() {
     };
   };
 
+  /** Amd7 K4 — start (or resume, on retry) the attempt for the current cart. */
+  const beginSaveAttempt = (): SaveAttempt<CartItem> => {
+    const attempt = resolveSaveAttempt(pendingSaveRef.current, cart.items, () =>
+      crypto.randomUUID(),
+    );
+    pendingSaveRef.current = attempt;
+    return attempt;
+  };
+  /**
+   * Amd7 K4 — success or replay: the cart is NOT cleared wholesale; only the
+   * lines this attempt sent leave it. Returns how many lines were added in the
+   * meantime — they stay and go with a NEW key on the next Save.
+   */
+  const settleSaveAttempt = (attempt: SaveAttempt<CartItem>): number => {
+    pendingSaveRef.current = null;
+    for (const line of attempt.lines) cart.removeItem(line.rowId);
+    return linesLeftAfterSave(cartItemsRef.current, attempt).length;
+  };
+  /** Amd7 K4 — a definite 4xx wrote nothing → next Save starts fresh. */
+  const dropSaveAttemptIfRejected = (err: unknown) => {
+    if (isDefiniteRejection(err)) pendingSaveRef.current = null;
+  };
+
   const handleSave = async () => {
     if (!isDirty || isSaving) return;
 
@@ -792,21 +838,21 @@ export default function OrderScreenPage() {
       // /orders/:id/items). Müşteri ve ödeme tipi zaten siparişe bağlı,
       // tekrar sorulmaz. Backend addItems takeaway'i de kapsıyor (type-agnostic).
       if (isTakeawayEdit && persistedOrderId !== null) {
-        const items = buildItemsPayload();
+        const attempt = cart.items.length > 0 ? beginSaveAttempt() : null;
+        let leftover = 0;
         try {
           // K5 (a): ÖNCE yeni ürünler.
           // 🐛 Canlı bug fix (2026-08-02) — bekleyen kalem yaması da varsa
           // (K5b'de gönderilecek) bu adımın kendi kasa-fişi basımı atlanır;
           // fiş K5b'nin SONUNDA (tüm yamalar işlendikten sonra) basılır.
-          if (items.length > 0) {
+          if (attempt !== null) {
             await addItems.mutateAsync({
               orderId: persistedOrderId,
-              items,
-              batchKey: saveKeyRef.current,
+              items: buildItemsPayload(attempt.lines),
+              batchKey: attempt.key,
               printPacking: !stagedEdits.isDirty,
             });
-            cart.clear();
-            saveKeyRef.current = crypto.randomUUID();
+            leftover = settleSaveAttempt(attempt);
           }
           // K5 (b): SONRA bekleyen kalem yamaları.
           if (stagedEdits.isDirty) {
@@ -827,10 +873,18 @@ export default function OrderScreenPage() {
               return;
             }
           }
-          toast.success(t('order.adisyon.saveSuccess'), confirmToastOpts);
+          toast.success(
+            leftover > 0
+              ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
+              : t('order.adisyon.saveSuccess'),
+            confirmToastOpts,
+          );
           void queryClient.invalidateQueries({ queryKey: ['tables'] });
+          // Amd7 K4 — lines added during the attempt wait for the next Save.
+          if (leftover > 0) return;
           navigate('/tables');
         } catch (err) {
+          dropSaveAttemptIfRejected(err);
           toast.error(extractError(err, t('order.adisyon.saveError')), toastOpts);
         }
         return;
@@ -847,7 +901,8 @@ export default function OrderScreenPage() {
 
     // dine_in flow — ADR-013 §1+§2.
     if (!table) return;
-    const items = buildItemsPayload();
+    const attempt = cart.items.length > 0 ? beginSaveAttempt() : null;
+    let leftover = 0;
     try {
       // Race koruma: cache'deki active_order_id stale olabilir.
       // Save öncesi tables refetch — fresh aktif sipariş id'si.
@@ -859,19 +914,23 @@ export default function OrderScreenPage() {
       // eklenince sipariş commit boyunca en az bir canlı kalem taşır, böylece
       // tüm kayıtlı kalemler "silinecek" işaretli olsa bile ADR-014 Amd1
       // auto-cancel yanlışlıkla tetiklenmez.
-      if (items.length > 0) {
+      // Amd7 K4: the retry of a failed attempt may land on the OTHER endpoint
+      // (create ↔ addItems, after the table refetch) — it still carries the
+      // same key and lines, so the server writes them at most once.
+      if (attempt !== null) {
+        const items = buildItemsPayload(attempt.lines);
         if (targetOrderId !== null) {
           await addItems.mutateAsync({
             orderId: targetOrderId,
             items,
-            batchKey: saveKeyRef.current,
+            batchKey: attempt.key,
           });
         } else {
           await createOrder.mutateAsync({
             tableId: table.id,
             orderType: 'dine_in',
             items,
-            idempotencyKey: saveKeyRef.current,
+            idempotencyKey: attempt.key,
             // v3 paritesi: dine_in siparişine de müşteri atanabilir.
             // Yalnız yeni sipariş aşamasında — persisted sipariş için PATCH v5.1.
             ...(selectedCustomer !== null
@@ -882,8 +941,7 @@ export default function OrderScreenPage() {
             ...(pendingNote !== null ? { note: pendingNote } : {}),
           });
         }
-        cart.clear();
-        saveKeyRef.current = crypto.randomUUID();
+        leftover = settleSaveAttempt(attempt);
       }
 
       // K5 (b): SONRA bekleyen kalem yamaları (yalnız kayıtlı sipariş varken
@@ -907,11 +965,19 @@ export default function OrderScreenPage() {
         }
       }
 
-      toast.success(t('order.adisyon.saveSuccess'), confirmToastOpts);
+      toast.success(
+        leftover > 0
+          ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
+          : t('order.adisyon.saveSuccess'),
+        confirmToastOpts,
+      );
       // Masa listesi taze (status='occupied' + tutar güncellemesi için).
       void queryClient.invalidateQueries({ queryKey: ['tables'] });
+      // Amd7 K4 — lines added during the attempt wait for the next Save.
+      if (leftover > 0) return;
       navigate('/tables');
     } catch (err) {
+      dropSaveAttemptIfRejected(err);
       toast.error(extractError(err, t('order.adisyon.saveError')), toastOpts);
     }
   };
@@ -919,19 +985,34 @@ export default function OrderScreenPage() {
   /** Takeaway ekran 4: ödeme tipi seçildi -> POST /orders type=takeaway. */
   const handleTakeawayPaymentSelect = async (method: 'cash' | 'card') => {
     if (selectedCustomer === null || cart.items.length === 0) return;
+    // ADR-013 Amd7 K4 / ADR-039 K1 paritesi — attempt-fixed key: a retry after
+    // a lost response replays the first order instead of opening a second one.
+    const attempt = beginSaveAttempt();
     try {
-      await createTakeaway.mutateAsync({
+      const created = await createTakeaway.mutateAsync({
         customerId: selectedCustomer.id,
         plannedPaymentType: method,
-        items: buildItemsPayload(),
+        items: buildItemsPayload(attempt.lines),
+        idempotencyKey: attempt.key,
         // 2026-08-03 canlı talep — sipariş kaydedilmeden ÖNCE girilen not.
         ...(pendingNote !== null ? { note: pendingNote } : {}),
       });
-      toast.success(t('takeaway.success.created'), confirmToastOpts);
+      const leftover = settleSaveAttempt(attempt);
+      toast.success(
+        leftover > 0
+          ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
+          : t('takeaway.success.created'),
+        confirmToastOpts,
+      );
       setPaymentMethodOpen(false);
-      cart.clear();
+      if (leftover > 0) {
+        // Lines added meanwhile go to THIS order on the next Save (addItems).
+        setCreatedTakeawayOrderId(created.id);
+        return;
+      }
       navigate('/tables');
     } catch (err) {
+      dropSaveAttemptIfRejected(err);
       toast.error(extractError(err, t('takeaway.errors.saveFailed')), toastOpts);
     }
   };
@@ -1025,6 +1106,17 @@ export default function OrderScreenPage() {
         )}
         {t('order.adisyon.save')}
       </button>
+    );
+  } else if (activePersistedCount > 0 && isTakeaway) {
+    // ADR-017 Amd4 K4 — paket siparişin ödemesi YALNIZ teslimde alınır: Ödeme /
+    // Hızlı Öde yerine kullanıcıya düğmenin neden olmadığını söyleyen bilgi satırı.
+    actionsSlot = (
+      <p
+        className="flex items-center justify-center text-center text-[14px] font-semibold"
+        style={{ minHeight: 46, color: 'var(--v3-text-muted)' }}
+      >
+        {t('order.adisyon.takeawayPaysOnDelivery')}
+      </p>
     );
   } else if (activePersistedCount > 0) {
     actionsSlot = (

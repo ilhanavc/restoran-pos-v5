@@ -542,9 +542,28 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
 
       // 1) Açık paket (hazırlanıyor), ödemesiz → +PRICE
       await createTakeawayOrder(1);
-      // 2) Teslimden ÖNCE kasada tam ödenip kapanmış paket → zaten tahsil edildi, girmez
+      // 2) Teslimden ÖNCE kasada tam ödenip kapanmış paket → zaten tahsil edildi, girmez.
+      //    ADR-017 Amd4: API artık bunu reddeder (ödeme yalnız teslimde) → canlıda
+      //    kalmış olası ESKİ satır doğrudan DB'ye kurulur (legacy fixture).
       const prepaid = await createTakeawayOrder(1);
-      await payAndClose(prepaid, PRICE);
+      await ctx
+        .db!.insertInto('payments')
+        .values({
+          id: randomUUID(),
+          tenant_id: TENANT_A,
+          order_id: prepaid,
+          payment_type: 'cash',
+          payment_scope: 'full',
+          amount_cents: PRICE,
+          idempotency_key: randomUUID(),
+          created_by_user_id: CASHIER_A_ID,
+        })
+        .execute();
+      await ctx
+        .db!.updateTable('orders')
+        .set({ status: 'paid' })
+        .where('id', '=', prepaid)
+        .execute();
       // 3) Yola çıkan paket hâlâ tahsil edilecek → +PRICE; teslim edilince düşer
       const enRoute = await createTakeawayOrder(1);
       expect((await patchStage(enRoute, 'out_for_delivery')).status).toBe(200);

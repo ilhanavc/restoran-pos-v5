@@ -204,6 +204,9 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PAYMENT_VOID_CROSS_DAY: 'error.payment.voidCrossDay',
   PAYMENT_VOID_ORDER_TERMINAL: 'error.payment.voidOrderTerminal',
   PAYMENT_VOID_TAKEAWAY_UNSUPPORTED: 'error.payment.voidTakeawayUnsupported',
+  // ADR-017 Amd4 K3 — takeaway is paid only at the delivered stage; every
+  // generic payment/close path (POST /payments, PATCH status=paid) → 409.
+  TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY: 'error.payment.takeawayAtDeliveryOnly',
   // ADR-020 K3 (Sprint 12 PR-2) — KDS state machine geçersiz transition.
   // sent → preparing → ready (skip preparing OK). Diğer geçişler 422.
   ORDER_ITEM_INVALID_STATUS_TRANSITION:

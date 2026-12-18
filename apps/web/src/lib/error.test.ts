@@ -34,6 +34,15 @@ describe('getErrorMessage — details interpolation (ADR-055 K7)', () => {
     );
   });
 
+  it('ADR-017 Amd4 — TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY has its own Turkish message', () => {
+    const msg = getErrorMessage(
+      apiError({ error: { code: 'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY' } }),
+    );
+    expect(msg).toBe(
+      'Paket siparişte ödeme teslimde alınır. Siparişi "Teslim Edildi" olarak işaretleyin.',
+    );
+  });
+
   it('ignores a non-numeric limit (allowlist) and leaves other codes untouched', () => {
     const odd = getErrorMessage(
       apiError({

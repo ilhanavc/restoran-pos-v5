@@ -507,6 +507,12 @@ export interface CreateTakeawayOrderInput {
   note?: string;
   plannedPaymentType: PlannedPaymentType;
   items: TakeawayOrderItemInput[];
+  /**
+   * ADR-013 Amendment 7 K4 / ADR-039 K1 — attempt-fixed idempotency token. A
+   * retry after a lost response sends the same key → the server replays the
+   * first order instead of opening a second one.
+   */
+  idempotencyKey?: string;
 }
 
 export interface TakeawayOrderItemResponse {
