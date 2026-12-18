@@ -13,13 +13,26 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - Ürün düzenlemede kategori değişince form başa dönüyor, kaydedilmemiş ad/fiyat siliniyordu; ilk doldurma artık ürün başına bir kez.
 - Müşteri listesinde arama açıkken "Tümünü seç" yalnız görünen sonuçları seçer; arama değişince seçim temizlenir (geri alınamaz toplu silme).
 
+### Düzeltildi — adisyonda silinecek işaretlenince toplam şişiyordu (2026-12-11)
+
+- Kaydet öncesi ön-gösterim toplamı, daha önce iptal edilmiş/ikram edilmiş kalemlerin tutarını da topluyordu (canlı: ₺540 → ₺890; doğrusu ₺90). Ön-gösterim artık sunucu kuralıyla aynı: iptal ve ikram kalemleri hariç (`previewPersistedTotalCents`). Kaydedilen toplam, ödeme ve fiş etkilenmemişti.
+
 ### Eklendi — deneme hesabı veri kotası ve sipariş alarmı (ADR-055 PR-4 / K7, 2026-12-07)
 
 Canlı restoran ve ücretli/ikram hesaplar etkilenmez; migration yok. `trial` durumundaki işletme en fazla 5.500 müşteri, 1.000 ürün, 30 kullanıcı ve 200 masa tutabilir; aşan ekleme `403 TRIAL_QUOTA_EXCEEDED` (`details {kind, limit}`) alır ve hiç satır yazılmaz (toplu müşteri içe aktarma ve bölge masa eşitleme dahil — parti tümüyle reddedilir). Kontrol altı uçta (`POST /customers`, `/customers/import/commit`, `/products`, `/users`, `/tables`, `/areas/:id/sync-tables`), INSERT'le aynı işletme transaction'ında; liste `route-auth-coverage.test.ts`'te eşitlik testiyle kilitli. `createCustomer` repository'sine opsiyonel `beforeInsert` kancası eklendi. Sipariş hiçbir zaman engellenmez: abonelik süpürmesinin 04:10 koşusu, son 15 günde 3.500'den fazla sipariş açan deneme işletmesi için hata günlüğü + Sentry alarmı üretir (uygulama havuzu, `withTenant`; yalnız işletme kimliği ve sayı). Web: `error.TRIAL_QUOTA_EXCEEDED` Türkçe metni; `getErrorMessage` hata ayrıntısındaki sayısal `limit`'i metne aktarır.
 
+### Düzeltildi — mobilde "Tekrar dene" kaydedilmiş ürünleri ikinci kez ekleyebiliyordu (denetim N-38, 2026-12-15)
+
+- Kısmi kayıt hatasından sonra uyarıdaki "Tekrar dene" eski ekran durumunu kullanıp yeni anahtarla aynı kalemleri yeniden gönderiyordu; artık güncel kaydetme işlevini çağırır. Telefona OTA ile ulaşır.
+
 ### Eklendi — web kayıt ekranları, davetli pilot (ADR-055 PR-5, 2026-12-07)
 
 Canlı davranış değişmez: kayıt bayrağı kapalıyken API 404 döner ve form "Kayıt şu an kapalı" ekranını gösterir; giriş sayfasına "Kayıt ol" bağlantısı eklenmedi (davet bağlantısıyla gelinir). Kimliksiz yeni rotalar: `/kayit` (işletme adı, e-posta, şifre ≥ 10, `?davet=` ile önden dolan davet kodu, iki ayrı önceden işaretsiz onay kutusu, gizli tuzak alanı `website`, doldurma süresi `elapsedMs`; başarıda her durumda aynı "E-postanızı kontrol edin" ekranı, gönderilen adres + "E-postayı düzelt", en çok 3 başarılı "Bağlantıyı yeniden gönder" sonrası "davet bağlantısını size ileten kişiye ulaşın" notu), `/kayit/dogrula` (belirteç yalnız `#` parçasından okunur, adres çubuğundan silinir, doğrulama tek kez çağrılır; başarıda işletme kodu büyük + kopyala + "Giriş yap" → giriş sayfası kod dolu açılır + "Fiş yazıcısı kurulumu için davet bağlantısını size ileten kişiye ulaşın"), `/kayit/metin/kullanim-sozlesmesi` ve `/kayit/metin/aydinlatma-metni` (ADR-057 K3.1: `docs/legal` dosyası Vite `?raw` ile derlemeye gömülür ve **birebir** gösterilir; test metnin SHA-256'sını manifestle karşılaştırır). `SIGNUP_*` hata kodlarının Türkçe metinleri `tr.json`'a eklendi. Testler: 34 bileşen/birim testi + Playwright `s10-signup` (API mock'lu).
+
+### Değişti — CI veritabanı pos_test; yazıcı kurulum kılavuzunda MSI yükseltmesi yasak (denetim N-58, N-63, 2026-12-15)
+
+- Saklama alarmının 17 testi CI veritabanının adı yüzünden hep atlanıyordu; artık koşar.
+- `installer/README.md` kurulu restoranda MSI yükseltmesini öneriyordu (bütün yazıcıları susturur); `update-agents.ps1` yordamına yönlendirildi.
 
 ### Eklendi — self-servis kayıt API uçları, bayrak kapalı (ADR-055 PR-2 + Amd 2, 2026-12-06)
 
