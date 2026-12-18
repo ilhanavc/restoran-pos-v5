@@ -11,60 +11,43 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-07 · Session 160 KAPANIŞI (6–7 Ara, mig 080 yayını + ADR-055 PR-4/5/6/7 dahil) · Session 159 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-18 · Session 161 KAPANIŞI (8–18 Ara: yasal metin teslimi, Codex bağımsız denetimi, 5 düzeltme canlıda + OTA) · Session 160 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Session 160 KAPANDI.** Mig 078 + 079 canlıda (6 Ara, servis saatinde, ürün sahibi kararı) · ADR-055 Amd 2 (#905) · **ADR-055 PR-2 kayıt API uçları + mig 080 CANLIDA (7 Ara 10:55 TR, `--servis-icinde`, ürün sahibi kararı)**, bayrak kapalı. **PR-4 (#909), PR-5 (#911), PR-6 (#910) CANLIDA (7 Ara 16:32 TR, `--servis-icinde`, ürün sahibi kararı), bayrak kapalı**; PR-7 tatbikatı 8/8 PASS (yerel). PR-3'ün davet kısmı PR-2'de bitti, PoW herkese açık kipe ertelendi.
+- **Session 161 KAPANDI.** Canlı `20261218T070850Z-ddfec52` (18 Ara 10:08 TR, `--servis-icinde`, ürün sahibi kararı, migration yok, DB head `080`); smoke 8 sn, hata 0, 3 ajan bağlı. Mobil OTA `production` grup `29882cba` (18 Ara; #915 + #917 + bekleyen ADR-053 PR-5b); kanal→branch bağlı; **cihazda "güncelleme <id>" satırı henüz görülmedi**.
+- **Codex bağımsız denetimi (ürün sahibi talebi):** Codex masaüstü uygulaması salt-okunur profil `denetim` + Windows sandbox `mxc` + temiz kopya `D:\restoran-pos-v5-denetim` (504097b) ile 16 rapor üretti → `D:\restoran-pos-denetim-raporlari\` (**depo DIŞI — depo PUBLIC, bulgular düzeltilmeden depoya girmez**). Nihai: 245 bulgu (80 Y / 144 O / 21 D). Claude 80 Yüksek'i doğruladı → `claude-degerlendirme/OZET-yuksek-oncelik.md` (36 doğrulandı, 34 kısmen, 7 bilinçli, 1 yanlış alarm N-18; gerçekten Yüksek 5).
+- **Düzeltilip canlıya alınanlar:** #913 adisyon ön-gösterim toplamı (₺890) · #914 N-35 ürün kategorisi + N-31 aramada tümünü seç · #915 N-38 mobil tekrar dene · #916 N-58 CI `pos_test` (saklama alarmı 17 testi artık koşuyor) + N-63 kurulum README · #917 N-03 tek anahtar tek kalem (ADR-013 Amd 7) + N-10 paket ödemesi yalnız teslimde (ADR-017 Amd 4, 409 `TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY`).
+- **Yasal metinler (8 Ara):** terms/privacy taslakları + 5 rapor ürün sahibine teslim (yayımlanmadı). `feat/adr-057-owner-approved-publish` dalı push'lu, **PR açılmadı** (`legal-publish --owner-approved-without-lawyer`, ADR-057 Amd 2026-12-08).
 
 ### Aktif dal / PR
-- `docs/adr-055-pr7-drill` — bu güncelleme (yalnız belge).
+- `docs/anchor-s161-close` — bu güncelleme (yalnız belge).
+- `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
 
 ### Son test / CI
-- `main` = `159353f` (#910) — `ci`, `ci-node24`, Playwright, gitleaks, migration-check, squawk yeşil. Tam API suite CI'da ~5 dk; **yerelde (Windows) tam suite asılı kalıyor** — değişen dosyaları `DATABASE_URL=…/pos_test` ile tek tek koş.
-
-### Tamamlanan (S160)
-- **Yayın (6 Ara 11:33 TR, `--servis-icinde`):** canlı `20261206T083332Z-9f8d11b`, DB head `079`; geçiş + smoke 8 sn; `app_signup` NOLOGIN; M6 OK; ajanlar 17 sn; hata 0.
-- **#905 ADR-055 Amd 2:** `provider_auth` devre kesici · `owner.newSignup`'a kaydolanın e-postası · `List-Unsubscribe` kabul (fallback PR-5).
-- **#906 PR-2:** `POST /signup` + `/signup/verify`, ayrı `app_signup` havuzu + M7 (`listen` öncesi, rol adı), kapı 404, 8 KB, K5.1 limiter'ları, tuzak + 3 sn, tek kullanımlık alan listesi, HMAC, aynı `202`, e-posta yanıttan sonra, `ttl-cleanup` dört görev. **Mig 080** (`additive`): `signup_complete` + `email`, `tenant_name`. db-migration-guard APPROVE; security-reviewer bulguları işlendi.
-- **Güvenlik kararı (ürün sahibi):** önceden hesap açtırma riski davetli kipte kabul; **`SIGNUP_MODE=open` kodda kilitli** (doğrulamada şifre şartı + PoW gelene dek) — ADR-055 PR-2 notu.
-- Codex bulgusu düzeltildi: 29 Şubat'ta 24 ay hesabı (`monthsAgoIso`).
-- **Yayın 2 (7 Ara 10:55 TR, `--servis-icinde`):** canlı `20261207T075513Z-7448603`, DB head `080`; geçiş + smoke 12 sn; `signup_complete` → `TABLE(tenant_id, slug, email, tenant_name)`, SECURITY DEFINER, `search_path` pg_temp sonda, sahibi `migrator`, EXECUTE yalnız `app_signup` (+ sahip); `app_signup` NOLOGIN; M6 OK (07:55:48Z); ajanlar 15 sn; hata 0; restart sonrası 502 0; `POST /api/signup` → **404** (bayrak kapalı).
-- **PR-4 (#909):** deneme kotası 6 uçta (müşteri 5.500 · ürün 1.000 · kullanıcı 30 · masa 200), durum önbellekten (ADR-053 K3.5), advisory lock; sipariş engellenmez, 04:10 alarmı > 3.500/15 gün.
-- **PR-5 (#911):** `/kayit`, `/kayit/dogrula`, hukuki metin sayfaları (gömülü, SHA-256 testli); ürün adı (restoran logosu değil); davet kodu zorunlu.
-- **PR-6 (#910):** `signup-invite.ts` (100 bit, yalnız özet, `migrator` kimliği), runbook §16 (`app_signup` LOGIN sırsız komutla, bayrak aç/kapa, davet akışı).
-- **PR-7 tatbikat:** 8/8 PASS — ADR-055 PR-7 notu.
-- **Yayın 3 (7 Ara 16:32 TR, `--servis-icinde`):** canlı `20261207T133153Z-159353f`, migration yok (head `080`); geçiş + smoke 12 sn; M6 OK (13:32:27Z); ajanlar 22 sn içinde; hata 0; 502 yalnız restart saniyelerinde (13:32:24–26Z); `POST /api/signup` → 404 (bayrak kapalı); `/kayit` → 200, paket kayıt metnini içeriyor.
-- D10: `kota.csv` 6 Ara 11:31 (oturum %56, haftalık %8).
-
-### Bekleyen (sırayla)
-1. **Kaydı açmaya hazırlık:** (ayrı onay) §16.1: `app_signup` LOGIN + `SIGNUP_*` env; bayrağı açmak [USER] — **avukat metinleri** gelmeden açılamaz. Herkese açık kip için ayrıca: doğrulamada şifre şartı (yeni migration + ADR amendment) + PoW (PR-3).
-2. **ADR-060 uygulaması:** her adım ayrı onay; canlı adım **4 Ocak rotasyon gecesinden AYRI** bir gece.
-3. **4 Oca 2027 sır rotasyonu:** `PG_APP_PASSWORD` + `PG_MIGRATOR_PASSWORD`; sonra D4 karşılaştırması.
-4. **ADR-058 kademe 2 (sunucu Node 24):** Ocak 2027 gecesi, rotasyon gecesi DEĞİL.
-5. **osv'nin 225 bağımlılık açığı:** triyaj — ayrı iş.
-6. **D10 pilot:** oturum açılış/kapanışında iki yüzde → `kota.csv`.
+- `main` = `ddfec52` (#917) — tüm kontroller yeşil. Yerelde tam API suite hâlâ asılı kalıyor → değişen dosyalar + bekçiler `pos_test`'te tek tek.
 
 ### Onaylanan kararlar
-- 2026-12-06 / 07 · 078 + 079 ve 080 yayınları servis saatinde (ürün sahibi kararı, her biri ayrı onay; ADR-050 S1 kuralı değişmedi).
-- 2026-12-06 · ADR-055 Amd 2 (devre kesici · bildirimde e-posta · List-Unsubscribe kabul + fark et).
-- 2026-12-06 · Önceden hesap açtırma: davetli kipte kabul, herkese açık kip kilitli (ADR-055 PR-2 notu).
-- 2026-12-06 · ADR-060 Accepted (S1–S6) · D1–D12 → arşiv.
-- `pos-feature` skill'i hesap düzeyinde — kapatmak global karar, ürün sahibinde.
+- 2026-12-15 · Paket ödemesi **yalnız teslimde** (ADR-017 Amd 4); ADR-013 Amd 7 Accepted ("Onaylıyorum").
+- 2026-12-18 · **58 eski "teslimden önce ödendi" paket satırına DOKUNULMAZ** (2026-08-08…12-10; memory `project_takeaway_paid_before_delivery_rows`).
+- 2026-12-18 · Yayın servis saatinde ("şimdi al").
+
+### Bekleyen (sırayla)
+1. **OTA cihaz teyidi:** bir garson telefonunda Ayarlar altı "Sürüm 1.0.0 · güncelleme …" satırı.
+2. **Denetim kalanı:** N-10/N-03 dışındaki orta boy Yüksek'ler (N-14 iptal kalemi `sent`'e dönmesi, N-15 paket iptal kuralı, N-54 gece yarısı ödeme geri alma, N-60 yayın betiği hata yutma, N-65 yedek tatbikatı + ikinci kopya [USER]) · 144 Orta + 21 Düşük değerlendirilmedi · security notu: teslim ödemesinin idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok).
+3. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar (raporlar teslim) → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
+4. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · **osv 225 açık** triyajı.
+5. **Mobil dev-loop:** iPhone Expo Go SDK 58'e geçti, proje SDK 54 → iPhone'da deneme kapalı (Android Expo Go SDK 54 çalışıyor). SDK yükseltmesi ayrı karar. `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87).
 
 ### Açık riskler
-- Canlıda Claude komutları hâlâ **root** ile (ADR-060 uygulanana kadar); ssh her seferinde sorar.
-- `~/.ssh` anahtarı parolasız — ADR-060 S2 ile değişecek.
-- 225 bağımlılık açığı incelenmedi.
-- Kabul edilen kayıt riskleri (zamanlama farkı, hedefli 24 sa engelleme) — ADR-055 PR-2 notu.
-- Yerelde tam API suite asılı kalıyor (kök neden bilinmiyor; CI'da sorun yok).
+- **Hetzner kart çekimi her ay düşüyor** (Ağu, Eki, Kas, Ara) → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
+- Canlıda Claude komutları hâlâ **root** (ADR-060 bekliyor) · `~/.ssh` anahtarı parolasız.
+- Codex `config.toml` `denetim` profili **genel** (`default_permissions`) ve `D:\` üst klasörlerini tek tek yasaklıyor → D:'ye eklenen yeni klasör otomatik yasaklı değil; rapor klasörü Codex'e **okumaya açık** bırakıldı.
 
 ### TEK sonraki adım
-- **Avukat metinleri** gelince: `legal-publish` → §16.1 `app_signup` LOGIN + `SIGNUP_*` env → bayrak [USER].
+- Bir garson telefonunda OTA'nın indiğini gör (Ayarlar altı satır), sonra denetim kalanından N-14/N-15'e geç.
 
 ### [USER] işleri
-- Avukat metinleri (kayıt bunlarsız açılamaz): kullanım sözleşmesi · aydınlatma metni (+ "destek ve kurulum için sizinle iletişime geçilir", Amd 2) · IP HMAC özetinin ispat yeterliliği · onay saklama süresi.
-- Fırın yazıcısının fişi prize · Fırat'ın iPhone'u App Store'dan · PR-5b OTA (önce cihaz) · glossary terimleri · dükkân PC'de `wave-d-backup` sil (S152).
-- Pilot (D10): oturum açılış/kapanışında kullanım halkasındaki iki yüzdeyi söyle.
+- Avukat + mali müşavir görüşmesi (yasal metinler) · Hetzner faturası her ay elle · OTA cihaz teyidi · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
 
 ## 3. Senin rolün (Claude.ai)
 
