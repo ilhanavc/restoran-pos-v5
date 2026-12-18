@@ -101,6 +101,8 @@ export interface PaymentsRepository {
    * Hatalar (RepositoryError):
    *   - 'not_found' ORDER_NOT_FOUND
    *   - 'check' ORDER_INVARIANT_VIOLATED — closed/cancelled/void order
+   *   - 'check' TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY — takeaway order, any
+   *     status/operation (ADR-017 Amd4; paid only at the delivered stage)
    *   - 'check' COMP_ITEM_IN_PAYMENT — DB trigger
    *   - 'foreign_key' ORDER_ITEM_NOT_FOUND — orderItemIds tenant/order eşleşmiyor
    */
@@ -214,13 +216,32 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
       // 2. Order lock + invariant
       const order = await trx
         .selectFrom('orders')
-        .select(['id', 'status', 'tenant_id', 'total_cents', 'is_fully_comped'])
+        .select([
+          'id',
+          'status',
+          'order_type',
+          'tenant_id',
+          'total_cents',
+          'is_fully_comped',
+        ])
         .where('id', '=', params.orderId)
         .where('tenant_id', '=', tenantId)
         .forUpdate()
         .executeTakeFirst();
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
+      }
+      // ADR-017 Amd4 K1/K2 — a takeaway is paid ONLY at delivery
+      // (updateTakeawayStage → delivered writes its own payment). Every
+      // operation here (full, partial, item scope) is rejected regardless of
+      // status: closing it here skipped takeaway_stage and the order vanished
+      // from the open list / KDS.
+      if (order.order_type === 'takeaway') {
+        throw new RepositoryError(
+          'check',
+          'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY',
+          `status=${order.status}`,
+        );
       }
       if (
         order.status === 'paid' ||

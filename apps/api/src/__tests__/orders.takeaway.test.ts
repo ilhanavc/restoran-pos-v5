@@ -1269,19 +1269,27 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       // görünüyordu. Doğrusu: yalnız KALAN tahsil edilir (normal kapanış
       // yolu `pay_and_close` paritesi), audit `order.paid` da kalanı yazar.
       // ------------------------------------------------------------
-      async function payPartialTakeaway(orderId: string, amountCents: number): Promise<void> {
-        const res = await request(ctx.app!)
-          .post('/payments')
-          .set('Authorization', `Bearer ${ctx.cashierToken!}`)
-          .send({
-            orderId,
-            paymentType: 'card',
-            paymentScope: 'partial',
-            amountCents,
-            idempotencyKey: randomUUID(),
-            operation: 'pay',
-          });
-        expect(res.status).toBe(201);
+      // ADR-017 Amd4 (N-10): the API no longer accepts a pre-delivery payment on
+      // a takeaway → the legacy row this defence exists for is written straight
+      // to the DB (fixture), the delivery path is still exercised through the API.
+      async function payPartialTakeaway(
+        orderId: string,
+        amountCents: number,
+        idempotencyKey: string = randomUUID(),
+      ): Promise<void> {
+        await ctx.db!
+          .insertInto('payments')
+          .values({
+            id: randomUUID(),
+            tenant_id: TENANT_ID,
+            order_id: orderId,
+            payment_type: 'card',
+            payment_scope: 'partial',
+            amount_cents: amountCents,
+            idempotency_key: idempotencyKey,
+            created_by_user_id: CASHIER_ID,
+          })
+          .execute();
       }
       async function deliver(orderId: string): Promise<void> {
         for (const stage of ['out_for_delivery', 'delivered'] as const) {
@@ -1333,20 +1341,10 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
 
       it('teslim ödemesinin anahtarı başka ödemece kullanılmışsa sessizce atlanmaz — teslim geri alınır, kalan kaybolmaz', async () => {
         const orderId = await createTakeawayOrder();
-        // İstemci kısmi ödemede anahtar olarak siparişin kendi id'sini yollar
-        // (POST /payments istemci UUID'sini kabul eder) → teslim ödemesiyle çakışır.
-        const pay = await request(ctx.app!)
-          .post('/payments')
-          .set('Authorization', `Bearer ${ctx.cashierToken!}`)
-          .send({
-            orderId,
-            paymentType: 'cash',
-            paymentScope: 'partial',
-            amountCents: 5000,
-            idempotencyKey: orderId,
-            operation: 'pay',
-          });
-        expect(pay.status).toBe(201);
+        // Eski bir kısmi ödeme anahtar olarak siparişin kendi id'sini taşıyor
+        // (POST /payments istemci UUID'sini kabul ederdi) → teslim ödemesiyle
+        // çakışır. ADR-017 Amd4 sonrası API bunu reddettiği için legacy fixture.
+        await payPartialTakeaway(orderId, 5000, orderId);
 
         const out = await request(ctx.app!)
           .patch(`/orders/${orderId}/takeaway-stage`)

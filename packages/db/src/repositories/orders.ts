@@ -382,7 +382,8 @@ export interface OrdersRepository {
    * ADR-024 K1 — `payOrder` tx-variant (Mod B close). Caller-owned transaction;
    * route aynı tx'te `order.paid` audit yazabilsin diye. Gövde `payOrder` ile
    * BİREBİR aynı (#193 close-validation davranışı DEĞİŞMEZ). Public `payOrder`
-   * bunu sarmalar.
+   * bunu sarmalar. ADR-017 Amd4: takeaway → 'check'
+   * TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY (status-independent).
    */
   payOrderTx(
     trx: Transaction<DB>,
@@ -827,6 +828,37 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       .execute();
   }
 
+  /**
+   * ADR-013 Amd7 K2 — batch marker written by a NEW keyed create, in the
+   * create's transaction (replay branches never reach this). Plain INSERT on
+   * purpose: an unexpected concurrent 23505 aborts the whole create, so items
+   * can never be written twice (safe failure, K3).
+   */
+  async function insertCreateBatchMarker(
+    trx: Transaction<DB>,
+    tenantId: string,
+    orderId: string,
+    batchKey: string,
+    createdByUserId: string | null,
+  ): Promise<void> {
+    try {
+      await trx
+        .insertInto('order_item_batches')
+        .values({
+          id: randomUUID(),
+          tenant_id: tenantId,
+          order_id: orderId,
+          batch_key: batchKey,
+          created_by_user_id: createdByUserId,
+        })
+        .execute();
+    } catch (err) {
+      const mapped = mapPgError(err);
+      if (mapped !== null) throw mapped;
+      throw err;
+    }
+  }
+
   return {
     /**
      * items? verilirse aynı transaction'da nested insert.
@@ -861,6 +893,30 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
             existing.id,
           );
           return { order: existing, items: existingItems, replayed: true };
+        }
+        // ADR-013 Amd7 K3 — reverse direction: the same key may already have
+        // written an addItems batch (create attempt fell back to addItems, the
+        // order was closed meanwhile, the retry now sees an empty table). One
+        // key writes items at most once → return that batch's order as replay.
+        const batch = await trx
+          .selectFrom('order_item_batches')
+          .select(['order_id'])
+          .where('tenant_id', '=', tenantId)
+          .where('batch_key', '=', params.idempotencyKey)
+          .executeTakeFirst();
+        if (batch !== undefined) {
+          const batchOrder = await trx
+            .selectFrom('orders')
+            .selectAll()
+            .where('id', '=', batch.order_id)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirstOrThrow();
+          const batchItems = await fetchItemsWithAttributes(
+            trx,
+            tenantId,
+            batchOrder.id,
+          );
+          return { order: batchOrder, items: batchItems, replayed: true };
         }
       }
 
@@ -985,6 +1041,19 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           .executeTakeFirstOrThrow();
         const replayItems = await fetchItemsWithAttributes(trx, tenantId, replay.id);
         return { order: replay, items: replayItems, replayed: true };
+      }
+
+      // ADR-013 Amd7 K2 — the create's first items are a batch too: record the
+      // key in order_item_batches so a later addItems with the same key hits
+      // the existing ON CONFLICT replay path instead of re-adding the cart.
+      if (params.idempotencyKey != null) {
+        await insertCreateBatchMarker(
+          trx,
+          tenantId,
+          inserted.id,
+          params.idempotencyKey,
+          params.waiterUserId ?? null,
+        );
       }
 
       // Nested items insert + total_cents recalc
@@ -1333,6 +1402,15 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
+      // ADR-017 Amd4 K1 — "Masayı Kapat" never closes a takeaway; its only
+      // payment point is the delivered stage transition (status-independent).
+      if (order.order_type === 'takeaway') {
+        throw new RepositoryError(
+          'check',
+          'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY',
+          `status=${order.status}`,
+        );
+      }
       if (
         order.status === 'paid' ||
         order.status === 'cancelled' ||
@@ -1592,6 +1670,17 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           .where('idempotency_key', '=', row.idempotencyKey!)
           .executeTakeFirstOrThrow();
         return { id: replay.id, replayed: true };
+      }
+
+      // ADR-013 Amd7 K2 — batch marker with the same key (see createTx).
+      if (row.idempotencyKey != null) {
+        await insertCreateBatchMarker(
+          tx,
+          row.tenantId,
+          row.id,
+          row.idempotencyKey,
+          row.waiterUserId ?? null,
+        );
       }
 
       // 3. order_items batch insert — dine_in ile ORTAK yardımcı

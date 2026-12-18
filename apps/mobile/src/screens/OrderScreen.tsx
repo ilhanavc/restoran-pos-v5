@@ -28,6 +28,12 @@ import { genIdempotencyKey } from '../api/uuid';
 import { useTables } from '../features/tables/queries';
 import { useCart, type CartLine } from '../features/orders/cart';
 import {
+  isAmbiguousSaveFailure,
+  linesLeftAfterSave,
+  resolveSaveAttempt,
+  type SaveAttempt,
+} from '../features/orders/saveAttempt';
+import {
   useStagedItemEdits,
   mergeStagedItem,
 } from '../features/orders/useStagedItemEdits';
@@ -312,11 +318,18 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
     return map;
   }, [existingItems]);
 
-  // ADR-013 Amendment 1 K9 — attempt-sabit idempotency key (QuickPaySheet
-  // paterni). İlk Kaydet denemesinde üretilir; Alert "Tekrar Dene" retry'ı AYNI
-  // key'i kullanır (ref null'a düşene kadar) → sunucu tek sipariş / tek batch
-  // garantiler. Başarıda null'a çekilir (sonraki batch için taze key).
-  const saveKeyRef = useRef<string | null>(null);
+  // ADR-013 Amendment 1 K9 + Amendment 7 K4 — attempt-sabit idempotency key
+  // VE taşıdığı sepet satırları (snapshot). İlk Kaydet denemesinde üretilir;
+  // Alert "Tekrar Dene" retry'ı AYNI key'i ve AYNI satırları gönderir (create ↔
+  // addItems arasında uç değişse bile sunucu kalemleri en fazla bir kez yazar).
+  // Başarıda null'a çekilir; arada eklenen satırlar sepette kalır ve sonraki
+  // Kaydet'te taze key ile gider.
+  const pendingSaveRef = useRef<SaveAttempt<CartLine> | null>(null);
+  // Güncel sepet — `await` sonrası "arada eklenen satır var mı" hesabı için.
+  const cartLinesRef = useRef<CartLine[]>(cart.lines);
+  useEffect(() => {
+    cartLinesRef.current = cart.lines;
+  }, [cart.lines]);
 
   /**
    * Amd4 K9 revizyonu (S105 ürün sahibi kararı) — KAYITLI kaleme dokunulmuşsa
@@ -406,7 +419,13 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
     // (`TakeawayOrderScreen`, girişi Mutfak sekmesindeki FAB). Kalem eşleme
     // kuralları iki akışta ayrışmasın diye paket tarafı aynı mantığı saf bir
     // modülde tekrar eder: `features/takeaway/payload.ts#buildTakeawayItems`.
-    const items: OrderItemInput[] = cart.lines.map((line) => ({
+    // ADR-013 Amd7 K4 — retry'da bekleyen denemenin satırları (snapshot) gider.
+    const attempt =
+      cart.lines.length > 0
+        ? resolveSaveAttempt(pendingSaveRef.current, cart.lines, genIdempotencyKey)
+        : null;
+    pendingSaveRef.current = attempt;
+    const items: OrderItemInput[] = (attempt?.lines ?? []).map((line) => ({
       productId: line.productId,
       quantity: line.quantity,
       ...(line.variantId !== null ? { variantId: line.variantId } : {}),
@@ -424,11 +443,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
         : {}),
     }));
     setSaving(true);
-    // ADR-013 Amd1 K9 — key ilk denemede üretilir; retry aynı key'i taşır.
-    if (saveKeyRef.current === null) {
-      saveKeyRef.current = genIdempotencyKey();
-    }
-    const saveKey = saveKeyRef.current;
+    let leftover = 0;
     try {
       const activeOrder = activeOrderQuery.data ?? null;
       // Amd4 K5 (a): ÖNCE yeni ürünler. Sıra kasıtlı — yeni kalemler önce
@@ -436,14 +451,14 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
       // tüm kayıtlı kalemler "silinecek" işaretli olsa bile ADR-014 Amd1
       // auto-cancel yanlışlıkla tetiklenmez.
       let orderIdForEdits = activeOrder?.id ?? null;
-      if (items.length > 0) {
+      if (attempt !== null && items.length > 0) {
         let saved: ApiActiveOrder;
         if (activeOrder !== null) {
-          saved = await addOrderItems(activeOrder.id, items, saveKey);
+          saved = await addOrderItems(activeOrder.id, items, attempt.key);
         } else if (canCreateOrder(target) && tableId !== null) {
           saved = await createOrder(
             { tableId, orderType: 'dine_in', items },
-            saveKey,
+            attempt.key,
           );
         } else {
           // ADR-039 Amd4 K6 — PAKET kipinde sipariş OLUŞTURMA yolu KAPALIDIR.
@@ -456,7 +471,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
           // hiçbir şey olmadı" deyip tekrar tekrar basar. Sepet KORUNUR, tek
           // dokunuşta yeniden denenebilir.
           setSaving(false);
-          saveKeyRef.current = null;
+          pendingSaveRef.current = null;
           await queryClient.invalidateQueries({
             queryKey: activeOrderQueryKey(target),
           });
@@ -471,8 +486,12 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
         // kapatır (Blok 10).
         queryClient.setQueryData(activeOrderQueryKey(target), saved);
         orderIdForEdits = saved.id;
-        saveKeyRef.current = null; // başarı → sonraki batch için taze key
-        cart.clear();
+        // Amd7 K4 — başarı/replay: sepet toptan temizlenmez; yalnız bu
+        // denemenin satırları düşer, arada eklenenler sonraki Kaydet'e (taze
+        // key) kalır.
+        pendingSaveRef.current = null;
+        for (const line of attempt.lines) cart.remove(line.rowId);
+        leftover = linesLeftAfterSave(cartLinesRef.current, attempt).length;
       }
 
       // K5 (b): SONRA bekleyen kalem yamaları (yalnız kayıtlı sipariş varken
@@ -521,10 +540,16 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
       await queryClient.invalidateQueries({
         queryKey: activeOrderQueryKey(target),
       });
+      // Amd7 K4 — kayıt sürerken eklenen satırlar varsa ekranda kalınır;
+      // garson onları bir sonraki Kaydet ile (taze key) gönderir.
+      if (leftover > 0) return;
       setSheetVisible(false);
       allowLeaveRef.current = true; // kendi çıkışımız — K9 uyarısı sorulmaz
       navigation.goBack();
-    } catch {
+    } catch (error) {
+      // Amd7 K4 — kesin ret (domain kodu) hiçbir şey yazmadı → sonraki deneme
+      // düzeltilmiş sepetten başlar; belirsiz hatada deneme (key + satırlar) kalır.
+      if (!isAmbiguousSaveFailure(error)) pendingSaveRef.current = null;
       // No PII in the message; the cart is preserved so the waiter can retry
       // straight from the alert (HCI: one-tap recovery during rush hour).
       Alert.alert(t('order.save.errorTitle'), t('order.save.error'), [

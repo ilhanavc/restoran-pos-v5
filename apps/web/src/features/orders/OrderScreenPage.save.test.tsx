@@ -1,0 +1,410 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * OrderScreenPage save contract — ADR-013 Amendment 7 (N-03) + ADR-017
+ * Amendment 4 (N-10).
+ *
+ * N-03 (client side of "one key writes items at most once"):
+ *   A. dine_in: createOrder fails (network) and the table refetch now shows an
+ *      open order → the retry goes to addItems with the SAME key.
+ *   B. dine_in: failed save → line added → retry sends ONLY the first lines
+ *      under the same key; the added line stays in the cart and goes alone
+ *      with a NEW key on the next save.
+ *   C. takeaway create: the retry carries the same idempotencyKey; after
+ *      success the key is renewed (the line added meanwhile goes to the
+ *      created order via addItems with a new key).
+ * N-10:
+ *   D. takeaway edit: no Payment / Quick Pay buttons, an info line instead;
+ *      dine_in still shows both buttons.
+ *
+ * Network/hooks are mocked; `t` returns the key.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AxiosError } from 'axios';
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+
+interface MutationMock {
+  mutateAsync: ReturnType<typeof vi.fn>;
+  mutate: ReturnType<typeof vi.fn>;
+  isPending: boolean;
+}
+
+const h = vi.hoisted(() => {
+  const mutation = (): MutationMock => ({
+    mutateAsync: vi.fn(),
+    mutate: vi.fn(),
+    isPending: false,
+  });
+  return {
+    createOrder: mutation(),
+    createTakeaway: mutation(),
+    addItems: mutation(),
+    updateItem: mutation(),
+    updateNote: mutation(),
+    assignCustomer: mutation(),
+    tables: [] as Array<Record<string, unknown>>,
+    refetchTables: vi.fn(),
+    ordersById: new Map<string, unknown>(),
+    customersById: new Map<string, unknown>(),
+  };
+});
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), promise: vi.fn() },
+}));
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+vi.mock('../../lib/socket', () => ({ useSocketEvent: () => undefined }));
+vi.mock('../../hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
+vi.mock('../../store/auth', () => ({
+  useAuthStore: (sel: (st: { user: { role: string } }) => unknown) =>
+    sel({ user: { role: 'cashier' } }),
+}));
+vi.mock('../tables/api', () => ({
+  useTables: () => ({ data: h.tables, isPending: false, refetch: h.refetchTables }),
+  useAreas: () => ({ data: [], isPending: false }),
+}));
+vi.mock('../customers/api/customers', () => ({
+  useCustomer: (id: string | null) => ({
+    data: id === null ? undefined : h.customersById.get(id),
+  }),
+}));
+vi.mock('../admin/menu-categories/api', () => ({
+  useCategoriesAdmin: () => ({ data: [] }),
+}));
+vi.mock('../admin/menu-products/api', () => ({
+  useProductsAdmin: () => ({ data: [] }),
+}));
+vi.mock('../payment/api', () => ({
+  usePrintBill: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useSplitState: () => ({ data: undefined }),
+}));
+vi.mock('./api', () => ({
+  useCreateOrder: () => h.createOrder,
+  useCreateTakeawayOrder: () => h.createTakeaway,
+  useAddOrderItems: () => h.addItems,
+  useUpdateOrderItem: () => h.updateItem,
+  useUpdateOrderNote: () => h.updateNote,
+  useAssignCustomer: () => h.assignCustomer,
+  useOrderById: (id: string | null) => ({
+    data: id === null ? undefined : h.ordersById.get(id),
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
+
+// Child components: only what the save/payment contract needs is rendered.
+const PRODUCTS = [
+  { id: 'prod-p', name: 'P', priceCents: 1000, variants: [] },
+  { id: 'prod-q', name: 'Q', priceCents: 2000, variants: [] },
+];
+vi.mock('./components/ProductCatalog', () => ({
+  ProductCatalog: (p: { onAddProduct: (prod: unknown) => void }) => (
+    <div>
+      {PRODUCTS.map((prod) => (
+        <button
+          key={prod.id}
+          type="button"
+          data-testid={`add-${prod.id}`}
+          onClick={() => p.onAddProduct(prod)}
+        >
+          {prod.id}
+        </button>
+      ))}
+    </div>
+  ),
+}));
+vi.mock('./components/AdisyonPanel', () => ({
+  AdisyonPanel: (p: {
+    actionsSlot: ReactNode;
+    pendingItems: Array<{ rowId: string; productId: string }>;
+  }) => (
+    <div>
+      <ul data-testid="pending">
+        {p.pendingItems.map((it) => (
+          <li key={it.rowId}>{it.productId}</li>
+        ))}
+      </ul>
+      <div data-testid="actions">{p.actionsSlot}</div>
+    </div>
+  ),
+}));
+vi.mock('./components/PaymentMethodModal', () => ({
+  PaymentMethodModal: (p: { open: boolean; onSelect: (m: 'cash' | 'card') => void }) =>
+    p.open ? (
+      <button type="button" data-testid="pm-cash" onClick={() => p.onSelect('cash')}>
+        cash
+      </button>
+    ) : null,
+}));
+const Null = () => null;
+vi.mock('./components/OrderScreenHeader', () => ({ OrderScreenHeader: Null }));
+vi.mock('./components/VoidItemConfirmDialog', () => ({ VoidItemConfirmDialog: Null }));
+vi.mock('./components/LeaveStagedConfirmDialog', () => ({ LeaveStagedConfirmDialog: Null }));
+vi.mock('./components/ItemDetailModal', () => ({ ItemDetailModal: Null }));
+vi.mock('./components/MoveItemToTableModal', () => ({ MoveItemToTableModal: Null }));
+vi.mock('./components/PrintTargetDialog', () => ({ PrintTargetDialog: Null }));
+vi.mock('./components/OrderProductDetailModal', () => ({ OrderProductDetailModal: Null }));
+vi.mock('./components/CustomerPickerModal', () => ({ CustomerPickerModal: Null }));
+vi.mock('./components/OrderNoteModal', () => ({ OrderNoteModal: Null }));
+vi.mock('../payment/components/QuickPaymentModal', () => ({ QuickPaymentModal: Null }));
+vi.mock('../payment/components/DetailedPaymentModal', () => ({ DetailedPaymentModal: Null }));
+vi.mock('../tables/components/MoveTableModal', () => ({ MoveTableModal: Null }));
+vi.mock('../tables/components/MergeTableModal', () => ({ MergeTableModal: Null }));
+
+const { default: OrderScreenPage } = await import('./OrderScreenPage');
+
+const TABLE_ID = 'table-1';
+const CUSTOMER_ID = 'cust-1';
+
+function table(activeOrderId: string | null): Record<string, unknown> {
+  return {
+    id: TABLE_ID,
+    tenant_id: 'tenant-1',
+    code: 'M1',
+    capacity: 4,
+    area_id: null,
+    display_no: null,
+    status: activeOrderId === null ? 'available' : 'occupied',
+    deleted_at: null,
+    created_at: '2026-12-15T10:00:00.000Z',
+    updated_at: '2026-12-15T10:00:00.000Z',
+    active_order_id: activeOrderId,
+    active_order_total_cents: null,
+    active_order_paid_total_cents: null,
+    active_order_started_at: null,
+    active_waiter_name: null,
+  };
+}
+
+function persistedOrder(id: string, orderType: 'dine_in' | 'takeaway') {
+  return {
+    order: { id, order_type: orderType, total_cents: 1000, customer_id: null, note: null },
+    items: [
+      {
+        id: `${id}-item-1`,
+        order_id: id,
+        product_id: 'prod-p',
+        product_name: 'P',
+        quantity: 1,
+        unit_price_cents: 1000,
+        total_cents: 1000,
+        status: 'sent',
+        is_comped: false,
+        attributes: [],
+      },
+    ],
+  };
+}
+
+function networkError(): AxiosError {
+  return new AxiosError('Network Error', 'ERR_NETWORK');
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+async function flush(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+async function mount(url: string): Promise<void> {
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/tables/:tableId/order" element={<OrderScreenPage />} />
+          <Route path="/orders/new" element={<OrderScreenPage />} />
+          <Route path="/tables" element={<div data-testid="tables-page" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  });
+  await flush();
+}
+
+async function click(el: Element | null): Promise<void> {
+  if (el === null) throw new Error('element not found');
+  await act(async () => {
+    (el as HTMLElement).click();
+  });
+  await flush();
+}
+
+function byTestId(id: string): Element | null {
+  return container.querySelector(`[data-testid="${id}"]`);
+}
+
+function buttonWithText(text: string): HTMLButtonElement | null {
+  return (
+    Array.from(container.querySelectorAll('button')).find(
+      (b) => (b.textContent ?? '').trim() === text,
+    ) ?? null
+  );
+}
+
+function pendingProductIds(): string[] {
+  return Array.from(container.querySelectorAll('[data-testid="pending"] li')).map(
+    (li) => li.textContent ?? '',
+  );
+}
+
+interface SentItem {
+  productId: string;
+}
+interface CreateCall {
+  items: SentItem[];
+  idempotencyKey: string;
+}
+interface AddCall {
+  orderId: string;
+  items: SentItem[];
+  batchKey: string;
+}
+
+function createCall(i: number): CreateCall {
+  return h.createOrder.mutateAsync.mock.calls[i]?.[0] as CreateCall;
+}
+function addCall(i: number): AddCall {
+  return h.addItems.mutateAsync.mock.calls[i]?.[0] as AddCall;
+}
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  for (const m of [h.createOrder, h.createTakeaway, h.addItems, h.updateItem]) {
+    m.mutateAsync.mockReset();
+  }
+  h.refetchTables.mockReset();
+  h.tables = [table(null)];
+  h.ordersById.clear();
+  h.customersById.clear();
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+describe('dine_in save (ADR-013 Amd7)', () => {
+  it('A. create fails, refetch shows an open order → retry goes to addItems with the SAME key', async () => {
+    h.refetchTables
+      .mockResolvedValueOnce({ data: [table(null)] })
+      .mockResolvedValueOnce({ data: [table('order-1')] });
+    h.createOrder.mutateAsync.mockRejectedValueOnce(networkError());
+    h.addItems.mutateAsync.mockResolvedValueOnce({ order: { id: 'order-1' }, items: [] });
+
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('add-prod-p'));
+    await click(buttonWithText('order.adisyon.save'));
+    expect(h.createOrder.mutateAsync).toHaveBeenCalledTimes(1);
+
+    await click(buttonWithText('order.adisyon.save'));
+    expect(h.addItems.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(addCall(0).orderId).toBe('order-1');
+    expect(addCall(0).batchKey).toBe(createCall(0).idempotencyKey);
+  });
+
+  it('B. failed save → line added → retry writes only the first lines; the new line stays and goes alone with a NEW key', async () => {
+    h.refetchTables
+      .mockResolvedValueOnce({ data: [table(null)] })
+      .mockResolvedValueOnce({ data: [table(null)] })
+      .mockResolvedValueOnce({ data: [table('order-1')] });
+    h.createOrder.mutateAsync
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce({ order: { id: 'order-1' }, items: [] });
+    h.addItems.mutateAsync.mockResolvedValueOnce({ order: { id: 'order-1' }, items: [] });
+
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('add-prod-p'));
+    await click(buttonWithText('order.adisyon.save')); // fails
+    await click(byTestId('add-prod-q')); // added between failure and retry
+    await click(buttonWithText('order.adisyon.save')); // retry
+
+    expect(h.createOrder.mutateAsync).toHaveBeenCalledTimes(2);
+    expect(createCall(1).idempotencyKey).toBe(createCall(0).idempotencyKey);
+    expect(createCall(1).items.map((it) => it.productId)).toEqual(['prod-p']);
+    // The new line was NOT silently dropped and the screen did not leave.
+    expect(pendingProductIds()).toEqual(['prod-q']);
+    expect(byTestId('tables-page')).toBeNull();
+
+    await click(buttonWithText('order.adisyon.save')); // next save
+    expect(h.addItems.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(addCall(0).items.map((it) => it.productId)).toEqual(['prod-q']);
+    expect(addCall(0).batchKey).not.toBe(createCall(0).idempotencyKey);
+    expect(byTestId('tables-page')).not.toBeNull();
+  });
+});
+
+describe('takeaway create (ADR-013 Amd7 K4)', () => {
+  it('C. retry carries the same idempotencyKey; after success the key is renewed', async () => {
+    h.customersById.set(CUSTOMER_ID, {
+      id: CUSTOMER_ID,
+      fullName: 'Customer',
+      phones: [],
+    });
+    h.createTakeaway.mutateAsync
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce({ id: 'tk-1' });
+    h.addItems.mutateAsync.mockResolvedValueOnce({ order: { id: 'tk-1' }, items: [] });
+
+    await mount(`/orders/new?type=takeaway&customerId=${CUSTOMER_ID}`);
+    await click(byTestId('add-prod-p'));
+    await click(buttonWithText('order.adisyon.save')); // opens payment method
+    await click(byTestId('pm-cash')); // fails
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('pm-cash')); // retry
+
+    const calls = h.createTakeaway.mutateAsync.mock.calls.map(
+      (c) => c[0] as { idempotencyKey?: string; items: SentItem[] },
+    );
+    expect(calls).toHaveLength(2);
+    expect(typeof calls[0]?.idempotencyKey).toBe('string');
+    expect(calls[1]?.idempotencyKey).toBe(calls[0]?.idempotencyKey);
+    expect(calls[1]?.items.map((it) => it.productId)).toEqual(['prod-p']);
+    expect(pendingProductIds()).toEqual(['prod-q']);
+
+    // The leftover line goes to the created order with a NEW key.
+    await click(buttonWithText('order.adisyon.save'));
+    expect(h.addItems.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(addCall(0).orderId).toBe('tk-1');
+    expect(addCall(0).items.map((it) => it.productId)).toEqual(['prod-q']);
+    expect(addCall(0).batchKey).not.toBe(calls[0]?.idempotencyKey);
+  });
+});
+
+describe('payment actions (ADR-017 Amd4 K4)', () => {
+  it('D1. takeaway edit: no Payment / Quick Pay, info line shown instead', async () => {
+    h.ordersById.set('tk-9', persistedOrder('tk-9', 'takeaway'));
+    await mount('/orders/new?type=takeaway&orderId=tk-9');
+    const actions = byTestId('actions');
+    expect(actions?.textContent).toContain('order.adisyon.takeawayPaysOnDelivery');
+    expect(buttonWithText('order.adisyon.payment')).toBeNull();
+    expect(buttonWithText('order.adisyon.quickPay')).toBeNull();
+  });
+
+  it('D2. dine_in with a saved order still shows Payment and Quick Pay', async () => {
+    h.tables = [table('order-7')];
+    h.ordersById.set('order-7', persistedOrder('order-7', 'dine_in'));
+    await mount(`/tables/${TABLE_ID}/order`);
+    expect(buttonWithText('order.adisyon.payment')).not.toBeNull();
+    expect(buttonWithText('order.adisyon.quickPay')).not.toBeNull();
+    expect(byTestId('actions')?.textContent).not.toContain(
+      'order.adisyon.takeawayPaysOnDelivery',
+    );
+  });
+});

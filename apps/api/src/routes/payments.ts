@@ -228,6 +228,9 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
         // ile aynı ayrım (2026-07-27 düzeltmesi, ADR-032 Amd3): dine_in →
         // adisyon, diğerleri → paket fişi. Kullanıcı açıkça "Öde + Yazdır"
         // seçtiği için trigger 'manual' (ADR-045 K5: otomatik kapalı olsa da basar).
+        // ADR-017 Amd4: takeaway payments are now rejected before this point,
+        // so the packing branch is defensive only — if that guard is ever
+        // bypassed, a takeaway still never gets a dine-in bill.
         if (shouldPrintBill && !replayed) {
           try {
             // ADR-041 F3a — enqueue helper'ları orders okur → withTenant context.
@@ -272,6 +275,11 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           }
           if (err.cause === 'check' && err.messageKey === 'ORDER_INVARIANT_VIOLATED') {
             return next(domainError('ORDER_INVARIANT_VIOLATED', 409));
+          }
+          // ADR-017 Amd4 K3 — own mapping; the generic `check` branch would
+          // flatten it to ORDER_INVARIANT_VIOLATED.
+          if (err.cause === 'check' && err.messageKey === 'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY') {
+            return next(domainError('TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY', 409));
           }
           if (err.cause === 'check' && err.messageKey === 'COMP_ITEM_IN_PAYMENT') {
             return next(domainError('COMP_ITEM_IN_PAYMENT', 409));
