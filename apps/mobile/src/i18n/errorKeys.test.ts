@@ -10,7 +10,7 @@ describe('mobile tr.json error keys', () => {
   it('error.TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY exists', () => {
     const dict = tr as { error?: Record<string, string> };
     expect(dict.error?.['TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY']).toBe(
-      'Paket siparişin ödemesi teslimde alınır. Siparişi teslim edildi olarak işaretleyin.',
+      'Paket siparişte ödeme teslimde alınır. Siparişi "Teslim Edildi" olarak işaretleyin.',
     );
   });
 });

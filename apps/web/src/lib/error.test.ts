@@ -39,7 +39,7 @@ describe('getErrorMessage — details interpolation (ADR-055 K7)', () => {
       apiError({ error: { code: 'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY' } }),
     );
     expect(msg).toBe(
-      'Paket siparişin ödemesi teslimde alınır. Siparişi teslim edildi olarak işaretleyin.',
+      'Paket siparişte ödeme teslimde alınır. Siparişi "Teslim Edildi" olarak işaretleyin.',
     );
   });
 

@@ -433,6 +433,6 @@
     "ok": "Tamam"
   },
   "error": {
-    "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişin ödemesi teslimde alınır. Siparişi teslim edildi olarak işaretleyin."
+    "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin."
   }
 }

@@ -869,7 +869,12 @@ export default function OrderScreenPage() {
               return;
             }
           }
-          toast.success(t('order.adisyon.saveSuccess'), confirmToastOpts);
+          toast.success(
+            leftover > 0
+              ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
+              : t('order.adisyon.saveSuccess'),
+            confirmToastOpts,
+          );
           void queryClient.invalidateQueries({ queryKey: ['tables'] });
           // Amd7 K4 — lines added during the attempt wait for the next Save.
           if (leftover > 0) return;
@@ -956,7 +961,12 @@ export default function OrderScreenPage() {
         }
       }
 
-      toast.success(t('order.adisyon.saveSuccess'), confirmToastOpts);
+      toast.success(
+        leftover > 0
+          ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
+          : t('order.adisyon.saveSuccess'),
+        confirmToastOpts,
+      );
       // Masa listesi taze (status='occupied' + tutar güncellemesi için).
       void queryClient.invalidateQueries({ queryKey: ['tables'] });
       // Amd7 K4 — lines added during the attempt wait for the next Save.
@@ -984,7 +994,12 @@ export default function OrderScreenPage() {
         ...(pendingNote !== null ? { note: pendingNote } : {}),
       });
       const leftover = settleSaveAttempt(attempt);
-      toast.success(t('takeaway.success.created'), confirmToastOpts);
+      toast.success(
+        leftover > 0
+          ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
+          : t('takeaway.success.created'),
+        confirmToastOpts,
+      );
       setPaymentMethodOpen(false);
       if (leftover > 0) {
         // Lines added meanwhile go to THIS order on the next Save (addItems).
