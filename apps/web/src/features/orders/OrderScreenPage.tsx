@@ -36,7 +36,11 @@ import { usePrintBill, useSplitState } from '../payment/api';
 import { MoveTableModal } from '../tables/components/MoveTableModal';
 import { MergeTableModal } from '../tables/components/MergeTableModal';
 import { useOrderCart, type CartItem } from './useOrderCart';
-import { useStagedItemEdits, mergeStagedItem } from './useStagedItemEdits';
+import {
+  useStagedItemEdits,
+  mergeStagedItem,
+  previewPersistedTotalCents,
+} from './useStagedItemEdits';
 import {
   useAddOrderItems,
   useAssignCustomer,
@@ -975,7 +979,7 @@ export default function OrderScreenPage() {
   // davranış). Bekleyen varken toplam merged satırlardan ön-gösterilir —
   // saf domain fonksiyonuyla (mergeStagedItem → calculateItemSubtotal).
   const persistedPreviewCents = stagedEdits.isDirty
-    ? mergedPersistedItems.reduce((acc, it) => acc + it.total_cents, 0)
+    ? previewPersistedTotalCents(mergedPersistedItems)
     : persistedSubtotalCents;
   const subtotalCents = cart.subtotalCents + persistedPreviewCents;
   const totalCents = subtotalCents;
