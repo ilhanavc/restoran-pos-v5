@@ -8,6 +8,11 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Güvenlik — geri alınamayan komutlar için Claude Code yasak kuralları (2026-12-19)
+
+- `.claude/settings.json` `deny`: kaydedilmemiş işi silen git komutları (`--hard`, `checkout -- / .`, `restore`, `clean`, `stash drop/clear`), zorla push (`--force`, `-f`), `node-pg-migrate down` ve v3 klasörüne (`D:\dev\restoran-pos-v3`) yazma/düzenleme. CLAUDE.md'deki "ASLA" kuralları artık yalnız yazılı değil, araç düzeyinde engelli.
+- Sınır: Bash kuralı komutun yalnız metnine bakar; `sh -c '…'` gibi dolaylı biçimler eşleşmez.
+
 ### Düzeltildi — tek anahtar tek kalem yazımı ve paket ödemesi yalnız teslimde (ADR-013 Amd 7 / ADR-017 Amd 4, denetim N-03 + N-10, 2026-12-18)
 
 Migration yok. **N-03:** bir idempotency anahtarı, hangi uca gelirse gelsin, kalemleri en fazla bir kez yazar. Anahtarlı yeni sipariş (`createTx` masa, `createTakeawayOrder` paket) aynı transaction'da `order_item_batches` işaretçisi yazar → "oluştur → yanıt kayboldu → aynı anahtarla kalem ekle" tekrarı mevcut çakışma yoluna düşer (`200 replayed`, ikinci mutfak fişi yok); `createTx` anahtarı `order_item_batches`'te de arar (ters yön: önce kalem ekleme yazılmış, adisyon kapanmış → yeni sipariş açılmaz, replay). `addItemsTx` değişmedi. Web paket oluşturma artık deneme-sabit `idempotencyKey` gönderir. Web (masa + paket) ve mobil `OrderScreen`: deneme anahtarı ile gönderdiği satırlar birlikte sabitlenir; başarı/replay'de sepet toptan temizlenmez, yalnız o satırlar düşer — hata ile yeniden deneme arasında eklenen satır sepette kalır, ekran kapanmaz ve sonraki Kaydet'te yeni anahtarla gider (paket oluşturmada oluşan siparişe eklenir). Kesin 4xx retinde deneme bırakılır. **N-10:** paket sipariş genel ödeme yollarından ödenemez: `POST /payments` (her operasyon, sipariş durumundan bağımsız) ve `PATCH /orders/:id status=paid` → `409 TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY` (iki route'ta özel eşleme); tek tahsilat noktası "Teslim edildi" geçişidir. Web paket düzenleme ekranında Ödeme / Hızlı Öde yerine "Ödeme teslimde alınır." bilgi satırı; masa siparişi değişmedi. Web + mobil `tr.json`'a `error.TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY`. Paket ödemesini API'den alan eski testler canlıda kalmış olası eski satırlar için DB fixture'a çevrildi.
