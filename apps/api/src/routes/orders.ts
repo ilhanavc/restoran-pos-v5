@@ -792,74 +792,34 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
 
         // 6.1 KDS hook (ADR-020 K2 + K12): kitchen_print=true kategori
         // altındaki item'ları status='sent' set + kitchen.orderSent emit.
-        // Transaction commit sonrası ayrı UPDATE — atomicity zayıf ama
-        // defansif (eventual consistency; fail durumunda PATCH ile recovery).
-        // ADR-041 F3b — order_items RLS'li → withTenant context.
-        const kitchenItems = await withTenant(deps.db, tenantId, (trx) =>
-          trx
-            .selectFrom('order_items')
-            .innerJoin('products', (join) =>
-              join
-                .onRef('products.id', '=', 'order_items.product_id')
-                .onRef('products.tenant_id', '=', 'order_items.tenant_id'),
-            )
-            .innerJoin('categories', (join) =>
-              join
-                .onRef('categories.id', '=', 'products.category_id')
-                .onRef('categories.tenant_id', '=', 'products.tenant_id'),
-            )
-            .select([
-              'order_items.id as id',
-              'order_items.product_name as product_name',
-              'order_items.quantity as quantity',
-            ])
-            .where('order_items.order_id', '=', orderId)
-            .where('order_items.tenant_id', '=', tenantId)
-            .where('categories.kitchen_print', '=', true)
-            .execute(),
-        );
+        // Denetim N-14: kalem talebi (`new`→`sent`, tek atomik UPDATE) ve
+        // mutfak fişi (ADR-004 Phase 3 PR-4b print_jobs INSERT) AYNI işlemde —
+        // eşzamanlı bir istek aynı kalemi ikinci fişe sokamaz; fiş yazılamazsa
+        // kalem `new` kalır. createTakeawayOrder void döner → order_no için
+        // kısa SELECT aynı işlemde.
+        // ADR-041 F3a/F3b — orders + order_items RLS'li → withTenant context.
+        const kitchenItems = await withTenant(deps.db, tenantId, async (trx) => {
+          const claimed = await repo.claimNewKitchenItemsTx(trx, tenantId, orderId);
+          if (claimed.length === 0) return claimed;
+          const orderRow = await trx
+            .selectFrom('orders')
+            .select(['order_no'])
+            .where('id', '=', orderId)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirstOrThrow();
+          await enqueueKitchenJob(trx, {
+            orderId,
+            tenantId,
+            orderNo: orderRow.order_no,
+            tableCodeSnapshot: null, // takeaway → "PAKET" render
+            areaNameSnapshot: null, // takeaway → bölge yok
+            waiterUserId: actorUserId,
+            itemIds: claimed.map((k) => k.id),
+          });
+          return claimed;
+        });
 
         if (kitchenItems.length > 0) {
-          // ADR-041 F3b — order_items RLS'li → withTenant context.
-          await withTenant(deps.db, tenantId, (trx) =>
-            trx
-              .updateTable('order_items')
-              .set({ status: 'sent' })
-              .where(
-                'id',
-                'in',
-                kitchenItems.map((k) => k.id),
-              )
-              .where('tenant_id', '=', tenantId)
-              .execute(),
-          );
-
-          // ADR-004 Phase 3 PR-4b — print_jobs INSERT (kitchen receipt).
-          // Sent UPDATE sonrası queue'ya bırakırız; emit ile aynı eventual
-          // consistency penceresi. createTakeawayOrder void döner → order_no
-          // için kısa SELECT.
-          // ADR-041 F3a — orders RLS'li → withTenant context.
-          const orderRow = await withTenant(deps.db, tenantId, (trx) =>
-            trx
-              .selectFrom('orders')
-              .select(['order_no'])
-              .where('id', '=', orderId)
-              .where('tenant_id', '=', tenantId)
-              .executeTakeFirstOrThrow(),
-          );
-          // ADR-041 F3a — enqueueKitchenJob orders okur → withTenant context.
-          await withTenant(deps.db, tenantId, (trx) =>
-            enqueueKitchenJob(trx, {
-              orderId,
-              tenantId,
-              orderNo: orderRow.order_no,
-              tableCodeSnapshot: null, // takeaway → "PAKET" render
-              areaNameSnapshot: null, // takeaway → bölge yok
-              waiterUserId: actorUserId,
-              itemIds: kitchenItems.map((k) => k.id),
-            }),
-          );
-
           emitKitchen(tenantId, 'kitchen.orderSent', {
             orderId,
             orderType: 'takeaway',
@@ -1253,32 +1213,23 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           return next(domainError('ORDER_NOT_FOUND', 404));
         }
 
-        // ADR-004 Amd6 A5 — canlı kalemler cancel'dan ÖNCE toplanır (dine-in
-        // PATCH yolundaki desenin aynısı; gerekçe orada).
-        // ADR-041 F3b — order_items RLS'li → withTenant context.
-        const liveItemIds = (
-          await withTenant(deps.db, tenantId, (trx) =>
-            trx
-              .selectFrom('order_items')
-              .select(['id'])
-              .where('order_id', '=', orderId)
-              .where('tenant_id', '=', tenantId)
-              .where('status', '!=', 'cancelled')
-              .execute(),
-          )
-        ).map((r) => r.id);
-
+        // ADR-004 Amd6 A5 — iptal fişi, iptal ANINDA canlı olan kalemleri
+        // listeler. Denetim N-14: liste iptali yapan UPDATE'in kilit altındaki
+        // RETURNING'inden gelir (kilitsiz ön-SELECT araya giren kalemi
+        // kaçırıyordu).
         // ADR-041 F3a — orders RLS'li → withTenant context.
-        await withTenant(deps.db, tenantId, async (trx) => {
+        const liveItemIds = await withTenant(deps.db, tenantId, async (trx) => {
           // K9 — tür dallanması. Bu YÖNLENDİRMEdir, yetkilendirme değil:
           // her iki dal da aynı rol kümesine açıktır, koruma para kapısındadır.
+          let cancelledItemIds: string[];
           if (before.order.order_type === 'dine_in') {
-            await repo.cancelOrderTx(trx, tenantId, orderId);
+            ({ cancelledItemIds } = await repo.cancelOrderTx(trx, tenantId, orderId));
           } else {
             const r = await repo.cancelTakeawayOrder(trx, tenantId, orderId);
             if (r.rowCount === 0) {
               throw domainError('INVALID_STATE', 409);
             }
+            cancelledItemIds = r.cancelledItemIds;
           }
           await writeAudit(trx, {
             tenantId,
@@ -1293,6 +1244,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             // (serbest metin YOK → PII riski yok; auto yolunda null).
             rawPayload: { order_id: orderId, auto: false, reason },
           });
+          return cancelledItemIds;
         });
 
         // ADR-004 Amd6 A5/A7 — ADİSYON İPTAL fişi (PAKET etiketiyle);
@@ -1506,66 +1458,29 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
 
         // KDS hook (ADR-020 K2 + K12): kitchen_print=true kategori altındaki
         // item'ları status='sent' set + kitchen.orderSent emit. Takeaway POST
-        // (l. 455-507) ile aynı pattern, dine_in dalı için eşleniği. Eventual
-        // consistency: transaction sonrası ayrı UPDATE; fail durumunda PATCH
-        // ile recovery edilir.
-        // ADR-041 F3b — order_items RLS'li → withTenant context.
-        const kitchenItemsDineIn = await withTenant(deps.db, tenantId, (trx) =>
-          trx
-            .selectFrom('order_items')
-            .innerJoin('products', (join) =>
-              join
-                .onRef('products.id', '=', 'order_items.product_id')
-                .onRef('products.tenant_id', '=', 'order_items.tenant_id'),
-            )
-            .innerJoin('categories', (join) =>
-              join
-                .onRef('categories.id', '=', 'products.category_id')
-                .onRef('categories.tenant_id', '=', 'products.tenant_id'),
-            )
-            .select([
-              'order_items.id as id',
-              'order_items.product_name as product_name',
-              'order_items.quantity as quantity',
-            ])
-            .where('order_items.order_id', '=', order.id)
-            .where('order_items.tenant_id', '=', tenantId)
-            .where('categories.kitchen_print', '=', true)
-            .execute(),
-        );
+        // (l. 455-507) ile aynı pattern, dine_in dalı için eşleniği.
+        // Denetim N-14: kalem talebi (tek atomik UPDATE) + mutfak fişi
+        // (ADR-004 Phase 3 PR-4b) AYNI işlemde; açılıştan hemen sonra aynı
+        // masaya gelen bir ekleme aynı kalemi ikinci fişe sokamaz. `order`
+        // (OrderRow) `repo.create()` dönüşünden gelir; order_no +
+        // table_code_snapshot + waiter_user_id mevcut.
+        // ADR-041 F3a/F3b — orders + order_items RLS'li → withTenant context.
+        const kitchenItemsDineIn = await withTenant(deps.db, tenantId, async (trx) => {
+          const claimed = await repo.claimNewKitchenItemsTx(trx, tenantId, order.id);
+          if (claimed.length === 0) return claimed;
+          await enqueueKitchenJob(trx, {
+            orderId: order.id,
+            tenantId,
+            orderNo: order.order_no,
+            tableCodeSnapshot: order.table_code_snapshot,
+            areaNameSnapshot: order.area_name_snapshot,
+            waiterUserId: order.waiter_user_id,
+            itemIds: claimed.map((k) => k.id),
+          });
+          return claimed;
+        });
 
         if (kitchenItemsDineIn.length > 0) {
-          // ADR-041 F3b — order_items RLS'li → withTenant context.
-          await withTenant(deps.db, tenantId, (trx) =>
-            trx
-              .updateTable('order_items')
-              .set({ status: 'sent' })
-              .where(
-                'id',
-                'in',
-                kitchenItemsDineIn.map((k) => k.id),
-              )
-              .where('tenant_id', '=', tenantId)
-              .execute(),
-          );
-
-          // ADR-004 Phase 3 PR-4b — print_jobs INSERT (kitchen receipt).
-          // Sent UPDATE sonrası queue'ya bırakırız; emit ile aynı eventual
-          // consistency penceresi. `order` (OrderRow) `repo.create()` dönüşünden
-          // gelir; order_no + table_code_snapshot + waiter_user_id mevcut.
-          // ADR-041 F3a — enqueueKitchenJob orders okur → withTenant context.
-          await withTenant(deps.db, tenantId, (trx) =>
-            enqueueKitchenJob(trx, {
-              orderId: order.id,
-              tenantId,
-              orderNo: order.order_no,
-              tableCodeSnapshot: order.table_code_snapshot,
-              areaNameSnapshot: order.area_name_snapshot,
-              waiterUserId: order.waiter_user_id,
-              itemIds: kitchenItemsDineIn.map((k) => k.id),
-            }),
-          );
-
           emitKitchen(tenantId, 'kitchen.orderSent', {
             orderId: order.id,
             orderType: req.body.orderType,
@@ -1715,63 +1630,29 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // siparişe eklenen kitchen_print item'ları da mutfağa düşmeli. POST
         // /orders dine_in hook'unun (l.~922) add-items eşleniği — FARKI: yalnız
         // YENİ kalemler (status='new'); önceki Kaydet'te eklenenler zaten 'sent'.
-        // ADR-041 F3b — order_items RLS'li → withTenant context.
-        const newKitchenItems = await withTenant(deps.db, tenantId, (trx) =>
-          trx
-            .selectFrom('order_items')
-            .innerJoin('products', (join) =>
-              join
-                .onRef('products.id', '=', 'order_items.product_id')
-                .onRef('products.tenant_id', '=', 'order_items.tenant_id'),
-            )
-            .innerJoin('categories', (join) =>
-              join
-                .onRef('categories.id', '=', 'products.category_id')
-                .onRef('categories.tenant_id', '=', 'products.tenant_id'),
-            )
-            .select([
-              'order_items.id as id',
-              'order_items.product_name as product_name',
-              'order_items.quantity as quantity',
-            ])
-            .where('order_items.order_id', '=', orderId)
-            .where('order_items.tenant_id', '=', tenantId)
-            .where('order_items.status', '=', 'new')
-            .where('categories.kitchen_print', '=', true)
-            .execute(),
-        );
+        // Denetim N-14: seçim + `sent` tek atomik UPDATE (claim) ve fiş AYNI
+        // işlemde — aynı masaya eşzamanlı iki Kaydet aynı kalemi iki kez
+        // basamaz; araya giren iptal `cancelled` kalemi `sent`'e çeviremez.
+        // ADR-041 F3a/F3b — orders + order_items RLS'li → withTenant context.
+        const newKitchenItems = await withTenant(deps.db, tenantId, async (trx) => {
+          const claimed = await repo.claimNewKitchenItemsTx(trx, tenantId, orderId);
+          if (claimed.length === 0) return claimed;
+          await enqueueKitchenJob(trx, {
+            orderId: result.order.id,
+            tenantId,
+            orderNo: result.order.order_no,
+            tableCodeSnapshot: result.order.table_code_snapshot,
+            areaNameSnapshot: result.order.area_name_snapshot,
+            // Ürün sahibi kararı: ilave fişinde EKLEYEN garson görünür, masayı
+            // açan DEĞİL (kasa fişi hâlâ `order.waiter_user_id` — açan garson).
+            waiterUserId: actorUserId,
+            // S103 bug: bu liste geçilmezse önceki kalemler de yeniden basılır.
+            itemIds: claimed.map((k) => k.id),
+          });
+          return claimed;
+        });
 
         if (newKitchenItems.length > 0) {
-          // ADR-041 F3b — order_items RLS'li → withTenant context.
-          await withTenant(deps.db, tenantId, (trx) =>
-            trx
-              .updateTable('order_items')
-              .set({ status: 'sent' })
-              .where(
-                'id',
-                'in',
-                newKitchenItems.map((k) => k.id),
-              )
-              .where('tenant_id', '=', tenantId)
-              .execute(),
-          );
-
-          // ADR-041 F3a — enqueueKitchenJob orders okur → withTenant context.
-          await withTenant(deps.db, tenantId, (trx) =>
-            enqueueKitchenJob(trx, {
-              orderId: result.order.id,
-              tenantId,
-              orderNo: result.order.order_no,
-              tableCodeSnapshot: result.order.table_code_snapshot,
-              areaNameSnapshot: result.order.area_name_snapshot,
-              // Ürün sahibi kararı: ilave fişinde EKLEYEN garson görünür, masayı
-              // açan DEĞİL (kasa fişi hâlâ `order.waiter_user_id` — açan garson).
-              waiterUserId: actorUserId,
-              // S103 bug: bu liste geçilmezse önceki kalemler de yeniden basılır.
-              itemIds: newKitchenItems.map((k) => k.id),
-            }),
-          );
-
           emitKitchen(tenantId, 'kitchen.orderSent', {
             orderId: result.order.id,
             orderType: result.order.order_type,
@@ -1914,20 +1795,11 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         } else {
           // ADR-004 Amd6 A5 — ADİSYON İPTAL fişi, iptal ANINDA canlı olan
           // kalemleri listeler; önceden tek tek iptal edilenler kendi İPTAL
-          // fişini gördü (tekrar listelenmez). Liste cancel'dan ÖNCE toplanır
-          // (cancelOrder tüm kalemleri soft-cancel eder — sonrası ayırt edemez).
-          // ADR-041 F3b — order_items RLS'li → withTenant context.
-          const liveItemIds = (
-            await withTenant(deps.db, tenantId, (trx) =>
-              trx
-                .selectFrom('order_items')
-                .select(['id'])
-                .where('order_id', '=', orderId)
-                .where('tenant_id', '=', tenantId)
-                .where('status', '!=', 'cancelled')
-                .execute(),
-            )
-          ).map((r) => r.id);
+          // fişini gördü (tekrar listelenmez). Denetim N-14: liste, kalemleri
+          // kilit altında iptal eden UPDATE'in RETURNING'inden gelir
+          // (`cancelledItemIds`); kilitsiz ön-SELECT araya giren kalemi
+          // kaçırıyordu.
+          let liveItemIds: string[] = [];
 
           // ADR-024 Amendment 1 K1 — explicit dine-in iptali de order.cancelled
           // audit'ini YAZAR (auto-iptal A yolu ADR-014 Amd1'den beri yazıyordu;
@@ -1950,6 +1822,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                 auto: false,
               },
             });
+            liveItemIds = r.cancelledItemIds;
             return r;
           });
 

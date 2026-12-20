@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — aynı masaya eşzamanlı kayıtta çift mutfak fişi; iptal fişinde eksik kalem (denetim N-14, 2026-12-20)
+
+Migration yok. Mutfağa gidecek kalemler artık tek atomik adımda seçilip "gönderildi" yapılıyor (`claimNewKitchenItemsTx`: `UPDATE … WHERE status='new' … RETURNING`) ve mutfak fişi aynı işlemde kuyruğa yazılıyor (açılış: masa + paket; kalem ekleme). Önceden seçim ve işaretleme ayrı işlemlerdeydi; iki cihazdan neredeyse aynı anda kayıtta aynı kalem iki fişe giriyordu (yerelde 20 turda tekrarlanabilir şekilde üretildi), araya giren bir iptal `cancelled` kalemi `sent`'e geri çevirebiliyordu. ADİSYON İPTAL fişinin kalem listesi artık iptali yapan kilitli `UPDATE`'in `RETURNING`'inden geliyor (`cancelOrderTx` / `cancelTakeawayOrder` → `cancelledItemIds`); kilitsiz ön-okuma araya giren kalemi kaçırıyordu. Davranış ADR-004 Amd6 A5 ve ADR-020 K2 ile aynı.
+
 ### CI — yazılı dört kural artık otomatik denetleniyor (2026-12-20)
 
 - **`console.log` yasağı (ESLint `no-console`):** `code-style.md` "ESLint ile engellenir" diyordu ama kural yoktu. `warn`/`error` serbest; istisnalar gerekçeli: print-agent (pino yok, hizmet stdout'u günlük), `packages/db` CLI betikleri, testler.
