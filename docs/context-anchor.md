@@ -11,43 +11,44 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-18 · Session 161 KAPANIŞI (8–18 Ara: yasal metin teslimi, Codex bağımsız denetimi, 5 düzeltme canlıda + OTA) · Session 160 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-20 · Session 162 KAPANIŞI (Claude Code çalışma kuralları otomatiğe bağlandı, denetim N-14 + N-15 canlıda) · Session 161 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Session 161 KAPANDI.** Canlı `20261218T070850Z-ddfec52` (18 Ara 10:08 TR, `--servis-icinde`, ürün sahibi kararı, migration yok, DB head `080`); smoke 8 sn, hata 0, 3 ajan bağlı. Mobil OTA `production` grup `29882cba` (18 Ara; #915 + #917 + bekleyen ADR-053 PR-5b); kanal→branch bağlı; **cihazda "güncelleme <id>" satırı henüz görülmedi**.
-- **Codex bağımsız denetimi (ürün sahibi talebi):** Codex masaüstü uygulaması salt-okunur profil `denetim` + Windows sandbox `mxc` + temiz kopya `D:\restoran-pos-v5-denetim` (504097b) ile 16 rapor üretti → `D:\restoran-pos-denetim-raporlari\` (**depo DIŞI — depo PUBLIC, bulgular düzeltilmeden depoya girmez**). Nihai: 245 bulgu (80 Y / 144 O / 21 D). Claude 80 Yüksek'i doğruladı → `claude-degerlendirme/OZET-yuksek-oncelik.md` (36 doğrulandı, 34 kısmen, 7 bilinçli, 1 yanlış alarm N-18; gerçekten Yüksek 5).
-- **Düzeltilip canlıya alınanlar:** #913 adisyon ön-gösterim toplamı (₺890) · #914 N-35 ürün kategorisi + N-31 aramada tümünü seç · #915 N-38 mobil tekrar dene · #916 N-58 CI `pos_test` (saklama alarmı 17 testi artık koşuyor) + N-63 kurulum README · #917 N-03 tek anahtar tek kalem (ADR-013 Amd 7) + N-10 paket ödemesi yalnız teslimde (ADR-017 Amd 4, 409 `TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY`).
-- **Yasal metinler (8 Ara):** terms/privacy taslakları + 5 rapor ürün sahibine teslim (yayımlanmadı). `feat/adr-057-owner-approved-publish` dalı push'lu, **PR açılmadı** (`legal-publish --owner-approved-without-lawyer`, ADR-057 Amd 2026-12-08).
+- **Session 162 KAPANDI.** Canlı `20261220T145601Z-0ae6ddf` (20 Ara 17:56 TR, `--servis-icinde`, ürün sahibi kararı, migration yok, DB head `080`); smoke 12 sn, hata 0, 3 ajan bağlı, M6 OK.
+- **#919** `.claude/settings.json` deny: `git … --hard`, `git checkout -- / .`, `git restore`, `git clean`, `git stash drop/clear`, `git push --force/-f`, migration-down komutu, v3 klasörüne Edit/Write. Not: Bash kuralı komut METNİNE bakar → bu kelimeleri içeren commit mesajı da reddedilir. Yerel `settings.local.json`'dan `git push/checkout/reset *` allow'ları silindi (depo dışı; yedek scratchpad'de).
+- **#920** CI artık denetliyor: ESLint `no-console` (warn/error serbest; print-agent, seed, CLI, testler hariç) · TODO/FIXME guard (`TODO(#N)` serbest) · `apps/mobile/ios|android` yasak · PR başlığı Conventional Commits (`ops` dahil).
+- **#921 N-14** (20 Ara 10:50 TR canlı): mutfağa gidecek kalemler tek atomik `UPDATE … WHERE status='new' … RETURNING` ile seçilip işaretleniyor, fiş aynı işlemde kuyruğa (`claimNewKitchenItemsTx`); ADİSYON İPTAL fişi listesi kilitli UPDATE'in RETURNING'inden. Gerçek siparişte mutfak fişi çıktı (ürün sahibi teyidi).
+- **#922 N-15**: teslimattaki paket son ürün silinerek ya da `PATCH /orders/:id` ile iptal edilemiyor — aşama kapısı `cancelOrderTx`'te, 409 `TAKEAWAY_CANCEL_NOT_PREPARING`, web metni "Teslimatta olan paket iptal edilemez; son ürün de silinemez."
 
 ### Aktif dal / PR
-- `docs/anchor-s161-close` — bu güncelleme (yalnız belge).
+- `docs/anchor-s162-close` — bu güncelleme (yalnız belge).
 - `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
 
 ### Son test / CI
-- `main` = `ddfec52` (#917) — tüm kontroller yeşil. Yerelde tam API suite hâlâ asılı kalıyor → değişen dosyalar + bekçiler `pos_test`'te tek tek.
+- `main` = `0ae6ddf` (#922) — tüm kontroller yeşil. Codex PR incelemesi **kullanım limiti** dolduğu için #922'de çalışmadı. Yerelde tam API suite asılı kalıyor → değişen dosyalar + bekçiler `pos_test`'te tek tek.
 
 ### Onaylanan kararlar
-- 2026-12-15 · Paket ödemesi **yalnız teslimde** (ADR-017 Amd 4); ADR-013 Amd 7 Accepted ("Onaylıyorum").
-- 2026-12-18 · **58 eski "teslimden önce ödendi" paket satırına DOKUNULMAZ** (2026-08-08…12-10; memory `project_takeaway_paid_before_delivery_rows`).
-- 2026-12-18 · Yayın servis saatinde ("şimdi al").
+- 2026-12-20 · N-14 ve N-15 servis saatinde yayın ("şimdi al").
+- 2026-12-20 · Yoldaki paket iptal edilemez kuralı (ADR-017) tüm yollarda; aşama geri alınamadığı için **kapıda geri çevrilen paketi iptal etmenin yolu yok** — bilinen boşluk, ayrı ürün kararı.
 
 ### Bekleyen (sırayla)
-1. **OTA cihaz teyidi:** bir garson telefonunda Ayarlar altı "Sürüm 1.0.0 · güncelleme …" satırı.
-2. **Denetim kalanı:** N-10/N-03 dışındaki orta boy Yüksek'ler (N-14 iptal kalemi `sent`'e dönmesi, N-15 paket iptal kuralı, N-54 gece yarısı ödeme geri alma, N-60 yayın betiği hata yutma, N-65 yedek tatbikatı + ikinci kopya [USER]) · 144 Orta + 21 Düşük değerlendirilmedi · security notu: teslim ödemesinin idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok).
-3. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar (raporlar teslim) → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
+1. **OTA cihaz teyidi:** bir garson telefonunda Ayarlar altı "Sürüm 1.0.0 · güncelleme …" satırı (`29882cba`).
+2. **Denetim kalanı:** N-54 gece yarısı ödeme geri alma · N-60 yayın betiği hata yutma · N-65 yedek tatbikatı + ikinci kopya [USER] · 144 Orta + 21 Düşük değerlendirilmedi · teslim ödemesi idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok). Raporlar `D:\restoran-pos-denetim-raporlari\` (depo DIŞI).
+3. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
 4. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · **osv 225 açık** triyajı.
-5. **Mobil dev-loop:** iPhone Expo Go SDK 58'e geçti, proje SDK 54 → iPhone'da deneme kapalı (Android Expo Go SDK 54 çalışıyor). SDK yükseltmesi ayrı karar. `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87).
+5. **Mobil dev-loop:** iPhone Expo Go SDK 58, proje SDK 54 → iPhone'da deneme kapalı. `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87).
+6. Küçük: prod `agents`'ta 17 Eki'den hiç bağlanmamış `bootstrap-…` satırı (zararsız) · `settings.local.json`'da ~1330 eski izin (146 psql, 158 ssh) temizlenebilir.
 
 ### Açık riskler
-- **Hetzner kart çekimi her ay düşüyor** (Ağu, Eki, Kas, Ara) → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
+- **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
 - Canlıda Claude komutları hâlâ **root** (ADR-060 bekliyor) · `~/.ssh` anahtarı parolasız.
-- Codex `config.toml` `denetim` profili **genel** (`default_permissions`) ve `D:\` üst klasörlerini tek tek yasaklıyor → D:'ye eklenen yeni klasör otomatik yasaklı değil; rapor klasörü Codex'e **okumaya açık** bırakıldı.
+- Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod main` ile geçiyor; düz `git push prod main` Permission denied.
 
 ### TEK sonraki adım
-- Bir garson telefonunda OTA'nın indiğini gör (Ayarlar altı satır), sonra denetim kalanından N-14/N-15'e geç.
+- Bir garson telefonunda OTA'nın indiğini gör, sonra denetim kalanından N-60'a (yayın betiği) geç.
 
 ### [USER] işleri
-- Avukat + mali müşavir görüşmesi (yasal metinler) · Hetzner faturası her ay elle · OTA cihaz teyidi · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
+- Avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle · OTA cihaz teyidi · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
 
 ## 3. Senin rolün (Claude.ai)
 

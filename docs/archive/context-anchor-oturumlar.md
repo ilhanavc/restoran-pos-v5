@@ -2,6 +2,47 @@
 
 > ADR-059 (2026-12-05) gereği `docs/context-anchor.md` dosyasından **olduğu gibi** taşındı. En yeni üstte. Yeni oturum kapanışlarında anchor §2 "Şimdi" bloğunun önceki hâli bu başlığın altına, en üste eklenir.
 
+## Anchor §2 "Şimdi" — 2026-12-18 hâli (S161 kapanış)
+
+> **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
+> **Son güncelleme:** 2026-12-18 · Session 161 KAPANIŞI (8–18 Ara: yasal metin teslimi, Codex bağımsız denetimi, 5 düzeltme canlıda + OTA) · Session 160 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+
+### Aktif görev ve kapsam
+- **Session 161 KAPANDI.** Canlı `20261218T070850Z-ddfec52` (18 Ara 10:08 TR, `--servis-icinde`, ürün sahibi kararı, migration yok, DB head `080`); smoke 8 sn, hata 0, 3 ajan bağlı. Mobil OTA `production` grup `29882cba` (18 Ara; #915 + #917 + bekleyen ADR-053 PR-5b); kanal→branch bağlı; **cihazda "güncelleme <id>" satırı henüz görülmedi**.
+- **Codex bağımsız denetimi (ürün sahibi talebi):** Codex masaüstü uygulaması salt-okunur profil `denetim` + Windows sandbox `mxc` + temiz kopya `D:\restoran-pos-v5-denetim` (504097b) ile 16 rapor üretti → `D:\restoran-pos-denetim-raporlari\` (**depo DIŞI — depo PUBLIC, bulgular düzeltilmeden depoya girmez**). Nihai: 245 bulgu (80 Y / 144 O / 21 D). Claude 80 Yüksek'i doğruladı → `claude-degerlendirme/OZET-yuksek-oncelik.md` (36 doğrulandı, 34 kısmen, 7 bilinçli, 1 yanlış alarm N-18; gerçekten Yüksek 5).
+- **Düzeltilip canlıya alınanlar:** #913 adisyon ön-gösterim toplamı (₺890) · #914 N-35 ürün kategorisi + N-31 aramada tümünü seç · #915 N-38 mobil tekrar dene · #916 N-58 CI `pos_test` (saklama alarmı 17 testi artık koşuyor) + N-63 kurulum README · #917 N-03 tek anahtar tek kalem (ADR-013 Amd 7) + N-10 paket ödemesi yalnız teslimde (ADR-017 Amd 4, 409 `TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY`).
+- **Yasal metinler (8 Ara):** terms/privacy taslakları + 5 rapor ürün sahibine teslim (yayımlanmadı). `feat/adr-057-owner-approved-publish` dalı push'lu, **PR açılmadı** (`legal-publish --owner-approved-without-lawyer`, ADR-057 Amd 2026-12-08).
+
+### Aktif dal / PR
+- `docs/anchor-s161-close` — bu güncelleme (yalnız belge).
+- `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
+
+### Son test / CI
+- `main` = `ddfec52` (#917) — tüm kontroller yeşil. Yerelde tam API suite hâlâ asılı kalıyor → değişen dosyalar + bekçiler `pos_test`'te tek tek.
+
+### Onaylanan kararlar
+- 2026-12-15 · Paket ödemesi **yalnız teslimde** (ADR-017 Amd 4); ADR-013 Amd 7 Accepted ("Onaylıyorum").
+- 2026-12-18 · **58 eski "teslimden önce ödendi" paket satırına DOKUNULMAZ** (2026-08-08…12-10; memory `project_takeaway_paid_before_delivery_rows`).
+- 2026-12-18 · Yayın servis saatinde ("şimdi al").
+
+### Bekleyen (sırayla)
+1. **OTA cihaz teyidi:** bir garson telefonunda Ayarlar altı "Sürüm 1.0.0 · güncelleme …" satırı.
+2. **Denetim kalanı:** N-10/N-03 dışındaki orta boy Yüksek'ler (N-14 iptal kalemi `sent`'e dönmesi, N-15 paket iptal kuralı, N-54 gece yarısı ödeme geri alma, N-60 yayın betiği hata yutma, N-65 yedek tatbikatı + ikinci kopya [USER]) · 144 Orta + 21 Düşük değerlendirilmedi · security notu: teslim ödemesinin idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok).
+3. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar (raporlar teslim) → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
+4. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · **osv 225 açık** triyajı.
+5. **Mobil dev-loop:** iPhone Expo Go SDK 58'e geçti, proje SDK 54 → iPhone'da deneme kapalı (Android Expo Go SDK 54 çalışıyor). SDK yükseltmesi ayrı karar. `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87).
+
+### Açık riskler
+- **Hetzner kart çekimi her ay düşüyor** (Ağu, Eki, Kas, Ara) → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
+- Canlıda Claude komutları hâlâ **root** (ADR-060 bekliyor) · `~/.ssh` anahtarı parolasız.
+- Codex `config.toml` `denetim` profili **genel** (`default_permissions`) ve `D:\` üst klasörlerini tek tek yasaklıyor → D:'ye eklenen yeni klasör otomatik yasaklı değil; rapor klasörü Codex'e **okumaya açık** bırakıldı.
+
+### TEK sonraki adım
+- Bir garson telefonunda OTA'nın indiğini gör (Ayarlar altı satır), sonra denetim kalanından N-14/N-15'e geç.
+
+### [USER] işleri
+- Avukat + mali müşavir görüşmesi (yasal metinler) · Hetzner faturası her ay elle · OTA cihaz teyidi · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
+
 ## Anchor §2 "Şimdi" — 2026-12-07 hâli (S160 kapanış)
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
