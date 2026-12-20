@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — yola çıkmış paket yan yollardan iptal edilebiliyordu (denetim N-15, 2026-12-20)
+
+Migration yok. ADR-017'ye göre paket yalnız "Hazırlanıyor" aşamasında iptal edilebilir; `POST /orders/:id/cancel` bunu uyguluyordu, ama iki yan yol `cancelOrderTx`'e aşama kontrolü olmadan ulaşıyordu: yoldaki paketin **son ürününü silmek** (ADR-014 Amd1 otomatik iptal) ve `PATCH /orders/:id {status:'cancelled'}`. Sonuçta paket sessizce iptal oluyor, kapıda alınacak para kayda geçmiyordu. Aşama kapısı artık `cancelOrderTx`'in içinde (kilit altında); iki yol da 409 `TAKEAWAY_CANCEL_NOT_PREPARING` döner, kalem ve sipariş olduğu gibi kalır. Kasiyer ekranda Türkçe sebebi görür. Son olmayan ürünü silmek ve "Hazırlanıyor"daki paketin iptali değişmedi.
+
 ### Düzeltildi — aynı masaya eşzamanlı kayıtta çift mutfak fişi; iptal fişinde eksik kalem (denetim N-14, 2026-12-20)
 
 Migration yok. Mutfağa gidecek kalemler artık tek atomik adımda seçilip "gönderildi" yapılıyor (`claimNewKitchenItemsTx`: `UPDATE … WHERE status='new' … RETURNING`) ve mutfak fişi aynı işlemde kuyruğa yazılıyor (açılış: masa + paket; kalem ekleme). Önceden seçim ve işaretleme ayrı işlemlerdeydi; iki cihazdan neredeyse aynı anda kayıtta aynı kalem iki fişe giriyordu (yerelde 20 turda tekrarlanabilir şekilde üretildi), araya giren bir iptal `cancelled` kalemi `sent`'e geri çevirebiliyordu. ADİSYON İPTAL fişinin kalem listesi artık iptali yapan kilitli `UPDATE`'in `RETURNING`'inden geliyor (`cancelOrderTx` / `cancelTakeawayOrder` → `cancelledItemIds`); kilitsiz ön-okuma araya giren kalemi kaçırıyordu. Davranış ADR-004 Amd6 A5 ve ADR-020 K2 ile aynı.

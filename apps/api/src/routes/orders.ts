@@ -1871,6 +1871,13 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           if (err.cause === 'check' && err.messageKey === 'ORDER_CANCEL_NOT_ALLOWED') {
             return next(domainError('ORDER_CANCEL_NOT_ALLOWED', 409));
           }
+          // Audit N-15 — out-for-delivery takeaway (stage gate in cancelOrderTx).
+          if (
+            err.cause === 'check' &&
+            err.messageKey === 'TAKEAWAY_CANCEL_NOT_PREPARING'
+          ) {
+            return next(domainError('TAKEAWAY_CANCEL_NOT_PREPARING', 409));
+          }
           // ADR-027 Amd2 — para kapısı bu (deprecated) iptal dalından da
           // geçebilir. Eşlenmezse generic hataya düşüyordu ve `details`
           // içinde iç sayaç ("activePayments=3") istemciye SIZIYORDU
@@ -2958,6 +2965,15 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             err.messageKey === 'ORDER_TOTAL_BELOW_PAID'
           ) {
             return next(domainError('ORDER_TOTAL_BELOW_PAID', 409));
+          }
+          // Audit N-15 — voiding the last item of an out-for-delivery takeaway
+          // would auto-cancel it; cancelOrderTx refuses (ADR-017). Pass the
+          // code through so the cashier sees the reason, not a generic error.
+          if (
+            err.cause === 'check' &&
+            err.messageKey === 'TAKEAWAY_CANCEL_NOT_PREPARING'
+          ) {
+            return next(domainError('TAKEAWAY_CANCEL_NOT_PREPARING', 409));
           }
           if (err.cause === 'check') {
             return next(domainError('ORDER_INVARIANT_VIOLATED', 409));
