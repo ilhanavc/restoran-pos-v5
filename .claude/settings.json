@@ -40,7 +40,21 @@
       "Write(.env)",
       "Write(.env.*)",
       "Read(**/.env)",
-      "Read(**/.env.*)"
+      "Read(**/.env.*)",
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git restore *)",
+      "Bash(git clean *)",
+      "Bash(git stash drop *)",
+      "Bash(git stash clear*)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(*node-pg-migrate*down*)",
+      "Edit(//d/dev/restoran-pos-v3/**)",
+      "Write(//d/dev/restoran-pos-v3/**)"
     ]
   },
   "hooks": {
