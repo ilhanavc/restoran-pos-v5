@@ -304,6 +304,20 @@ export interface OrdersRepository {
     createdByUserId?: string | null,
   ): Promise<OrderIdempotentWriteResult>;
   /**
+   * Denetim N-14 — mutfağa gidecek kalemleri TEK atomik UPDATE ile "talep eder":
+   * `status='new'` + `kitchen_print=true` kategorideki kalemler `sent` olur ve
+   * dönen liste mutfak fişine girer. Ayrı SELECT + koşulsuz UPDATE yerine
+   * tek adım: eşzamanlı iki istek aynı kalemi alamaz (PostgreSQL satır
+   * kilidinde `status='new'` koşulunu yeniden değerlendirir) ve araya giren bir
+   * iptal `cancelled` kalemi `sent`'e geri çeviremez. Caller-owned tx: mutfak
+   * fişi kuyruğa aynı işlemde yazılsın.
+   */
+  claimNewKitchenItemsTx(
+    trx: Transaction<DB>,
+    tenantId: string,
+    orderId: string,
+  ): Promise<Array<{ id: string; product_name: string; quantity: number }>>;
+  /**
    * Persisted kalem partial update (ADR-013 §6 + §9.2). Atomik transaction:
    *   1. SELECT item + order JOIN (status kontrolü)
    *   2. UPDATE order_items (note/status/is_comped)
@@ -362,12 +376,16 @@ export interface OrdersRepository {
    * `order.cancelled` audit'ini AYNI tx'te koşabilsin diye. Gövde
    * `cancelOrder` ile BİREBİR aynı; public `cancelOrder` bunu sarmalar
    * (ADR-024 K1 payOrder/payOrderTx paterni).
+   *
+   * `cancelledItemIds` (denetim N-14): bu çağrının kilit altında iptal ettiği
+   * kalemler — ADİSYON İPTAL fişi listesi (ADR-004 Amd6 A5 "iptal anında canlı
+   * kalemler"). Kilitsiz bir ön-SELECT araya giren kalemi kaçırıyordu.
    */
   cancelOrderTx(
     trx: Transaction<DB>,
     tenantId: string,
     orderId: string,
-  ): Promise<OrderWithItems>;
+  ): Promise<OrderWithItems & { cancelledItemIds: string[] }>;
 
   /**
    * ADR-014 §10 Karar 10.4 — Mod B "Masayı Kapat" (zaten tamamen ödenmiş
@@ -481,13 +499,14 @@ export interface OrdersRepository {
   /**
    * Takeaway iptali — yalnız `status='open' AND takeaway_stage='preparing'`.
    * Diğer durumlarda rowCount=0 (caller 409 / 404 ayırımını HTTP'da yapar).
-   * order_items hepsi cancelled, total_cents=0.
+   * order_items hepsi cancelled, total_cents=0. `cancelledItemIds`: kilit
+   * altında iptal edilen kalemler (N-14; `cancelOrderTx` ile aynı gerekçe).
    */
   cancelTakeawayOrder(
     tx: Transaction<DB>,
     tenantId: string,
     orderId: string,
-  ): Promise<{ rowCount: 0 | 1 }>;
+  ): Promise<{ rowCount: 0 | 1; cancelledItemIds: string[] }>;
 
   /**
    * Session 53 — PATCH /orders/:id/customer (v3 paritesi).
@@ -1509,13 +1528,15 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
 
       await assertNoActivePayments(trx, tenantId, orderId);
 
-      // Sipariş iptali — order_items hepsi cancelled
-      await trx
+      // Sipariş iptali — order_items hepsi cancelled. RETURNING: iptal fişi
+      // listesi kilit altında, bu UPDATE'ten gelir (N-14).
+      const cancelledRows = await trx
         .updateTable('order_items')
         .set({ status: 'cancelled' })
         .where('order_id', '=', orderId)
         .where('tenant_id', '=', tenantId)
         .where('status', '!=', 'cancelled')
+        .returning('id')
         .execute();
 
       await trx
@@ -1536,7 +1557,38 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .where('tenant_id', '=', tenantId)
         .executeTakeFirstOrThrow();
       const itemRows = await fetchItemsWithAttributes(trx, tenantId, orderId);
-      return { order: refreshed, items: itemRows };
+      return {
+        order: refreshed,
+        items: itemRows,
+        cancelledItemIds: cancelledRows.map((r) => r.id),
+      };
+    },
+
+    async claimNewKitchenItemsTx(trx, tenantId, orderId) {
+      return trx
+        .updateTable('order_items')
+        .set({ status: 'sent' })
+        .where('order_items.tenant_id', '=', tenantId)
+        .where('order_items.order_id', '=', orderId)
+        .where('order_items.status', '=', 'new')
+        .where('order_items.product_id', 'in', (eb) =>
+          eb
+            .selectFrom('products')
+            .innerJoin('categories', (join) =>
+              join
+                .onRef('categories.id', '=', 'products.category_id')
+                .onRef('categories.tenant_id', '=', 'products.tenant_id'),
+            )
+            .select('products.id')
+            .where('products.tenant_id', '=', tenantId)
+            .where('categories.kitchen_print', '=', true),
+        )
+        .returning([
+          'order_items.id as id',
+          'order_items.product_name as product_name',
+          'order_items.quantity as quantity',
+        ])
+        .execute();
     },
 
     // ============================================================
@@ -1919,7 +1971,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         locked.status !== 'open' ||
         locked.takeaway_stage !== 'preparing'
       ) {
-        return { rowCount: 0 };
+        return { rowCount: 0, cancelledItemIds: [] };
       }
 
       // PARA KAPISI — güvenlik incelemesi BLOKER'i. Paket yolunda YOKTU:
@@ -1955,18 +2007,19 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .executeTakeFirst();
 
       if (updated === undefined) {
-        return { rowCount: 0 };
+        return { rowCount: 0, cancelledItemIds: [] };
       }
 
-      await tx
+      const cancelledRows = await tx
         .updateTable('order_items')
         .set({ status: 'cancelled' })
         .where('tenant_id', '=', tenantId)
         .where('order_id', '=', orderId)
         .where('status', '!=', 'cancelled')
+        .returning('id')
         .execute();
 
-      return { rowCount: 1 };
+      return { rowCount: 1, cancelledItemIds: cancelledRows.map((r) => r.id) };
     },
 
     /**
