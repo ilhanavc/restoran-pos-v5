@@ -183,6 +183,9 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PAYMENT_QTY_EXCEEDS_ORDER_ITEM: 'error.payment.qtyExceedsOrderItem',
   // ADR-014 §9 Karar 9.6 — sipariş iptali
   ORDER_CANCEL_NOT_ALLOWED: 'error.order.cancelNotAllowed',
+  // ADR-017 / audit N-15 — out-for-delivery takeaway cannot be cancelled
+  // through any path (last-item void, PATCH /orders/:id).
+  TAKEAWAY_CANCEL_NOT_PREPARING: 'error.order.takeawayCancelNotPreparing',
   // ADR-014 §10 Karar 10.4 — Mod B "Masayı Kapat"
   PAYMENT_INSUFFICIENT_FOR_CLOSE: 'error.payment.insufficientForClose',
   // ADR-014 §12 — /payments *_close overpaid (ödenen > sipariş toplamı).

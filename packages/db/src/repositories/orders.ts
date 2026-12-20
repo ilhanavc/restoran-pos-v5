@@ -1526,6 +1526,22 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         );
       }
 
+      // ADR-017 stage gate (audit N-15): a takeaway may be cancelled only
+      // while preparing. `cancelTakeawayOrder` enforced it, but the side paths
+      // that land here (last-item auto-cancel, `PATCH /orders/:id`) did not —
+      // a package on the road was cancelled silently and the cash due at the
+      // door never got recorded. Gate lives here so every caller is covered.
+      if (
+        order.order_type === 'takeaway' &&
+        order.takeaway_stage !== 'preparing'
+      ) {
+        throw new RepositoryError(
+          'check',
+          'TAKEAWAY_CANCEL_NOT_PREPARING',
+          `takeaway_stage=${order.takeaway_stage ?? 'null'}`,
+        );
+      }
+
       await assertNoActivePayments(trx, tenantId, orderId);
 
       // Sipariş iptali — order_items hepsi cancelled. RETURNING: iptal fişi
