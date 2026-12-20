@@ -8,6 +8,13 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### CI — yazılı dört kural artık otomatik denetleniyor (2026-12-20)
+
+- **`console.log` yasağı (ESLint `no-console`):** `code-style.md` "ESLint ile engellenir" diyordu ama kural yoktu. `warn`/`error` serbest; istisnalar gerekçeli: print-agent (pino yok, hizmet stdout'u günlük), `packages/db` CLI betikleri, testler.
+- **TODO/FIXME guard (CI):** issue'ya bağlanmamış `TODO`/`FIXME` merge'ü durdurur; `TODO(#123)` serbest.
+- **Mobil managed guard (CI):** `apps/mobile/ios` veya `apps/mobile/android` varsa CI kırmızı.
+- **PR başlığı guard (CI):** squash commit'i PR başlığıdır; başlık `type(scope): özet` değilse CI kırmızı (`ops` ve `revert` dahil). Başlık sonradan değişirse CI yeniden çalıştırılmalı.
+
 ### Güvenlik — geri alınamayan komutlar için Claude Code yasak kuralları (2026-12-19)
 
 - `.claude/settings.json` `deny`: kaydedilmemiş işi silen git komutları (`--hard`, `checkout -- / .`, `restore`, `clean`, `stash drop/clear`), zorla push (`--force`, `-f`), `node-pg-migrate down` ve v3 klasörüne (`D:\dev\restoran-pos-v3`) yazma/düzenleme. CLAUDE.md'deki "ASLA" kuralları artık yalnız yazılı değil, araç düzeyinde engelli.
