@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — yayın betiği başarısız geçişi "canlı" diye kaydedebiliyordu (denetim N-60, 2026-12-20)
+
+`pos-release.sh`: `activate_and_smoke` hep `if`/`||` içinde çağrıldığı için Bash `set -e`'yi kapatıyordu. `switch_current`'taki `cp`/`ln`/`mv` hatası akışı durdurmuyor; pm2 eski sürümle kalkıyor, kontroller geçiyor ve yeni sürüm geçmişe "canlı" diye yazılıyordu. Artık her geçiş adımı açıkça hata döndürüyor, bağlantının yeni sürümü gösterdiği doğrulanıyor, geçiş başarısızsa pm2 yeniden başlatılmıyor. Kontrollere **canlı süreç kimliği** eklendi: çalışan API sürecinin `POS_RELEASE_ID`'si (`/proc/<pid>/environ`, `run-api.sh` açılışta `current`'tan türetir) beklenen sürüme eşit olmalı — sağlıklı eski süreç yeni sürüme başarı kazandıramaz; `/api/health` sürüm göstermemeye devam ediyor (ADR-047 K9). Derleme alt kabuğunda `pnpm install` hatası sonraki başarılı adımla örtülüyordu → adımlar `&&` ile zincirlendi. Uçtan uca teste üç senaryo eklendi (geçiş hatası, eski süreç, kurulum hatası). Sunucuya `pos-release self-install` ile girer.
+
 ### Düzeltildi — yola çıkmış paket yan yollardan iptal edilebiliyordu (denetim N-15, 2026-12-20)
 
 Migration yok. ADR-017'ye göre paket yalnız "Hazırlanıyor" aşamasında iptal edilebilir; `POST /orders/:id/cancel` bunu uyguluyordu, ama iki yan yol `cancelOrderTx`'e aşama kontrolü olmadan ulaşıyordu: yoldaki paketin **son ürününü silmek** (ADR-014 Amd1 otomatik iptal) ve `PATCH /orders/:id {status:'cancelled'}`. Sonuçta paket sessizce iptal oluyor, kapıda alınacak para kayda geçmiyordu. Aşama kapısı artık `cancelOrderTx`'in içinde (kilit altında); iki yol da 409 `TAKEAWAY_CANCEL_NOT_PREPARING` döner, kalem ve sipariş olduğu gibi kalır. Kasiyer ekranda Türkçe sebebi görür. Son olmayan ürünü silmek ve "Hazırlanıyor"daki paketin iptali değişmedi.

@@ -25,6 +25,7 @@ POS_SECRETS_FILE="${POS_SECRETS_FILE:-/root/pos-secrets.env}"
 POS_DB_NAME="${POS_DB_NAME:-pos_prod}"
 POS_BASE_URL="${POS_BASE_URL:-https://restoranpos.org}"
 POS_PM2_APP="${POS_PM2_APP:-pos-api}"
+POS_PROC_DIR="${POS_PROC_DIR:-/proc}" # overridable for test-pos-release.sh only
 POS_BACKUP_UNIT="${POS_BACKUP_UNIT:-pg-backup.service}"
 POS_SMOKE_WAIT_SECS="${POS_SMOKE_WAIT_SECS:-60}"
 POS_PGHOST="${POS_PGHOST:-/var/run/postgresql}"   # local socket → peer auth for `postgres` (ADR-049 K4)
@@ -237,12 +238,14 @@ cmd_build() {
     die "pnpm sürümü uyuşmuyor: depo $want istiyor, sunucuda $have çalışıyor. (corepack ile sabitleyin: corepack enable && corepack prepare pnpm@$want --activate)"
   fi
 
+  # Chained with &&: errexit is off inside a subshell tested by `||`, so a failed install would
+  # otherwise be hidden by a later step that succeeds (audit N-60).
   (
-    cd "$tmp"
-    pnpm_cmd install --frozen-lockfile \
-      --filter "@restoran-pos/api..." --filter "@restoran-pos/db..." --filter "@restoran-pos/web..."
-    pnpm_cmd --filter @restoran-pos/shared-types build
-    pnpm_cmd --filter @restoran-pos/web build
+    cd "$tmp" &&
+      pnpm_cmd install --frozen-lockfile \
+        --filter "@restoran-pos/api..." --filter "@restoran-pos/db..." --filter "@restoran-pos/web..." &&
+      pnpm_cmd --filter @restoran-pos/shared-types build &&
+      pnpm_cmd --filter @restoran-pos/web build
   ) || die "Derleme başarısız — yarım sürüm silindi, canlı sistem etkilenmedi."
 
   [[ -f "$tmp/apps/web/dist/index.html" ]] || die "Web derlemesi index.html üretmedi."
@@ -264,16 +267,32 @@ cmd_build() {
 }
 
 # --- activate (switch + restart + smoke) --------------------------------------------------------
+# Every step returns explicitly: callers run this under `if`/`||`, where errexit is OFF (audit N-60).
 switch_current() {
   local id="$1"
   # K4: add this release's hashed web assets to the shared pool; never delete here.
   if [[ -d "$RELEASES/$id/apps/web/dist/assets" ]]; then
-    cp -a --update=none "$RELEASES/$id/apps/web/dist/assets/." "$ASSET_POOL/"
+    cp -a --update=none "$RELEASES/$id/apps/web/dist/assets/." "$ASSET_POOL/" || return 1
   fi
   # K1: atomic switch — rename(2) of a new symlink over the old one.
-  rm -f "$POS_ROOT/current.tmp"
-  ln -s "releases/$id" "$POS_ROOT/current.tmp"
-  mv -T "$POS_ROOT/current.tmp" "$CURRENT"
+  rm -f "$POS_ROOT/current.tmp" || return 1
+  ln -s "releases/$id" "$POS_ROOT/current.tmp" || return 1
+  mv -T "$POS_ROOT/current.tmp" "$CURRENT" || return 1
+  [[ "$(current_id)" == "$id" ]] || return 1
+}
+
+# Release id the RUNNING API process was started with. run-api.sh exports POS_RELEASE_ID from
+# `current` at start, so a process that did not really restart still carries the old id. Read on
+# the server from the process itself — /api/health stays version-free (ADR-047 K9).
+live_release_id() {
+  local pid
+  pid=$(pm2 jlist | node -e '
+    let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+      const p=JSON.parse(s).find(x=>x.name===process.argv[1]);
+      console.log(p && p.pid ? p.pid : "");
+    });' "$POS_PM2_APP") || return 0
+  [[ -n "$pid" && -r "$POS_PROC_DIR/$pid/environ" ]] || return 0
+  tr '\0' '\n' <"$POS_PROC_DIR/$pid/environ" | sed -n 's/^POS_RELEASE_ID=//p' | head -n1
 }
 
 pm2_restart_count() {
@@ -286,7 +305,7 @@ pm2_restart_count() {
 }
 
 smoke() {
-  local fail=0 code body r i
+  local id="$1" fail=0 code body r i live
   # Wait for the API to come up (tsx start ≈ 2.5 s on prod, PR-0).
   for ((i = 0; i < POS_SMOKE_WAIT_SECS; i++)); do
     body=$(curl -s --max-time 5 "$POS_BASE_URL/api/health" || true)
@@ -312,19 +331,26 @@ smoke() {
   sleep 3
   after=$(pm2_restart_count)
   if [[ "$before" == "$after" && "$after" == online* ]]; then ok "pm2: $after (yeniden başlama döngüsü yok)"; else warn "pm2 kararsız: $before → $after"; fail=1; fi
+
+  # N-60: the checks above pass for a healthy OLD process too — prove the new release is running.
+  live=$(live_release_id)
+  if [[ "$live" == "$id" ]]; then ok "Canlı süreç bu sürümde: $id"; else warn "Canlı süreç başka sürümde: ${live:-okunamadı} (beklenen $id)"; fail=1; fi
   return "$fail"
 }
 
 activate_and_smoke() {
   local id="$1" t0 t1
   t0=$(now_ms)
-  switch_current "$id"
+  if ! switch_current "$id"; then
+    warn "Sürüm geçişi başarısız — canlı sürüm değişmedi: $(current_id)"
+    return 1
+  fi
   if ! pm2 restart "$POS_PM2_APP" --time >/dev/null; then
     warn "pm2 restart başarısız."
     return 1
   fi
   info "Canlı sürüm: $id — kontroller yapılıyor…"
-  if smoke; then
+  if smoke "$id"; then
     # Only a release that passed smoke enters history, so "previous" never points at a broken one.
     record_history "$id"
     t1=$(now_ms)
