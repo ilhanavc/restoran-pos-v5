@@ -15,6 +15,7 @@ export POS_SECRETS_FILE="$T/secrets.env"
 export POS_SMOKE_WAIT_SECS=2
 export STUB_DB="$T/db-applied"
 export STUB_PM2="$T/pm2-restarts"
+export POS_PROC_DIR="$T/proc"
 STUBS="$T/stubs"
 PNPM_V="9.15.9"
 mkdir -p "$STUBS" "$POS_ROOT/shared" "$POS_ROOT/bin"
@@ -46,6 +47,7 @@ cat >"$STUBS/pnpm" <<EOF
 case "\$*" in
   -v) echo "$PNPM_V" ;;
   install*)
+    [[ -n "\${STUB_INSTALL_FAIL:-}" ]] && { echo "ERR_PNPM_FETCH network error" >&2; exit 1; }
     mkdir -p node_modules packages/db/node_modules/.bin apps/api/node_modules/.bin
     cat >packages/db/node_modules/.bin/node-pg-migrate <<'MIG'
 #!/usr/bin/env bash
@@ -87,12 +89,27 @@ case "$1" in
   show) if [[ -n "${STUB_BACKUP_FAIL:-}" ]]; then echo exit-code; else echo success; fi ;;
 esac
 EOF
+# Like run-api.sh, a restarted process takes POS_RELEASE_ID from `current` at start (N-60).
+# STUB_PM2_STALE: restart "succeeds" but the old process keeps running (old environ).
 cat >"$STUBS/pm2" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  restart) echo $(( $(cat "$STUB_PM2") + 1 )) >"$STUB_PM2" ;;
-  jlist) printf '[{"name":"pos-api","pm2_env":{"status":"online","restart_time":%s}}]\n' "$(cat "$STUB_PM2")" ;;
+  restart)
+    echo $(( $(cat "$STUB_PM2") + 1 )) >"$STUB_PM2"
+    if [[ -z "${STUB_PM2_STALE:-}" ]]; then
+      mkdir -p "$POS_PROC_DIR/4242"
+      printf 'PATH=/usr/bin\0POS_RELEASE_ID=%s\0' "$(basename "$(readlink "$POS_ROOT/current")")" >"$POS_PROC_DIR/4242/environ"
+    fi ;;
+  jlist) printf '[{"name":"pos-api","pid":4242,"pm2_env":{"status":"online","restart_time":%s}}]\n' "$(cat "$STUB_PM2")" ;;
 esac
+EOF
+# STUB_SWITCH_FAIL=<sha7>: the atomic rename of current.tmp fails when it points at that commit (N-60).
+cat >"$STUBS/mv" <<EOF
+#!/usr/bin/env bash
+if [[ -n "\${STUB_SWITCH_FAIL:-}" && "\$*" == *current.tmp* && "\$(readlink "\$POS_ROOT/current.tmp")" == *"\$STUB_SWITCH_FAIL" ]]; then
+  echo "mv: cannot move: No space left on device" >&2; exit 1
+fi
+exec $(command -v mv) "\$@"
 EOF
 cat >"$STUBS/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -212,6 +229,35 @@ unset STUB_BUILD_FAIL
 check "no new release dir" [ "$(count_files "$POS_ROOT/releases")" = "$before" ]
 check "no half build left" bash -c "! ls -a '$POS_ROOT/releases' | grep -q building"
 check "live unchanged" [ "$(current)" = "$R3" ]
+
+# N-60: a failure in the middle of install must not be hidden by a later step that succeeds.
+echo "== failed install (later step succeeds) leaves nothing behind"
+before=$(count_files "$POS_ROOT/releases")
+export STUB_INSTALL_FAIL=1
+if run build "$C4"; then echo "  FAIL build with failed install should fail"; exit 1; fi
+unset STUB_INSTALL_FAIL
+check "install failure: no new release dir" [ "$(count_files "$POS_ROOT/releases")" = "$before" ]
+check "install failure: live unchanged" [ "$(current)" = "$R3" ]
+
+# N-60: errexit is off inside `if activate_and_smoke`; a failed switch must still stop the deploy,
+# and the new release must never be written to history while the old one is running.
+echo "== failed switch → deploy fails, history untouched"
+sleep 1
+export STUB_SWITCH_FAIL="${C4:0:7}"
+if run deploy "$C4"; then echo "  FAIL deploy with failed switch should fail"; exit 1; fi
+unset STUB_SWITCH_FAIL
+check "switch failure reported" out_has "Sürüm geçişi başarısız"
+check "switch failure: live unchanged" [ "$(current)" = "$R3" ]
+check "switch failure: c4 not in history" bash -c "! grep -q '${C4:0:7}' '$POS_ROOT/shared/history'"
+
+echo "== healthy OLD process after restart → smoke fails on identity"
+sleep 1
+export STUB_PM2_STALE=1
+if run deploy "$C4"; then echo "  FAIL deploy with a stale process should fail"; exit 1; fi
+unset STUB_PM2_STALE
+check "stale process reported" out_has "Canlı süreç başka sürümde"
+check "stale process: auto-rolled back" [ "$(current)" = "$R3" ]
+check "stale process: c4 not in history" bash -c "! grep -q '${C4:0:7}' '$POS_ROOT/shared/history'"
 
 echo "== backup failure stops before migration"
 rm -f "$STUB_DB.backup-taken"
