@@ -154,4 +154,25 @@ export default [
       ],
     },
   },
+
+  // docs/engineering/code-style.md: `console.log` yasak → pino. Belge
+  // "ESLint ile engellenir" diyordu ama kural yoktu. warn/error serbest
+  // (web ErrorBoundary tarayıcı konsoluna yazar). İstisnalar, gerekçeli:
+  //   - apps/print-agent: pino yok; Windows hizmetinin stdout'u günlük kanalı.
+  //   - packages/db CLI betikleri: çıktıları kullanıcıya/CI'a yazılan rapor.
+  //   - testler.
+  {
+    files: ['**/*.ts', '**/*.tsx'],
+    ignores: [
+      'apps/print-agent/**',
+      'packages/db/src/seed.ts',
+      'packages/db/src/apply-down-cli.ts',
+      'packages/db/src/check-*.ts',
+      '**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts',
+      '**/__tests__/**', '**/e2e/**', '**/scripts/**',
+    ],
+    rules: {
+      'no-console': ['error', { allow: ['warn', 'error'] }],
+    },
+  },
 ];

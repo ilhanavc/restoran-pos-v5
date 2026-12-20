@@ -112,6 +112,54 @@ jobs:
           fi
           echo "i18n hardcoded-TR guard: OK"
 
+      - name: TODO/FIXME guard
+        # CLAUDE.md "Asla": "TODO: fix later" bırakıp merge etmek — ya şimdi
+        # çöz ya issue aç. Issue'ya bağlı not serbest: `TODO(#123): ...`.
+        run: |
+          PATTERN='\b(TODO|FIXME)\b'
+          if grep -rnE --include="*.ts" --include="*.tsx" --include="*.js" \
+            --include="*.cjs" --include="*.mjs" --include="*.sql" \
+            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=coverage \
+            --exclude-dir=.turbo "$PATTERN" apps/ packages/ \
+            | grep -vE '\b(TODO|FIXME)\(#[0-9]+\)' \
+            | grep . > /dev/null; then
+            echo "ERROR: issue'ya bağlanmamış TODO/FIXME bulundu — çöz ya da TODO(#issue) yaz"
+            grep -rnE --include="*.ts" --include="*.tsx" --include="*.js" \
+              --include="*.cjs" --include="*.mjs" --include="*.sql" \
+              --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=coverage \
+              --exclude-dir=.turbo "$PATTERN" apps/ packages/ \
+              | grep -vE '\b(TODO|FIXME)\(#[0-9]+\)'
+            exit 1
+          fi
+          echo "TODO/FIXME guard: OK"
+
+      - name: Mobile managed-workflow guard
+        # CLAUDE.md stack kilidi: Expo managed — apps/mobile altında ios/ veya
+        # android/ klasörü olmaz (prebuild çıktısı depoya girmez).
+        run: |
+          for d in apps/mobile/ios apps/mobile/android; do
+            if [ -e "$d" ]; then
+              echo "ERROR: $d var — proje Expo managed (CLAUDE.md), native klasör depoya girmez"
+              exit 1
+            fi
+          done
+          echo "Mobile managed-workflow guard: OK"
+
+      - name: PR title Conventional Commits guard
+        # Squash-merge commit mesajı = PR başlığı (git-workflow.md). Başlık
+        # değişirse bu adım yeniden koşmaz → CI'ı yeniden çalıştır.
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if printf '%s' "$PR_TITLE" | grep -qE '^(feat|fix|refactor|chore|docs|test|build|ci|perf|style|ops|revert)(\([^)]+\))?!?: .+'; then
+            echo "PR title guard: OK"
+          else
+            echo "ERROR: PR başlığı Conventional Commits değil: type(scope): özet"
+            printf '%s\n' "$PR_TITLE"
+            exit 1
+          fi
+
       - name: Run DB migrations
         run: pnpm --filter @restoran-pos/db migrate
 
