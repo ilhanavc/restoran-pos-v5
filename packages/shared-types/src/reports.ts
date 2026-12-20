@@ -295,6 +295,10 @@ export const ClosedOrderSummarySchema = z.object({
   totalCents: MoneyCentsSchema,
   paidAt: z.string().datetime(),
   paymentTypeMix: z.array(PaymentTypeSchema),
+  // Audit N-54 — server-side ADR-033 K2/K5 verdict: dine-in bill whose store
+  // day is today. Same comparison as the void guard, so the list never offers
+  // a void that will be refused with PAYMENT_VOID_CROSS_DAY.
+  paymentVoidAllowed: z.boolean(),
 });
 export type ClosedOrderSummary = z.infer<typeof ClosedOrderSummarySchema>;
 

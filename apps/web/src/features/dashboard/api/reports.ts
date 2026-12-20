@@ -108,6 +108,8 @@ export interface ClosedOrderSummary {
   totalCents: number;
   paidAt: string;
   paymentTypeMix: PaymentType[];
+  /** Audit N-54 — server's ADR-033 K2/K5 verdict (today's dine-in bill). */
+  paymentVoidAllowed: boolean;
 }
 export interface ClosedOrders {
   orders: ClosedOrderSummary[];

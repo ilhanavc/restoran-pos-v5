@@ -65,6 +65,7 @@ function makeOrders(n: number, startIdx = 0) {
       totalCents: 12300 + i,
       paidAt: '2026-09-03T11:30:00.000Z',
       paymentTypeMix: ['cash'],
+      paymentVoidAllowed: !isTakeaway,
     };
   });
 }
@@ -172,6 +173,28 @@ describe('ClosedOrdersPage — ADR-015 Amd10', () => {
     expect(container.textContent).toContain('Müşteri 9');
     // Paket satırında jenerik 'Paket' etiketi artık YOK (müşteri adı var).
     expect(container.textContent).not.toContain(t('dashboard.takeaway'));
+  });
+
+  // Audit N-54 — ADR-033 K2 refuses a void on a bill opened on a past store
+  // day; the list follows the server's `paymentVoidAllowed` instead of
+  // offering a button that always fails with PAYMENT_VOID_CROSS_DAY.
+  it('"Geri al" yalnız paymentVoidAllowed satırında görünür (dünkü masa adisyonunda yok)', async () => {
+    // Both are dine-in table bills (even idx); only the store day differs.
+    const today = makeOrders(1, 0)[0]!;
+    const pastDay = { ...makeOrders(1, 2)[0]!, paymentVoidAllowed: false };
+    resolveWith([today, pastDay], 2);
+    render();
+    await flush();
+
+    const rows = Array.from(container.querySelectorAll('li'));
+    expect(rows).toHaveLength(2);
+    const voidLabel = t('payment.void.action');
+    const hasVoid = (li: Element) =>
+      Array.from(li.querySelectorAll('button')).some((b) =>
+        b.textContent?.includes(voidLabel),
+      );
+    expect(hasVoid(rows[0]!)).toBe(true);
+    expect(hasVoid(rows[1]!)).toBe(false);
   });
 
   // ADR-015 Amd11 — satıra tıklama adisyon detay modalını açar (GET /orders/:id).

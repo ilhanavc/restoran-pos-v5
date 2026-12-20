@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — dünkü adisyonda işe yaramayan "Geri al" düğmesi ve yanlış gerekçe (denetim N-54, 2026-12-20)
+
+Migration yok. Kural değişmedi (ADR-033 K2, ürün sahibi 20 Ara'da teyit etti): ödeme yalnız adisyonun açıldığı iş gününde geri alınabilir; gün gece yarısında biter. Değişen ise şu: `GET /reports/closed-orders` her satıra `paymentVoidAllowed` ekliyor. Bu alan, geri alma kontrolüyle aynı karşılaştırmayı kullanıyor (`o.store_date >= store_date(now(), 0, tz)`, yalnız masa). Kapanan siparişler sayfası ve paneldeki liste "Geri al" düğmesini yalnız bu durumda gösteriyor; önceden dünkü adisyonda da görünüyor ve her basışta 409 dönüyordu. Hata metni de düzeltildi. Eski metin "yalnız aynı gün alınan ödemeler" diyordu, oysa ödeme bugün alınmış olabilir. Yeni metin: "Adisyon önceki gün açıldığı için ödeme geri alınamaz. Nakit/kart farkını elle not edin."
+
 ### Düzeltildi — yayın betiği başarısız geçişi "canlı" diye kaydedebiliyordu (denetim N-60, 2026-12-20)
 
 `pos-release.sh`: `activate_and_smoke` hep `if`/`||` içinde çağrıldığı için Bash `set -e`'yi kapatıyordu. `switch_current`'taki `cp`/`ln`/`mv` hatası akışı durdurmuyor; pm2 eski sürümle kalkıyor, kontroller geçiyor ve yeni sürüm geçmişe "canlı" diye yazılıyordu. Artık her geçiş adımı açıkça hata döndürüyor, bağlantının yeni sürümü gösterdiği doğrulanıyor, geçiş başarısızsa pm2 yeniden başlatılmıyor. Kontrollere **canlı süreç kimliği** eklendi: çalışan API sürecinin `POS_RELEASE_ID`'si (`/proc/<pid>/environ`, `run-api.sh` açılışta `current`'tan türetir) beklenen sürüme eşit olmalı — sağlıklı eski süreç yeni sürüme başarı kazandıramaz; `/api/health` sürüm göstermemeye devam ediyor (ADR-047 K9). Derleme alt kabuğunda `pnpm install` hatası sonraki başarılı adımla örtülüyordu → adımlar `&&` ile zincirlendi. Uçtan uca teste üç senaryo eklendi (geçiş hatası, eski süreç, kurulum hatası). Sunucuya `pos-release self-install` ile girer.
