@@ -574,6 +574,7 @@
           "barcodeTooLong": "Barkod 64 karakteri geçemez",
           "descriptionTooLong": "Açıklama 1000 karakteri geçemez",
           "productNotFound": "Ürün bulunamadı",
+          "loadFailed": "Ürün bilgileri yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
           "categoryNotFound": "Seçilen kategori bulunamadı",
           "createFailed": "Ürün eklenemedi",
           "updateFailed": "Ürün güncellenemedi",
@@ -1628,7 +1629,8 @@
     },
     "panel": {
       "title": "Paket siparişler",
-      "empty": "Açık paket siparişi yok."
+      "empty": "Açık paket siparişi yok.",
+      "loadFailed": "Paket siparişler yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin."
     },
     "stage": {
       "preparing": "HAZIRLANIYOR",

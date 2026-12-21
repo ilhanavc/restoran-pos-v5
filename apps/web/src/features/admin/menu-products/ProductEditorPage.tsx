@@ -6,6 +6,7 @@ import { AttributeGroupAssignment } from './components/AttributeGroupAssignment'
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
 import { getErrorMessage } from '../../../lib/error';
+import { ErrorState } from '../../../components/ErrorState';
 import { AppShell } from '../../../components/layout/AppShell';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '../../../components/ui/button';
@@ -186,7 +187,12 @@ export default function ProductEditorPage({ mode }: ProductEditorPageProps) {
   const isLoadingData =
     productsQuery.isPending ||
     categoriesQuery.isPending ||
-    (mode === 'edit' && productsQuery.isSuccess && initialProduct === undefined);
+    // The list may still be refreshing right after a create; once it settles
+    // without the product, the "not found" screen below applies (audit N-129).
+    (mode === 'edit' && productsQuery.isFetching && initialProduct === undefined);
+  const loadFailed =
+    (productsQuery.isError && productsQuery.data === undefined) ||
+    (categoriesQuery.isError && categoriesQuery.data === undefined);
 
   // Kaydet/Vazgeç/Sil sonrası ürünün kategorisine dön (?kategori=) — menü sayfası
   // bu param'ı okuyup o kategoride kalır (paramsız dönersek "Tüm Ürünler"e düşer).
@@ -411,6 +417,22 @@ export default function ProductEditorPage({ mode }: ProductEditorPageProps) {
           <Loader2
             className="h-6 w-6 animate-spin"
             style={{ color: 'var(--v3-text-muted)' }}
+          />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <AppShell>
+        <div className="flex flex-1 items-center justify-center" role="alert">
+          <ErrorState
+            description={t('admin.menuDefinitions.products.errors.loadFailed')}
+            onRetry={() => {
+              void productsQuery.refetch();
+              void categoriesQuery.refetch();
+            }}
           />
         </div>
       </AppShell>
