@@ -14,31 +14,10 @@ import {
   View,
 } from 'react-native';
 
+import { dayFromOffset, toDateKey } from '../features/sales/dateKey';
 import { useOpenOrdersTotal, useRevenueForDate } from '../features/sales/queries';
+import { useTodayKey } from '../features/sales/useTodayKey';
 import { colors, minTouchTarget, radius, spacing, typography } from '../theme';
-
-/**
- * Yerel takvim gününü `YYYY-MM-DD`'ye çevirir.
- *
- * `toISOString()` KULLANILMAZ — o UTC'ye kaydırır ve Türkiye saatiyle akşam
- * girilen bir gün "yarın" olarak gider. Sunucu pencereyi zaten tenant
- * timezone'unda keser (ADR-026 Amd5 K5); istemcinin tek işi doğru takvim
- * gününü yazmaktır.
- */
-function toDateKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-/** Bugüne göre `offset` gün kaydırılmış yerel gün (offset <= 0). */
-function dayFromOffset(offset: number): Date {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() + offset);
-  return date;
-}
 
 /**
  * Gün etiketi: `26.07.2026`.
@@ -77,7 +56,12 @@ export function SalesScreen(): React.JSX.Element {
 
   const [dayOffset, setDayOffset] = useState(0);
   const isToday = dayOffset === 0;
-  const selectedDate = useMemo(() => dayFromOffset(dayOffset), [dayOffset]);
+  // Gün dönünce "Bugün" yeni güne geçer (denetim N-134).
+  const todayKey = useTodayKey();
+  const selectedDate = useMemo(
+    () => dayFromOffset(dayOffset, new Date()),
+    [dayOffset, todayKey],
+  );
   const dateKey = toDateKey(selectedDate);
 
   const revenueQuery = useRevenueForDate(dateKey);

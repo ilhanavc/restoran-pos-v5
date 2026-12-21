@@ -11,7 +11,7 @@ import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, planPackingPrints } from '@restoran-pos/shared-domain';
 import { useSocketEvent } from '../../lib/socket';
 import { CONFIRM_TOAST_MS } from '../../lib/toast-duration';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -720,6 +720,18 @@ export default function OrderScreenPage() {
         : {}),
     }));
 
+  /** Which request of this Save prints the takeaway packing receipt. */
+  const stagedPrintPlan = () =>
+    planPackingPrints(
+      [...stagedEdits.staged.entries()].map(([itemId, patch]) => ({
+        patch,
+        current: persistedItems.find((it) => it.id === itemId) ?? {
+          quantity: 0,
+          status: 'cancelled',
+        },
+      })),
+    );
+
   /**
    * Amd4 K5 (b) — bekleyen kalem yamalarını sunucuya uygular.
    *
@@ -756,18 +768,18 @@ export default function OrderScreenPage() {
     // 🐛 Canlı bug fix (2026-08-02) — birden fazla kalem yaması (ör. iki ayrı
     // silme) aynı Kaydet'te tek tek gönderiliyordu, HER biri kendi kasa fişini
     // basıyordu (N yama = N fiş, ilki de henüz sıradaki yamalar işlenmeden
-    // basılıyordu). Yalnız DİZİNİN SONUNCUSU kasa fişini basar
-    // (`printPacking`); öncekiler atlar — tek ve DOĞRU (tüm yamalar
-    // uygulanmış) fiş.
+    // basılıyordu). Yalnız FİŞ BASTIRAN SON yama kasa fişini basar
+    // (`printPacking`); diğerleri atlar — tek ve DOĞRU fiş. Kural ortak:
+    // `planPackingPrints` (denetim N-83: not/fiyat yaması fiş bastırmaz).
     const entries = [...stagedEdits.staged.entries()];
+    const { edits: printFlags } = stagedPrintPlan();
     for (let i = 0; i < entries.length; i++) {
       const [itemId, patch] = entries[i]!;
-      const isLast = i === entries.length - 1;
       try {
         const { order } = await updateItem.mutateAsync({
           orderId,
           itemId,
-          patch: { ...patch, printPacking: isLast },
+          patch: { ...patch, printPacking: printFlags[i] === true },
         });
         committed.push(itemId);
         // ADR-014 Amd1 K7 — son canlı kalem iptal edilince sipariş backend'de
@@ -849,15 +861,15 @@ export default function OrderScreenPage() {
         let leftover = 0;
         try {
           // K5 (a): ÖNCE yeni ürünler.
-          // 🐛 Canlı bug fix (2026-08-02) — bekleyen kalem yaması da varsa
-          // (K5b'de gönderilecek) bu adımın kendi kasa-fişi basımı atlanır;
-          // fiş K5b'nin SONUNDA (tüm yamalar işlendikten sonra) basılır.
+          // 🐛 Canlı bug fix (2026-08-02) — K5b'de fiş bastıracak bir kalem
+          // yaması varsa bu adımın kendi kasa-fişi basımı atlanır; yoksa
+          // (yalnız not/fiyat yaması) fişi bu adım basar.
           if (attempt !== null) {
             await addItems.mutateAsync({
               orderId: persistedOrderId,
               items: buildItemsPayload(attempt.lines),
               batchKey: attempt.key,
-              printPacking: !stagedEdits.isDirty,
+              printPacking: stagedPrintPlan().printOnAdd,
             });
             leftover = settleSaveAttempt(attempt);
           }

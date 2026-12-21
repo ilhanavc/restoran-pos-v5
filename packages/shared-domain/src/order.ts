@@ -90,3 +90,41 @@ export function calculateOrderTotal(
   const afterDiscount = calculateOrderDiscount(subtotal, discountCents);
   return (afterDiscount + taxCents) as MoneyCents;
 }
+
+/** One staged change to a saved order item, in the order it will be sent. */
+export interface StagedItemEdit {
+  patch: {
+    status?: string;
+    quantity?: number;
+    isComped?: boolean;
+    note?: string | null;
+  };
+  current: { quantity: number; status: string };
+}
+
+/**
+ * Takeaway "Save" sends several requests (add items, then one PATCH per staged
+ * edit). Exactly one of them must print the packing receipt, and it must be the
+ * last one that can — the paper then shows the final order.
+ *
+ * Mirrors the server (`PATCH /orders/:id/items/:itemId`): only a void, or a
+ * quantity change of an item already sent to the kitchen, prints. Note, price,
+ * portion and comp edits never print, so the receipt must not be left to them
+ * (audit N-83); without any printing edit the add-items step prints.
+ */
+export function planPackingPrints(edits: readonly StagedItemEdit[]): {
+  edits: boolean[];
+  printOnAdd: boolean;
+} {
+  const prints = edits.map(
+    ({ patch, current }) =>
+      patch.status === 'cancelled' ||
+      (patch.status === undefined &&
+        patch.isComped === undefined &&
+        patch.quantity !== undefined &&
+        patch.quantity !== current.quantity &&
+        current.status === 'sent'),
+  );
+  const last = prints.lastIndexOf(true);
+  return { edits: prints.map((_, i) => i === last), printOnAdd: last === -1 };
+}

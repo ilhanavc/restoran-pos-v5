@@ -1,3 +1,4 @@
+import { isApiError } from '../../api/errors';
 import type { OpenTakeawayOrder } from '../../api/schemas';
 import type { OrderScreenMode } from '../orders/orderScreenMode';
 
@@ -127,4 +128,12 @@ export function cardTapTarget(batch: {
   }
   if (batch.tableId === null) return null;
   return { mode: 'dine_in', tableId: batch.tableId };
+}
+
+/**
+ * Another tap or device already advanced the stage (409 INVALID_TRANSITION).
+ * `ApiError` carries only the backend code, never an HTTP status (audit N-136).
+ */
+export function isStageConflict(error: unknown): boolean {
+  return isApiError(error) && error.code === 'INVALID_TRANSITION';
 }

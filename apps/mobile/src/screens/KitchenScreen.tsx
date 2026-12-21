@@ -35,6 +35,7 @@ import {
 import { TakeawayQueueCard } from '../features/kitchen/TakeawayQueueCard';
 import {
   cardTapTarget,
+  isStageConflict,
   pickCallablePhone,
   requiresConfirmation,
   sortTakeawayQueue,
@@ -176,8 +177,7 @@ export function KitchenScreen(): React.JSX.Element {
       // K9 — iyi huylu yarış: başka bir tık/cihaz aşamayı zaten ilerletmiş
       // (409 INVALID_TRANSITION). Korkutucu hata DEĞİL bilgi mesajı; liste
       // tazelenir ki kart doğru aşamaya otursun (web ADR-017 Amd2 deseni).
-      const status = (err as { status?: number } | null)?.status;
-      if (status === 409) {
+      if (isStageConflict(err)) {
         await queryClient.invalidateQueries({ queryKey: TAKEAWAY_QUEUE_KEY });
         setToast(t('kitchen.takeawayQueue.alreadyUpdated'));
         return;

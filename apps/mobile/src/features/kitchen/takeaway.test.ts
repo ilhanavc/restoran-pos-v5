@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { ApiError } from '../../api/errors';
 import type { OpenTakeawayOrder } from '../../api/schemas';
 import {
   cardTapTarget,
+  isStageConflict,
   nextStageAction,
   pickCallablePhone,
   requiresConfirmation,
@@ -184,5 +186,18 @@ describe('ADR-039 Amd3 + Amd4 — kart dokunma hedefi', () => {
     });
     expect(target).not.toBeNull();
     expect(target?.mode).toBe('takeaway');
+  });
+});
+
+describe('isStageConflict (audit N-136)', () => {
+  it('recognises the backend race code', () => {
+    expect(isStageConflict(new ApiError('INVALID_TRANSITION'))).toBe(true);
+  });
+
+  it('any other failure is a real error', () => {
+    expect(isStageConflict(new ApiError('NETWORK_ERROR'))).toBe(false);
+    expect(isStageConflict(new ApiError('HTTP_409'))).toBe(false);
+    expect(isStageConflict({ status: 409 })).toBe(false);
+    expect(isStageConflict(null)).toBe(false);
   });
 });

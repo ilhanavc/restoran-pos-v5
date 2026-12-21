@@ -129,8 +129,17 @@ vi.mock('./components/AdisyonPanel', () => ({
   AdisyonPanel: (p: {
     actionsSlot: ReactNode;
     pendingItems: Array<{ rowId: string; productId: string }>;
+    persistedItems: Array<{ id: string }>;
+    onPersistedVoid: (item: { id: string }) => void;
+    onPersistedEdit: (item: { id: string }) => void;
   }) => (
     <div>
+      {p.persistedItems.map((it) => (
+        <div key={it.id}>
+          <button type="button" data-testid={`void-${it.id}`} onClick={() => p.onPersistedVoid(it)} />
+          <button type="button" data-testid={`edit-${it.id}`} onClick={() => p.onPersistedEdit(it)} />
+        </div>
+      ))}
       <ul data-testid="pending">
         {p.pendingItems.map((it) => (
           <li key={it.rowId}>{it.productId}</li>
@@ -150,9 +159,19 @@ vi.mock('./components/PaymentMethodModal', () => ({
 }));
 const Null = () => null;
 vi.mock('./components/OrderScreenHeader', () => ({ OrderScreenHeader: Null }));
-vi.mock('./components/VoidItemConfirmDialog', () => ({ VoidItemConfirmDialog: Null }));
+vi.mock('./components/VoidItemConfirmDialog', () => ({
+  VoidItemConfirmDialog: (p: { target: unknown; onConfirm: () => void }) =>
+    p.target === null ? null : (
+      <button type="button" data-testid="void-confirm" onClick={p.onConfirm} />
+    ),
+}));
 vi.mock('./components/LeaveStagedConfirmDialog', () => ({ LeaveStagedConfirmDialog: Null }));
-vi.mock('./components/ItemDetailModal', () => ({ ItemDetailModal: Null }));
+vi.mock('./components/ItemDetailModal', () => ({
+  ItemDetailModal: (p: { item: unknown; onSave: (patch: { note: string }) => void }) =>
+    p.item === null ? null : (
+      <button type="button" data-testid="save-note" onClick={() => p.onSave({ note: 'n' })} />
+    ),
+}));
 vi.mock('./components/MoveItemToTableModal', () => ({ MoveItemToTableModal: Null }));
 vi.mock('./components/PrintTargetDialog', () => ({ PrintTargetDialog: Null }));
 vi.mock('./components/OrderProductDetailModal', () => ({ OrderProductDetailModal: Null }));
@@ -409,6 +428,45 @@ describe('Caller ID "open order" prefill (audit N-131)', () => {
   it('a phone in the URL is ignored', async () => {
     await mount('/orders/new?type=takeaway&phone=05551112233');
     expect(byTestId('customer-picker')).toBeNull();
+  });
+});
+
+describe('takeaway edit: exactly one packing receipt (audit N-83)', () => {
+  function twoItemTakeaway(): void {
+    const base = persistedOrder('tk-9', 'takeaway');
+    h.ordersById.set('tk-9', {
+      ...base,
+      items: [base.items[0]!, { ...base.items[0]!, id: 'tk-9-item-2' }],
+    });
+    h.updateItem.mutateAsync.mockResolvedValue({ order: { id: 'tk-9', status: 'open' } });
+    h.addItems.mutateAsync.mockResolvedValue({ order: { id: 'tk-9' }, items: [] });
+  }
+
+  it('void + later note edit: the void prints, the note does not', async () => {
+    twoItemTakeaway();
+    await mount('/orders/new?type=takeaway&orderId=tk-9');
+    await click(byTestId('void-tk-9-item-1'));
+    await click(byTestId('void-confirm'));
+    await click(byTestId('edit-tk-9-item-2'));
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save'));
+
+    const flags = h.updateItem.mutateAsync.mock.calls.map(
+      (c) => (c[0] as { patch: { printPacking: boolean } }).patch.printPacking,
+    );
+    expect(flags).toEqual([true, false]);
+  });
+
+  it('new item + note edit only: add-items prints the receipt', async () => {
+    twoItemTakeaway();
+    await mount('/orders/new?type=takeaway&orderId=tk-9');
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('edit-tk-9-item-2'));
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save'));
+
+    const add = h.addItems.mutateAsync.mock.calls[0]![0] as { printPacking: boolean };
+    expect(add.printPacking).toBe(true);
   });
 });
 

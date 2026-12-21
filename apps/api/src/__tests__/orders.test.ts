@@ -1254,6 +1254,48 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await cleanupOrder(orderId);
     });
 
+    it('takeaway note edit never prints a receipt; the void does (contract of planPackingPrints, audit N-83)', async () => {
+      const createRes = await request(ctx.app!)
+        .post('/orders')
+        .set('Authorization', `Bearer ${ctx.cashierToken!}`)
+        .send(takeawayBody());
+      expect(createRes.status).toBe(201);
+      const orderId = createRes.body.data.id as string;
+      const firstItemId = createRes.body.data.items[0].id as string;
+      const addRes = await request(ctx.app!)
+        .post(`/orders/${orderId}/items`)
+        .set('Authorization', `Bearer ${ctx.cashierToken!}`)
+        .send({ items: [{ productId: PRODUCT_ID, quantity: 1 }], printPacking: false });
+      expect(addRes.status).toBe(200);
+      const secondItemId = (addRes.body.data.items as Array<{ id: string }>).find(
+        (it) => it.id !== firstItemId,
+      )!.id;
+
+      const billCount = async (): Promise<number> => {
+        const jobs = await ctx.db!
+          .selectFrom('print_jobs')
+          .select(['payload'])
+          .where('tenant_id', '=', TENANT_ID)
+          .execute();
+        return jobs.filter((j) => (j.payload as { kind?: string }).kind === 'bill').length;
+      };
+      const before = await billCount();
+      const patchItem = async (itemId: string, body: object): Promise<void> => {
+        const res = await request(ctx.app!)
+          .patch(`/orders/${orderId}/items/${itemId}`)
+          .set('Authorization', `Bearer ${ctx.cashierToken!}`)
+          .send(body);
+        expect(res.status).toBe(200);
+      };
+
+      await patchItem(secondItemId, { note: 'az acılı', printPacking: true });
+      expect(await billCount()).toBe(before);
+      await patchItem(firstItemId, { status: 'cancelled', printPacking: true });
+      expect(await billCount()).toBe(before + 1);
+
+      await cleanupOrder(orderId);
+    });
+
     it('kitchen POST /orders/:id/print-bill → 403 AUTH_FORBIDDEN', async () => {
       const { orderId } = await seedDineInWithItem(ctx.waiterToken!);
 
