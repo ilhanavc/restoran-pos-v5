@@ -2158,3 +2158,29 @@ Kayıt yazıcı anahtarı **üretmez**. Müşteri "Fiş yazıcısı kurulumu iç
 ### 16.7 `app_signup` parolasını değiştirmek
 
 Yıllık toplu geceye (§12.3) henüz **eklenmedi** — ilk yıllık gecede değerlendirilir; o zamana dek yalnız şüphede. Sıra: bayrak açıksa **önce kapat** (§16.3; yanlış parola M7'de API'yi kapatır) → 16.1 adımlarını `ALTER ROLE app_signup PASSWORD :'pw'` ile, iki dosyadaki satırları `set_secret` (§12.3) ile değiştirerek tekrarla → 16.1 doğrulaması → bayrağı yeniden aç. §12.8'e tarih düş.
+
+## 17. Nginx erişim günlüğü — müşteri verisi yazılmaz (denetim N-131)
+
+**Neden:** varsayılan biçim istek satırını (`$request`) ve `Referer`'ı sorgu metniyle birlikte yazar. Sorgu metni müşteri verisi taşıyabilir (ör. müşteri araması). Web tarafı telefonu adrese koymaz; aşağıdaki biçim ikinci kattır ve ileride eklenecek bir sorgu parametresini de kapsar.
+
+`/etc/nginx/nginx.conf`, `http { }` içinde (`log_format timed`'ın yerine; alan sırası ve `rt=`/`urt=` aynı, `go-live-p95-check.sh` ve `auth-429-watch.sh` bozulmaz):
+
+```nginx
+    # Denetim N-131: '?' sonrasi (arama metni, telefon) gunluge YAZILMAZ.
+    map $request_uri  $log_path    { "~^(?<lp>[^?]*)" $lp; default "-"; }
+    map $http_referer $log_referer { "~^(?<lr>[^?]+)" $lr; default "-"; }
+    log_format timed '$remote_addr - $remote_user [$time_local] '
+                     '"$request_method $log_path $server_protocol" '
+                     '$status $body_bytes_sent "$log_referer" "$http_user_agent" '
+                     'rt=$request_time urt=$upstream_response_time';
+```
+
+Uygulama: yedek al (`cp -p nginx.conf /root/nginx.conf.bak-<tarih>`) → düzenle → `nginx -t` → `systemctl reload nginx` (kesinti yok).
+
+Doğrulama (0 beklenir; yalnız **yeni** satırlar):
+
+```bash
+tail -n 200 /var/log/nginx/access.log | awk -F'"' '$2 ~ /\?/ || $4 ~ /\?/' | wc -l
+```
+
+**Sınır:** `error.log` biçimi değiştirilemez; upstream hatasında istek satırını sorguyla birlikte yazar. Eski günlükler logrotate ile 14 günde silinir.

@@ -39,8 +39,12 @@ print_setup() {
 -- ÖN-KOŞUL: Nginx access log'una $request_time ekle --------------------------
 /etc/nginx/nginx.conf  http { } bloğuna log_format ekle:
 
-    log_format timed '$remote_addr - $remote_user [$time_local] "$request" '
-                     '$status $body_bytes_sent "$http_referer" "$http_user_agent" '
+    # Denetim N-131: '?' sonrasi (arama metni, telefon) gunluge YAZILMAZ.
+    map $request_uri  $log_path    { "~^(?<lp>[^?]*)" $lp; default "-"; }
+    map $http_referer $log_referer { "~^(?<lr>[^?]+)" $lr; default "-"; }
+    log_format timed '$remote_addr - $remote_user [$time_local] '
+                     '"$request_method $log_path $server_protocol" '
+                     '$status $body_bytes_sent "$log_referer" "$http_user_agent" '
                      'rt=$request_time urt=$upstream_response_time';
 
 Mevcut  access_log /var/log/nginx/access.log;  satirini:

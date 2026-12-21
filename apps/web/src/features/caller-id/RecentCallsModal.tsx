@@ -80,7 +80,8 @@ export function RecentCallsModal({
     onOpenChange(false);
     // "Sipariş Aç" → paket sipariş başlat: bilinen müşteri ön-seçili,
     // bilinmeyen arayan telefonla müşteri-seçici ön-dolu (ADR-016 §11).
-    navigate(callToTakeawayRoute(call.customerId, call.normalizedPhone));
+    const route = callToTakeawayRoute(call.customerId, call.normalizedPhone);
+    navigate(route.to, { state: route.state });
   };
 
   return (

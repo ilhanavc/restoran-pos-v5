@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ClipboardList, CreditCard, Loader2, Save, Zap } from 'lucide-react';
 import { isAxiosError } from 'axios';
@@ -12,6 +17,7 @@ import { CONFIRM_TOAST_MS } from '../../lib/toast-duration';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useTables, useAreas } from '../tables/api';
 import { tableDisplayNumber } from '../tables/utils/tableLabel';
+import { readCallPhone } from '../caller-id/orderRoute';
 import { useCustomer } from '../customers/api/customers';
 import { useCategoriesAdmin } from '../admin/menu-categories/api';
 import { useProductsAdmin, type ApiProduct } from '../admin/menu-products/api';
@@ -81,6 +87,7 @@ import { OrderNoteModal } from './components/OrderNoteModal';
 export default function OrderScreenPage() {
   const { tableId } = useParams<{ tableId: string }>();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
 
@@ -115,7 +122,7 @@ export default function OrderScreenPage() {
   const callCustomerId =
     isTakeaway && !isTakeawayEdit ? searchParams.get('customerId') : null;
   const callPhone =
-    isTakeaway && !isTakeawayEdit ? searchParams.get('phone') : null;
+    isTakeaway && !isTakeawayEdit ? readCallPhone(location.state) : null;
 
   const queryClient = useQueryClient();
   const tablesQuery = useTables();

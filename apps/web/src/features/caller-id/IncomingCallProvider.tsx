@@ -84,9 +84,11 @@ export function IncomingCallProvider({
         shown?.callLogId === call.callLogId ? null : shown,
       );
       updateStatus.mutate({ id: call.callLogId, status: 'opened_order' });
-      navigate(
-        callToTakeawayRoute(call.customer?.id ?? null, call.normalizedPhone),
+      const route = callToTakeawayRoute(
+        call.customer?.id ?? null,
+        call.normalizedPhone,
       );
+      navigate(route.to, { state: route.state });
     },
     [navigate, updateStatus],
   );

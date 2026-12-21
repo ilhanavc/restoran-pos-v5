@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { callToTakeawayRoute } from '../features/caller-id/orderRoute';
 
 // ADR-058 (Node 24): jsdom ortamında `AbortController` jsdom'undur ama `Request`
 // Node'un (undici) kendisidir; Node 24 yabancı bir AbortSignal'ı reddeder
@@ -88,9 +89,13 @@ async function mountAt(initialEntry: string): Promise<MemoryRouter> {
   return router;
 }
 
-async function navigateTo(router: MemoryRouter, to: string): Promise<void> {
+async function navigateTo(
+  router: MemoryRouter,
+  to: string,
+  state?: unknown,
+): Promise<void> {
   await act(async () => {
-    await router.navigate(to);
+    await router.navigate(to, { state });
   });
   await flush();
 }
@@ -139,7 +144,8 @@ describe('sipariş ekranı route remount sözleşmesi', () => {
 
     // IncomingCallProvider.openOrderForCall → callToTakeawayRoute(...) ile
     // birebir aynı SPA-içi navigasyon (tam sayfa yenileme YOK).
-    await navigateTo(router, '/orders/new?type=takeaway&phone=05551112233');
+    const route = callToTakeawayRoute(null, '05551112233');
+    await navigateTo(router, route.to, route.state);
 
     expect(cartCount()).toBe(0);
     expect(probeStats.mountCount).toBe(2);
@@ -168,15 +174,20 @@ describe('sipariş ekranı route remount sözleşmesi', () => {
   });
 
   it('paket → paket: AYNI /orders/new path’i, farklı arayan', async () => {
-    // İki farklı çağrı arka arkaya gelirse path değişmez, yalnız query değişir.
-    const router = await mountAt('/orders/new?type=takeaway&phone=05551112233');
+    // Denetim N-131: numara URL'de değil history state'te → iki bilinmeyen
+    // arayanda URL BİREBİR aynı kalır; sepeti yalnız `location.key` ayırır.
+    const first = callToTakeawayRoute(null, '05551112233');
+    const second = callToTakeawayRoute(null, '05559998877');
+    expect(second.to).toBe(first.to);
+    const router = await mountAt('/tables/masa-1/order');
+    await navigateTo(router, first.to, first.state);
     await addItems(2);
     expect(cartCount()).toBe(2);
 
-    await navigateTo(router, '/orders/new?type=takeaway&phone=05559998877');
+    await navigateTo(router, second.to, second.state);
 
     expect(cartCount()).toBe(0);
-    expect(probeStats.mountCount).toBe(2);
+    expect(probeStats.mountCount).toBe(3);
   });
 
   it('navigasyon YOKKEN yeniden render sepeti korur (aşırı-remount koruması)', async () => {
