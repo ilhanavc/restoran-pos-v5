@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — paket listesi yüklenemezse "açık paket yok" demiyor; ürün düzenlemede doğru sebep (denetim N-129, 2026-12-21)
+
+Migration yok, yalnız web. Masalar ekranındaki paket paneli istek hatasını boş liste gibi gösteriyordu; bekleyen paketler yok sanılabilirdi. Artık hata ve "Tekrar Dene" çıkıyor; bilinen paketler varsa ekranda kalıyor. Ürün düzenleme: silinmiş ürün sonsuz yükleme yerine "Ürün bulunamadı", yükleme hatası ise "Ürün bulunamadı" yerine yükleme hatası gösteriyor.
+
 ### Düzeltildi — pakette tek Kaydet tek doğru fiş; mobilde "Bugün" ve "zaten güncellenmiş" (denetim N-137, N-83, N-134, N-136, 2026-12-21)
 
 Migration yok, sunucu davranışı değişmedi. Paket düzenlemesinde istek sırasını artık ortak kural belirliyor (`planTakeawaySave`, shared-domain; web + mobil): fiş bastırmayan değişiklikler (not, fiyat, porsiyon, ikram) → yeni ürünler → silme/adet; fişi yalnız **en son** istek basar, böylece kâğıt siparişin son hâlini gösterir. Masada sıra değişmedi. Önceden mobil her değişiklikte ayrı fiş basıyordu (ilkleri ara toplamlı); web ise fişi hep son değişikliğe bırakıyordu ve o yalnız not/fiyat ise güncel fiş hiç çıkmıyordu. Mobil satış ekranında "Bugün" gece yarısı yeni güne geçiyor. Mobil mutfakta paketi başkası ilerletmişse "Bu sipariş zaten güncellenmiş." çıkıyor ve liste yenileniyor (kontrol var olmayan `status` alanına bakıyordu). Mobil kısım OTA ile iner.

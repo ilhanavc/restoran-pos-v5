@@ -30,15 +30,24 @@ const CATEGORIES = [
   { id: 'c2', tenant_id: 't1', name: 'Çorbalar', sort_order: 2, icon: '', color: '' },
 ];
 const mutation = { mutateAsync: vi.fn(), isPending: false };
+const LOADED = {
+  data: PRODUCTS as unknown[] | undefined,
+  isPending: false,
+  isError: false,
+  isSuccess: true,
+  isFetching: false,
+  refetch: vi.fn(),
+};
+let productsQuery = LOADED;
 
 vi.mock('./api', () => ({
-  useProductsAdmin: () => ({ data: PRODUCTS, isLoading: false, isError: false }),
+  useProductsAdmin: () => productsQuery,
   useCreateProduct: () => mutation,
   useUpdateProduct: () => mutation,
   useDeleteProduct: () => mutation,
 }));
 vi.mock('../menu-categories/api', () => ({
-  useCategoriesAdmin: () => ({ data: CATEGORIES, isLoading: false, isError: false }),
+  useCategoriesAdmin: () => ({ data: CATEGORIES, isPending: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock('../../../components/layout/AppShell', () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => children,
@@ -50,7 +59,8 @@ vi.mock('./components/DeleteProductDialog', () => ({
   DeleteProductDialog: () => null,
 }));
 
-await import('../../../i18n/init');
+const i18n = (await import('../../../i18n/init')).default;
+const t = (key: string): string => String(i18n.t(key as never));
 const ProductEditorPage = (await import('./ProductEditorPage')).default;
 
 declare global {
@@ -62,6 +72,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  productsQuery = LOADED;
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -100,5 +111,42 @@ describe('ProductEditorPage — edit mode', () => {
 
     expect(category.value).toBe('c2');
     expect(name.value).toBe('Kaşarlı Pide');
+  });
+});
+
+describe('ProductEditorPage — load states (audit N-129)', () => {
+  function open(id: string): void {
+    act(() => {
+      root.render(
+        <MemoryRouter initialEntries={[`/urunler/${id}`]}>
+          <Routes>
+            <Route path="/urunler/:id" element={<ProductEditorPage mode="edit" />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+  }
+  const NOT_FOUND = 'admin.menuDefinitions.products.errors.productNotFound';
+  const LOAD_FAILED = 'admin.menuDefinitions.products.errors.loadFailed';
+
+  it('deleted product: says "not found" instead of loading forever', () => {
+    open('gone');
+    expect(container.textContent).toContain(t(NOT_FOUND));
+  });
+
+  it('just-created product, list still refreshing: keeps loading', () => {
+    productsQuery = { ...LOADED, isFetching: true };
+    open('new');
+    expect(container.textContent).not.toContain(t(NOT_FOUND));
+  });
+
+  it('failed load: shows a load error with retry, not "not found"', () => {
+    const refetch = vi.fn();
+    productsQuery = { ...LOADED, data: undefined, isError: true, isSuccess: false, refetch };
+    open('p1');
+    expect(container.textContent).not.toContain(t(NOT_FOUND));
+    expect(container.textContent).toContain(t(LOAD_FAILED));
+    act(() => container.querySelector('button')!.click());
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

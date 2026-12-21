@@ -5,6 +5,7 @@ import {
   useOpenTakeawayOrders,
   useOpenTakeawayRealtimeInvalidate,
 } from '../api';
+import { ErrorState } from '../../../components/ErrorState';
 import { useSocketEvent } from '../../../lib/socket';
 import { TakeawayOrderCard } from './TakeawayOrderCard';
 
@@ -64,6 +65,20 @@ export function OpenTakeawayOrdersPanel({
   }
 
   const orders = query.data ?? [];
+  // Audit N-129 — a failed request is not an empty queue: saying "no open
+  // orders" would hide waiting deliveries. Known orders stay on screen.
+  if (query.isError && orders.length === 0) {
+    return (
+      <div role="alert">
+        <ErrorState
+          description={t('takeaway.panel.loadFailed')}
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      </div>
+    );
+  }
   if (orders.length === 0) {
     return (
       <p

@@ -14,7 +14,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 > **Son güncelleme:** 2026-12-21 · Session 162 KAPANIŞI (Claude Code çalışma kuralları otomatiğe bağlandı; denetim N-14 + N-15 + N-54 + N-60 canlıda) · Session 161 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Session 162 sürüyor.** Canlı `20261221T083728Z-13ced39` (21 Ara 11:38 TR, N-123 dahil, ürün sahibi kararı, migration yok, DB head `080`); 12 sn, hata 0, 3 ajan bağlı. Sonrası için → `pos-release status`.
+- **Session 162 sürüyor.** Canlı `20261221T095308Z-8f6f8fa` (21 Ara 12:53 TR, #930 dahil, ürün sahibi kararı, migration yok, DB head `080`); 12 sn, hata 0, 3 ajan bağlı. Sonrası için → `pos-release status`.
 - **#919** `.claude/settings.json` deny: `git … --hard`, `git checkout -- / .`, `git restore`, `git clean`, `git stash drop/clear`, `git push --force/-f`, migration-down komutu, v3 klasörüne Edit/Write. Not: Bash kuralı komut METNİNE bakar → bu kelimeleri içeren commit mesajı da reddedilir. Yerel `settings.local.json`'dan `git push/checkout/reset *` allow'ları silindi (depo dışı; yedek scratchpad'de).
 - **#920** CI artık denetliyor: ESLint `no-console` (warn/error serbest; print-agent, seed, CLI, testler hariç) · TODO/FIXME guard (`TODO(#N)` serbest) · `apps/mobile/ios|android` yasak · PR başlığı Conventional Commits (`ops` dahil).
 - **#921 N-14** (20 Ara 10:50 TR canlı): mutfağa gidecek kalemler tek atomik `UPDATE … WHERE status='new' … RETURNING` ile seçilip işaretleniyor, fiş aynı işlemde kuyruğa (`claimNewKitchenItemsTx`); ADİSYON İPTAL fişi listesi kilitli UPDATE'in RETURNING'inden. Gerçek siparişte mutfak fişi çıktı (ürün sahibi teyidi).
@@ -23,10 +23,11 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **#925 N-54** (21 Ara canlı): kapanan sipariş listelerinde "Geri al" yalnız sunucunun `paymentVoidAllowed` dediği satırda (geri alma kontrolüyle aynı karşılaştırma); hata metni düzeltildi.
 - **#928 N-131** (canlı): Caller ID numarası sayfa adresinde değil `history.state`'te. Sunucuda nginx `log_format` sorgu metnini yazmıyor (`docs/ops/deploy.md` §17; yedek `/root/nginx.conf.bak-20261221-n131`).
 - **#929 N-123** (canlı): ürün ayrıntı penceresinde özellikler gelmeden Kaydet kapalı + "Tekrar dene"; birim fiyat türetiliyor (ilk ekstranın ücreti yutulabiliyordu — canlıda yaşanmamış: ücretli ekstralı 9 kalemin 9'u doğru).
-- **N-137 + N-83 (fiş) + N-134 + N-136** (`fix/mobile-trio-packing-prints`): ortak `planTakeawaySave` (web + mobil), mobil "Bugün" gün dönümü, mobil aşama çakışması. **İki yayın ister: sunucu (web) + mobil OTA.**
+- **#930 N-137 + N-83 (fiş) + N-134 + N-136:** ortak `planTakeawaySave` (web + mobil; fişi en son istek basar), mobil "Bugün" gün dönümü, mobil aşama çakışması. **Web canlı; mobil OTA GÖNDERİLMEDİ** (ürün sahibi 21 Ara: "sonra").
+- **N-129** (`fix/n129-load-errors-not-empty`): paket paneli hatayı boş liste gibi göstermiyor; ürün düzenlemede silinmiş ürün/yükleme hatası ayrı.
 
 ### Aktif dal / PR
-- `fix/mobile-trio-packing-prints` — mobil üçlü + bu güncelleme.
+- `fix/n129-load-errors-not-empty` — N-129 + bu güncelleme.
 - `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
 
 ### Son test / CI
@@ -39,7 +40,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Bekleyen (sırayla)
 1. **OTA cihaz teyidi:** bir garson telefonunda Ayarlar altı "Sürüm 1.0.0 · güncelleme …" satırı (`29882cba`).
-2. **Orta bulgular (144 başlık tarandı, 27'si okundu):** doğrulanıp kalan → N-144 500+ karakter yazıcı hatası ack'i 400 olur (canlıda yok, acil değil). Okunan ama ele alınmayanlar: N-81, N-82, N-87, N-88, N-124, N-126, N-127, N-130, N-133, N-135, N-140, N-141, N-145, N-148, N-155, N-156, N-158, N-159, N-160, N-162.
+2. **Orta bulgular (144 başlık tarandı, 51'i okundu).** Bu restoranda acil olmayan, kodda doğrulanan: N-88 (mutfak ekranı iptali anında görmez; ekran Eylül'den beri kullanılmıyor), N-162 (kapanış özetinde ikram sayısı 0; ekranda gösterilmiyor), N-144. Okunup ele alınmayanlar: N-81, N-82, N-87, N-91, N-112, N-124…N-127, N-130, N-132, N-133, N-135, N-138…N-143, N-145…N-148, N-152, N-154…N-156, N-158…N-161, N-163.
 3. **Denetim kalanı:** N-65 yedek tatbikatı + ikinci kopya [USER] · okunmayan 117 Orta + 21 Düşük · teslim ödemesi idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok). Raporlar `D:\restoran-pos-denetim-raporlari\` (depo DIŞI).
 4. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
 5. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · **osv 225 açık** triyajı.
@@ -52,7 +53,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod main` ile geçiyor; düz `git push prod main` Permission denied.
 
 ### TEK sonraki adım
-- Bir garson telefonunda 18 Ara OTA'sının indiğini gör; sonra mobil üçlünün OTA'sı.
+- Mobil OTA (#930): garson telefonunda 18 Ara güncellemesi indi mi → Android + Expo Go'da dene → ürün sahibi onayıyla gönder.
 
 ### [USER] işleri
 - Avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle · OTA cihaz teyidi · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
