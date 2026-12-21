@@ -1,5 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { formatMoney, tableDisplayNo } from '@restoran-pos/shared-domain';
+import {
+  formatMoney,
+  planTakeawaySave,
+  tableDisplayNo,
+} from '@restoran-pos/shared-domain';
 import type { ProductWithVariants } from '@restoran-pos/shared-types';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
@@ -384,13 +388,20 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
    */
   async function commitStagedEdits(
     orderId: string,
+    entries: readonly { itemId: string; patch: OrderItemPatch }[],
+    printOnLast: boolean,
   ): Promise<{ failed: number; emptied: boolean }> {
     const committed: string[] = [];
     let failed = 0;
     let emptied = false;
-    for (const [itemId, patch] of [...stagedEdits.staged.entries()]) {
+    for (const [i, { itemId, patch }] of entries.entries()) {
       try {
-        const updated = await updateOrderItem(orderId, itemId, patch);
+        const updated = await updateOrderItem(
+          orderId,
+          itemId,
+          patch,
+          printOnLast && i === entries.length - 1,
+        );
         committed.push(itemId);
         queryClient.setQueryData(activeOrderQueryKey(target), updated);
         // Kalem iptaliyle sipariş boşaldıysa kalan yamaların hedefi kalmaz.
@@ -453,6 +464,26 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
     let leftover = 0;
     try {
       const activeOrder = activeOrderQuery.data ?? null;
+      const staged = [...stagedEdits.staged.entries()].map(([itemId, patch]) => ({
+        itemId,
+        patch,
+        current: activeOrder?.items.find((it) => it.id === itemId) ?? {
+          quantity: 0,
+          status: 'cancelled',
+        },
+      }));
+      // Denetim N-137 — pakette tek Kaydet = tek paket fişi. Fişi basan istek
+      // EN SON gider (fiş o anki veritabanından çizilir): fiş bastırmayan
+      // yamalar → yeni ürünler → silme/adet. Masada sıra değişmez (web ile ortak).
+      const { beforeAdd, afterAdd } =
+        isTakeaway && activeOrder !== null
+          ? planTakeawaySave(staged)
+          : { beforeAdd: [], afterAdd: staged };
+      let earlyFailed = 0;
+      if (activeOrder !== null && beforeAdd.length > 0) {
+        const early = await commitStagedEdits(activeOrder.id, beforeAdd, false);
+        earlyFailed = early.failed;
+      }
       // Amd4 K5 (a): ÖNCE yeni ürünler. Sıra kasıtlı — yeni kalemler önce
       // eklenince sipariş commit boyunca en az bir canlı kalem taşır, böylece
       // tüm kayıtlı kalemler "silinecek" işaretli olsa bile ADR-014 Amd1
@@ -461,7 +492,12 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
       if (attempt !== null && items.length > 0) {
         let saved: ApiActiveOrder;
         if (activeOrder !== null) {
-          saved = await addOrderItems(activeOrder.id, items, attempt.key);
+          saved = await addOrderItems(
+            activeOrder.id,
+            items,
+            attempt.key,
+            afterAdd.length === 0,
+          );
         } else if (canCreateOrder(target) && tableId !== null) {
           saved = await createOrder(
             { tableId, orderType: 'dine_in', items },
@@ -504,7 +540,12 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
       // K5 (b): SONRA bekleyen kalem yamaları (yalnız kayıtlı sipariş varken
       // anlamlı — staged düzenleme zaten kayıtlı kalem gerektirir).
       if (stagedEdits.isDirty && orderIdForEdits !== null) {
-        const { failed, emptied } = await commitStagedEdits(orderIdForEdits);
+        const { failed: lateFailed, emptied } = await commitStagedEdits(
+          orderIdForEdits,
+          afterAdd,
+          true,
+        );
+        const failed = earlyFailed + lateFailed;
         if (failed > 0) {
           await queryClient.invalidateQueries({ queryKey: ['tables'] });
           await queryClient.invalidateQueries({

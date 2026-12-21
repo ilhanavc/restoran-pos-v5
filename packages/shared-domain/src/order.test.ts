@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  planTakeawaySave,
   calculateItemSubtotal,
   calculateOrderDiscount,
   calculateOrderSubtotal,
@@ -204,5 +205,38 @@ describe('no float leakage (integer kuruş)', () => {
     for (const v of [extrasSum, computed, effective, line]) {
       expect(Number.isInteger(v)).toBe(true);
     }
+  });
+});
+
+describe('planTakeawaySave (audit N-137 / N-83)', () => {
+  const sent = { quantity: 1, status: 'sent' };
+  const voided = { patch: { status: 'cancelled' }, current: sent };
+  const qty = { patch: { quantity: 3 }, current: sent };
+  const note = { patch: { note: 'az acılı' }, current: sent };
+
+  it('non-printing edits go before the printing ones, order kept within each', () => {
+    const other = { patch: { note: 'b' }, current: sent };
+    expect(planTakeawaySave([voided, note, qty, other])).toEqual({
+      beforeAdd: [note, other],
+      afterAdd: [voided, qty],
+    });
+  });
+
+  it('no printing edit: everything is written before add-items, which prints', () => {
+    expect(planTakeawaySave([note])).toEqual({ beforeAdd: [note], afterAdd: [] });
+    expect(planTakeawaySave([])).toEqual({ beforeAdd: [], afterAdd: [] });
+  });
+
+  it('voids never go before add-items (would auto-cancel the order)', () => {
+    expect(planTakeawaySave([voided, voided]).beforeAdd).toEqual([]);
+  });
+
+  it('server prints a quantity change only for a sent, non-comp edit', () => {
+    const silent = [
+      { patch: { quantity: 3 }, current: { quantity: 1, status: 'new' } },
+      { patch: { quantity: 1 }, current: sent },
+      { patch: { quantity: 3, isComped: true }, current: sent },
+    ];
+    expect(planTakeawaySave(silent)).toEqual({ beforeAdd: silent, afterAdd: [] });
   });
 });

@@ -129,8 +129,17 @@ vi.mock('./components/AdisyonPanel', () => ({
   AdisyonPanel: (p: {
     actionsSlot: ReactNode;
     pendingItems: Array<{ rowId: string; productId: string }>;
+    persistedItems: Array<{ id: string }>;
+    onPersistedVoid: (item: { id: string }) => void;
+    onPersistedEdit: (item: { id: string }) => void;
   }) => (
     <div>
+      {p.persistedItems.map((it) => (
+        <div key={it.id}>
+          <button type="button" data-testid={`void-${it.id}`} onClick={() => p.onPersistedVoid(it)} />
+          <button type="button" data-testid={`edit-${it.id}`} onClick={() => p.onPersistedEdit(it)} />
+        </div>
+      ))}
       <ul data-testid="pending">
         {p.pendingItems.map((it) => (
           <li key={it.rowId}>{it.productId}</li>
@@ -150,9 +159,19 @@ vi.mock('./components/PaymentMethodModal', () => ({
 }));
 const Null = () => null;
 vi.mock('./components/OrderScreenHeader', () => ({ OrderScreenHeader: Null }));
-vi.mock('./components/VoidItemConfirmDialog', () => ({ VoidItemConfirmDialog: Null }));
+vi.mock('./components/VoidItemConfirmDialog', () => ({
+  VoidItemConfirmDialog: (p: { target: unknown; onConfirm: () => void }) =>
+    p.target === null ? null : (
+      <button type="button" data-testid="void-confirm" onClick={p.onConfirm} />
+    ),
+}));
 vi.mock('./components/LeaveStagedConfirmDialog', () => ({ LeaveStagedConfirmDialog: Null }));
-vi.mock('./components/ItemDetailModal', () => ({ ItemDetailModal: Null }));
+vi.mock('./components/ItemDetailModal', () => ({
+  ItemDetailModal: (p: { item: unknown; onSave: (patch: { note: string }) => void }) =>
+    p.item === null ? null : (
+      <button type="button" data-testid="save-note" onClick={() => p.onSave({ note: 'n' })} />
+    ),
+}));
 vi.mock('./components/MoveItemToTableModal', () => ({ MoveItemToTableModal: Null }));
 vi.mock('./components/PrintTargetDialog', () => ({ PrintTargetDialog: Null }));
 vi.mock('./components/OrderProductDetailModal', () => ({ OrderProductDetailModal: Null }));
@@ -409,6 +428,73 @@ describe('Caller ID "open order" prefill (audit N-131)', () => {
   it('a phone in the URL is ignored', async () => {
     await mount('/orders/new?type=takeaway&phone=05551112233');
     expect(byTestId('customer-picker')).toBeNull();
+  });
+});
+
+describe('takeaway edit: exactly one packing receipt (audit N-83)', () => {
+  function twoItemTakeaway(): void {
+    const base = persistedOrder('tk-9', 'takeaway');
+    h.ordersById.set('tk-9', {
+      ...base,
+      items: [base.items[0]!, { ...base.items[0]!, id: 'tk-9-item-2' }],
+    });
+    h.updateItem.mutateAsync.mockResolvedValue({ order: { id: 'tk-9', status: 'open' } });
+    h.addItems.mutateAsync.mockResolvedValue({ order: { id: 'tk-9' }, items: [] });
+  }
+
+  /** Request order across both mutations, with who prints. */
+  function trackRequests(): string[] {
+    const log: string[] = [];
+    h.updateItem.mutateAsync.mockImplementation(
+      async (c: { itemId: string; patch: { status?: string; printPacking: boolean } }) => {
+        log.push(
+          `${c.patch.status === 'cancelled' ? 'void' : 'note'}${c.patch.printPacking ? '+print' : ''}`,
+        );
+        return { order: { id: 'tk-9', status: 'open' } };
+      },
+    );
+    h.addItems.mutateAsync.mockImplementation(async (c: { printPacking: boolean }) => {
+      log.push(`add${c.printPacking ? '+print' : ''}`);
+      return { order: { id: 'tk-9' }, items: [] };
+    });
+    return log;
+  }
+
+  it('void + note + new item: the printing void goes last', async () => {
+    twoItemTakeaway();
+    const log = trackRequests();
+    await mount('/orders/new?type=takeaway&orderId=tk-9');
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('void-tk-9-item-1'));
+    await click(byTestId('void-confirm'));
+    await click(byTestId('edit-tk-9-item-2'));
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save'));
+    expect(log).toEqual(['note', 'add', 'void+print']);
+  });
+
+  it('new item + note edit only: the note is written first, add-items prints', async () => {
+    twoItemTakeaway();
+    const log = trackRequests();
+    await mount('/orders/new?type=takeaway&orderId=tk-9');
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('edit-tk-9-item-2'));
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save'));
+    expect(log).toEqual(['note', 'add+print']);
+  });
+
+  it('dine-in keeps new items first (order total must not drop below paid)', async () => {
+    h.tables = [table('ord-1')];
+    h.refetchTables.mockResolvedValue({ data: h.tables });
+    h.ordersById.set('ord-1', persistedOrder('ord-1', 'dine_in'));
+    const log = trackRequests();
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('edit-ord-1-item-1'));
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save'));
+    expect(log.map((x) => x.replace('+print', ''))).toEqual(['add', 'note']);
   });
 });
 

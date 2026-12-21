@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — pakette tek Kaydet tek doğru fiş; mobilde "Bugün" ve "zaten güncellenmiş" (denetim N-137, N-83, N-134, N-136, 2026-12-21)
+
+Migration yok, sunucu davranışı değişmedi. Paket düzenlemesinde istek sırasını artık ortak kural belirliyor (`planTakeawaySave`, shared-domain; web + mobil): fiş bastırmayan değişiklikler (not, fiyat, porsiyon, ikram) → yeni ürünler → silme/adet; fişi yalnız **en son** istek basar, böylece kâğıt siparişin son hâlini gösterir. Masada sıra değişmedi. Önceden mobil her değişiklikte ayrı fiş basıyordu (ilkleri ara toplamlı); web ise fişi hep son değişikliğe bırakıyordu ve o yalnız not/fiyat ise güncel fiş hiç çıkmıyordu. Mobil satış ekranında "Bugün" gece yarısı yeni güne geçiyor. Mobil mutfakta paketi başkası ilerletmişse "Bu sipariş zaten güncellenmiş." çıkıyor ve liste yenileniyor (kontrol var olmayan `status` alanına bakıyordu). Mobil kısım OTA ile iner.
+
 ### Düzeltildi — kasada özellikler yüklenmeden "Kaydet" ekstraları siliyordu; ilk ekstranın ücreti eklenmeyebiliyordu (denetim N-123, 2026-12-21)
 
 Migration yok, yalnız web. Ürün ayrıntı penceresi özellikleri ayrıca yükler; yüklenmemiş liste boş liste sayılıyordu. Artık (mobildeki gibi) özellikler gelene kadar "Kaydet" kapalı, hatada "Tekrar dene" var ve sonradan gelen yüklemede varsayılan seçenekler işaretleniyor. Aynı pencerede birim fiyat artık türetiliyor: hesaplanan fiyat ya da kasiyerin elle yazdığı fiyat (ADR-013 Amd5 K9 aynı: porsiyon/ekstra değişince hesaplanana döner). Eski "ilk sıfırlamayı atla" işareti, porsiyonu değişmeyen açılışta ilk seçilen ekstranın ücretini fiyata eklemiyordu.

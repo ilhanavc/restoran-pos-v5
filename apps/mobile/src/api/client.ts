@@ -312,13 +312,14 @@ export async function addOrderItems(
   orderId: string,
   items: OrderItemInput[],
   batchKey?: string,
+  printPacking = true,
 ): Promise<ApiActiveOrder> {
   if (USE_MOCK) {
     return { id: orderId, table_id: '', total_cents: 0, items: [] };
   }
   const json = await apiRequest(`/orders/${orderId}/items`, {
     method: 'POST',
-    body: { items, batchKey },
+    body: { items, batchKey, printPacking },
   });
   // Response order.table_id yanıtta hep dolu → fallback kullanılmaz.
   return toActiveOrder(OrderDetailResponseSchema.parse(json), '');
@@ -342,13 +343,15 @@ export async function updateOrderItem(
   orderId: string,
   itemId: string,
   patch: OrderItemPatch,
+  printPacking = true,
 ): Promise<ApiActiveOrder> {
   if (USE_MOCK) {
     return { id: orderId, table_id: '', total_cents: 0, items: [] };
   }
   const json = await apiRequest(`/orders/${orderId}/items/${itemId}`, {
     method: 'PATCH',
-    body: patch,
+    // Takeaway: one Save = one packing receipt (`planTakeawaySave`).
+    body: { ...patch, printPacking },
   });
   return toActiveOrder(OrderDetailResponseSchema.parse(json), '');
 }
