@@ -11,7 +11,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-20 · Session 162 KAPANIŞI (Claude Code çalışma kuralları otomatiğe bağlandı, denetim N-14 + N-15 canlıda) · Session 161 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-21 · Session 162 KAPANIŞI (Claude Code çalışma kuralları otomatiğe bağlandı; denetim N-14 + N-15 canlıda, N-60 + N-54 merge edildi) · Session 161 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
 - **Session 162 KAPANDI.** Canlı `20261220T145601Z-0ae6ddf` (20 Ara 17:56 TR, `--servis-icinde`, ürün sahibi kararı, migration yok, DB head `080`); smoke 12 sn, hata 0, 3 ajan bağlı, M6 OK.
@@ -19,25 +19,29 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **#920** CI artık denetliyor: ESLint `no-console` (warn/error serbest; print-agent, seed, CLI, testler hariç) · TODO/FIXME guard (`TODO(#N)` serbest) · `apps/mobile/ios|android` yasak · PR başlığı Conventional Commits (`ops` dahil).
 - **#921 N-14** (20 Ara 10:50 TR canlı): mutfağa gidecek kalemler tek atomik `UPDATE … WHERE status='new' … RETURNING` ile seçilip işaretleniyor, fiş aynı işlemde kuyruğa (`claimNewKitchenItemsTx`); ADİSYON İPTAL fişi listesi kilitli UPDATE'in RETURNING'inden. Gerçek siparişte mutfak fişi çıktı (ürün sahibi teyidi).
 - **#922 N-15**: teslimattaki paket son ürün silinerek ya da `PATCH /orders/:id` ile iptal edilemiyor — aşama kapısı `cancelOrderTx`'te, 409 `TAKEAWAY_CANCEL_NOT_PREPARING`, web metni "Teslimatta olan paket iptal edilemez; son ürün de silinemez."
+- **#924 N-60** (merge edildi, **sunucuda DEĞİL**): `pos-release.sh` geçiş adımları artık açıkça hata döndürüyor (`if`/`||` içinde `set -e` kapanıyordu → başarısız geçiş "canlı" diye yazılabiliyordu); smoke çalışan sürecin `POS_RELEASE_ID`'sini (`/proc/<pid>/environ`) beklenen sürümle karşılaştırıyor. Sunucuya `pos-release self-install` ile girer.
+- **#925 N-54** (merge edildi, **canlıda DEĞİL**): kapanan sipariş listelerinde "Geri al" yalnız sunucunun `paymentVoidAllowed` dediği satırda (geri alma kontrolüyle aynı karşılaştırma); hata metni düzeltildi.
 
 ### Aktif dal / PR
-- `docs/anchor-s162-close` — bu güncelleme (yalnız belge).
+- `docs/anchor-s162-n54-n60` — bu güncelleme (yalnız belge).
 - `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
 
 ### Son test / CI
-- `main` = `0ae6ddf` (#922) — tüm kontroller yeşil. Codex PR incelemesi **kullanım limiti** dolduğu için #922'de çalışmadı. Yerelde tam API suite asılı kalıyor → değişen dosyalar + bekçiler `pos_test`'te tek tek.
+- `main` = `192f7e1` (#925) — tüm kontroller yeşil; Codex #924 ve #925'te bulgu bulmadı (#922'de kullanım limiti yüzünden çalışmadı). Yerelde tam API suite asılı kalıyor → değişen dosyalar + bekçiler `pos_test`'te tek tek. `test-pos-release.sh` yalnız Linux/CI'da koşar.
 
 ### Onaylanan kararlar
 - 2026-12-20 · N-14 ve N-15 servis saatinde yayın ("şimdi al").
 - 2026-12-20 · Yoldaki paket iptal edilemez kuralı (ADR-017) tüm yollarda; aşama geri alınamadığı için **kapıda geri çevrilen paketi iptal etmenin yolu yok** — bilinen boşluk, ayrı ürün kararı.
+- 2026-12-20 · **Gün dönen adisyonda ödeme geri alma kuralı KALIR** (ADR-033 K2: yalnız adisyonun açıldığı gün; 23:50 açılıp 00:10 kapanan masa geri alınamaz, fark elle izlenir). N-54 yeniden açılmasın.
 
 ### Bekleyen (sırayla)
 1. **OTA cihaz teyidi:** bir garson telefonunda Ayarlar altı "Sürüm 1.0.0 · güncelleme …" satırı (`29882cba`).
-2. **Denetim kalanı:** N-54 gece yarısı ödeme geri alma · N-60 yayın betiği hata yutma · N-65 yedek tatbikatı + ikinci kopya [USER] · 144 Orta + 21 Düşük değerlendirilmedi · teslim ödemesi idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok). Raporlar `D:\restoran-pos-denetim-raporlari\` (depo DIŞI).
-3. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
-4. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · **osv 225 açık** triyajı.
-5. **Mobil dev-loop:** iPhone Expo Go SDK 58, proje SDK 54 → iPhone'da deneme kapalı. `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87).
-6. Küçük: prod `agents`'ta 17 Eki'den hiç bağlanmamış `bootstrap-…` satırı (zararsız) · `settings.local.json`'da ~1330 eski izin (146 psql, 158 ssh) temizlenebilir.
+2. **Yayın (karar bekliyor):** #924 + #925 → `pos-release deploy main`, ardından `pos-release self-install <yeni sürüm>`; bir SONRAKİ yayında "Canlı süreç bu sürümde" satırını gör. Migration yok.
+3. **Denetim kalanı:** N-65 yedek tatbikatı + ikinci kopya [USER] · 144 Orta + 21 Düşük değerlendirilmedi · teslim ödemesi idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok). Raporlar `D:\restoran-pos-denetim-raporlari\` (depo DIŞI).
+4. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
+5. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · **osv 225 açık** triyajı.
+6. **Mobil dev-loop:** iPhone Expo Go SDK 58, proje SDK 54 → iPhone'da deneme kapalı. `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87).
+7. Küçük: prod `agents`'ta 17 Eki'den hiç bağlanmamış `bootstrap-…` satırı (zararsız) · `settings.local.json`'da ~1330 eski izin (146 psql, 158 ssh) temizlenebilir. · hci önerisi: gün dönen satırda düğme yerine sönük "geri alınamaz" notu (yeni öğe, ayrı karar).
 
 ### Açık riskler
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
@@ -45,7 +49,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod main` ile geçiyor; düz `git push prod main` Permission denied.
 
 ### TEK sonraki adım
-- Bir garson telefonunda OTA'nın indiğini gör, sonra denetim kalanından N-60'a (yayın betiği) geç.
+- Bir garson telefonunda OTA'nın indiğini gör; sonra N-54 + N-60 yayını (karar ürün sahibinde).
 
 ### [USER] işleri
 - Avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle · OTA cihaz teyidi · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
