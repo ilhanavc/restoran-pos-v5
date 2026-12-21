@@ -1301,7 +1301,8 @@
       "requiredTag": "zorunlu",
       "requiredError": "Bu grupta bir seçim yapın",
       "loading": "Yükleniyor…",
-      "loadFailed": "Özellikler yüklenemedi",
+      "loadFailed": "Özellikler yüklenemedi. Kaydetmek için tekrar deneyin.",
+      "retry": "Tekrar dene",
       "save": "Kaydet",
       "cancel": "İptal",
       "unitLabel": "Birim"

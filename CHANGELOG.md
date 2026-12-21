@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — kasada özellikler yüklenmeden "Kaydet" ekstraları siliyordu; ilk ekstranın ücreti eklenmeyebiliyordu (denetim N-123, 2026-12-21)
+
+Migration yok, yalnız web. Ürün ayrıntı penceresi özellikleri ayrıca yükler; yüklenmemiş liste boş liste sayılıyordu. Artık (mobildeki gibi) özellikler gelene kadar "Kaydet" kapalı, hatada "Tekrar dene" var ve sonradan gelen yüklemede varsayılan seçenekler işaretleniyor. Aynı pencerede birim fiyat artık türetiliyor: hesaplanan fiyat ya da kasiyerin elle yazdığı fiyat (ADR-013 Amd5 K9 aynı: porsiyon/ekstra değişince hesaplanana döner). Eski "ilk sıfırlamayı atla" işareti, porsiyonu değişmeyen açılışta ilk seçilen ekstranın ücretini fiyata eklemiyordu.
+
 ### Düzeltildi — arayan müşterinin telefonu sayfa adresinde taşınmıyor (denetim N-131, 2026-12-21)
 
 Migration yok. Caller ID "Sipariş Aç" (gelen arama penceresi + son aramalar) numarayı sayfa adresine koyuyordu (`/orders/new?…&phone=`); tarayıcı tam adresi `Referer` olarak her isteğe eklediği için bu sunucu günlüğüne uygun değil. Numara artık React Router geçmiş durumunda (`history.state`) taşınıyor; sunucuya gitmiyor, sayfa yenilenince korunuyor, müşteri seçicinin ön-dolması aynı. Arka arkaya iki bilinmeyen arayan artık aynı adrese gittiği için sepetin taşınmadığı testle sabitlendi. `docs/ops/deploy.md` §17: nginx günlük biçiminden sorgu metnini çıkaran ayar (sunucuya ayrıca uygulanır).
