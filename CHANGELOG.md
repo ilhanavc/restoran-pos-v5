@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — arayan müşterinin telefonu sunucu erişim günlüğüne düşüyordu (denetim N-131, 2026-12-21)
+
+Migration yok. Caller ID "Sipariş Aç" (gelen arama penceresi + son aramalar) numarayı sayfa adresine koyuyordu (`/orders/new?…&phone=`); tarayıcı bu adresi `Referer` olarak her isteğe ekliyor, nginx de günlüğe yazıyordu. Numara artık React Router geçmiş durumunda (`history.state`) taşınıyor; sunucuya gitmiyor, sayfa yenilenince korunuyor, müşteri seçicinin ön-dolması aynı. Arka arkaya iki bilinmeyen arayan artık aynı adrese gittiği için sepetin taşınmadığı testle sabitlendi. `docs/ops/deploy.md` §17: nginx günlük biçiminden sorgu metnini çıkaran ayar (sunucuya ayrıca uygulanır).
+
 ### Düzeltildi — dünkü adisyonda işe yaramayan "Geri al" düğmesi ve yanlış gerekçe (denetim N-54, 2026-12-20)
 
 Migration yok. Kural değişmedi (ADR-033 K2, ürün sahibi 20 Ara'da teyit etti): ödeme yalnız adisyonun açıldığı iş gününde geri alınabilir; gün gece yarısında biter. Değişen ise şu: `GET /reports/closed-orders` her satıra `paymentVoidAllowed` ekliyor. Bu alan, geri alma kontrolüyle aynı karşılaştırmayı kullanıyor (`o.store_date >= store_date(now(), 0, tz)`, yalnız masa). Kapanan siparişler sayfası ve paneldeki liste "Geri al" düğmesini yalnız bu durumda gösteriyor; önceden dünkü adisyonda da görünüyor ve her basışta 409 dönüyordu. Hata metni de düzeltildi. Eski metin "yalnız aynı gün alınan ödemeler" diyordu, oysa ödeme bugün alınmış olabilir. Yeni metin: "Adisyon önceki gün açıldığı için ödeme geri alınamaz. Nakit/kart farkını elle not edin."

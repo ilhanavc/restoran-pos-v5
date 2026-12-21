@@ -24,6 +24,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AxiosError } from 'axios';
+import { callToTakeawayRoute } from '../caller-id/orderRoute';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -155,7 +156,10 @@ vi.mock('./components/ItemDetailModal', () => ({ ItemDetailModal: Null }));
 vi.mock('./components/MoveItemToTableModal', () => ({ MoveItemToTableModal: Null }));
 vi.mock('./components/PrintTargetDialog', () => ({ PrintTargetDialog: Null }));
 vi.mock('./components/OrderProductDetailModal', () => ({ OrderProductDetailModal: Null }));
-vi.mock('./components/CustomerPickerModal', () => ({ CustomerPickerModal: Null }));
+vi.mock('./components/CustomerPickerModal', () => ({
+  CustomerPickerModal: (p: { open: boolean; initialPhone: string | null }) =>
+    p.open ? <div data-testid="customer-picker">{p.initialPhone}</div> : null,
+}));
 vi.mock('./components/OrderNoteModal', () => ({ OrderNoteModal: Null }));
 vi.mock('../payment/components/QuickPaymentModal', () => ({ QuickPaymentModal: Null }));
 vi.mock('../payment/components/DetailedPaymentModal', () => ({ DetailedPaymentModal: Null }));
@@ -220,10 +224,11 @@ async function flush(): Promise<void> {
   });
 }
 
-async function mount(url: string): Promise<void> {
+async function mount(url: string, state?: unknown): Promise<void> {
+  const { pathname, search } = new URL(url, 'http://localhost');
   await act(async () => {
     root.render(
-      <MemoryRouter initialEntries={[url]}>
+      <MemoryRouter initialEntries={[{ pathname, search, state }]}>
         <Routes>
           <Route path="/tables/:tableId/order" element={<OrderScreenPage />} />
           <Route path="/orders/new" element={<OrderScreenPage />} />
@@ -384,6 +389,26 @@ describe('takeaway create (ADR-013 Amd7 K4)', () => {
     expect(addCall(0).orderId).toBe('tk-1');
     expect(addCall(0).items.map((it) => it.productId)).toEqual(['prod-q']);
     expect(addCall(0).batchKey).not.toBe(calls[0]?.idempotencyKey);
+  });
+});
+
+describe('Caller ID "open order" prefill (audit N-131)', () => {
+  it('unknown caller: picker opens prefilled from history state', async () => {
+    const route = callToTakeawayRoute(null, '05551112233');
+    await mount(route.to, route.state);
+    expect(byTestId('customer-picker')?.textContent).toBe('05551112233');
+  });
+
+  it('known caller: picker stays closed', async () => {
+    h.customersById.set(CUSTOMER_ID, { id: CUSTOMER_ID, fullName: 'Customer', phones: [] });
+    const route = callToTakeawayRoute(CUSTOMER_ID, '05551112233');
+    await mount(route.to, route.state);
+    expect(byTestId('customer-picker')).toBeNull();
+  });
+
+  it('a phone in the URL is ignored', async () => {
+    await mount('/orders/new?type=takeaway&phone=05551112233');
+    expect(byTestId('customer-picker')).toBeNull();
   });
 });
 
