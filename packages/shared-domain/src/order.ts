@@ -91,7 +91,7 @@ export function calculateOrderTotal(
   return (afterDiscount + taxCents) as MoneyCents;
 }
 
-/** One staged change to a saved order item, in the order it will be sent. */
+/** One staged change to a saved order item. */
 export interface StagedItemEdit {
   patch: {
     status?: string;
@@ -103,28 +103,29 @@ export interface StagedItemEdit {
 }
 
 /**
- * Takeaway "Save" sends several requests (add items, then one PATCH per staged
- * edit). Exactly one of them must print the packing receipt, and it must be the
- * last one that can — the paper then shows the final order.
+ * Request order for a takeaway "Save": `beforeAdd` edits → new items →
+ * `afterAdd` edits. The LAST request prints the one packing receipt: the last
+ * `afterAdd` edit, or the add-items step when `afterAdd` is empty.
  *
- * Mirrors the server (`PATCH /orders/:id/items/:itemId`): only a void, or a
- * quantity change of an item already sent to the kitchen, prints. Note, price,
- * portion and comp edits never print, so the receipt must not be left to them
- * (audit N-83); without any printing edit the add-items step prints.
+ * The receipt is rendered from the database at that moment, so nothing may
+ * follow it. Mirrors the server (`PATCH /orders/:id/items/:itemId`): only a
+ * void, or a quantity change of an item already sent to the kitchen, prints;
+ * note, price, portion and comp edits never do, so they go first (audit N-83,
+ * N-137). Voids stay after the new items: voiding every saved item first would
+ * auto-cancel the order (ADR-014 Amd1).
  */
-export function planPackingPrints(edits: readonly StagedItemEdit[]): {
-  edits: boolean[];
-  printOnAdd: boolean;
-} {
-  const prints = edits.map(
-    ({ patch, current }) =>
-      patch.status === 'cancelled' ||
-      (patch.status === undefined &&
-        patch.isComped === undefined &&
-        patch.quantity !== undefined &&
-        patch.quantity !== current.quantity &&
-        current.status === 'sent'),
-  );
-  const last = prints.lastIndexOf(true);
-  return { edits: prints.map((_, i) => i === last), printOnAdd: last === -1 };
+export function planTakeawaySave<T extends StagedItemEdit>(
+  edits: readonly T[],
+): { beforeAdd: T[]; afterAdd: T[] } {
+  const prints = ({ patch, current }: T): boolean =>
+    patch.status === 'cancelled' ||
+    (patch.status === undefined &&
+      patch.isComped === undefined &&
+      patch.quantity !== undefined &&
+      patch.quantity !== current.quantity &&
+      current.status === 'sent');
+  return {
+    beforeAdd: edits.filter((e) => !prints(e)),
+    afterAdd: edits.filter(prints),
+  };
 }

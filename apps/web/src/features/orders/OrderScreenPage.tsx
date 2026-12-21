@@ -11,7 +11,7 @@ import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { formatMoney, planPackingPrints } from '@restoran-pos/shared-domain';
+import { formatMoney, planTakeawaySave } from '@restoran-pos/shared-domain';
 import { useSocketEvent } from '../../lib/socket';
 import { CONFIRM_TOAST_MS } from '../../lib/toast-duration';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -720,17 +720,15 @@ export default function OrderScreenPage() {
         : {}),
     }));
 
-  /** Which request of this Save prints the takeaway packing receipt. */
-  const stagedPrintPlan = () =>
-    planPackingPrints(
-      [...stagedEdits.staged.entries()].map(([itemId, patch]) => ({
-        patch,
-        current: persistedItems.find((it) => it.id === itemId) ?? {
-          quantity: 0,
-          status: 'cancelled',
-        },
-      })),
-    );
+  const stagedEntries = () =>
+    [...stagedEdits.staged.entries()].map(([itemId, patch]) => ({
+      itemId,
+      patch,
+      current: persistedItems.find((it) => it.id === itemId) ?? {
+        quantity: 0,
+        status: 'cancelled',
+      },
+    }));
 
   /**
    * Amd4 K5 (b) — bekleyen kalem yamalarını sunucuya uygular.
@@ -749,6 +747,8 @@ export default function OrderScreenPage() {
    */
   const commitStagedEdits = async (
     orderId: string,
+    entries: ReturnType<typeof stagedEntries>,
+    printOnLast: boolean,
   ): Promise<{
     failed: number;
     autoCancelled: boolean;
@@ -768,18 +768,17 @@ export default function OrderScreenPage() {
     // 🐛 Canlı bug fix (2026-08-02) — birden fazla kalem yaması (ör. iki ayrı
     // silme) aynı Kaydet'te tek tek gönderiliyordu, HER biri kendi kasa fişini
     // basıyordu (N yama = N fiş, ilki de henüz sıradaki yamalar işlenmeden
-    // basılıyordu). Yalnız FİŞ BASTIRAN SON yama kasa fişini basar
-    // (`printPacking`); diğerleri atlar — tek ve DOĞRU fiş. Kural ortak:
-    // `planPackingPrints` (denetim N-83: not/fiyat yaması fiş bastırmaz).
-    const entries = [...stagedEdits.staged.entries()];
-    const { edits: printFlags } = stagedPrintPlan();
+    // basılıyordu). Yalnız SON istek kasa fişini basar (`printPacking`);
+    // öncekiler atlar — tek ve DOĞRU (tüm yamalar uygulanmış) fiş. Pakette
+    // sırayı `planTakeawaySave` belirler.
     for (let i = 0; i < entries.length; i++) {
-      const [itemId, patch] = entries[i]!;
+      const { itemId, patch } = entries[i]!;
+      const isLast = i === entries.length - 1;
       try {
         const { order } = await updateItem.mutateAsync({
           orderId,
           itemId,
-          patch: { ...patch, printPacking: printFlags[i] === true },
+          patch: { ...patch, printPacking: printOnLast && isLast },
         });
         committed.push(itemId);
         // ADR-014 Amd1 K7 — son canlı kalem iptal edilince sipariş backend'de
@@ -860,23 +859,25 @@ export default function OrderScreenPage() {
         const attempt = cart.items.length > 0 ? beginSaveAttempt() : null;
         let leftover = 0;
         try {
-          // K5 (a): ÖNCE yeni ürünler.
-          // 🐛 Canlı bug fix (2026-08-02) — K5b'de fiş bastıracak bir kalem
-          // yaması varsa bu adımın kendi kasa-fişi basımı atlanır; yoksa
-          // (yalnız not/fiyat yaması) fişi bu adım basar.
+          // Denetim N-83/N-137: fişi basan istek EN SON gider (fiş o anki
+          // veritabanından çizilir). Sıra: fiş bastırmayan yamalar → yeni
+          // ürünler (K5 (a): silmelerden önce) → silme/adet yamaları.
+          const { beforeAdd, afterAdd } = planTakeawaySave(stagedEntries());
+          const early = await commitStagedEdits(persistedOrderId, beforeAdd, false);
           if (attempt !== null) {
             await addItems.mutateAsync({
               orderId: persistedOrderId,
               items: buildItemsPayload(attempt.lines),
               batchKey: attempt.key,
-              printPacking: stagedPrintPlan().printOnAdd,
+              printPacking: afterAdd.length === 0,
             });
             leftover = settleSaveAttempt(attempt);
           }
-          // K5 (b): SONRA bekleyen kalem yamaları.
           if (stagedEdits.isDirty) {
-            const { failed, autoCancelled, errorMessage } =
-              await commitStagedEdits(persistedOrderId);
+            const late = await commitStagedEdits(persistedOrderId, afterAdd, true);
+            const { autoCancelled } = late;
+            const failed = early.failed + late.failed;
+            const errorMessage = early.errorMessage ?? late.errorMessage;
             if (autoCancelled) {
               toast.success(t('order.adisyon.autoCancelled'), toastOpts);
               void queryClient.invalidateQueries({ queryKey: ['tables'] });
@@ -967,7 +968,7 @@ export default function OrderScreenPage() {
       // anlamlı — staged düzenleme zaten kayıtlı kalem gerektirir).
       if (stagedEdits.isDirty && targetOrderId !== null) {
         const { failed, autoCancelled, errorMessage } =
-          await commitStagedEdits(targetOrderId);
+          await commitStagedEdits(targetOrderId, stagedEntries(), true);
         if (autoCancelled) {
           toast.success(t('order.adisyon.autoCancelled'), toastOpts);
           void queryClient.invalidateQueries({ queryKey: ['tables'] });

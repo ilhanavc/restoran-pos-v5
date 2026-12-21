@@ -1254,7 +1254,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await cleanupOrder(orderId);
     });
 
-    it('takeaway note edit never prints a receipt; the void does (contract of planPackingPrints, audit N-83)', async () => {
+    it('takeaway note edit never prints a receipt; the void does (contract of planTakeawaySave, audit N-83)', async () => {
       const createRes = await request(ctx.app!)
         .post('/orders')
         .set('Authorization', `Bearer ${ctx.cashierToken!}`)

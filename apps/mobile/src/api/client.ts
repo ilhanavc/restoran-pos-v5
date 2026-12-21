@@ -350,7 +350,7 @@ export async function updateOrderItem(
   }
   const json = await apiRequest(`/orders/${orderId}/items/${itemId}`, {
     method: 'PATCH',
-    // Takeaway: one Save = one packing receipt (`planPackingPrints`).
+    // Takeaway: one Save = one packing receipt (`planTakeawaySave`).
     body: { ...patch, printPacking },
   });
   return toActiveOrder(OrderDetailResponseSchema.parse(json), '');

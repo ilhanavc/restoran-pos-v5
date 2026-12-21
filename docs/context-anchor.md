@@ -23,7 +23,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **#925 N-54** (21 Ara canlı): kapanan sipariş listelerinde "Geri al" yalnız sunucunun `paymentVoidAllowed` dediği satırda (geri alma kontrolüyle aynı karşılaştırma); hata metni düzeltildi.
 - **#928 N-131** (canlı): Caller ID numarası sayfa adresinde değil `history.state`'te. Sunucuda nginx `log_format` sorgu metnini yazmıyor (`docs/ops/deploy.md` §17; yedek `/root/nginx.conf.bak-20261221-n131`).
 - **#929 N-123** (canlı): ürün ayrıntı penceresinde özellikler gelmeden Kaydet kapalı + "Tekrar dene"; birim fiyat türetiliyor (ilk ekstranın ücreti yutulabiliyordu — canlıda yaşanmamış: ücretli ekstralı 9 kalemin 9'u doğru).
-- **N-137 + N-83 (fiş) + N-134 + N-136** (`fix/mobile-trio-packing-prints`): ortak `planPackingPrints` (web + mobil), mobil "Bugün" gün dönümü, mobil aşama çakışması. **İki yayın ister: sunucu (web) + mobil OTA.**
+- **N-137 + N-83 (fiş) + N-134 + N-136** (`fix/mobile-trio-packing-prints`): ortak `planTakeawaySave` (web + mobil), mobil "Bugün" gün dönümü, mobil aşama çakışması. **İki yayın ister: sunucu (web) + mobil OTA.**
 
 ### Aktif dal / PR
 - `fix/mobile-trio-packing-prints` — mobil üçlü + bu güncelleme.

@@ -442,31 +442,59 @@ describe('takeaway edit: exactly one packing receipt (audit N-83)', () => {
     h.addItems.mutateAsync.mockResolvedValue({ order: { id: 'tk-9' }, items: [] });
   }
 
-  it('void + later note edit: the void prints, the note does not', async () => {
+  /** Request order across both mutations, with who prints. */
+  function trackRequests(): string[] {
+    const log: string[] = [];
+    h.updateItem.mutateAsync.mockImplementation(
+      async (c: { itemId: string; patch: { status?: string; printPacking: boolean } }) => {
+        log.push(
+          `${c.patch.status === 'cancelled' ? 'void' : 'note'}${c.patch.printPacking ? '+print' : ''}`,
+        );
+        return { order: { id: 'tk-9', status: 'open' } };
+      },
+    );
+    h.addItems.mutateAsync.mockImplementation(async (c: { printPacking: boolean }) => {
+      log.push(`add${c.printPacking ? '+print' : ''}`);
+      return { order: { id: 'tk-9' }, items: [] };
+    });
+    return log;
+  }
+
+  it('void + note + new item: the printing void goes last', async () => {
     twoItemTakeaway();
+    const log = trackRequests();
     await mount('/orders/new?type=takeaway&orderId=tk-9');
+    await click(byTestId('add-prod-q'));
     await click(byTestId('void-tk-9-item-1'));
     await click(byTestId('void-confirm'));
     await click(byTestId('edit-tk-9-item-2'));
     await click(byTestId('save-note'));
     await click(buttonWithText('order.adisyon.save'));
-
-    const flags = h.updateItem.mutateAsync.mock.calls.map(
-      (c) => (c[0] as { patch: { printPacking: boolean } }).patch.printPacking,
-    );
-    expect(flags).toEqual([true, false]);
+    expect(log).toEqual(['note', 'add', 'void+print']);
   });
 
-  it('new item + note edit only: add-items prints the receipt', async () => {
+  it('new item + note edit only: the note is written first, add-items prints', async () => {
     twoItemTakeaway();
+    const log = trackRequests();
     await mount('/orders/new?type=takeaway&orderId=tk-9');
     await click(byTestId('add-prod-q'));
     await click(byTestId('edit-tk-9-item-2'));
     await click(byTestId('save-note'));
     await click(buttonWithText('order.adisyon.save'));
+    expect(log).toEqual(['note', 'add+print']);
+  });
 
-    const add = h.addItems.mutateAsync.mock.calls[0]![0] as { printPacking: boolean };
-    expect(add.printPacking).toBe(true);
+  it('dine-in keeps new items first (order total must not drop below paid)', async () => {
+    h.tables = [table('ord-1')];
+    h.refetchTables.mockResolvedValue({ data: h.tables });
+    h.ordersById.set('ord-1', persistedOrder('ord-1', 'dine_in'));
+    const log = trackRequests();
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('edit-ord-1-item-1'));
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save'));
+    expect(log.map((x) => x.replace('+print', ''))).toEqual(['add', 'note']);
   });
 });
 
