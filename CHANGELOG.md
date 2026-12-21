@@ -8,9 +8,9 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Düzeltildi — arayan müşterinin telefonu sunucu erişim günlüğüne düşüyordu (denetim N-131, 2026-12-21)
+### Düzeltildi — arayan müşterinin telefonu sayfa adresinde taşınmıyor (denetim N-131, 2026-12-21)
 
-Migration yok. Caller ID "Sipariş Aç" (gelen arama penceresi + son aramalar) numarayı sayfa adresine koyuyordu (`/orders/new?…&phone=`); tarayıcı bu adresi `Referer` olarak her isteğe ekliyor, nginx de günlüğe yazıyordu. Numara artık React Router geçmiş durumunda (`history.state`) taşınıyor; sunucuya gitmiyor, sayfa yenilenince korunuyor, müşteri seçicinin ön-dolması aynı. Arka arkaya iki bilinmeyen arayan artık aynı adrese gittiği için sepetin taşınmadığı testle sabitlendi. `docs/ops/deploy.md` §17: nginx günlük biçiminden sorgu metnini çıkaran ayar (sunucuya ayrıca uygulanır).
+Migration yok. Caller ID "Sipariş Aç" (gelen arama penceresi + son aramalar) numarayı sayfa adresine koyuyordu (`/orders/new?…&phone=`); tarayıcı tam adresi `Referer` olarak her isteğe eklediği için bu sunucu günlüğüne uygun değil. Numara artık React Router geçmiş durumunda (`history.state`) taşınıyor; sunucuya gitmiyor, sayfa yenilenince korunuyor, müşteri seçicinin ön-dolması aynı. Arka arkaya iki bilinmeyen arayan artık aynı adrese gittiği için sepetin taşınmadığı testle sabitlendi. `docs/ops/deploy.md` §17: nginx günlük biçiminden sorgu metnini çıkaran ayar (sunucuya ayrıca uygulanır).
 
 ### Düzeltildi — dünkü adisyonda işe yaramayan "Geri al" düğmesi ve yanlış gerekçe (denetim N-54, 2026-12-20)
 

@@ -2161,9 +2161,9 @@ Yıllık toplu geceye (§12.3) henüz **eklenmedi** — ilk yıllık gecede değ
 
 ## 17. Nginx erişim günlüğü — müşteri verisi yazılmaz (denetim N-131)
 
-**Neden:** varsayılan biçim istek satırını (`$request`) ve `Referer`'ı sorgu metniyle birlikte yazar. 21 Aralık 2026'da ölçüldü: 15 günlük dosyasında 616 satır / 48 farklı müşteri telefonu (Caller ID "Sipariş Aç" adresi) + `/api/customers/search?search=…` aramaları. Web tarafı numarayı artık adrese koymuyor; aşağıdaki biçim aramaları da kapsar ve ileride eklenecek bir sorgu parametresine karşı ikinci kattır.
+**Neden:** varsayılan biçim istek satırını (`$request`) ve `Referer`'ı sorgu metniyle birlikte yazar. Sorgu metni müşteri verisi taşıyabilir (ör. müşteri araması). Web tarafı telefonu adrese koymaz; aşağıdaki biçim ikinci kattır ve ileride eklenecek bir sorgu parametresini de kapsar.
 
-`/etc/nginx/nginx.conf`, `http { }` içinde (`log_format timed`'ın yerine; alan sırası ve `rt=`/`urt=` aynı, §p95 ve `auth-429-watch.sh` bozulmaz):
+`/etc/nginx/nginx.conf`, `http { }` içinde (`log_format timed`'ın yerine; alan sırası ve `rt=`/`urt=` aynı, `go-live-p95-check.sh` ve `auth-429-watch.sh` bozulmaz):
 
 ```nginx
     # Denetim N-131: '?' sonrasi (arama metni, telefon) gunluge YAZILMAZ.
