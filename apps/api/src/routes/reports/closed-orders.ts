@@ -92,6 +92,12 @@ export function closedOrdersRoute(deps: {
         'c.full_name as customer_name',
         'o.total_cents',
         'p.paid_at as paid_at',
+        // Audit N-54 — mirrors the ADR-033 K2 void guard in
+        // payments.voidTx (`o.store_date < store_date(now(), 0, tz)` → refuse)
+        // plus K5 (dine-in only), so the list and the guard cannot disagree.
+        sql<boolean>`(o.order_type = 'dine_in' AND o.store_date >= store_date(now(), 0::smallint, ${tz}::text))`.as(
+          'payment_void_allowed',
+        ),
       ])
       .where('o.tenant_id', '=', tenantId)
       .where('o.status', '=', 'paid')
@@ -167,6 +173,7 @@ export function closedOrdersRoute(deps: {
       totalCents: Number(r.total_cents),
       paidAt: new Date(r.paid_at as unknown as string | Date).toISOString(),
       paymentTypeMix: typesByOrder.get(r.order_id) ?? [],
+      paymentVoidAllowed: r.payment_void_allowed === true,
     }));
 
     return ClosedOrdersResponseSchema.parse({

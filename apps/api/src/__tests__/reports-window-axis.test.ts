@@ -226,6 +226,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(closed.body.data.orders[0].paidAt).toBe(
         PAYMENT_AT_0010_NEXT_LOCAL.toISOString(),
       );
+      // Audit N-54 — bill opened on a past store day: void is refused by
+      // ADR-033 K2, so the list must not offer it.
+      expect(closed.body.data.orders[0].paymentVoidAllowed).toBe(false);
 
       // Tek endpoint içi tutarlılık: garson satırı D'den, kasiyer satırı
       // Amd7 öncesi D+1'den geliyordu (aynı para iki ayrı günde).

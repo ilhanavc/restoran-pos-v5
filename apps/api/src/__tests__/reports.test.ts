@@ -419,6 +419,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('Reports endpoints 
       // dine_in satır: masa var, müşteri yok.
       expect(o.tableCode).not.toBeNull();
       expect(o.customerName).toBeNull();
+      // Audit N-54 — today's dine-in bill: payment void allowed (ADR-033 K2).
+      expect(o).toHaveProperty('paymentVoidAllowed', true);
     }
   });
 

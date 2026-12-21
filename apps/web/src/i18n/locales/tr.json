@@ -1532,7 +1532,7 @@
     "ORDER_MOVE_CROSS_DAY": "Farklı güne ait adisyonlar arasında ürün taşınamaz",
     "PAYMENT_NOT_FOUND": "Ödeme bulunamadı",
     "PAYMENT_ALREADY_VOIDED": "Bu ödeme zaten geri alınmış",
-    "PAYMENT_VOID_CROSS_DAY": "Yalnızca aynı gün alınan ödemeler geri alınabilir",
+    "PAYMENT_VOID_CROSS_DAY": "Adisyon önceki gün açıldığı için ödeme geri alınamaz. Nakit/kart farkını elle not edin.",
     "PAYMENT_VOID_ORDER_TERMINAL": "Bu adisyonun ödemesi geri alınamaz",
     "PAYMENT_VOID_TAKEAWAY_UNSUPPORTED": "Paket sipariş ödemesi geri alınamaz",
     "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin.",

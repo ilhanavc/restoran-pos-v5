@@ -71,7 +71,8 @@ export function ClosedOrdersPanel() {
               <span className="text-sm font-semibold tabular-nums">
                 {formatTryFromCents(o.totalCents)}
               </span>
-              {canVoid && o.tableCode !== null && (
+              {/* Audit N-54 — server verdict (ADR-033 K2 same store day + K5 dine-in). */}
+              {canVoid && o.paymentVoidAllowed && o.tableCode !== null && (
                 <button
                   type="button"
                   onClick={() =>
