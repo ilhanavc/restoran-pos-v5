@@ -17,11 +17,12 @@ interface ForgotPasswordModalProps {
 
 /**
  * "Şifremi unuttum" — Karar B (admin-mediated, ADR-011 §11.2).
- * No backend round-trip: we surface the support phone and ask the user to
- * contact the restaurant admin who can reset via /users.
+ * No backend round-trip: we ask the user to contact the restaurant admin who
+ * can reset via /users, plus the support phone when one is configured.
  */
 export function ForgotPasswordModal({ open, onOpenChange }: ForgotPasswordModalProps) {
   const { t } = useTranslation();
+  const supportPhone = env.VITE_SUPPORT_PHONE.trim();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -29,15 +30,17 @@ export function ForgotPasswordModal({ open, onOpenChange }: ForgotPasswordModalP
           <DialogTitle>{t('auth.forgotPassword.title')}</DialogTitle>
           <DialogDescription>{t('auth.forgotPassword.body')}</DialogDescription>
         </DialogHeader>
-        <p className="text-sm">
-          <span className="text-muted-foreground">{t('auth.forgotPassword.phoneLabel')}: </span>
-          <a
-            href={`tel:${env.VITE_SUPPORT_PHONE.replace(/\s+/g, '')}`}
-            className="font-medium text-primary hover:underline"
-          >
-            {env.VITE_SUPPORT_PHONE}
-          </a>
-        </p>
+        {supportPhone !== '' && (
+          <p className="text-sm">
+            <span className="text-muted-foreground">{t('auth.forgotPassword.phoneLabel')}: </span>
+            <a
+              href={`tel:${supportPhone.replace(/\s+/g, '')}`}
+              className="font-medium text-primary hover:underline"
+            >
+              {supportPhone}
+            </a>
+          </p>
+        )}
         <DialogFooter>
           <Button onClick={() => onOpenChange(false)}>{t('auth.forgotPassword.closeButton')}</Button>
         </DialogFooter>

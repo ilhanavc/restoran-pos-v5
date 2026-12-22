@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — "Şifremi unuttum?" penceresi uydurma destek numarası gösteriyordu (denetim N-205, 2026-12-22)
+
+Migration yok, yalnız web. Destek numarası (`VITE_SUPPORT_PHONE`) tanımlı değilken pencere örnek numarayı aranabilir bağlantı olarak gösteriyordu; canlıda da öyleydi. Artık numara tanımlı değilse telefon satırı çıkmıyor, yalnız "yöneticinize başvurun" metni kalıyor.
+
 ### Düzeltildi — ürün penceresindeki fiş açıklaması adet değişikliği için yanlıştı (2026-12-22)
 
 Yalnız metin (web + mobil), davranış değişmedi. Kayıtlı ürün penceresi "adet değişikliği yazıcıya gitmez" diyordu; ADR-013 Amd 3 K6 revizyonundan (24 Tem) beri adet artınca mutfağa ilave, azalınca iptal fişi gidiyor. Metin buna göre düzeltildi. Mobil metin sonraki OTA ile iner.

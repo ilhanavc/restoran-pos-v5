@@ -20,7 +20,8 @@ const envSchema = z.object({
    * Prod: https://api.restoran.com (aynı origin Nginx).
    */
   VITE_SOCKET_URL: z.string().default(''),
-  VITE_SUPPORT_PHONE: z.string().min(1).default('0532 000 00 00'),
+  /** Shown in the forgot-password dialog; empty = no phone line (audit N-205). */
+  VITE_SUPPORT_PHONE: z.string().default(''),
 });
 
 export const env = envSchema.parse({
