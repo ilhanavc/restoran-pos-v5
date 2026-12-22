@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — ürün penceresindeki fiş açıklaması adet değişikliği için yanlıştı (2026-12-22)
+
+Yalnız metin (web + mobil), davranış değişmedi. Kayıtlı ürün penceresi "adet değişikliği yazıcıya gitmez" diyordu; ADR-013 Amd 3 K6 revizyonundan (24 Tem) beri adet artınca mutfağa ilave, azalınca iptal fişi gidiyor. Metin buna göre düzeltildi. Mobil metin sonraki OTA ile iner.
+
 ### Değişti — alt ajanların model ve effort ayarı Opus 5.6 / Sonnet 5.6'ya göre güncellendi (2026-12-22)
 
 Ürün koduna dokunulmadı. `architect`, `db-migration-guard` ve `security-reviewer` artık `effort: high` ile çalışır; `turkish-ux-reviewer` Haiku yerine Sonnet kullanır. Diğer ajanların modeli aynı kaldı (`opus`/`sonnet` takma adları 5.6'ya kendiliğinden geçti). `kapsam-kilidi-reviewer` düzeltildi: komut çalıştıramadığı hâlde `git diff` istiyordu ve ADR-046'yı taşındığı eski dosyada arıyordu. `CLAUDE.md`: basit aramada Sonnet, değişen yerin testi bir kez.
