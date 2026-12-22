@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — kategori raporları satışı satıldığı kategoride gösteriyor (denetim N-164, ADR-015 Amd 12, 2026-12-22)
+
+Migration yok, yalnız API; yanıt şekli aynı. Kategori satışları ve gün sonu özeti, silinen ürünün veya kategorinin geçmiş satışını saymıyordu; ürün başka kategoriye taşınınca eski satışları da oraya geçiyordu (trend grafiği dahil). Üç rapor artık satış anındaki kategoriyi kullanıyor. Ciro ve ödeme raporları etkilenmiyordu.
+
 ### Düzeltildi — "Şifremi unuttum?" penceresi uydurma destek numarası gösteriyordu (denetim N-205, 2026-12-22)
 
 Migration yok, yalnız web. Destek numarası (`VITE_SUPPORT_PHONE`) tanımlı değilken pencere örnek numarayı aranabilir bağlantı olarak gösteriyordu; canlıda da öyleydi. Artık numara tanımlı değilse telefon satırı çıkmıyor, yalnız "yöneticinize başvurun" metni kalıyor.

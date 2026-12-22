@@ -1099,3 +1099,15 @@ Amd10'dan sonra ürün sahibinin aynı gün verdiği 3 iyileştirme (aynı 3 rap
 
 ---
 
+
+<!-- ADR-015 Amendment 12 Accepted (2026-12-22) — KATEGORİ RAPORLARI SATIŞ ANINDAKİ KATEGORİYE BAĞLANIR (denetim N-164). -->
+
+**ADR-015 Amendment 12 — Kategori raporları satış anındaki kategoriye bağlanır**
+
+Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/product-mix?dimension=category` satışı ürünün **bugünkü** kategorisine yazıyordu; ilk ikisi silinmiş ürünün veya kategorinin satışını hiç saymıyordu. ADR-003 §7.3 (raporlar snapshot kullanır) ile çelişir. Ciro ve ödeme raporları etkilenmez.
+
+- **K1 — Satışın kategorisi:** kalemin `category_name_snapshot` adını taşıyan kategori (önce silinmemiş, yoksa en son silinen; eşleşme `lower(name)`, 004'ün tekil indeksiyle aynı). Ad hiçbir kategoride yoksa (kategori sonradan yeniden adlandırılmış) ürünün bugünkü kategorisi.
+- **K2 — Silinmiş ürün/kategori** satışı düşürülmez. Silinmiş kategori yalnız aralıkta satışı varsa listelenir; satışsız aktif kategoriler eskisi gibi 0 ile gelir.
+- **K3 — Yanıt şekli değişmez** (`categoryId` UUID kalır). ADR-003 §7.3'ün `GROUP BY category_name_snapshot` biçimi bu yüzden birebir uygulanmaz: yeniden adlandırılan kategori iki satıra bölünmez, güncel adıyla tek satır kalır.
+- **Bilinen sınır:** ne adı eşleşen kategorisi ne ürünü olan kalem `category-sales`/`topCategories`'te görünmez, `product-mix`'te `other`'a düşer (bugünkü davranış). Eski adı yeni bir kategoriye verilirse eski satışlar o kategoride görünür.
+- Migration ve RBAC değişikliği yok. §3 (Amd1 Karar 1) içindeki `GROUP BY c.id` SQL taslağının yerine geçer.

@@ -16,6 +16,7 @@ import {
   storeDateBound,
 } from '../../utils/business-day';
 import { resolveTenantTimezone } from './tz';
+import { soldCategoryId } from './sold-category';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
@@ -211,9 +212,8 @@ function foldOther(
  *
  * Ortak filtreler (K6, mevcut raporlarla AYNI): `o.status='paid'`,
  * `oi.status != 'cancelled'`, pencere `o.store_date` (Amd7 K1).
- * Varlık kimliği boyuta göre değişir; `category` boyutunda `products` →
- * `categories` LEFT JOIN'i üzerinden (ürünü silinmiş kalem NULL id ile gelir,
- * çağıran onu `other`'a katlar).
+ * Varlık kimliği boyuta göre değişir; `category` boyutunda satış anındaki
+ * kategori (ADR-015 Amd12; bulunamazsa NULL id gelir, çağıran `other`'a katlar).
  */
 async function selectMixRows(
   db: Kysely<DB>,
@@ -266,7 +266,7 @@ async function selectMixRows(
     )
     .leftJoin('categories as c', (join) =>
       join
-        .onRef('c.id', '=', 'p.category_id')
+        .on('c.id', '=', soldCategoryId)
         .onRef('c.tenant_id', '=', 'oi.tenant_id'),
     )
     .select((eb) => [
