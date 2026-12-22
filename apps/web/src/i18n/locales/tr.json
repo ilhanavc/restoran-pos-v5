@@ -2141,6 +2141,7 @@
     "banner": {
       "trialEnding": "Deneme süreniz {{daysLeft}} gün sonra bitiyor.",
       "lockTonight": "Deneme süreniz bitti. Hesap bu gece servis sonunda kilitlenecek.",
+      "lockTonightPaid": "Ödediğiniz süre bitti. Hesap bu gece servis sonunda kilitlenecek.",
       "locked": "Hesap kilitli. Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilirsiniz. Yeni sipariş için ödeme gerekiyor.",
       "contact": "Ödeme için: {{contact}}",
       "close": "Kapat",

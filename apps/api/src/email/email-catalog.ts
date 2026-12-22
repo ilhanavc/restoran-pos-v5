@@ -68,7 +68,7 @@ export const EMAIL_CATALOG = {
   "email.subscription.trialEnding.intro":
     "{{tenantName}} işletmenizin Restoran POS deneme süresi {{trialEndsOn}} tarihinde bitiyor.",
   "email.subscription.trialEnding.effect":
-    "Deneme bitince hesabınız, açık adisyonunuz yokken sabaha karşı kilitlenir; servis sırasında kilitlenmez. Kilitli hesapta yeni sipariş alınamaz ve ayarlar değiştirilemez; geçmiş siparişlere ve raporlara bakabilir, açık adisyonlarınızı kapatabilirsiniz.",
+    "Deneme bitince hesabınız sabaha karşı, 04.00-07.00 arasında kilitlenir. O saatte açık adisyonunuz varsa kilit bir gece ertelenir; ertesi gece açık adisyon olsa da kilitlenir. Kilitli hesapta yeni sipariş alınamaz ve ayarlar değiştirilemez; geçmiş siparişlere ve raporlara bakabilir, açık adisyonlarınızı kapatabilirsiniz.",
   "email.subscription.trialEnding.action":
     "Kesintisiz devam etmek için bu e-postayı yanıtlayın; ödeme için size dönelim.",
   "email.subscription.trialEnding.footer":
