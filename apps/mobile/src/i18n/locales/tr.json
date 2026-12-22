@@ -235,7 +235,7 @@
       "deleteStageConfirm": "İşaretle",
       "comp": "İkram Et",
       "uncomp": "İkramı Kaldır",
-      "deletePrintsHint": "Adet, fiyat ve not değişiklikleri yazıcıya gitmez. Ürünü silerseniz, adisyondaki Kaydet'e bastığınızda mutfağa iptal fişi gider.",
+      "deletePrintsHint": "Adet artarsa mutfağa ilave fişi, azalırsa iptal fişi gider. Fiyat ve not değişikliği fiş bastırmaz. Ürünü silerseniz, adisyondaki Kaydet'e bastığınızda mutfağa iptal fişi gider.",
       "move": "Başka Masaya Taşı",
       "moveBlockedHint": "Adisyonda kaydedilmemiş değişiklik var — önce Kaydet.",
       "moveDirtyHint": "Bu üründe kaydedilmemiş değişiklik var — önce alttaki Kaydet.",
