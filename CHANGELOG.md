@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Güvenlik — internete açık sunucu paketleri güncellendi (osv triyajı, 2026-12-22)
+
+Migration yok, kod değişikliği yok. Express 5.2.1 → 5.3.0 (body-parser 2.4.0, qs 6.17.2, proxy-addr 2.0.8) ve Socket.IO 4.8.3 → 4.8.4 (engine.io 6.6.13, socket.io-parser 4.2.8, ws 8.23.4). Kapanan açıkların çoğu, bozuk istekle sunucuyu durdurma türünden. Mobil ve web'deki socket.io-client da 4.8.4.
+
 ### Düzeltildi — abonelik uyarılarındaki yanlış bilgi (denetim N-213, 2026-12-22)
 
 Migration yok, davranış aynı; yalnız metin. Ücretli dönemi biten hesapta şerit "Deneme süreniz bitti" diyordu, artık "Ödediğiniz süre bitti". Deneme bitiyor e-postası "servis sırasında kilitlenmez" diyordu; oysa açık adisyon kilidi en çok bir gece erteliyor. E-posta artık bunu saatleriyle yazıyor.
