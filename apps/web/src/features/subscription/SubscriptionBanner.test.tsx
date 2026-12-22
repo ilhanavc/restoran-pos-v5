@@ -129,6 +129,17 @@ describe('SubscriptionBanner', () => {
     expect(container.textContent).toContain(t('subscription.banner.contactFallback'));
   });
 
+  it.each([
+    ['trial', 'Deneme süreniz bitti'],
+    ['active', 'Ödediğiniz süre bitti'],
+  ])('period over, lock pending: a %s account reads "%s"', async (status, text) => {
+    respond(sub({ status, lockPending: true }));
+    render();
+    await flush();
+
+    expect(container.querySelector('[role="status"]')?.textContent).toContain(text);
+  });
+
   it('trial ending (2 days) → status banner with the count; the close button hides it', async () => {
     respond(sub({ status: 'trial', daysLeft: 2 }));
     render();

@@ -42,7 +42,9 @@ export function SubscriptionBanner() {
   const text =
     kind === 'trialEnding'
       ? t('subscription.banner.trialEnding', { daysLeft: data?.subscription?.daysLeft ?? 0 })
-      : t('subscription.banner.lockTonight');
+      : data?.subscription?.status === 'active'
+        ? t('subscription.banner.lockTonightPaid')
+        : t('subscription.banner.lockTonight');
 
   return (
     <div
