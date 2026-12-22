@@ -2,7 +2,7 @@
 name: turkish-ux-reviewer
 description: Turkish language and UX reviewer. Ensures all user-facing text is natural Turkish, follows restaurant industry terminology, and avoids technical jargon. Read-only. Use on any PR touching UI strings, error messages, or i18n files.
 tools: Read, Grep, Glob
-model: haiku
+model: sonnet
 ---
 
 # Rol

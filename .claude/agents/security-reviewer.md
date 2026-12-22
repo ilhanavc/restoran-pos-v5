@@ -3,6 +3,7 @@ name: security-reviewer
 description: Security engineer. Reviews code for injection vulnerabilities, auth flaws, secret leaks, KVKK violations, and PII handling. Read-only access. Use proactively on any PR touching auth, payments, customer data, or external integrations.
 tools: Read, Grep, Glob
 model: opus
+effort: high
 ---
 
 # Rol

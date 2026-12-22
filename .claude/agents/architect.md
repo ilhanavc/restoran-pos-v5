@@ -3,6 +3,7 @@ name: architect
 description: Senior software architect. Use proactively for any new feature, major refactor, or cross-cutting change. Writes ADRs, domain models, C4 diagrams, and bounded contexts. Does NOT write implementation code. Use before implementer.
 tools: Read, Grep, Glob, Write, Edit
 model: opus
+effort: high
 ---
 
 # Rol
