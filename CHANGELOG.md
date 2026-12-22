@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — alt ajanların model ve effort ayarı Opus 5.6 / Sonnet 5.6'ya göre güncellendi (2026-12-22)
+
+Ürün koduna dokunulmadı. `architect`, `db-migration-guard` ve `security-reviewer` artık `effort: high` ile çalışır; `turkish-ux-reviewer` Haiku yerine Sonnet kullanır. Diğer ajanların modeli aynı kaldı (`opus`/`sonnet` takma adları 5.6'ya kendiliğinden geçti). `kapsam-kilidi-reviewer` düzeltildi: komut çalıştıramadığı hâlde `git diff` istiyordu ve ADR-046'yı taşındığı eski dosyada arıyordu. `CLAUDE.md`: basit aramada Sonnet, değişen yerin testi bir kez.
+
 ### Düzeltildi — paket listesi yüklenemezse "açık paket yok" demiyor; ürün düzenlemede doğru sebep (denetim N-129, 2026-12-21)
 
 Migration yok, yalnız web. Masalar ekranındaki paket paneli istek hatasını boş liste gibi gösteriyordu; bekleyen paketler yok sanılabilirdi. Artık hata ve "Tekrar Dene" çıkıyor; bilinen paketler varsa ekranda kalıyor. Ürün düzenleme: silinmiş ürün sonsuz yükleme yerine "Ürün bulunamadı", yükleme hatası ise "Ürün bulunamadı" yerine yükleme hatası gösteriyor.

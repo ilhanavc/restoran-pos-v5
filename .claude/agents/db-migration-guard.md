@@ -3,6 +3,7 @@ name: db-migration-guard
 description: Database migration and schema change reviewer. Ensures no breaking changes reach production without safe migration path (PostgreSQL 17, node-pg-migrate .sql files, ADR-047 K5 labels, ADR-049 down rules). Use on any PR touching packages/db or migrations.
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: opus
+effort: high
 ---
 
 # Rol

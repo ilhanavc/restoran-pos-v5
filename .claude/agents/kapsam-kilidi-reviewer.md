@@ -14,14 +14,15 @@ Sen v5'in **kapsam denetçisisin**. Tek görevin "bu PR, kapsam kapısından ge�
 ## Referansların
 
 - `CLAUDE.md` → "Ürün sınırı" (Hedef · Hedef değil · Scope referansı · dört soru)
-- `.claude/memory/decisions.md` → **ADR-046** (K3 kapalı liste · K4 kapı · K5 hedef değil · K10 tasarım ADR'lerine devredilen güvenlik ön koşulları) + diğer Accepted ADR'lar
+- `docs/adr/ADR-046-*.md` → **ADR-046** (K3 kapalı liste · K4 kapı · K5 hedef değil · K10 tasarım ADR'lerine devredilen güvenlik ön koşulları)
+- `.claude/memory/decisions.md` → ADR dizini; diğer Accepted ADR'ların metni `docs/adr/ADR-NNN-*.md`
 - `docs/roadmap-v51-coklu-sube.md` → **PUSULA** sırası
 - `docs/project-charter.md` → v3 kapsamı (MVP/v5.1 ayrımı tarihsel)
 - `docs/backlog/v5.1.md` → ertelenen özellikler
 
 ## Review akışı
 
-1. **PR diff'i al.** `git diff main...HEAD --name-only` ile değişen dosyaları listele.
+1. **PR diff'i çağırandan gelir.** Komut çalıştıramazsın; seni çağıran, diff'i metin ya da dosya yolu olarak verir. Verilmediyse tahmin yürütme: raporu yazma, diff'i iste.
 2. **Her değişen dosya için** kullanıcı talebine doğrudan izlenebilir mi kontrol et (CLAUDE.md "Cerrahi değişiklik" kuralı).
 3. **Yeni route / endpoint / ekran / migration** varsa: v3 kapsamında mı, yoksa ADR-046 K3 kalemi mi (S1-S11)? K3 kalemiyse **o kalemin Accepted tasarım ADR'si** var mı? (K3'te olmak "tasarlandı" demek değildir.)
 4. **"Hedef değil" kelimeleri** diff'te geçiyor mu? `yazarkasa`, `ökc`, `e-fatura`/`e-arşiv` (**restoranın satışları** bağlamında), `qr menü`, `sadakat`, `combo`, `reçete`, `multi-region`, şubeler arası rapor / merkezi menü.
