@@ -12,6 +12,7 @@ import {
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { resolveRangeWindow, storeDateBound } from '../../utils/business-day';
+import { soldCategoryId } from './sold-category';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
@@ -26,7 +27,8 @@ import { getTenantInfo } from '../../utils/tenant-info';
  * için from+to ZORUNLU; preset range'lerde from/to verilirse 400.
  *
  * SQL:
- *   categories LEFT JOIN order_items (paid orders) → kategori bazında qty + revenue.
+ *   categories LEFT JOIN (paid sipariş kalemleri, satış anındaki kategoriye göre
+ *   toplanmış — ADR-015 Amd12). Silinmiş kategori yalnız satışı varsa listelenir.
  *   Paid-only (top-selling/payment-distribution paritesi). Cancelled item dışlanır.
  *   Snapshot field'ı: `order_items.total_cents` (mevcut top-selling endpoint
  *   ile aynı revenue alanı — tutarlılık şart).
@@ -71,57 +73,53 @@ export function categorySalesRoute(deps: {
       tz,
     });
 
-    // categories LEFT JOIN products LEFT JOIN order_items (paid order'lar).
     // Tüm join'lerde tenant_id eşitliği şart (multi-tenant izolasyon).
     // status='cancelled' kalemler revenue/qty hesabından dışlanır.
-    // categories.deleted_at IS NULL (soft-delete filter).
-    // ADR-041 F3a — orders leftJoin'i RLS'li → withTenant context.
+    // ADR-041 F3a — orders join'i RLS'li → withTenant context.
     const rows = await withTenant(deps.db, tenantId, (trx) =>
       trx
-      .selectFrom('categories as c')
-      .leftJoin('products as p', (join) =>
-        join
-          .onRef('p.category_id', '=', 'c.id')
-          .onRef('p.tenant_id', '=', 'c.tenant_id')
-          .on('p.deleted_at', 'is', null),
-      )
-      .leftJoin('order_items as oi', (join) =>
-        join
-          .onRef('oi.product_id', '=', 'p.id')
-          .onRef('oi.tenant_id', '=', 'c.tenant_id')
-          .on('oi.status', '!=', 'cancelled'),
-      )
-      .leftJoin('orders as o', (join) =>
-        join
-          .onRef('o.id', '=', 'oi.order_id')
-          .onRef('o.tenant_id', '=', 'c.tenant_id')
-          .on('o.status', '=', 'paid')
-          // ADR-015 Amd7 K1 — pencere tek eksende: siparişin iş-günü.
-          .on('o.store_date', '>=', storeDateBound(startDate))
-          .on('o.store_date', '<=', storeDateBound(endDate)),
-      )
-      .select((eb) => [
-        'c.id as category_id',
-        'c.name as category_name',
-        eb.fn
-          .coalesce(
-            // Yalnızca paid order'a bağlı kalemleri say (o.id NOT NULL).
-            sql<number>`SUM(CASE WHEN "o"."id" IS NOT NULL THEN "oi"."quantity" ELSE 0 END)`,
-            sql<number>`0`,
-          )
-          .as('qty'),
-        eb.fn
-          .coalesce(
-            sql<number>`SUM(CASE WHEN "o"."id" IS NOT NULL THEN "oi"."total_cents" ELSE 0 END)`,
-            sql<number>`0`,
-          )
-          .as('revenue_cents'),
-      ])
-      .where('c.tenant_id', '=', tenantId)
-      .where('c.deleted_at', 'is', null)
-      .groupBy(['c.id', 'c.name'])
-      .orderBy('revenue_cents', 'desc')
-      .execute(),
+        .selectFrom('categories as c')
+        .leftJoin(
+          (eb) =>
+            eb
+              .selectFrom('order_items as oi')
+              .innerJoin('orders as o', (join) =>
+                join
+                  .onRef('o.id', '=', 'oi.order_id')
+                  .onRef('o.tenant_id', '=', 'oi.tenant_id'),
+              )
+              .leftJoin('products as p', (join) =>
+                join
+                  .onRef('p.id', '=', 'oi.product_id')
+                  .onRef('p.tenant_id', '=', 'oi.tenant_id'),
+              )
+              .where('oi.tenant_id', '=', tenantId)
+              .where('oi.status', '!=', 'cancelled')
+              .where('o.status', '=', 'paid')
+              // ADR-015 Amd7 K1 — pencere tek eksende: siparişin iş-günü.
+              .where('o.store_date', '>=', storeDateBound(startDate))
+              .where('o.store_date', '<=', storeDateBound(endDate))
+              .select([
+                soldCategoryId.as('sold_category_id'),
+                sql<number>`SUM(oi.quantity)`.as('qty'),
+                sql<number>`SUM(oi.total_cents)`.as('revenue_cents'),
+              ])
+              .groupBy('sold_category_id')
+              .as('s'),
+          (join) => join.onRef('s.sold_category_id', '=', 'c.id'),
+        )
+        .select([
+          'c.id as category_id',
+          'c.name as category_name',
+          sql<number>`COALESCE(s.qty, 0)`.as('qty'),
+          sql<number>`COALESCE(s.revenue_cents, 0)`.as('revenue_cents'),
+        ])
+        .where('c.tenant_id', '=', tenantId)
+        .where((eb) =>
+          eb.or([eb('c.deleted_at', 'is', null), eb('s.sold_category_id', 'is not', null)]),
+        )
+        .orderBy('revenue_cents', 'desc')
+        .execute(),
     );
 
     const grand = rows.reduce((s, r) => s + Number(r.revenue_cents), 0);
