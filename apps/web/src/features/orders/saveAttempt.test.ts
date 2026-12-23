@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import {
   isDefiniteRejection,
+  linesChangedAfterSave,
   linesLeftAfterSave,
   resolveSaveAttempt,
   type SaveAttempt,
@@ -81,5 +82,23 @@ describe('isDefiniteRejection', () => {
     expect(isDefiniteRejection(httpError(503))).toBe(false);
     expect(isDefiniteRejection(new AxiosError('Network Error', 'ERR_NETWORK'))).toBe(false);
     expect(isDefiniteRejection(new Error('boom'))).toBe(false);
+  });
+});
+
+describe('linesChangedAfterSave (ADR-013 Amd7 K5)', () => {
+  interface QtyLine {
+    rowId: string;
+    quantity: number;
+  }
+  const a: QtyLine = { rowId: 'a', quantity: 1 };
+  const b: QtyLine = { rowId: 'b', quantity: 1 };
+  const attempt: SaveAttempt<QtyLine> = { key: 'k1', lines: [a, b] };
+
+  it('untouched lines (even as new objects) and lines added later do not count', () => {
+    expect(linesChangedAfterSave([{ ...a }, b, { rowId: 'c', quantity: 3 }], attempt)).toEqual([]);
+  });
+
+  it('an edited line and a removed line were not saved as the user sees them', () => {
+    expect(linesChangedAfterSave([{ ...a, quantity: 2 }], attempt)).toEqual([a, b]);
   });
 });

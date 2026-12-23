@@ -164,7 +164,9 @@
       "saving": "Kaydediliyor…"
     },
     "save": {
-      "error": "Sipariş kaydedilemedi. Tekrar deneyin."
+      "error": "Sipariş kaydedilemedi. Tekrar deneyin.",
+      "editsLostTitle": "Sipariş ilk hâliyle kaydedildi",
+      "editsLost": "Sonradan yaptığınız değişiklikler kaydedilmedi. Alttaki Mutfak'a, sonra üstteki Siparişler'e basın. Müşterinin kartına dokunup düzeltin."
     },
     "leaveDialog": {
       "title": "Paket siparişten çıkılsın mı?",
@@ -298,7 +300,10 @@
     "save": {
       "errorTitle": "Kaydedilemedi",
       "error": "Sipariş kaydedilemedi. Bağlantını kontrol edip tekrar dene.",
-      "orderUnavailable": "Sipariş şu an açılamadı. Eklediklerin duruyor, birkaç saniye sonra tekrar Kaydet'e bas."
+      "orderUnavailable": "Sipariş şu an açılamadı. Eklediklerin duruyor, birkaç saniye sonra tekrar Kaydet'e bas.",
+      "orderClosedMeanwhile": "Adisyon kapatılmış veya aktarılmış olabilir; değişiklikler kaydedilmedi. Yeni eklediğin ürün varsa duruyor. Masayı kontrol edip Kaydet'e bas.",
+      "editsLostTitle": "Sipariş ilk hâliyle kaydedildi",
+      "editsLost": "{{lineCount}} üründe sonradan yaptığın değişiklik kaydedilmedi. Adisyonu kontrol et."
     },
     "errors": {
       "tableNotFound": "Masa bulunamadı",
@@ -332,7 +337,9 @@
       "printBill": "Adisyon Yazdır",
       "moveTable": "Masayı Değiştir",
       "mergeTable": "Adisyon Aktar",
-      "cancelOrder": "Siparişi İptal Et"
+      "cancelOrder": "Siparişi İptal Et",
+      "saveFirstTitle": "Önce Kaydet",
+      "saveFirstBody": "Adisyonda kaydedilmemiş ürün veya değişiklik var. Kaydet'e bastıktan sonra bu işlemi yapabilirsin."
     },
     "print": {
       "sent": "Adisyon yazıcıya gönderildi",

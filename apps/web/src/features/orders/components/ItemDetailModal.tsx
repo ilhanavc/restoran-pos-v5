@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Minus, Plus, Trash2, Gift, ArrowRightLeft } from 'lucide-react';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, parsePriceInput } from '@restoran-pos/shared-domain';
 import {
   Dialog,
   DialogContent,
@@ -107,10 +107,8 @@ export function ItemDetailModal({
 
   if (item === null) return null;
 
-  const parsedPrice = Math.round(
-    Number(priceText.replace(/\./g, '').replace(',', '.')) * 100,
-  );
-  const priceValid = Number.isFinite(parsedPrice) && parsedPrice >= 0;
+  const parsedPrice = parsePriceInput(priceText);
+  const priceValid = parsedPrice !== null;
   const lineTotal = priceValid ? parsedPrice * qty : 0;
 
   const dirty =
@@ -241,9 +239,24 @@ export function ItemDetailModal({
             value={priceText}
             onChange={(e) => setPriceText(e.target.value)}
             disabled={isSaving}
+            aria-invalid={!priceValid}
             className="rounded-lg border px-3 text-[17px] font-bold tabular-nums"
-            style={{ minHeight: 48, borderColor: 'var(--v3-border-subtle)' }}
+            style={{
+              minHeight: 48,
+              borderColor: priceValid
+                ? 'var(--v3-border-subtle)'
+                : 'var(--v3-danger, #dc2626)',
+              borderWidth: priceValid ? 1 : 2,
+            }}
           />
+          {!priceValid && (
+            <span
+              className="text-[12px] font-semibold"
+              style={{ color: 'var(--v3-danger, #dc2626)' }}
+            >
+              {t('order.itemDetail.priceInvalidError')}
+            </span>
+          )}
           <span className="text-[12px]" style={{ color: 'var(--v3-text-muted)' }}>
             {t('order.itemDetail.priceScopeHint')}
           </span>

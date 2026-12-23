@@ -33,6 +33,7 @@ import { useTables } from '../features/tables/queries';
 import { useCart, type CartLine } from '../features/orders/cart';
 import {
   isAmbiguousSaveFailure,
+  linesChangedAfterSave,
   linesLeftAfterSave,
   resolveSaveAttempt,
   type SaveAttempt,
@@ -462,6 +463,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
     }));
     setSaving(true);
     let leftover = 0;
+    let changed = 0;
     try {
       const activeOrder = activeOrderQuery.data ?? null;
       const staged = [...stagedEdits.staged.entries()].map(([itemId, patch]) => ({
@@ -472,6 +474,20 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
           status: 'cancelled',
         },
       }));
+      // Denetim N-32 — düzenlenen adisyon bu arada kapandı/aktarıldı: yamaların
+      // hedefi yok. Hiçbir şey yazılmaz ve söylenir; yamalar bırakılır ki yeni
+      // ürünler sonraki Kaydet ile gidebilsin.
+      if (
+        staged.length > 0 &&
+        !staged.some((s) => activeOrder?.items.some((it) => it.id === s.itemId))
+      ) {
+        stagedEdits.clear();
+        Alert.alert(
+          t('order.save.errorTitle'),
+          t('order.save.orderClosedMeanwhile'),
+        );
+        return;
+      }
       // Denetim N-137 — pakette tek Kaydet = tek paket fişi. Fişi basan istek
       // EN SON gider (fiş o anki veritabanından çizilir): fiş bastırmayan
       // yamalar → yeni ürünler → silme/adet. Masada sıra değişmez (web ile ortak).
@@ -533,6 +549,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
         // denemenin satırları düşer, arada eklenenler sonraki Kaydet'e (taze
         // key) kalır.
         pendingSaveRef.current = null;
+        changed = linesChangedAfterSave(cartLinesRef.current, attempt).length;
         for (const line of attempt.lines) cart.remove(line.rowId);
         leftover = linesLeftAfterSave(cartLinesRef.current, attempt).length;
       }
@@ -555,7 +572,12 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
           // kaldığı için tekrar denemek güvenli (uygulananlar haritadan düştü).
           Alert.alert(
             t('order.itemDetail.saveFailed'),
-            t('order.adisyon.partialSaveError', { count: failed }),
+            [
+              t('order.adisyon.partialSaveError', { count: failed }),
+              ...(changed > 0
+                ? [t('order.save.editsLost', { lineCount: changed })]
+                : []),
+            ].join('\n\n'),
             [
               { text: t('common.close'), style: 'cancel' },
               {
@@ -590,7 +612,14 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
       });
       // Amd7 K4 — kayıt sürerken eklenen satırlar varsa ekranda kalınır;
       // garson onları bir sonraki Kaydet ile (taze key) gönderir.
-      if (leftover > 0) return;
+      if (changed > 0) {
+        // Amd7 K5 — sunucuya satırın ilk hâli yazıldı; fark söylenir.
+        Alert.alert(
+          t('order.save.editsLostTitle'),
+          t('order.save.editsLost', { lineCount: changed }),
+        );
+      }
+      if (leftover > 0 || changed > 0) return;
       setSheetVisible(false);
       allowLeaveRef.current = true; // kendi çıkışımız — K9 uyarısı sorulmaz
       navigation.goBack();
@@ -1096,6 +1125,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
         target={actionTarget}
         onClose={() => setActionTarget(null)}
         onPaid={() => navigation.goBack()}
+        unsavedChanges={orderDirty}
       />
 
       {/* Taşıma sonucu — sheet kapandıktan SONRA (modal üstünde toast görünmez). */}

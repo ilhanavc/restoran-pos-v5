@@ -2,10 +2,11 @@ import type { OrderCancelReason } from '@restoran-pos/shared-types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert } from 'react-native';
 
 import { isApiError } from '../../api/errors';
 import { Toast } from '../../components/Toast';
-import type { TableActionKind } from '../orders/actions';
+import { needsSavedOrder, type TableActionKind } from '../orders/actions';
 import { CancelOrderSheet } from '../orders/components/CancelOrderSheet';
 import { TableActionSheet } from '../orders/components/TableActionSheet';
 import { MergeTableSheet } from '../tables/MergeTableSheet';
@@ -27,6 +28,8 @@ interface TableActionsControllerProps {
   onClose: () => void;
   /** After a successful quick payment (order closed) — e.g. Order screen goes back. */
   onPaid: () => void;
+  /** Order screen: unsaved items or edits exist (audit N-36). */
+  unsavedChanges?: boolean;
 }
 
 interface ToastState {
@@ -47,6 +50,7 @@ export function TableActionsController({
   target,
   onClose,
   onPaid,
+  unsavedChanges = false,
 }: TableActionsControllerProps): React.JSX.Element {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -67,6 +71,15 @@ export function TableActionsController({
 
   function handleSelect(action: TableActionKind): void {
     if (target === null) {
+      return;
+    }
+    if (unsavedChanges && needsSavedOrder(action)) {
+      // Alert, toast değil: toast açık sheet'in (Modal) arkasında kalırdı.
+      Alert.alert(
+        t('order.actions.saveFirstTitle'),
+        t('order.actions.saveFirstBody'),
+        [{ text: t('common.close'), onPress: onClose }],
+      );
       return;
     }
     if (action === 'quickPay') {

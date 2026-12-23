@@ -25,20 +25,3 @@ export type TakeawaySheet = 'customer' | 'payment';
 export function sheetAfterNext(customerId: string | null): TakeawaySheet {
   return customerId === null ? 'customer' : 'payment';
 }
-
-/**
- * Kaydet denemesinin idempotency key'i (ADR-013 Amd1 K9 / ADR-039 K1).
- *
- * Mevcut key varsa AYNISI döner — hata sonrası "Tekrar Dene" ikinci bir sipariş
- * yaratmaz, sunucu 200 replay ile yanıtlar. Key yalnız başarıdan sonra `null`'a
- * çekilir (çağıran tarafın sorumluluğu), böylece sonraki sipariş taze başlar.
- *
- * Mobil ağ kararsızdır; bu invaryant olmadan retry = çift sipariş = çift mutfak
- * fişi + çift paket fişi + çift para.
- */
-export function resolveIdempotencyKey(
-  current: string | null,
-  generate: () => string,
-): string {
-  return current ?? generate();
-}

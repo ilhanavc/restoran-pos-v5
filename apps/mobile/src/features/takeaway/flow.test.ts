@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { resolveIdempotencyKey, sheetAfterNext } from './flow';
+import { sheetAfterNext } from './flow';
 
 /**
  * ADR-039 Amendment 1 DoD 6/7/8 — akış sırası değişikliğinin koruma hattı.
@@ -28,53 +28,7 @@ describe('sheetAfterNext', () => {
   });
 });
 
-describe('resolveIdempotencyKey', () => {
-  it('mevcut key varsa AYNI key döner — retry çift sipariş yaratmaz (DoD 8)', () => {
-    const generate = vi.fn(() => 'yeni-key');
-    expect(resolveIdempotencyKey('ilk-key', generate)).toBe('ilk-key');
-    expect(generate).not.toHaveBeenCalled();
-  });
-
-  it('key yokken üretici çağrılır (ilk deneme)', () => {
-    const generate = vi.fn(() => 'yeni-key');
-    expect(resolveIdempotencyKey(null, generate)).toBe('yeni-key');
-    expect(generate).toHaveBeenCalledTimes(1);
-  });
-
-  it('başarıdan sonra key null\'a çekilince sonraki sipariş TAZE key alır', () => {
-    let current: string | null = null;
-    const keys = ['key-1', 'key-2'];
-    let index = 0;
-    const generate = (): string => keys[index++] ?? 'tükendi';
-
-    current = resolveIdempotencyKey(current, generate); // 1. sipariş, ilk deneme
-    current = resolveIdempotencyKey(current, generate); // aynı siparişin retry'ı
-    expect(current).toBe('key-1');
-
-    current = null; // başarı → ekran ref'i sıfırlar
-    current = resolveIdempotencyKey(current, generate); // 2. sipariş
-    expect(current).toBe('key-2');
-  });
-
-  it('ağ hatası sonrası birden fazla "Tekrar Dene" AYNI key\'i taşır (QA edge case)', () => {
-    // Gerçek ekranda `saveKeyRef` yalnız başarıdan sonra null'a çekilir
-    // (`TakeawayOrderScreen.tsx:183`); ağ hatası bu satıra hiç uğramaz. Bu
-    // test, art arda 3 başarısız denemenin ÜÇÜNÜN de aynı key'i taşıdığını
-    // — yani sunucunun 3 farklı sipariş değil, aynı isteğin 3 replay'ini
-    // gördüğünü — sabitler.
-    const generate = vi.fn(() => 'ilk-deneme-key');
-    let current: string | null = null;
-
-    current = resolveIdempotencyKey(current, generate); // 1. deneme (ağ hatası)
-    current = resolveIdempotencyKey(current, generate); // 2. deneme (ağ hatası)
-    current = resolveIdempotencyKey(current, generate); // 3. deneme (başarı)
-
-    expect(current).toBe('ilk-deneme-key');
-    expect(generate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('sheetAfterNext + resolveIdempotencyKey — birlikte (K4/K5 regresyonu)', () => {
+describe('sheetAfterNext — sheet kapatma ve sepet değişimi (K4/K5 regresyonu)', () => {
   it('müşteri sheet\'i kapatılıp sepet değişmeden tekrar "İleri"ye basılırsa müşteri YENİDEN sorulur (kapı kapanmaz)', () => {
     // K5: sheet kapatma sepete dokunmaz ama müşteri de SEÇİLMEZ — `customer`
     // hâlâ `null`'dır. Bu test, implementer'ın "kapatma = örtük seçim" gibi
