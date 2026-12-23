@@ -125,11 +125,10 @@ Canlı uygulama aşağıdaki plana göre yapılır; her PR ve gece penceresi ayr
 
 **Uygulama notu — PR-1 (2026-12-23, mig 082)**
 
-- Kolon listesi koddan sayıldı; tek kaynak `packages/db/src/ops-readonly.ts`. CI testi ve M6 veritabanını bu listeyle **birebir** karşılaştırır (fazla kolon, eksik kolon, yazma, fonksiyon, rol üyeliği, yükseltilmiş nitelik).
+- Kolon listesi koddan sayıldı; tek kaynak `packages/db/src/ops-readonly.ts`. CI testi ve M6 veritabanını bu listeyle **birebir** karşılaştırır (fazla kolon, eksik kolon, yazma, şemada nesne açma, sıra ve fonksiyon yetkisi, rol üyeliği, yükseltilmiş nitelik).
 - **Sapma (K1.7):** rol `CATALOG_GUARD_ROLES`'a eklenmedi. O bekçi tablo düzeyinde küme sabitler; kolon listesini ifade edemezdi. Ayrı denetleyici RLS'li tabloları da kapsadığı için daha sıkıdır.
-- **K1.3'e ek olarak görünmeyenler:** personel adı ve e-postası, sipariş/kalem/ödeme notları ve ödeyen etiketi, işletmenin fiş metinleri ve **fiş içeriği** (`print_jobs.payload` basılan adresi taşır). Bedeli: fişin hangi istasyona gittiği de bu kolonda olduğu için teşhiste görünmez; gerekirse kırık cam ya da ayrı bir özet görünüm (K1.6).
+- **K1.3'e ek olarak görünmeyenler:** personel adı ve e-postası, sipariş/kalem/ödeme notları ve ödeyen etiketi, işletmenin fiş metinleri **fiş içeriği** (`print_jobs.payload` basılan adresi taşır), **denetim kaydının ayrıntısı** (`audit_logs.payload` ham rapor sorgusunu ve fiş metinlerini taşıyabilir) ve eski sistemdeki müşteri numarası. Görünen `tenants.name/slug` ve yazıcı adı serbest metindir; şahıs işletmesinde kişi adı olabilir, teşhis için kabul edildi. Bedeli: fişin hangi istasyona gittiği de bu kolonda olduğu için teşhiste görünmez; gerekirse kırık cam ya da ayrı bir özet görünüm (K1.6).
 - Rol canlıda NOLOGIN durur; bağlantı K5 adımlarıyla açılır.
-
 **Uygulama notu — PR-2/PR-3 (2026-12-23)**
 
 - `pos-ops-read` (`apps/api/scripts/ops/`) beş alt komut taşır; bütün argümanlar sabit listeyle doğrulanır, sınaması CI'da koşar.

@@ -42,7 +42,7 @@ GRANT SELECT (
   created_at, updated_at
 ) ON public.attribute_options TO ops_readonly;
 GRANT SELECT (
-  id, tenant_id, actor_user_id, event_type, entity_type, entity_id, payload, created_at
+  id, tenant_id, actor_user_id, event_type, entity_type, entity_id, created_at
 ) ON public.audit_logs TO ops_readonly;
 GRANT SELECT (
   id, tenant_id, customer_id, created_at, status, opened_order_id, station_user_id,
@@ -61,7 +61,7 @@ GRANT SELECT (
 ) ON public.category_attribute_groups TO ops_readonly;
 GRANT SELECT (
   id, tenant_id, deleted_at, created_at, updated_at, is_blacklisted, total_orders,
-  last_order_at, legacy_v3_no
+  last_order_at
 ) ON public.customers TO ops_readonly;
 GRANT SELECT (
   id, template, tenant_id, status, attempts, provider_message_id, error_code, created_at,
