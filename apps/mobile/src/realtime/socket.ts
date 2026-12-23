@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 
-import { refreshAccessToken } from '../api/http';
+import { isSessionEnded, refreshAccessToken } from '../api/http';
 import { SOCKET_BASE_URL } from '../config';
 import { useAuthStore } from '../store/auth';
 
@@ -55,24 +55,39 @@ export function subscribeSocketStatus(listener: () => void): () => void {
  */
 const RECOVERY_MIN_GAP_MS = 30_000;
 
-export function attachAuthRecovery(target: Socket): void {
+export function attachAuthRecovery(target: Socket, isCurrent: () => boolean): void {
   let lastAttempt = 0;
-  const recover = (reconnectAnyway: boolean): void => {
-    if (Date.now() - lastAttempt < RECOVERY_MIN_GAP_MS) return;
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  const recover = (): void => {
+    if (pending !== null || !isCurrent()) return;
+    const wait = lastAttempt + RECOVERY_MIN_GAP_MS - Date.now();
+    if (wait > 0) {
+      // Peş peşe iki kesme (yanlış rol hemen düzeltildi) yutulmaz, ertelenir.
+      pending = setTimeout(() => {
+        pending = null;
+        recover();
+      }, wait);
+      return;
+    }
     lastAttempt = Date.now();
-    refreshAccessToken()
-      .then(() => target.connect())
-      .catch(() => {
-        // Ağ yoksa bağlantı denemesi socket.io'nun kendi tekrarına bırakılır.
-        if (reconnectAnyway && useAuthStore.getState().accessToken !== null) target.connect();
-      });
+    refreshAccessToken().then(
+      () => {
+        // Bu sırada çıkış yapıldıysa sahipsiz bağlantı açılmaz.
+        if (isCurrent()) target.connect();
+      },
+      (err: unknown) => {
+        // Oturum bittiyse eski belirteçle bağlanmak denenmez; ağ hatasında
+        // yenileme birazdan yeniden denenir.
+        if (!isSessionEnded(err)) recover();
+      },
+    );
   };
   target.on('disconnect', (reason) => {
-    if (reason === 'io server disconnect') recover(true);
+    if (reason === 'io server disconnect') recover();
   });
   target.on('connect_error', (err) => {
     const code = (err as Error & { data?: { code?: string } }).data?.code;
-    if (code === 'AUTH_TOKEN_INVALID' || code === 'AUTH_TOKEN_MISSING') recover(false);
+    if (code === 'AUTH_TOKEN_INVALID' || code === 'AUTH_TOKEN_MISSING') recover();
   });
 }
 
@@ -82,7 +97,6 @@ export function attachAuthRecovery(target: Socket): void {
  */
 export function connectSocket(accessToken: string): Socket {
   if (socket !== null) {
-    socket.auth = { token: accessToken };
     if (!socket.connected) {
       setSocketStatus('connecting');
       socket.connect();
@@ -91,7 +105,10 @@ export function connectSocket(accessToken: string): Socket {
   }
   setSocketStatus('connecting');
   socket = io(`${SOCKET_BASE_URL}/realtime`, {
-    auth: { token: accessToken },
+    // Her (yeniden) bağlanmada GÜNCEL belirteç gider (web ile aynı).
+    auth: (cb: (data: object) => void) => {
+      cb({ token: useAuthStore.getState().accessToken ?? accessToken });
+    },
     transports: ['websocket', 'polling'],
     autoConnect: true,
     reconnection: true,
@@ -107,7 +124,8 @@ export function connectSocket(accessToken: string): Socket {
   // FLAŞLAMAZ, rush-hour flicker yapısal önlenir); kurulu-bağlantı kopması
   // → 'connecting' (otomatik reconnect zaten başlıyor — dürüst sinyal);
   // 'connect' → sayaç sıfır + ANINDA yeşil (iyi haber bekletilmez).
-  attachAuthRecovery(socket);
+  const created = socket;
+  attachAuthRecovery(created, () => socket === created);
   socket.on('connect', () => {
     consecutiveConnectFailures = 0;
     setSocketStatus('connected');

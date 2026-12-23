@@ -133,7 +133,9 @@ export default function PrivacyPolicyPage(): JSX.Element {
         <Section title="5. Üçüncü taraflarla paylaşım, reklam ve izleme">
           <p>
             Verileriniz <strong>üçüncü taraflarla paylaşılmaz, satılmaz veya kiralanmaz.</strong>{' '}
-            Veriler yalnızca işletme adına kiralanan bulut sunucusunda işlenir.
+            Veriler işletme adına kiralanan bulut sunucusunda işlenir. Uygulama bir hatayla
+            karşılaşırsa, hatanın teknik kaydı telefon, e-posta gibi kişisel bilgiler gizlenerek
+            Almanya'daki hata izleme hizmetimize (Sentry) iletilir.
           </p>
           <p>
             Uygulamada <strong>reklam gösterilmez</strong>, üçüncü taraf reklam ağı,{' '}
@@ -160,9 +162,9 @@ export default function PrivacyPolicyPage(): JSX.Element {
             </li>
             <li>
               Yönetici, kasiyer ve garson, paket servis siparişi alabilmek için müşteri kayıtlarını
-              (ad, telefon, adres, not, sipariş geçmişi) arayıp görebilir, ekleyebilir ve
-              düzenleyebilir. Müşteri kaydını yalnızca yönetici silebilir. Mutfak rolü müşterinin
-              yalnızca adını görür; telefonuna ve adresine erişemez.
+              (ad, telefon, adres, not) arayıp görebilir, ekleyebilir ve düzenleyebilir; müşterinin
+              sipariş geçmişini de görebilir. Müşteri kaydının tamamını yalnızca yönetici silebilir.
+              Mutfak rolü müşterinin yalnızca adını görür; telefonuna ve adresine erişemez.
             </li>
           </ul>
         </Section>
@@ -173,8 +175,12 @@ export default function PrivacyPolicyPage(): JSX.Element {
             <li>Yazıcıya gönderilen fiş içerikleri: tamamlanan işlerde 30 gün sonra silinir.</li>
             <li>İşlem denetim kayıtları: 2 yıl.</li>
             <li>
-              Müşteri kayıtları ve sipariş geçmişi: işletme kaydı olarak, silme talebi gelene kadar
+              Müşteri kaydı (ad, telefon, kayıtlı adresler, not): silme talebi gelene kadar
               saklanır.
+            </li>
+            <li>
+              Geçmiş siparişler: üzerlerindeki teslimat adresi ve notlarla birlikte ticari kayıt
+              olarak saklanır; müşteri kaydı silinse de bu kayıtlar kalır.
             </li>
           </ul>
         </Section>

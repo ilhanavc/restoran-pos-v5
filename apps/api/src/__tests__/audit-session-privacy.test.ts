@@ -11,6 +11,7 @@ import { createPool, createKysely, type DB } from '@restoran-pos/db';
 import { buildApp } from '../app';
 import { createRealtimeServer, type RealtimeServer } from '../realtime/server.js';
 import { createAppTenantPool } from './helpers/appTenantPool';
+import { signAccessToken } from '../auth/jwt.js';
 import { hashPassword } from '../auth/password';
 
 process.env['E2E_BYPASS_LOGIN_LIMIT'] = '1';
@@ -139,6 +140,8 @@ describe.skipIf(SKIP)('audit: sessions and personal data', () => {
     });
 
   it('N-20: a role change and a password reset cut only that user’s live connections', async () => {
+    const nextSecond = (): Promise<void> => new Promise((r) => setTimeout(r, 1_050));
+    await nextSecond();
     const other = await connect(users.kitchen.token);
     for (const change of [
       () => as('admin', request(app).patch(`/users/${users.waiter.id}`)).send({ role: 'cashier' }),
@@ -151,7 +154,26 @@ describe.skipIf(SKIP)('audit: sessions and personal data', () => {
       const reason = closed(s);
       expect((await change()).status).toBe(200);
       expect(await reason).toBe('io server disconnect');
+      // The token from before the cut must not open the connection again.
+      await expect(connect(users.waiter.token)).rejects.toMatchObject({
+        data: { code: 'AUTH_TOKEN_INVALID' },
+      });
+      users.waiter.token = signAccessToken(
+        { sub: users.waiter.id, tenant_id: TENANT, role: 'cashier' },
+        SECRET,
+      );
+      await nextSecond();
     }
+    // Saving the user without a role change keeps the connection.
+    const same = await connect(users.waiter.token);
+    const res = await as('admin', request(app).patch(`/users/${users.waiter.id}`)).send({
+      role: 'cashier',
+      name: `yeni-${slug}`,
+    });
+    expect(res.status).toBe(200);
+    await nextSecond();
+    expect(same.connected).toBe(true);
+    same.disconnect();
     expect(other.connected).toBe(true);
     other.disconnect();
   });

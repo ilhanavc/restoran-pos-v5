@@ -594,6 +594,6 @@ ADR-010 §11.3 realtime emit için **üç savunma katmanı** öngördü: (1) tü
 
 **ADR-010 Amendment (2026-12-23, denetim N-20) — Yetki değişince canlı bağlantı**
 
-- **K1:** Rol değişikliği, şifre değişikliği/sıfırlama ve kullanıcı silme, o kullanıcının açık `/realtime` bağlantılarını keser. Erişim belirtecinin 30 dakikalık penceresi (ADR-002 §3) aynen kabul edilir.
-- **K2:** İstemci, sunucu kestiğinde (`io server disconnect`) ya da belirteç reddedildiğinde (`AUTH_TOKEN_INVALID`) belirteci yeniler ve bağlanır; el sıkışma her denemede güncel belirteci gönderir. Eskiden süresi dolmuş belirteçle sonsuza dek deneniyordu: uzun açık kalan ekran canlı bildirim alamıyordu.
+- **K1:** Rol değişikliği, şifre değişikliği/sıfırlama ve kullanıcı silme, o kullanıcının açık `/realtime` bağlantılarını keser; kesmeden önce verilmiş belirteç yeniden bağlanamaz (`realtime/session-cutoff.ts`, bellekte; API yeniden başlarsa sınır belirtecin kendi süresidir). REST tarafında erişim belirtecinin 30 dakikalık penceresi (ADR-002 §3) aynen kabul edilir.
+- **K2:** İstemci, sunucu kestiğinde (`io server disconnect`) ya da belirteç reddedildiğinde (`AUTH_TOKEN_INVALID`) belirteci yeniler ve bağlanır; yenileme 401/403 alırsa eski belirteçle denemez; el sıkışma her denemede güncel belirteci gönderir. Eskiden süresi dolmuş belirteçle sonsuza dek deneniyordu: uzun açık kalan ekran canlı bildirim alamıyordu.
 - **K3:** Süresi dolan bağlantı sunucudan **zorla kesilmez**: K2'yi bilmeyen eski mobil sürümler sessizce bağlantısız kalırdı. §3.2'deki "exp-60s kala yeniden bağlan" uygulanmadı.

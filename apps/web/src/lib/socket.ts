@@ -1,7 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../store/auth';
-import { refreshAccessToken } from './api';
+import { isSessionEnded, refreshAccessToken } from './api';
 import { env } from './env';
 
 /**
@@ -54,24 +54,39 @@ function ensureConnectionWatchdog(): void {
  */
 const RECOVERY_MIN_GAP_MS = 30_000;
 
-export function attachAuthRecovery(target: Socket): void {
+export function attachAuthRecovery(target: Socket, isCurrent: () => boolean): void {
   let lastAttempt = 0;
-  const recover = (reconnectAnyway: boolean): void => {
-    if (Date.now() - lastAttempt < RECOVERY_MIN_GAP_MS) return;
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  const recover = (): void => {
+    if (pending !== null || !isCurrent()) return;
+    const wait = lastAttempt + RECOVERY_MIN_GAP_MS - Date.now();
+    if (wait > 0) {
+      // Peş peşe iki kesme (yanlış rol hemen düzeltildi) yutulmaz, ertelenir.
+      pending = setTimeout(() => {
+        pending = null;
+        recover();
+      }, wait);
+      return;
+    }
     lastAttempt = Date.now();
-    refreshAccessToken()
-      .then(() => target.connect())
-      .catch(() => {
-        // Ağ yoksa bağlantı denemesi socket.io'nun kendi tekrarına bırakılır.
-        if (reconnectAnyway && useAuthStore.getState().accessToken !== null) target.connect();
-      });
+    refreshAccessToken().then(
+      () => {
+        // Bu sırada çıkış yapıldıysa sahipsiz bağlantı açılmaz.
+        if (isCurrent()) target.connect();
+      },
+      (err: unknown) => {
+        // Oturum bittiyse eski belirteçle bağlanmak denenmez; ağ hatasında
+        // yenileme birazdan yeniden denenir.
+        if (!isSessionEnded(err)) recover();
+      },
+    );
   };
   target.on('disconnect', (reason) => {
-    if (reason === 'io server disconnect') recover(true);
+    if (reason === 'io server disconnect') recover();
   });
   target.on('connect_error', (err) => {
     const code = (err as Error & { data?: { code?: string } }).data?.code;
-    if (code === 'AUTH_TOKEN_INVALID' || code === 'AUTH_TOKEN_MISSING') recover(false);
+    if (code === 'AUTH_TOKEN_INVALID' || code === 'AUTH_TOKEN_MISSING') recover();
   });
 }
 
@@ -91,7 +106,8 @@ export function connectSocket(accessToken: string): Socket {
     reconnectionDelay: 1_000,
     reconnectionDelayMax: 5_000,
   });
-  attachAuthRecovery(socket);
+  const created = socket;
+  attachAuthRecovery(created, () => socket === created);
   return socket;
 }
 

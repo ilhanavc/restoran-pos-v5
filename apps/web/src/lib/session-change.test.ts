@@ -8,7 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Socket } from 'socket.io-client';
 
 const h = vi.hoisted(() => ({ refresh: vi.fn() }));
-vi.mock('./api', () => ({ refreshAccessToken: h.refresh }));
+vi.mock('./api', async (original) => ({
+  ...(await original<typeof import('./api')>()),
+  refreshAccessToken: h.refresh,
+}));
 
 const { useAuthStore } = await import('../store/auth');
 const { queryClient } = await import('./query-client');
@@ -55,7 +58,7 @@ describe('N-20: realtime recovery', () => {
     ['connect_error', expired],
   ])('%s → token refreshed, then connected again', async (event, arg) => {
     const s = fakeSocket();
-    attachAuthRecovery(s.socket);
+    attachAuthRecovery(s.socket, () => true);
     s.fire(event, arg);
     await flush();
     expect(h.refresh).toHaveBeenCalledTimes(1);
@@ -64,17 +67,54 @@ describe('N-20: realtime recovery', () => {
 
   it('a network drop is left to socket.io, and a rejected refresh does not loop', async () => {
     const s = fakeSocket();
-    attachAuthRecovery(s.socket);
+    attachAuthRecovery(s.socket, () => true);
     s.fire('disconnect', 'transport close');
     s.fire('connect_error', new Error('websocket error'));
     expect(h.refresh).not.toHaveBeenCalled();
 
-    h.refresh.mockRejectedValue(new Error('401'));
+    h.refresh.mockRejectedValue({ response: { status: 401 } });
     s.fire('connect_error', expired);
     await flush();
     s.fire('connect_error', expired);
     await flush();
     expect(h.refresh).toHaveBeenCalledTimes(1);
     expect(s.connect).not.toHaveBeenCalled();
+  });
+
+  it('a cut whose refresh is refused never reconnects with the old token', async () => {
+    const s = fakeSocket();
+    h.refresh.mockRejectedValue({ response: { status: 401 } });
+    attachAuthRecovery(s.socket, () => true);
+    s.fire('disconnect', 'io server disconnect');
+    await flush();
+    expect(s.connect).not.toHaveBeenCalled();
+  });
+
+  it('a socket dropped by logout meanwhile is not reopened', async () => {
+    const s = fakeSocket();
+    let current = true;
+    attachAuthRecovery(s.socket, () => current);
+    s.fire('disconnect', 'io server disconnect');
+    current = false;
+    await flush();
+    expect(s.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(['second cut', 'network failure'])('%s within 30 s is retried, not lost', async (kind) => {
+    vi.useFakeTimers();
+    try {
+      const s = fakeSocket();
+      attachAuthRecovery(s.socket, () => true);
+      if (kind === 'network failure') h.refresh.mockRejectedValueOnce(new Error('offline'));
+      s.fire('disconnect', 'io server disconnect');
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (kind === 'second cut') s.fire('disconnect', 'io server disconnect');
+      const before = s.connect.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(h.refresh).toHaveBeenCalledTimes(2);
+      expect(s.connect).toHaveBeenCalledTimes(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

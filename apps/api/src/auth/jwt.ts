@@ -13,6 +13,11 @@ export interface JwtPayload {
   type: 'access';
 }
 
+/** A verified token also carries when it was issued (seconds). */
+export interface VerifiedAccessToken extends JwtPayload {
+  iat: number;
+}
+
 const AUDIENCE = 'restoran-pos-v5';
 const ISSUER = 'restoran-pos-v5-api';
 const ACCESS_TTL = '30m';
@@ -44,7 +49,7 @@ export function signAccessToken(
  * Access JWT doğrular. Hata durumunda jenerik Error fırlatır —
  * payload detayı veya iç hata mesajı dışarı sızmaz.
  */
-export function verifyAccessToken(token: string, secret: string): JwtPayload {
+export function verifyAccessToken(token: string, secret: string): VerifiedAccessToken {
   let decoded: jwt.JwtPayload | string;
   try {
     decoded = jwt.verify(token, secret, {
@@ -63,6 +68,7 @@ export function verifyAccessToken(token: string, secret: string): JwtPayload {
     typeof decoded['tenant_id'] !== 'string' ||
     typeof decoded['role'] !== 'string' ||
     typeof decoded['jti'] !== 'string' ||
+    typeof decoded.iat !== 'number' ||
     decoded['type'] !== 'access'
   ) {
     throw new Error('AUTH_TOKEN_INVALID');
@@ -73,5 +79,6 @@ export function verifyAccessToken(token: string, secret: string): JwtPayload {
     role: decoded['role'],
     jti: decoded['jti'],
     type: 'access',
+    iat: decoded.iat,
   };
 }

@@ -32,6 +32,7 @@
 | **Veri işleyen (barındırma)** | Hetzner Online GmbH — Falkenstein/**Almanya** | Sunucu barındırma. Hetzner Cloud CX23, IP `167.233.78.127`, Ubuntu 24.04 (`docs/ops/deploy.md:9-30`). |
 | **Alt-işleyen (yedek depolama)** | Hetzner Storage Box (Almanya) | age-şifreli off-site yedek deposu (ADR-023; backup-strategy.md §9). |
 | **Alt-işleyen (TLS sertifika)** | Let's Encrypt | HTTPS sertifikası (certbot --nginx, `docs/ops/deploy.md:14`). |
+| **Veri işleyen (hata izleme) — platform** | Sentry (Functional Software Inc.) — veri bölgesi **Almanya** | ADR-040: yalnız hata kaydı; gönderilmeden önce `deepRedact` telefon, e-posta, kimlik ve kart numarasını maskeler. Serbest metindeki ad ve adres maskelenemez (artık risk). |
 | **Alan adı kaydı** | Namecheap | `restoranpos.org` DNS (`docs/ops/deploy.md`). |
 | **Veri işleyen (işlemsel e-posta) — platform** | Brevo (Sendinblue SAS) — Fransa/**AB** *(veri merkezi yeri: Doğrulanmamış — DPA'dan okunacak)* | ADR-056: POS'u kullanan **işletmenin yöneticisine** giden işlemsel e-postalar (kayıt doğrulama, deneme bitiyor, hesap kilitlendi). Brevo'ya giden: alıcı e-posta adresi + ileti gövdesi (işletme adı, tek kullanımlık bağlantı). **Restoranın müşterilerinin (sipariş verenlerin) verisi Brevo'ya hiç gitmez** (ADR-056 K1). Bu satırda veri sorumlusu restoran değil **platform (ürün sahibi)**'dir. Açılma/tıklama izleme **anonim** (ücretsiz planda kapatılamıyor; deploy.md §14.2). |
 | **Geliştirme/bakım** | Yazılım geliştirici (tek kişi) | Kod ve deploy erişimi (manuel SSH runbook, ADR-031 Karar 3). |
@@ -63,7 +64,7 @@ Aşağıdaki her satırın "nerede saklanır" sütunu doğrulanmış dosya yolu 
 | Personel kullanıcı adı | `users.username` — `packages/db/migrations/000_init.sql:151` | api, web, mobile | Hayır | NOT NULL; login/görüntü. |
 | İşletme kodu (slug) | `tenants.slug` — `packages/db/migrations/000_init.sql:116` | api, web, mobile | **Hayır** | ADR-042: işletme kodudur, **kişisel veri değildir**. Giriş ekranında yazılır ve rate-limit anahtarına girer; **log'a yazılabilir**. E-posta ve IP log'lanmamaya devam eder (ADR-002 Amd8 kararı). Biçim salt ASCII (mig 068 CHECK). |
 | Personel parola hash | `users.password_hash` — `packages/db/migrations/000_init.sql:152`; `apps/api/src/auth/password.ts` | api | Kimlik bilgisi (hash) | bcrypt cost=12; düz parola asla saklanmaz. |
-| Personel soft-delete damgası | `users.deleted_at` — `packages/db/migrations/000_init.sql:153` | api, web | Hayır (meta) | Nullable TIMESTAMPTZ. Denetim sürekliliği için hard-delete yasak (ADR-003). |
+| Personel soft-delete damgası | `users.deleted_at` — `packages/db/migrations/000_init.sql:153` | api, web | Hayır (meta) | Nullable TIMESTAMPTZ. Bugün dolmuyor: silme kalıcıdır (ADR-002 §10.10); denetim ve sipariş satırları kalır, kişi bağı boşalır. |
 | Sipariş-müşteri bağlantısı | `orders.customer_id` — `packages/db/migrations/000_init.sql:251` | api, web, mobile | Hayır (yalnız UUID) | Ad/telefon burada tutulmaz. |
 | Sipariş notu | `orders.note` — `packages/db/migrations/000_init.sql:258` | api, web | Potansiyel (serbest metin) | Nullable; teslimat talimatı / müşteri notu içerebilir. `customers.note` ile aynı muamele — varsayılan olarak denetim/redaction'a dahil değil. |
 | Teslimat adresi snapshot | `orders.delivery_address_snapshot` — `packages/db/migrations/031_orders_takeaway_stage.sql:21` | api, web | **Evet** (konum) | Sipariş anında dondurulur; kalıcı (fatura/teslim delili). |
@@ -118,7 +119,7 @@ Yukarıdaki işlemelerde KVKK m.6 kapsamında özel nitelikli veri işlenmez (bk
 | `customers` (ad/telefon/adres) | Süresiz (hesap ömrü) | **Otomatik imha/anonimleştirme YOK** | 🔴 Manuel |
 | `customer_addresses` | Süresiz (soft-delete `is_deleted`) | Soft-delete; kalıcı imha manuel | 🔴 Manuel |
 | `orders.delivery_address_snapshot` | Kalıcı (append-only) | İmha yok — fatura/teslim delili retention'ı | Kabul (belge saklama) |
-| `users` | Soft-delete (`deleted_at`, `000_init.sql:153`) | Denetim sürekliliği için hard-delete yasak (ADR-003) | Tasarım gereği |
+| `users` | Yönetici silene kadar | Kalıcı silme (`DELETE /users/:id`, ADR-002 §10.10); denetim ve sipariş satırlarında kişi bağı boşalır | Tasarım gereği |
 | `email_deliveries` (alıcı HMAC'i) | 90 gün (`created_at`) | Cron gecelik toplu DELETE — `apps/api/src/cron/ttl-cleanup.ts` (`EMAIL_DELIVERY_RETENTION_DAYS`), `cron_purger` bağlantısıyla | ✅ Otomatik |
 | `signup_requests` (düz e-posta + bcrypt özeti) | **24 saat** (`expires_at`); doğrulanınca hemen silinir | Doğrulamada `signup_complete` siler; süresi dolanı gecelik `purgeSignupRequests` (`ttl-cleanup.ts`, `cron_purger`) siler; iz `audit.purge` + retention watchdog | ✅ Otomatik (ADR-055 PR-2) |
 | `signup_fingerprints.ip_hmac` | **30 gün** | Gecelik `anonymizeSignupFingerprintIps` kolonu NULL'lar (`SIGNUP_FINGERPRINT_IP_RETENTION_DAYS`; yalnız bu kolonda UPDATE yetkisi, mig 079) | ✅ Otomatik (ADR-055 PR-2) |
@@ -203,7 +204,7 @@ Ayrı bir `anonymized_at` damgası yoktur; işaretçi `deleted_at`'tir.
 |---|---|---|
 | Bilgi talebi / erişim | Admin+kasiyer+**garson** (ADR-039, bkz. §8.1): GET /customers, /customers/:id, /customers/search; admin-only toplu dışa aktarım GET /customers/export | DSAR'ı otomatik toplayan tekil rapor yok; manuel derleme. |
 | Düzeltme | Web UI müşteri düzenleme (PATCH endpoint'leri) | — |
-| Silme / yok etme | Admin-only hard-delete `DELETE /customers/bulk` (`apps/api/src/routes/customers/index.ts:599-630`); adres soft-delete (`apps/api/src/routes/customers/index.ts:1002-1023`) | Anonimleştirme (anonymizeCustomer) YOK — yalnız tam silme; §5 manuel prosedür. |
+| Silme / yok etme | Admin-only hard-delete `DELETE /customers/bulk` (`apps/api/src/routes/customers/index.ts:599-630`); adres soft-delete (`apps/api/src/routes/customers/index.ts:1002-1023`) | Siparişi olan müşteri silinince satır anonimleşir (ad, not, telefon, adres gider; siparişler kalır), siparişi olmayan tamamen silinir. Silinmeyen kopyalar: §5. |
 | İşleme itiraz / kısıtlama | Kara liste toggle ile sipariş reddi (operasyonel) | Genel işleme itirazı için özel mekanizma yok — manuel. |
 | Veri taşınabilirliği | GET /customers/export JSON çıktısı (admin) | Standart taşınabilir format garantisi belgelenmemiş. |
 

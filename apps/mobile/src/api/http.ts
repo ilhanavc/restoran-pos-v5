@@ -143,6 +143,13 @@ async function performRefresh(): Promise<string> {
   return parsed.data.accessToken;
 }
 
+/** Sunucu oturumu reddettiyse true; ağ/sunucu sorununda false. */
+export function isSessionEnded(err: unknown): boolean {
+  const failure: RefreshFailure =
+    err instanceof RefreshFailedError ? err.failure : { kind: 'network' };
+  return classifyRefreshFailure(failure) === 'session-ended';
+}
+
 /** Tek seferde tek yenileme; istekler ve canlı bağlantı aynı sonucu paylaşır. */
 export function refreshAccessToken(): Promise<string> {
   refreshPromise ??= performRefresh().finally(() => {
@@ -262,10 +269,7 @@ export async function apiRequest<T>(
       // Önceden bu `catch` ayrım yapmıyordu: `performRefresh`'in HER hatası
       // çıkışa yol açıyordu. Şebeke bir an titrediğinde garson, token'ı
       // sunucuda hâlâ GEÇERLİ olmasına rağmen oturumdan atılıyordu.
-      const failure: RefreshFailure =
-        err instanceof RefreshFailedError ? err.failure : { kind: 'network' };
-
-      if (classifyRefreshFailure(failure) === 'keep-session') {
+      if (!isSessionEnded(err)) {
         // Oturuma DOKUNMA. İstek başarısız sayılır, ekranlar mevcut
         // `NETWORK_ERROR` metnini ("Sunucuya bağlanılamadı…") gösterir.
         // 🔑 Amd6 §12.6'nın "zorunlu çıkış da revoke eder" hükmünün AĞ dalı
