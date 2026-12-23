@@ -230,6 +230,9 @@ rclone copy storagebox:restoran-pos-backups/pos_prod-YYYYMMDD-HHMMSS.dump.age /t
 # 2) age ile çöz (private key kasadan)
 age -d -i /path/to/age-key.txt /tmp/pos_prod-YYYYMMDD-HHMMSS.dump.age > /tmp/pos_prod.dump
 
+# 2b) 🔴 GERÇEK GERİ DÖNÜŞTE, eski veritabanı hâlâ açılıyorsa: önce §7.2-A (silinenlerin listesi).
+#     3. adım üstüne yazınca liste bir daha alınamaz.
+
 # 3) Restore (DİKKAT: --clean mevcut veriyi siler; önce throwaway DB'de dene)
 #    ⚠️ YENİ/BOŞ SUNUCUDA: bu adımdan ÖNCE aşağıdaki "Roller" notu (roller + doğrulama),
 #    ve pg_restore'u --no-owner OLMADAN koş. Aşağıdaki --no-owner yalnız AYNI sunucuda
@@ -255,6 +258,8 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 #    mutfak fişleri 24 saat kasada "basılamadı" şeridinde görünür; gerçekten basılmamış olan oradan
 #    "Tekrar bas" ile basılır. Kasa fişi gerekiyorsa adisyondan yeniden yazdırılır.
 #    sudo -u postgres psql -d pos_prod -c "UPDATE print_jobs SET status='cancelled' WHERE status IN ('queued','printing','retry') RETURNING tenant_id, created_at;"
+
+# 5b) 🔴 GERÇEK GERİ DÖNÜŞTE: §7.2-B (silinen müşteri/personel yeniden silinir, oturumlar kapanır)
 
 # 6) API'yi restore edilen DB'ye yönelt + restart (prod restore senaryosunda)
 ```
@@ -312,12 +317,16 @@ UPDATE customers c
   FROM gone_customers g
  WHERE c.tenant_id = g.tenant_id AND c.id = g.id AND c.deleted_at IS NULL;
 DELETE FROM users u USING gone_users g WHERE u.tenant_id = g.tenant_id AND u.id = g.id;
+-- Yedekten sonra kapatılmış oturumlar geri gelmesin: herkes bir kez yeniden giriş yapar.
+DELETE FROM refresh_tokens;
 COMMIT;
 SQL
 chown postgres: /var/lib/postgresql/silmeler/*
 sudo -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -f /var/lib/postgresql/silmeler/uygula.sql
 rm -r /var/lib/postgresql/silmeler
 ```
+
+**Şifreler:** yedekten sonra sıfırlanan şifre eski hâline döner. İşletmeye sorulur; şüpheli hesabın şifresi API açılınca hemen yeniden sıfırlanır.
 
 **Kapsamadığı:** en yeni kaynaktan sonraki silmeler (en çok ~1 saat; işletme sahiplerine sorulur) ve müşterisi durup tek tek silinen telefon/adresler. Rutin anonimleştirme alanları değişirse (`customers.ts` `bulkDelete`) buradaki `UPDATE` de değişir.
 

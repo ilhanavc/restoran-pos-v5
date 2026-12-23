@@ -246,4 +246,4 @@ Sıra kilidi: **1 → 2 → 3 → 4 → 5 → 6.** 1-3 prod'da davranış deği�
 **ADR-053 Amendment (2026-12-23, denetim N-76, N-77)**
 
 - **K3.3 açık uçlar 16 oldu.** `PATCH /orders/:id` yalnız gövdesi tam olarak `{ status: 'paid' }` ise açıktır (`closesPaidBill`): ödemesi tamamlanmış ama kapanmamış masa kilitliyken de kapanabilir; iptal ya da başka alan taşıyan istek 403 alır. KVKK düzeltme hakkı için müşteri telefonu ekleme, adres ekleme ve adres düzeltme de açıldı (yanlış telefonu düzeltmek = doğrusunu ekle, yanlışını sil).
-- **K6.2 dekont tekil:** Aynı referansla ikinci ödeme kaydı reddedilir (büyük/küçük harf ayırmadan, bütün işletmelerde; denetim kaydına bakılır). Tutar–dönem eşleşmesi ve ödeme defteri S5'in işi olarak kalır.
+- **K6.2 dekont tekil:** Aynı referansla ikinci ödeme kaydı reddedilir (büyük/küçük harf ayırmadan, bütün işletmelerde; denetim kaydına bakılır). Dekont yanlış işletmeye yazıldıysa doğru işletmeye aynı referans `-D` ekiyle yazılır (ör. `EFT-4471-D`) ve yanlış işletmenin dönemi elle düzeltilir. Tutar–dönem eşleşmesi ve ödeme defteri S5'in işi olarak kalır.
