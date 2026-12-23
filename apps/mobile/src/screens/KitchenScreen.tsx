@@ -763,6 +763,7 @@ const styles = StyleSheet.create({
   },
   itemOptions: {
     fontSize: typography.fontSize.sm,
+    fontWeight: typography.weight.semibold,
     color: colors.textPrimary,
   },
   itemNote: {

@@ -165,7 +165,7 @@
     },
     "save": {
       "error": "Sipariş kaydedilemedi. Tekrar deneyin.",
-      "requiredOption": "Zorunlu seçimi eksik bir ürün var. Bu pencereyi kapatın, adisyonda ürüne dokunup seçimi yapın.",
+      "requiredOption": "Zorunlu seçimi eksik bir ürün var. Bu pencereyi kapatın, adisyonda ürüne dokunup seçimi yapın, sonra Devam'a basın.",
       "editsLostTitle": "Sipariş ilk hâliyle kaydedildi",
       "editsLost": "Sonradan yaptığınız değişiklikler kaydedilmedi. Alttaki Mutfak'a, sonra üstteki Siparişler'e basın. Müşterinin kartına dokunup düzeltin."
     },

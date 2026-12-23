@@ -102,6 +102,9 @@ export function CategoryGrid({
       style={{ maxHeight: windowHeight * MAX_HEIGHT_RATIO, flexGrow: 0 }}
       contentContainerStyle={styles.grid}
       keyboardShouldPersistTaps="handled"
+      // Sığan ızgara sabit durur (iOS yaylanmaz); taşan ızgarada çubuk görünür.
+      alwaysBounceVertical={false}
+      persistentScrollbar
     >
       {categories.map((category, index) => {
         const isSelected = category.id === selectedId;
