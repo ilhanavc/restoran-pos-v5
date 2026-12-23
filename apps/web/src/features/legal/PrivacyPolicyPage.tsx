@@ -132,10 +132,12 @@ export default function PrivacyPolicyPage(): JSX.Element {
 
         <Section title="5. Üçüncü taraflarla paylaşım, reklam ve izleme">
           <p>
-            Verileriniz <strong>üçüncü taraflarla paylaşılmaz, satılmaz veya kiralanmaz.</strong>{' '}
+            Verileriniz, aşağıda belirtilen hizmet sağlayıcılar dışında{' '}
+            <strong>üçüncü taraflarla paylaşılmaz; satılmaz veya kiralanmaz.</strong>{' '}
             Veriler işletme adına kiralanan bulut sunucusunda işlenir. Uygulama bir hatayla
-            karşılaşırsa, hatanın teknik kaydı telefon, e-posta gibi kişisel bilgiler gizlenerek
-            Almanya'daki hata izleme hizmetimize (Sentry) iletilir.
+            karşılaşırsa hatanın teknik kaydı, Almanya'daki hata izleme hizmetine (Sentry) iletilir.
+            Gönderimden önce telefon, e-posta, kimlik ve kart numaraları gizlenir; serbest metin içinde
+            geçen ad veya adres ise gizlenemeyebilir.
           </p>
           <p>
             Uygulamada <strong>reklam gösterilmez</strong>, üçüncü taraf reklam ağı,{' '}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadPrinterConfig, PrinterConfigSchema } from './config.js';
+import { loadJobKinds, loadPrinterConfig, PrinterConfigSchema } from './config.js';
 
 /**
  * loadPrinterConfig unit testleri — config dosya öncelik sırası + env-var
@@ -87,6 +87,19 @@ describe('loadPrinterConfig', () => {
     expect(cfg.host).toBe('printer.local');
     expect(cfg.port).toBe(9100);
     expect(cfg.timeoutMs).toBe(5000);
+  });
+
+  it('PRINT_AGENT_CONFIG_PATH dosyası yoksa ortak dosyaya DÜŞMEZ, durur (N-44)', () => {
+    const shared = join(tmpDir, 'restoran-pos');
+    mkdirSync(shared, { recursive: true });
+    writeFileSync(
+      join(shared, 'print-agent.json'),
+      JSON.stringify({ printer: { type: 'tcp', host: '10.0.0.1', port: 9100 } }),
+    );
+    process.env['PROGRAMDATA'] = tmpDir;
+    process.env['PRINT_AGENT_CONFIG_PATH'] = join(tmpDir, 'yok.json');
+    expect(() => loadPrinterConfig()).toThrow(/PRINT_AGENT_CONFIG_PATH dosyası yok/);
+    expect(() => loadJobKinds()).toThrow(/PRINT_AGENT_CONFIG_PATH dosyası yok/);
   });
 
   it('BOM ile başlayan config dosyasını parse eder (P11-B-01, PS5.1 installer regresyonu)', () => {

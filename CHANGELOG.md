@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — yazıcı ajanı ve Caller ID köprüsü denetim paketi (N-44, 46, 47; 2026-12-23)
+
+Kendi ayar dosyasını kaybeden ajan başka yazıcının ayarıyla çalışmaz, durur; ajan güncelleme betiği hata olursa eski sürümü geri getirip üç servisi de başlatır (ADR-032); Caller ID köprüsü açılışta cihazı bulamazsa denemeyi sürdürür (ADR-016). Üçü de dükkân bilgisayarına yeni sürüm kurulunca geçerli olur. Gizlilik sayfasında hata izleme cümlesi netleşti.
+
 ### Düzeltildi — yedek, yayın ve test denetim paketi (N-51, 56, 57, 59, 61, 62, 66, 68, 69, 70, 71, 74; 2026-12-23)
 
 Uygulama davranışı değişmez. `pos-release deploy` CI'ı yeşil olmayan commit'i ve o anda alınmamış yedeği kabul etmez (ADR-047); yerel yedek temizliği dış depo arızasında da çalışır (ADR-023); E2E seed'i yalnız adı `_e2e` ile biten veritabanını boşaltır; iki test artık yanlış nedenle geçemez. Belgeler: boş sunucuda kurulum sırası, tek işlemde geri yükleme, yedekle gelen yarım fişlerin kapatılması, saatlik yedek alarmı, kâğıttan girişte fiş ve gün uyarısı, mağaza yayını.
