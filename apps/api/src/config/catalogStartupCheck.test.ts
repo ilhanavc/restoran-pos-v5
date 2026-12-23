@@ -8,8 +8,8 @@
 
 import { describe, it, expect, vi, afterAll } from 'vitest';
 import type { QueryExecutorProvider } from 'kysely';
-import { createKysely, type CatalogSnapshot } from '@restoran-pos/db';
-import { runStartupCatalogCheck, type CatalogCheckLogger } from './catalogStartupCheck.js';
+import { createKysely, type CatalogSnapshot, type OpsReadonlyFacts } from '@restoran-pos/db';
+import { runOpsReadonlyCheck, runStartupCatalogCheck, type CatalogCheckLogger } from './catalogStartupCheck.js';
 import { createAppTenantPool } from '../__tests__/helpers/appTenantPool.js';
 import { createCronPurgerPool } from '../__tests__/helpers/cronPurgerPool.js';
 
@@ -304,5 +304,29 @@ describe.skipIf(DATABASE_URL === undefined)('runStartupCatalogCheck (entegrasyon
         { pool: 'cron', role: 'cron_purger' },
       ],
     });
+  });
+});
+
+describe('runOpsReadonlyCheck (ADR-060 K1.8)', () => {
+  const run = async (readFacts: () => Promise<OpsReadonlyFacts>) => {
+    const calls: string[] = [];
+    const errors: Error[] = [];
+    await runOpsReadonlyCheck(FAKE_DB, {
+      logger: {
+        error: (_o, m) => calls.push(`error ${m}`),
+        warn: (_o, m) => calls.push(`warn ${m}`),
+        info: (_o, m) => calls.push(`info ${m}`),
+      },
+      captureError: (e) => errors.push(e),
+      readFacts,
+    });
+    return { calls, errors: errors.length };
+  };
+
+  it('a missing role is an alarm; an unreadable catalog is only a warning', async () => {
+    const missing = await run(async () => ({ role: null, readable: [], writable: [], functions: [] }));
+    expect(missing).toEqual({ calls: [expect.stringContaining('error [api] M6 FAIL: ops_readonly')], errors: 1 });
+    const unreadable = await run(() => Promise.reject(new Error('x')));
+    expect(unreadable).toEqual({ calls: [expect.stringContaining('warn')], errors: 0 });
   });
 });

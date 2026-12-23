@@ -20,7 +20,7 @@ import { logger } from './logger.js';
 import { assertAuthConfig } from './config/authConfig.js';
 import { assertReceiptTextConfig } from './config/receiptTextConfig.js';
 import { assertTenantResolution } from './config/tenantResolutionGuard.js';
-import { runStartupCatalogCheck } from './config/catalogStartupCheck.js';
+import { runOpsReadonlyCheck, runStartupCatalogCheck } from './config/catalogStartupCheck.js';
 import { buildEmailSender, isEmailSendingAvailable } from './email/build-email-sender.js';
 import { startEmailDailySummary } from './email/email-daily-summary.js';
 import { createKyselyEmailLedger } from './email/email-ledger.js';
@@ -293,6 +293,7 @@ if (process.env['NODE_ENV'] === 'production') {
     ],
     { logger, captureError },
   );
+  void runOpsReadonlyCheck(db, { logger, captureError });
 }
 
 // ADR-042 K4 — tenant çözümü açılış guard'ı (eski M6 sunset guard'ın yerine).

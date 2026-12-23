@@ -122,3 +122,10 @@ Canlı uygulama aşağıdaki plana göre yapılır; her PR ve gece penceresi ayr
 | PR-2 | `prod-db-guard.cjs` işaretleri + testler · izin kuralı temizliği · `pos-ops-read` sarmalayıcısı (depoda, `pos-release` gibi kurulur) + kabuk-kaçışı testleri | `security-reviewer` |
 | PR-3 | Belgeler (K6) | ana context |
 | Gece | K5 tablosu, [USER] onayı ve Claude'un otomatik olmayan kipi ile | ürün sahibi |
+
+**Uygulama notu — PR-1 (2026-12-23, mig 082)**
+
+- Kolon listesi koddan sayıldı; tek kaynak `packages/db/src/ops-readonly.ts`. CI testi ve M6 veritabanını bu listeyle **birebir** karşılaştırır (fazla kolon, eksik kolon, yazma, fonksiyon, rol üyeliği, yükseltilmiş nitelik).
+- **Sapma (K1.7):** rol `CATALOG_GUARD_ROLES`'a eklenmedi. O bekçi tablo düzeyinde küme sabitler; kolon listesini ifade edemezdi. Ayrı denetleyici RLS'li tabloları da kapsadığı için daha sıkıdır.
+- **K1.3'e ek olarak görünmeyenler:** personel adı ve e-postası, sipariş/kalem/ödeme notları ve ödeyen etiketi, işletmenin fiş metinleri ve **fiş içeriği** (`print_jobs.payload` basılan adresi taşır). Bedeli: fişin hangi istasyona gittiği de bu kolonda olduğu için teşhiste görünmez; gerekirse kırık cam ya da ayrı bir özet görünüm (K1.6).
+- Rol canlıda NOLOGIN durur; bağlantı K5 adımlarıyla açılır.

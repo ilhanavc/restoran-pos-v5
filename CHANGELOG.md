@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — canlı teşhis için salt-okur veritabanı rolü (ADR-060 PR-1; 2026-12-23, **mig 082**)
+
+`ops_readonly` yalnız listelenen kolonları okuyabilir; müşteri adı, telefonu, adresi, personel bilgisi, şifre özetleri ve fiş içeriği görünmez, işletme seçilmeden satır dönmez. Rol giriş yapamaz durumda gelir. API her açılışta rolün yetkisini listeyle karşılaştırır.
+
 ### Düzeltildi — kalan yüksek öncelikli denetim bulguları (N-17, 23, 24, 43, 72, 76, 77; 2026-12-23, **mig 081**)
 
 İptal fişi, menü ayarı sonradan değişse de ürünün gönderildiği istasyondan çıkar (ADR-032). Geç gelen yazıcı sonucu süren baskıya yazılmaz (ADR-004; yeni ajanla). Kilitli işletmede ödenmiş masa kapatılabilir, müşteri telefonu ve adresi düzeltilebilir; aynı dekont iki kez kaydedilemez (ADR-053). Veritabanı bekçisi politika içeriğini de denetler (ADR-054). Mig 081: yedi kişi ilişkisi işletmeyi de denetler (ADR-003). Belge: yedekten dönüşte silmelerin yeniden uygulanması.
