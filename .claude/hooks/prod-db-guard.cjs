@@ -54,14 +54,16 @@ const DESTRUCTIVE_PATTERNS = [
   ['pos-release deploy/rollback', /\bpos-release\s+(deploy|rollback)\b/],
 ];
 
+const PUSH_TO_PROD = /\bgit\b[^;|&\n]*\spush\b[^;|&\n]*\sprod(\s|$)/;
+
 // ADR-060 K4.2 — the break-glass paths. Reading works through `ops@` + `pos-ops-read` /
 // `ops_readonly`; anything below reaches production with unlimited rights, so it always asks,
 // even when the command itself only reads.
 const BREAK_GLASS_PATTERNS = [
-  ['root girişi', /\broot@/],
+  ['root girişi', /\broot@|\bssh\b[^;|&]*\s-l\s*root\b/],
   ['postgres süper kullanıcısı', /\bsudo\s+(-\S+\s+)*-?u\s*postgres\b|\bsu\s+(-\s+)?postgres\b|\bpsql\b[^;|&]*\s-U\s*postgres\b/],
   ['sır dosyası', /pos-secrets\.env|\/etc\/restoran-pos\/\S*\.env/],
-  ['canlıya kod gönderme', /\bgit\s+(-\S+\s+)*push\s+(-\S+\s+)*prod\b/],
+  ['canlıya kod gönderme', PUSH_TO_PROD],
 ];
 
 // \S+ keeps shell-escaped identifiers such as \"orders\" matching.
@@ -93,7 +95,8 @@ function evaluate(text) {
   if (typeof rawCommand !== 'string' || !rawCommand) return null;
 
   const original = rawCommand.slice(0, MAX_COMMAND_LENGTH);
-  if (!PROD_MARKERS.some((m) => original.includes(m))) return null;
+  // `git push prod` names a git remote, not the server → no marker in the text.
+  if (!PROD_MARKERS.some((m) => original.includes(m)) && !PUSH_TO_PROD.test(original)) return null;
   // Match against the original AND a copy with SQL block comments stripped: stripping catches
   // `DELETE/**/FROM`, but `/*` inside a string literal would erase real statements, so the
   // original must be checked too.

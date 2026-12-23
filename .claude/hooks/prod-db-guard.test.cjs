@@ -87,6 +87,9 @@ const MUST_ASK = {
 
 const BREAK_GLASS = {
   'root login that only reads': `${PROD} pm2 ls`,
+  'root with -l': 'ssh -l root 167.233.78.127 uptime',
+  'plain push to prod': 'git push prod main',
+  'push to prod from another folder': 'git -C /d/restoran-pos-v5 push prod main',
   'root by host name': 'ssh root@restoranpos.org uptime',
   'superuser psql': `${OPS} "sudo -u postgres psql -d pos_prod -Atc 'SELECT 1'"`,
   'superuser psql with -n': `${OPS} "sudo -n -u postgres psql -d pos_prod -Atc 'SELECT 1'"`,
@@ -112,6 +115,7 @@ const MUST_PASS = {
   'prod SELECT mentioning deleted_at':`${OPS} "psql pos_prod -c \\"SELECT count(*) FROM products WHERE deleted_at IS NULL\\""`,
   'ops wrapper: release status': `${OPS} sudo -n pos-ops-read release-status`,
   'ops wrapper: api log': `${OPS} sudo -n pos-ops-read api-log out 100`,
+  'git push of a branch named after prod': 'git push origin fix/prod-guard',
   'git push to GitHub': 'git push origin fix/restoranpos.org-link',
 };
 

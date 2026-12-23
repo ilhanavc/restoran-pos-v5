@@ -224,11 +224,14 @@ systemctl start pg-backup.service && systemctl show pg-backup.service -p Result 
 > Restore UI v5.1+. Şimdilik manuel; aşağıdaki adımlar.
 
 ```bash
+# 0) Çözülmüş döküm müşteri verisi taşır: yalnız root'un görebildiği klasör, iş bitince silinir
+umask 077; mkdir -p /root/restore && chmod 700 /root/restore
+
 # 1) Off-site'tan istenen dump'ı çek
-rclone copy storagebox:restoran-pos-backups/pos_prod-YYYYMMDD-HHMMSS.dump.age /tmp/
+rclone copy storagebox:restoran-pos-backups/pos_prod-YYYYMMDD-HHMMSS.dump.age /root/restore/
 
 # 2) age ile çöz (private key kasadan)
-age -d -i /path/to/age-key.txt /tmp/pos_prod-YYYYMMDD-HHMMSS.dump.age > /tmp/pos_prod.dump
+age -d -i /path/to/age-key.txt /root/restore/pos_prod-YYYYMMDD-HHMMSS.dump.age > /root/restore/pos_prod.dump
 
 # 2b) 🔴 GERÇEK GERİ DÖNÜŞTE, eski veritabanı hâlâ açılıyorsa: önce §7.2-A (silinenlerin listesi).
 #     3. adım üstüne yazınca liste bir daha alınamaz.
@@ -241,10 +244,10 @@ age -d -i /path/to/age-key.txt /tmp/pos_prod-YYYYMMDD-HHMMSS.dump.age > /tmp/pos
 #    varsayılan yetki kayıtları dökümden gelir; atılırsa mig 074'ün sıkılaştırması kaybolur.
 #    Throwaway DB'ye (aynı sunucu):
 createdb pos_prod_restore
-pg_restore --no-owner --dbname=pos_prod_restore /tmp/pos_prod.dump
+sudo -u postgres pg_restore --no-owner --dbname=pos_prod_restore < /root/restore/pos_prod.dump   # '<' şart: postgres /root'u okuyamaz
 #    Veya mevcut DB üzerine (prod restore — çok dikkatli; --no-owner YOK, sahiplik migrator'da kalmalı).
 #    Önce `pm2 stop pos-api`. --single-transaction: hata olursa HİÇBİR ŞEY değişmez (yarım DB kalmaz):
-#    sudo -u postgres pg_restore --clean --if-exists --single-transaction --exit-on-error --dbname=pos_prod /tmp/pos_prod.dump
+#    sudo -u postgres pg_restore --clean --if-exists --single-transaction --exit-on-error --dbname=pos_prod < /root/restore/pos_prod.dump
 #    → ardından deploy.md §5.0 "3a) Yetki doğrulaması" sorgusu (-d pos_prod); eşleşmiyorsa API'yi açma
 
 # 4) Doğrulama sorguları
@@ -267,7 +270,7 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 > **Roller (2026-11-26'dan beri her yedekte, ADR-051):** aynı zaman damgalı `pos_prod-YYYYMMDD-HHMMSS.globals.sql.age` = `pg_dumpall --globals-only --no-role-passwords`. **Yeni/boş sunucuda** sıra: önce roller, sonra DB, sonra parolalar:
 >
 > ```bash
-> age -d -i /path/to/age-key.txt /tmp/pos_prod-YYYYMMDD-HHMMSS.globals.sql.age | sudo -u postgres psql -v ON_ERROR_STOP=0 -q
+> age -d -i /path/to/age-key.txt /root/restore/pos_prod-YYYYMMDD-HHMMSS.globals.sql.age | sudo -u postgres psql -v ON_ERROR_STOP=0 -q
 > #   (mevcut `postgres` rolü için "already exists" hatası beklenir ve zararsızdır —
 > #    ON_ERROR_STOP=0 gerçek hataları da yutar, bu yüzden hemen DOĞRULA:)
 > sudo -u postgres psql -At -c "SELECT rolname, rolcanlogin, rolbypassrls, rolconnlimit FROM pg_roles
@@ -276,7 +279,7 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 > #   ops_readonly (mig 082'den sonraki yedekte): f f 2 — deploy.md §18 kurulduysa t f 2. Daha eski yedekte satır yoktur, yayın kurar.
 > #   (rolname rolcanlogin rolbypassrls rolconnlimit). Eşleşmiyorsa pg_restore'a GEÇME.
 > createdb -O postgres pos_prod
-> pg_restore --exit-on-error --dbname=pos_prod /tmp/pos_prod.dump     # --no-owner / --no-acl / -x YOK: tablolar migrator'da kalır,
+> sudo -u postgres pg_restore --exit-on-error --dbname=pos_prod < /root/restore/pos_prod.dump     # --no-owner / --no-acl / -x YOK: tablolar migrator'da kalır,
 > #   CREATE POLICY/GRANT ... TO app_tenant satırları rol var olduğu için başarılı olur
 > # hemen sonra: deploy.md §5.0 "3a) Yetki doğrulaması" (ADR-054 K5.1) — beklenen çıktı orada;
 > #   yedek mig 074'ten eskiyse app_tenant satırları geniş görünür (beklenen) → doğrulama
@@ -337,28 +340,29 @@ Bir `breaking` daralt adımı veri taşıyan bir sütunu sildiyse ve `pos-releas
 
 ```bash
 # 0) Deploy'un aldığı yedek: sunucuda /var/backups/postgres/ (yoksa §7 adım 1 ile Storage Box'tan)
-age -d -i /path/to/age-key.txt /var/backups/postgres/pos_prod-YYYYMMDD-HHMMSS.dump.age > /tmp/deploy.dump
+umask 077; install -d -o postgres -g postgres -m 700 /var/lib/postgresql/parca   # döküm müşteri verisi taşır, /tmp'ye yazılmaz
+age -d -i /path/to/age-key.txt /var/backups/postgres/pos_prod-YYYYMMDD-HHMMSS.dump.age > /var/lib/postgresql/parca/deploy.dump
 
 # 1) Yan DB'ye YALNIZ ilgili tabloyu geri yükle (canlı DB'ye dokunmaz)
 sudo -u postgres createdb pos_restore_side
-sudo -u postgres pg_restore --no-owner -d pos_restore_side -t <tablo> /tmp/deploy.dump
+sudo -u postgres pg_restore --no-owner -d pos_restore_side -t <tablo> < /var/lib/postgresql/parca/deploy.dump
 
 # 2) Anahtar + sütunu dışa aktar
-sudo -u postgres psql -d pos_restore_side -c "\copy (SELECT id, <sütun> FROM <tablo>) TO '/tmp/col.csv' CSV"
+sudo -u postgres psql -d pos_restore_side -c "\copy (SELECT id, <sütun> FROM <tablo>) TO '/var/lib/postgresql/parca/col.csv' CSV"
 
 # 3) Canlı DB'de TEK transaction'da içe al + güncelle (kilit süresi sınırlı)
 sudo -u postgres psql -v ON_ERROR_STOP=1 -d pos_prod <<'SQL'
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 CREATE TEMP TABLE restore_col (id uuid PRIMARY KEY, val text) ON COMMIT DROP;  -- tipleri tabloya göre ayarla
-\copy restore_col FROM '/tmp/col.csv' CSV
+\copy restore_col FROM '/var/lib/postgresql/parca/col.csv' CSV
 UPDATE <tablo> t SET <sütun> = r.val FROM restore_col r WHERE r.id = t.id;
 COMMIT;
 SQL
 
 # 4) Temizlik — yedek ve dışa aktarım KİŞİSEL VERİ içerebilir (KVKK): sil
 sudo -u postgres dropdb pos_restore_side
-shred -u /tmp/deploy.dump /tmp/col.csv
+shred -u /var/lib/postgresql/parca/* && rmdir /var/lib/postgresql/parca
 ```
 
 ⚠️ RLS: `postgres` superuser RLS'i aşar — doğru tenant'ın satırları `id` ile eşleşir, `tenant_id` sütunu değişmez. Yedekten **sonra** eklenen satırların sütunu boş kalır (o veriler zaten yedekte yoktu).

@@ -2231,11 +2231,15 @@ printf 'restrict %s\n' '<restoran_pos_ops.pub içeriği>' > /home/ops/.ssh/autho
 chown ops:ops /home/ops/.ssh/authorized_keys && chmod 600 /home/ops/.ssh/authorized_keys
 chmod 600 /etc/restoran-pos/backup.env          # systemd root olarak okur; herkese açıktı
 
-# 2) Tek sudo kapısı
-git --git-dir=/opt/git/restoran-pos.git show main:apps/api/scripts/ops/pos-ops-read.sh > /tmp/por && bash -n /tmp/por
-install -o root -g root -m 0755 /tmp/por /usr/local/sbin/pos-ops-read && rm /tmp/por
-echo 'ops ALL=(root) NOPASSWD: /usr/local/sbin/pos-ops-read' > /tmp/pos-ops && visudo -cf /tmp/pos-ops
-install -o root -g root -m 0440 /tmp/pos-ops /etc/sudoers.d/pos-ops && rm /tmp/pos-ops && visudo -c
+# 2) Tek sudo kapısı — ara dosyalar yalnız root'un görebildiği klasörde (/tmp'ye ops önceden dosya koyabilir)
+D=$(mktemp -d /root/ops-kurulum.XXXXXX)
+git --git-dir=/opt/git/restoran-pos.git show main:apps/api/scripts/ops/pos-ops-read.sh > $D/pos-ops-read &&
+  bash -n $D/pos-ops-read &&
+  install -o root -g root -m 0755 $D/pos-ops-read /usr/local/sbin/pos-ops-read
+echo 'ops ALL=(root) NOPASSWD: /usr/local/sbin/pos-ops-read' > $D/pos-ops &&
+  visudo -cf $D/pos-ops &&
+  install -o root -g root -m 0440 $D/pos-ops /etc/sudoers.d/pos-ops && visudo -c
+rm -r $D
 
 # 3) Veritabanı: işletim sistemi kullanıcısı ops → rol ops_readonly (parola doğmaz)
 HBA=$(sudo -u postgres psql -At -c 'show hba_file'); IDENT=$(sudo -u postgres psql -At -c 'show ident_file')
