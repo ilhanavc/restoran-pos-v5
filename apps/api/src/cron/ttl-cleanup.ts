@@ -41,6 +41,16 @@ import { withTenant, type DB } from '@restoran-pos/db';
 import { CRON_LOCK_IDS } from '@restoran-pos/shared-domain';
 import { writeAudit } from '../audit/writeAudit.js';
 import { logger } from '../logger.js';
+import { captureError } from '../observability/sentry.js';
+
+/**
+ * Denetim N-117 — bir işletmede temizlik başarısız olurken diğerleri bitince
+ * gözetim görevi sağlıklı görür: her hata ayrıca alarm kanalına gider.
+ */
+function reportFailure(fields: { err: unknown } & Record<string, unknown>, message: string): void {
+  logger.error(fields, message);
+  captureError(fields.err);
+}
 
 const BATCH_LIMIT = 10_000;
 const SCHEDULE_EXPR = '0 30 3 * * *';
@@ -484,7 +494,7 @@ export async function purgeAuditLogs(deps: TtlCleanupDeps): Promise<void> {
           );
         }
       } catch (err) {
-        logger.error(
+        reportFailure(
           { task: 'audit_logs', tenant_id: tenantId, err },
           '[ttl-cleanup] audit_logs tenant batch failed',
         );
@@ -507,7 +517,7 @@ export async function purgeAuditLogs(deps: TtlCleanupDeps): Promise<void> {
         '[ttl-cleanup] audit_logs system-actor batch done',
       );
     } catch (err) {
-      logger.error(
+      reportFailure(
         { task: 'audit_logs', tenant_id: null, err },
         '[ttl-cleanup] audit_logs system-actor batch failed',
       );
@@ -528,7 +538,7 @@ export async function purgeAuditLogs(deps: TtlCleanupDeps): Promise<void> {
         },
       });
     } catch (err) {
-      logger.error(
+      reportFailure(
         { task: 'audit_logs', err },
         '[ttl-cleanup] self-audit write failed',
       );
@@ -590,7 +600,7 @@ export async function purgeCallLogs(deps: TtlCleanupDeps): Promise<void> {
           );
         }
       } catch (err) {
-        logger.error(
+        reportFailure(
           { task: 'call_logs', tenant_id: tenantId, err },
           '[ttl-cleanup] call_logs tenant batch failed',
         );
@@ -611,7 +621,7 @@ export async function purgeCallLogs(deps: TtlCleanupDeps): Promise<void> {
         },
       });
     } catch (err) {
-      logger.error(
+      reportFailure(
         { task: 'call_logs', err },
         '[ttl-cleanup] self-audit write failed',
       );
@@ -668,7 +678,7 @@ export async function purgePrintJobs(deps: TtlCleanupDeps): Promise<void> {
           );
         }
       } catch (err) {
-        logger.error(
+        reportFailure(
           { task: 'print_jobs', tenant_id: tenantId, err },
           '[ttl-cleanup] print_jobs tenant batch failed',
         );
@@ -689,7 +699,7 @@ export async function purgePrintJobs(deps: TtlCleanupDeps): Promise<void> {
         },
       });
     } catch (err) {
-      logger.error(
+      reportFailure(
         { task: 'print_jobs', err },
         '[ttl-cleanup] self-audit write failed',
       );
@@ -767,7 +777,7 @@ export async function purgeRefreshTokens(deps: TtlCleanupDeps): Promise<void> {
           );
         }
       } catch (err) {
-        logger.error(
+        reportFailure(
           { task: 'refresh_tokens', tenant_id: tenantId, err },
           '[ttl-cleanup] refresh_tokens tenant batch failed',
         );
@@ -796,7 +806,7 @@ export async function purgeRefreshTokens(deps: TtlCleanupDeps): Promise<void> {
         },
       });
     } catch (err) {
-      logger.error(
+      reportFailure(
         { task: 'refresh_tokens', err },
         '[ttl-cleanup] self-audit write failed',
       );
@@ -840,7 +850,7 @@ export async function purgeEmailDeliveries(deps: TtlCleanupDeps): Promise<void> 
         '[ttl-cleanup] email_deliveries batch done',
       );
     } catch (err) {
-      logger.error(
+      reportFailure(
         { task: 'email_deliveries', err },
         '[ttl-cleanup] email_deliveries batch failed',
       );
@@ -860,7 +870,7 @@ export async function purgeEmailDeliveries(deps: TtlCleanupDeps): Promise<void> 
         },
       });
     } catch (err) {
-      logger.error(
+      reportFailure(
         { task: 'email_deliveries', err },
         '[ttl-cleanup] self-audit write failed',
       );
@@ -931,7 +941,7 @@ async function runSignupPurge(deps: TtlCleanupDeps, spec: SignupPurgeSpec): Prom
         `[ttl-cleanup] ${spec.task} batch done`,
       );
     } catch (err) {
-      logger.error({ task: spec.task, err }, `[ttl-cleanup] ${spec.task} batch failed`);
+      reportFailure({ task: spec.task, err }, `[ttl-cleanup] ${spec.task} batch failed`);
     }
     try {
       await writeAudit(deps.db, {
@@ -949,7 +959,7 @@ async function runSignupPurge(deps: TtlCleanupDeps, spec: SignupPurgeSpec): Prom
         },
       });
     } catch (err) {
-      logger.error({ task: spec.task, err }, '[ttl-cleanup] self-audit write failed');
+      reportFailure({ task: spec.task, err }, '[ttl-cleanup] self-audit write failed');
     }
   } finally {
     await lock.release();
@@ -1069,27 +1079,27 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
         try {
           await purgeAuditLogs(deps);
         } catch (err) {
-          logger.error({ err }, '[ttl-cleanup] purgeAuditLogs crashed');
+          reportFailure({ err }, '[ttl-cleanup] purgeAuditLogs crashed');
         }
         try {
           await purgeCallLogs(deps);
         } catch (err) {
-          logger.error({ err }, '[ttl-cleanup] purgeCallLogs crashed');
+          reportFailure({ err }, '[ttl-cleanup] purgeCallLogs crashed');
         }
         try {
           await purgePrintJobs(deps);
         } catch (err) {
-          logger.error({ err }, '[ttl-cleanup] purgePrintJobs crashed');
+          reportFailure({ err }, '[ttl-cleanup] purgePrintJobs crashed');
         }
         try {
           await purgeRefreshTokens(deps);
         } catch (err) {
-          logger.error({ err }, '[ttl-cleanup] purgeRefreshTokens crashed');
+          reportFailure({ err }, '[ttl-cleanup] purgeRefreshTokens crashed');
         }
         try {
           await purgeEmailDeliveries(deps);
         } catch (err) {
-          logger.error({ err }, '[ttl-cleanup] purgeEmailDeliveries crashed');
+          reportFailure({ err }, '[ttl-cleanup] purgeEmailDeliveries crashed');
         }
         // ADR-055 — signup tables (PR-1 "Sapma 2"; must run in prod before
         // `app_signup` gets LOGIN — security review S3 condition 3).
@@ -1102,7 +1112,7 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
           try {
             await task(deps);
           } catch (err) {
-            logger.error({ err }, `[ttl-cleanup] ${name} crashed`);
+            reportFailure({ err }, `[ttl-cleanup] ${name} crashed`);
           }
         }
       })();

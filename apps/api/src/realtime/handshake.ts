@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { logger } from '../logger.js';
 import type { Server, Socket } from 'socket.io';
 import {
   type ClientToServerEvents,
@@ -224,9 +225,10 @@ export function attachConnectionHandlers(
             }
           }
         })
-        .catch(() => {
-          // Sessizce yut — handshake hello zaten emit edildi; caller-id
-          // popup/telafi gelmez ama diğer realtime feature'lar etkilenmez.
+        .catch((err: unknown) => {
+          // Bağlantı sürer; ama bu ekrana çağrı düşmeyecek — iz bırakmadan
+          // geçilirse "telefon çaldı, ekrana gelmedi" açıklanamaz (denetim N-122).
+          logger.error({ err, tenantId, userId }, 'realtime.caller_station.join_failed');
         });
     }
 
@@ -249,14 +251,15 @@ export function attachConnectionHandlers(
     });
 
     socket.on('disconnect', () => {
-      counters.perUser.set(
-        userId,
-        Math.max(0, (counters.perUser.get(userId) ?? 1) - 1),
-      );
-      counters.perTenant.set(
-        tenantId,
-        Math.max(0, (counters.perTenant.get(tenantId) ?? 1) - 1),
-      );
+      release(counters.perUser, userId);
+      release(counters.perTenant, tenantId);
     });
   });
+}
+
+/** Bir bağlantıyı düşer; sayı sıfıra inince anahtar da silinir (denetim N-238). */
+function release(counter: Map<string, number>, key: string): void {
+  const left = (counter.get(key) ?? 1) - 1;
+  if (left > 0) counter.set(key, left);
+  else counter.delete(key);
 }

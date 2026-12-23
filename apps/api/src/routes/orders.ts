@@ -235,7 +235,21 @@ async function resolveItemSnapshots(
   // PR-6 (ADR-013 §10): selectedAttributes resolve. is_required/single
   // validasyon DB'den effective groups ile yapılır; extra_price_cents
   // unit_price_cents'e yapışır (applyAttributeSnapshot).
-  const productAttrRepo = createProductAttributeGroupsRepository(db);
+  const attrRepo = createProductAttributeGroupsRepository(db);
+  // Denetim N-116 — aynı ürün sepette birkaç satırsa grupları bir kez okunur.
+  const groupsByProduct = new Map<
+    string,
+    ReturnType<typeof attrRepo.findEffectiveForProduct>
+  >();
+  const productAttrRepo: Pick<typeof attrRepo, 'findEffectiveForProduct'> = {
+    findEffectiveForProduct: (tenant, productId) => {
+      const known = groupsByProduct.get(productId);
+      if (known !== undefined) return known;
+      const loading = attrRepo.findEffectiveForProduct(tenant, productId);
+      groupsByProduct.set(productId, loading);
+      return loading;
+    },
+  };
   const enriched: OrderItemSnapshot[] = [];
   const priceOverrides: PriceOverrideAuditEntry[] = [];
   for (let i = 0; i < inputs.length; i++) {

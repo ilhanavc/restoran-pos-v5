@@ -242,6 +242,15 @@ export function createTablesRepository(db: DbExecutor): TablesRepository {
     tenantId: string,
     areaId: string,
   ): Promise<number> {
+    // Bölge satırı kilitlenir: aynı anda aynı bölgeye giren iki masa aynı numarayı
+    // almasın (denetim N-95). Çağıran işlem açmış olmalı (withTenant).
+    await db
+      .selectFrom('areas')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', areaId)
+      .forUpdate()
+      .execute();
     const row = await db
       .selectFrom('tables')
       .select(sql<number>`COALESCE(MAX(display_no), 0)`.as('max_no'))

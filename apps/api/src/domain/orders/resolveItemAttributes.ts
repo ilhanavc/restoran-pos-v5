@@ -40,7 +40,7 @@ export interface ResolvedAttributesResult {
 
 export async function resolveItemAttributes(
   db: Kysely<DB>,
-  productAttrRepo: ProductAttributeGroupsRepository,
+  productAttrRepo: Pick<ProductAttributeGroupsRepository, 'findEffectiveForProduct'>,
   tenantId: string,
   productId: string,
   selected: ReadonlyArray<SelectedAttributeInput>,

@@ -66,8 +66,8 @@ test.describe('S6 — KDS', () => {
     await page.locator('#email').fill(KITCHEN_EMAIL);
     await page.locator('#password').fill(KITCHEN_PASSWORD);
     await page.getByRole('button', { name: /Giriş Yap/ }).click();
-    // LoginPage success → /dashboard.
-    await page.waitForURL(/\/dashboard$/, { timeout: 10_000 });
+    // LoginPage success → mutfağın ana sayfası (denetim N-128).
+    await page.waitForURL(/\/kds$/, { timeout: 10_000 });
 
     // 3. KDS sayfasına SPA navigation ile git: page.goto('/kds') hard
     //    reload Zustand in-memory state'i sıfırlardı ve /login'e

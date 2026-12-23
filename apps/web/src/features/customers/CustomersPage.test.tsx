@@ -24,12 +24,13 @@ const ALL = [1, 2, 3, 4, 5].map(customer);
 const SEARCH_HITS = ALL.slice(0, 3);
 const LIST = { customers: ALL, total: ALL.length };
 const SEARCH = { customers: SEARCH_HITS };
+const list = { current: LIST };
 const fetchAllCustomerIds = vi.fn(async () => ALL.map((c) => c.id));
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 
 vi.mock('./api/customers', () => ({
   fetchAllCustomerIds: () => fetchAllCustomerIds(),
-  useCustomerList: () => ({ data: LIST, isLoading: false, isError: false, errorUpdatedAt: 0 }),
+  useCustomerList: () => ({ data: list.current, isLoading: false, isError: false, errorUpdatedAt: 0 }),
   useSearchCustomers: (q: string) =>
     q.trim().length > 0
       ? { data: SEARCH, isLoading: false, isError: false }
@@ -60,6 +61,7 @@ let root: Root;
 beforeEach(() => {
   vi.useFakeTimers();
   fetchAllCustomerIds.mockClear();
+  list.current = LIST;
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -99,6 +101,19 @@ function selectAllBox(): HTMLInputElement {
     `input[type="checkbox"][aria-label="${i18n.t('customers.selectAll')}"]`,
   )!;
 }
+
+// Audit N-130 — rows already on screen kept the old name after a refetch.
+it('shows the new name of a row that is already listed', () => {
+  render();
+  expect(container.textContent).toContain(ALL[0]!.fullName);
+  list.current = {
+    ...LIST,
+    customers: ALL.map((c, i) => (i === 0 ? { ...c, fullName: 'Yeni İsim' } : c)),
+  };
+  render();
+  expect(container.textContent).toContain('Yeni İsim');
+  expect(container.textContent).not.toContain(ALL[0]!.fullName);
+});
 
 describe('CustomersPage — select all', () => {
   it('selects only the visible search results while a search is active', async () => {

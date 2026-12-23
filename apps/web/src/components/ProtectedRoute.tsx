@@ -1,6 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useAuthStore } from '../store/auth';
+import { homePathFor } from '../lib/homePath';
 import { IncomingCallProvider } from '../features/caller-id/IncomingCallProvider';
 
 type Role = 'admin' | 'cashier' | 'waiter' | 'kitchen';
@@ -12,7 +13,7 @@ type Role = 'admin' | 'cashier' | 'waiter' | 'kitchen';
  * Bootstrap-on-mount is a Sprint 8b enhancement.
  *
  * `requiredRoles` (Sprint 12 PR-3 / ADR-020 K7): rol bazlı sayfa erişimi.
- * Set edilirse user.role o listede olmalı, aksi halde /dashboard'a redirect
+ * Set edilirse user.role o listede olmalı, aksi halde rolün ana sayfasına redirect
  * (kitchen-only KDS gibi).
  *
  * Auth'lu sayfalar `IncomingCallProvider` ile sarılır (ADR-016 §11) — Caller ID
@@ -31,7 +32,7 @@ export function ProtectedRoute({
     requiredRoles !== undefined &&
     !requiredRoles.includes(user.role as Role)
   ) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={homePathFor(user.role)} replace />;
   }
   return <IncomingCallProvider>{children}</IncomingCallProvider>;
 }
