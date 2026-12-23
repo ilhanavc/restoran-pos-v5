@@ -47,9 +47,18 @@ function Get-ServicePid {
   return (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").ProcessId
 }
 
+function Get-BridgeProcess {
+  return Get-Process -Name 'CallerBridge' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq $exePath }
+}
+
 function Stop-Bridge {
   Write-Step "durduruluyor: $ServiceName"
   Stop-Service -Name $ServiceName -Force -ErrorAction Stop
+  # Servis "Stopped" olduktan sonra surec kisa sure daha yasayip dosyalari kilitleyebilir.
+  $deadline = (Get-Date).AddSeconds(20)
+  while ((Get-BridgeProcess) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+  if (Get-BridgeProcess) { throw 'program 20 sn icinde kapanmadi' }
 }
 
 # "Running" tek basina yetmez: acilista dusen programi Windows 5 sn'de bir yeniden
@@ -77,6 +86,20 @@ function Copy-Program {
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $InstallDir -Recurse -Force }
 }
 
+# Acilista dusen programi Windows 5 sn sonra kendisi baslatir ve dosyalari yeniden
+# kilitleyebilir: kopyalama duserse servis tekrar durdurulup yeniden denenir.
+function Copy-ProgramWithRetry {
+  param([string]$From)
+  for ($attempt = 1; ; $attempt++) {
+    try { Stop-Bridge; Copy-Program -From $From; return }
+    catch {
+      if ($attempt -ge 4) { throw }
+      Write-Step "kopyalama denemesi $attempt basarisiz, yeniden denenecek: $($_.Exception.Message)"
+      Start-Sleep -Seconds 3
+    }
+  }
+}
+
 function Get-LatestBackup {
   $parent = Split-Path $InstallDir
   $leaf = Split-Path $InstallDir -Leaf
@@ -87,13 +110,18 @@ function Get-LatestBackup {
 function Invoke-Rollback {
   param([string]$From)
   Write-Step "GERI ALMA: $From"
-  if ((Get-Service -Name $ServiceName).Status -ne 'Stopped') { Stop-Bridge }
-  Copy-Program -From $From
-  if (Start-BridgeVerified) {
+  # Kopyalama dusse bile servis baslatilmaya calisilir: kopru kapali birakilmaz.
+  $copied = $true
+  try { Copy-ProgramWithRetry -From $From }
+  catch { Write-Step "HATA: eski dosyalar geri kopyalanamadi: $($_.Exception.Message)"; $copied = $false }
+  $running = $false
+  try { $running = Start-BridgeVerified }
+  catch { Write-Step "HATA: $($_.Exception.Message)" }
+  if ($copied -and $running) {
     Write-Step 'GERI ALMA TAMAM - kopru eski surumle calisiyor.'
     return
   }
-  Write-Step 'GERI ALMA SONRASI servis ayaga kalkmadi - MUDAHALE GEREKIYOR.'
+  Write-Step 'GERI ALMA TAMAMLANAMADI - MUDAHALE GEREKIYOR.'
   exit 2
 }
 
@@ -141,7 +169,7 @@ try {
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $backup -Recurse -Force }
   $backupReady = $true
   Write-Step 'yeni program kopyalaniyor (ayar ve cihaz surucusu korunur)'
-  Copy-Program -From $NewDir
+  Copy-ProgramWithRetry -From $NewDir
   $want = (Get-FileHash -LiteralPath (Join-Path $NewDir 'CallerBridge.dll') -Algorithm SHA256).Hash
   $got = (Get-FileHash -LiteralPath (Join-Path $InstallDir 'CallerBridge.dll') -Algorithm SHA256).Hash
   if ($want -ne $got) { throw 'kopyalama dogrulanamadi (SHA256 farkli)' }
@@ -150,7 +178,10 @@ try {
 catch {
   Write-Step "HATA: $($_.Exception.Message)"
   if ($backupReady) { Invoke-Rollback -From $backup }
-  else { [void](Start-BridgeVerified) }
+  else {
+    try { [void](Start-BridgeVerified) }
+    catch { Write-Step "HATA: servis baslatilamadi: $($_.Exception.Message)" }
+  }
   exit 1
 }
 Write-Step 'TAMAM - kopru yeni surumle calisiyor.'
