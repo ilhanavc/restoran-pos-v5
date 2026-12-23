@@ -204,7 +204,7 @@ Ayrı bir `anonymized_at` damgası yoktur; işaretçi `deleted_at`'tir.
 |---|---|---|
 | Bilgi talebi / erişim | Admin+kasiyer+**garson** (ADR-039, bkz. §8.1): GET /customers, /customers/:id, /customers/search; admin-only toplu dışa aktarım GET /customers/export | DSAR'ı otomatik toplayan tekil rapor yok; manuel derleme. |
 | Düzeltme | Web UI müşteri düzenleme (PATCH endpoint'leri) | — |
-| Silme / yok etme | Admin-only hard-delete `DELETE /customers/bulk` (`apps/api/src/routes/customers/index.ts:599-630`); adres soft-delete (`apps/api/src/routes/customers/index.ts:1002-1023`) | Siparişi olan müşteri silinince satır anonimleşir (ad, not, telefon, adres gider; siparişler kalır), siparişi olmayan tamamen silinir. Silinmeyen kopyalar: §5. |
+| Silme / yok etme | Admin-only hard-delete `DELETE /customers/bulk` (`apps/api/src/routes/customers/index.ts:599-630`); adres soft-delete (`apps/api/src/routes/customers/index.ts:1002-1023`) | Silinen müşterinin satırı anonimleşir (ad, not, kara liste açıklaması, telefon ve kayıtlı adresler gider; siparişler kalır). Silinmeyen kopyalar: §5. |
 | İşleme itiraz / kısıtlama | Kara liste toggle ile sipariş reddi (operasyonel) | Genel işleme itirazı için özel mekanizma yok — manuel. |
 | Veri taşınabilirliği | GET /customers/export JSON çıktısı (admin) | Standart taşınabilir format garantisi belgelenmemiş. |
 
