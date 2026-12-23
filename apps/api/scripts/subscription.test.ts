@@ -87,6 +87,8 @@ describe('parseSubscriptionArgs', () => {
   });
 });
 
+// Receipts are unique across businesses (N-76) → a run must not reuse an earlier one.
+const RECEIPT = `EFT-#${randomUUID().slice(0, 8)}`;
 const T_LIVE = randomUUID(); // complimentary, plays TENANT_ID
 const T_TRIAL = randomUUID(); // trial ending in 3 days
 const T_TLOCK = randomUUID(); // locked: trial_expired
@@ -292,6 +294,10 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
         amountCents: 150000, method: 'transfer', reference: ref, dryRun: false,
       });
       await run(pay(T_ONCE, 30, reference));
+      // Two commands at the same moment for two businesses: only one may win.
+      const race = `EFT-${randomUUID().slice(0, 8)}`;
+      const both = await Promise.allSettled([run(pay(T_ONCE, 40, race)), run(pay(T_ACTIVE, 40, race))]);
+      expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
       await expectRefusedUnchanged(T_ONCE, pay(T_ONCE, 60, reference), 'aynı ödeme iki kez yazılmaz');
       await expectRefusedUnchanged(
         T_PLOCK2,
@@ -329,14 +335,14 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
     it('record-payment on a paid lock → active + unlocked in one step; audit carries integer kuruş + reference', async () => {
       await run({
         mode: 'record-payment', tenantId: T_PLOCK, operator: 'ilhan', until: localDate(30),
-        amountCents: 150000, method: 'transfer', reference: 'EFT-20261201-#4471', dryRun: false,
+        amountCents: 150000, method: 'transfer', reference: RECEIPT, dryRun: false,
       });
       expect(await row(T_PLOCK)).toMatchObject({ status: 'active', locked_at: null, lock_reason: null });
       const [payload] = await audit(T_PLOCK, 'subscription.payment_recorded');
       expect(payload).toMatchObject({
         amount_cents: 150000,
         method: 'transfer',
-        reference: 'EFT-20261201-#4471',
+        reference: RECEIPT,
         via: 'ops_script',
         operator: 'ilhan',
       });
