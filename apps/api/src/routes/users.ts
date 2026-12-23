@@ -7,6 +7,7 @@ import {
   type Router as ExpressRouter,
 } from 'express';
 import rateLimit from 'express-rate-limit';
+import type { Server as IoServer } from 'socket.io';
 import type { Kysely } from 'kysely';
 import {
   createRefreshTokensRepository,
@@ -31,11 +32,14 @@ import {
   idParamSchema,
 } from '../middleware/validate.js';
 import { hashPassword, verifyPassword } from '../auth/password';
+import { markSessionsCut } from '../realtime/session-cutoff.js';
 import { writeAudit } from '../audit/writeAudit.js';
 import { AuthError, AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
 import { assertTrialQuota } from '../subscriptions/trial-quota.js';
 
 export interface UsersRouterDeps {
+  /** Denetim N-20 — yetkisi değişen kullanıcının canlı bağlantısını kesmek için. */
+  io?: IoServer;
   db: Kysely<DB>;
   accessSecret: string;
 }
@@ -69,6 +73,16 @@ function toUserPublic(row: UserRow): UserPublic {
  */
 export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
   const router = Router();
+
+  /**
+   * Denetim N-20 — canlı bağlantının odaları yalnız bağlanırken role göre
+   * atanır. Rol değişince, şifre sıfırlanınca ya da kullanıcı silinince açık
+   * bağlantılar kesilir; istemci belirtecini yenileyip GÜNCEL rolle bağlanır.
+   */
+  const dropRealtimeSessions = (userId: string): void => {
+    markSessionsCut(userId);
+    deps.io?.of('/realtime').in(`user:${userId}`).disconnectSockets(true);
+  };
 
   /**
    * Password change brute-force defense (`PATCH /users/:id/password`).
@@ -262,12 +276,15 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
         const targetId = req.params.id as string;
 
         // ADR-041 Amd5 — a.g.y. (audit_logs RLS, düz tx → withTenant).
+        let roleChanged = false;
         const updated = await withTenant(deps.db, tenantId, async (trx) => {
           const repo = createUsersRepository(trx);
           const target = await repo.findById(tenantId, targetId);
           if (target === null) {
             throw domainError('USER_NOT_FOUND', 404);
           }
+          // Ekran rolü her kayıtta gönderir; yalnız gerçek değişiklik keser.
+          roleChanged = req.body.role !== undefined && req.body.role !== target.role;
 
           // Son admin role-downgrade guard (ADR-002 §10.3 cross-ref).
           if (
@@ -310,6 +327,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           return row;
         });
 
+        if (roleChanged) dropRealtimeSessions(targetId);
         res.status(200).json({ data: { user: toUserPublic(updated) } });
         return;
       } catch (err) {
@@ -396,6 +414,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           });
         });
 
+        dropRealtimeSessions(targetId);
         res.status(204).end();
         return;
       } catch (err) {
@@ -507,6 +526,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           });
         });
 
+        dropRealtimeSessions(targetId);
         res.status(200).json({ success: true });
         return;
       } catch (err) {

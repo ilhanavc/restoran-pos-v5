@@ -164,10 +164,10 @@ if (signupDatabaseUrlEnv !== undefined) {
 // etkisiz** olur (tüm tenant izolasyonu kağıt üstünde kalır, hata vermez).
 // Bu, çok-tenant için en tehlikeli footgun → prod'da fail-fast. Dev/CI
 // postgres superuser kullandığından yalnız NODE_ENV=production'da koşar
-// (GUV-2 / MIM-7 fail-fast disiplini). Async: pool hazır olunca kontrol eder,
-// yanlışsa süreç kapanır (listen başlamış olsa bile derhal exit).
+// (GUV-2 / MIM-7 fail-fast disiplini). Beklenir (denetim N-22): yanlış rolle
+// tek bir istek bile karşılanmadan süreç kapanır.
 if (process.env['NODE_ENV'] === 'production') {
-  void (async () => {
+  await (async () => {
     try {
       const result = await sql<{
         rolbypassrls: boolean;
@@ -214,7 +214,7 @@ if (process.env['NODE_ENV'] === 'production') {
 // Her ikisinde `!rolsuper` var: süperuser hiçbir runtime bağlantısında istenmez.
 // Dev/test etkilenmez — M5 yalnız NODE_ENV=production'da koşar.
 if (process.env['NODE_ENV'] === 'production' && cronDb !== null) {
-  void (async () => {
+  await (async () => {
     try {
       const result = await sql<{
         rolbypassrls: boolean;
@@ -247,7 +247,7 @@ if (process.env['NODE_ENV'] === 'production' && cronDb !== null) {
 // not be a superuser: its whole safety is "EXECUTE on two functions, nothing
 // else". Unlike M4/M5 this runs in every environment, because the pool exists
 // only when SIGNUP_ENABLED=1 was set on purpose. Wrong role → the process exits.
-// Awaited (not fire-and-forget) so no signup request is served before it passes,
+// Awaited like M4/M5, so no signup request is served before it passes,
 // and it pins the role NAME too: any other NOBYPASSRLS role would be wrong as well.
 if (signupDb !== null) {
   await (async () => {
@@ -309,7 +309,7 @@ if (process.env['NODE_ENV'] === 'production') {
 //
 // Guard ayrıca varsayılan tenant'ın slug'ını rate-limit anahtar üreticisine
 // besler (ADR-042'nin kabul edilen 2× bütçe artığının kapanışı).
-void assertTenantResolution(db, tenantId);
+await assertTenantResolution(db, tenantId);
 
 // ADR-016 §11 — Caller bridge shared secret. `undefined` ise bridge endpoint'i
 // fail-closed (401). Prod kurulumda set edilir; dev/CI'da opsiyonel.

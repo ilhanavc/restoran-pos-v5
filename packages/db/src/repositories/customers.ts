@@ -484,13 +484,16 @@ export function createCustomersRepository(
       if (normalized === '') {
         throw new RepositoryError('check', 'PHONE_INVALID', `rawPhone=${rawPhone}`);
       }
-      // Müşteri varlık doğrulaması (FK violation yerine net error)
+      // Müşteri varlık doğrulaması (FK violation yerine net error). Satır
+      // kilidi (denetim N-19): eşzamanlı anonimleştirme beklenir, yeni numara
+      // silinmiş müşteriye bağlı kalmaz.
       const existsRow = await db
         .selectFrom('customers')
         .select('id')
         .where('tenant_id', '=', tenantId)
         .where('id', '=', customerId)
         .where('deleted_at', 'is', null)
+        .forUpdate()
         .executeTakeFirst();
       if (existsRow === undefined) {
         throw new RepositoryError('not_found', 'CUSTOMER_NOT_FOUND');
@@ -563,13 +566,14 @@ export function createCustomersRepository(
       // kendi tx'ini açan bu metod withTenant context'i olmadan app_tenant
       // altında 0 satır görür/yazar (bulkDelete dersi, S127 HIGH).
       return withTenant(db, tenantId, async (trx) => {
-        // Müşteri varlığı
+        // Müşteri varlığı — satır kilidiyle (N-19, bkz. addPhone)
         const existsRow = await trx
           .selectFrom('customers')
           .select('id')
           .where('tenant_id', '=', tenantId)
           .where('id', '=', customerId)
           .where('deleted_at', 'is', null)
+          .forUpdate()
           .executeTakeFirst();
         if (existsRow === undefined) {
           throw new RepositoryError('not_found', 'CUSTOMER_NOT_FOUND');
@@ -771,6 +775,17 @@ export function createCustomersRepository(
       //
       // ADR-041 F4c — customers/phones/addresses RLS'li → withTenant ŞART.
       return await withTenant(db, tenantId, async (trx) => {
+        // Denetim N-19 — önce müşteri satırları (id sırasıyla) kilitlenir; aynı
+        // anda eklenen telefon/adres ya bu silmeden önce biter ve silinir ya da
+        // silinmiş müşteriyi görüp reddedilir.
+        await trx
+          .selectFrom('customers')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', 'in', customerIds)
+          .orderBy('id')
+          .forUpdate()
+          .execute();
         // Telefon + adres HARD DELETE (§8.3 + §6.2): `customer_phones`
         // UNIQUE'i tam olduğu için satır silinmeli ki aynı numara yeni
         // müşteriye atanabilsin (eski müşteri gitti, aynı numaradan yeni
@@ -793,7 +808,14 @@ export function createCustomersRepository(
         // `deleted_at IS NULL` guard'ı var (idempotent).
         const result = await trx
           .updateTable('customers')
-          .set({ full_name: 'Anonim', note: null, deleted_at: new Date() })
+          // N-50 — kara liste gerekçesi de serbest metin (kişisel veri olabilir).
+          .set({
+            full_name: 'Anonim',
+            note: null,
+            is_blacklisted: false,
+            blacklist_reason: null,
+            deleted_at: new Date(),
+          })
           .where('tenant_id', '=', tenantId)
           .where('id', 'in', customerIds)
           .where('deleted_at', 'is', null)

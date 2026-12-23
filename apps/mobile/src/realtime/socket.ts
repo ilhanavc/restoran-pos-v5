@@ -1,6 +1,8 @@
 import { io, type Socket } from 'socket.io-client';
 
+import { isSessionEnded, refreshAccessToken } from '../api/http';
 import { SOCKET_BASE_URL } from '../config';
+import { useAuthStore } from '../store/auth';
 
 /**
  * Socket.IO singleton (ADR-010 §11.6 + ADR-026 Amendment 2026-06-29 PR-5d D).
@@ -45,12 +47,56 @@ export function subscribeSocketStatus(listener: () => void): () => void {
 }
 
 /**
+ * ADR-010 (denetim N-20) — sunucu bağlantıyı bilerek kestiyse (yetki değişti,
+ * şifre sıfırlandı) ya da elimizdeki belirtecin süresi dolduysa socket.io
+ * KENDİLİĞİNDEN yeniden bağlanmaz. Belirteç yenilenir (güncel rol sunucudan
+ * gelir) ve bağlantı yeniden kurulur. Oturum gerçekten bittiyse yenileme
+ * başarısız olur; çıkışı sonraki API isteğinin mevcut akışı yapar.
+ */
+const RECOVERY_MIN_GAP_MS = 30_000;
+
+export function attachAuthRecovery(target: Socket, isCurrent: () => boolean): void {
+  let lastAttempt = 0;
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  const recover = (): void => {
+    if (pending !== null || !isCurrent()) return;
+    const wait = lastAttempt + RECOVERY_MIN_GAP_MS - Date.now();
+    if (wait > 0) {
+      // Peş peşe iki kesme (yanlış rol hemen düzeltildi) yutulmaz, ertelenir.
+      pending = setTimeout(() => {
+        pending = null;
+        recover();
+      }, wait);
+      return;
+    }
+    lastAttempt = Date.now();
+    refreshAccessToken().then(
+      () => {
+        // Bu sırada çıkış yapıldıysa sahipsiz bağlantı açılmaz.
+        if (isCurrent()) target.connect();
+      },
+      (err: unknown) => {
+        // Oturum bittiyse eski belirteçle bağlanmak denenmez; ağ hatasında
+        // yenileme birazdan yeniden denenir.
+        if (!isSessionEnded(err)) recover();
+      },
+    );
+  };
+  target.on('disconnect', (reason) => {
+    if (reason === 'io server disconnect') recover();
+  });
+  target.on('connect_error', (err) => {
+    const code = (err as Error & { data?: { code?: string } }).data?.code;
+    if (code === 'AUTH_TOKEN_INVALID' || code === 'AUTH_TOKEN_MISSING') recover();
+  });
+}
+
+/**
  * Connect (or, if already created, re-arm with the latest token and reconnect).
  * Reusing the instance keeps a single connection across silent token rotations.
  */
 export function connectSocket(accessToken: string): Socket {
   if (socket !== null) {
-    socket.auth = { token: accessToken };
     if (!socket.connected) {
       setSocketStatus('connecting');
       socket.connect();
@@ -59,7 +105,10 @@ export function connectSocket(accessToken: string): Socket {
   }
   setSocketStatus('connecting');
   socket = io(`${SOCKET_BASE_URL}/realtime`, {
-    auth: { token: accessToken },
+    // Her (yeniden) bağlanmada GÜNCEL belirteç gider (web ile aynı).
+    auth: (cb: (data: object) => void) => {
+      cb({ token: useAuthStore.getState().accessToken ?? accessToken });
+    },
     transports: ['websocket', 'polling'],
     autoConnect: true,
     reconnection: true,
@@ -75,6 +124,8 @@ export function connectSocket(accessToken: string): Socket {
   // FLAŞLAMAZ, rush-hour flicker yapısal önlenir); kurulu-bağlantı kopması
   // → 'connecting' (otomatik reconnect zaten başlıyor — dürüst sinyal);
   // 'connect' → sayaç sıfır + ANINDA yeşil (iyi haber bekletilmez).
+  const created = socket;
+  attachAuthRecovery(created, () => socket === created);
   socket.on('connect', () => {
     consecutiveConnectFailures = 0;
     setSocketStatus('connected');

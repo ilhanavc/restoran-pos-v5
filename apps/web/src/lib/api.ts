@@ -129,6 +129,7 @@ class RefreshContractError extends Error {
 }
 
 async function performRefresh(): Promise<string> {
+  const userBefore = useAuthStore.getState().user?.id;
   // Plain axios call (no interceptor recursion).
   // CSRF-lite (backend auth.ts:164): X-Refresh-Request header şart.
   const res = await axios.post<{ accessToken: string }>(
@@ -161,9 +162,35 @@ async function performRefresh(): Promise<string> {
     // sorunu değil → sınıflandırıcı `keep-session` verir (status 2xx).
     throw new RefreshContractError(res.status);
   }
+  // Denetim N-41 — bu sırada çıkış yapıldıysa ya da başka biri giriş yaptıysa
+  // yanıt eski oturuma aittir, yazılmaz.
+  if (useAuthStore.getState().user?.id !== userBefore) {
+    throw new Error('session changed during refresh');
+  }
   const newToken = parsed.data.accessToken;
   useAuthStore.getState().setAccessToken(newToken);
   return newToken;
+}
+
+function toRefreshFailure(err: unknown): RefreshFailure {
+  // 2xx ama gövde bozuk — statüyü taşı, sınıflandırıcı keep-session verir.
+  if (err instanceof RefreshContractError) return { kind: 'http', status: err.status };
+  const status = (err as AxiosError).response?.status;
+  // Yanıt YOK → ağ hatası / timeout / abort.
+  return status === undefined ? { kind: 'network' } : { kind: 'http', status };
+}
+
+/** True when the server refused the session, false for a network/server problem. */
+export function isSessionEnded(err: unknown): boolean {
+  return classifyRefreshFailure(toRefreshFailure(err)) === 'session-ended';
+}
+
+/** One refresh at a time, shared by the interceptor and the realtime socket. */
+export function refreshAccessToken(): Promise<string> {
+  refreshPromise ??= performRefresh().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
 }
 
 api.interceptors.response.use(
@@ -197,12 +224,8 @@ api.interceptors.response.use(
 
     original._retry = true;
 
-    refreshPromise ??= performRefresh().finally(() => {
-      refreshPromise = null;
-    });
-
     try {
-      const token = await refreshPromise;
+      const token = await refreshAccessToken();
       const headers = original.headers ?? {};
       // axios v1 supports plain object header assignment.
       (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
@@ -215,20 +238,7 @@ api.interceptors.response.use(
       // `clearAuth()` + tam sayfa reload demekti. Şebeke bir an titrediğinde
       // kasiyer, token'ı sunucuda hâlâ GEÇERLİ olmasına rağmen sipariş
       // ortasında giriş ekranına atılıyor ve in-memory state'i kaybediyordu.
-      let failure: RefreshFailure;
-      if (refreshErr instanceof RefreshContractError) {
-        // 2xx ama gövde bozuk — statüyü taşı, sınıflandırıcı keep-session verir.
-        failure = { kind: 'http', status: refreshErr.status };
-      } else {
-        const status = (refreshErr as AxiosError).response?.status;
-        failure =
-          status === undefined
-            ? // Yanıt YOK → ağ hatası / timeout / abort.
-              { kind: 'network' }
-            : { kind: 'http', status };
-      }
-
-      if (classifyRefreshFailure(failure) === 'keep-session') {
+      if (!isSessionEnded(refreshErr)) {
         // Oturuma DOKUNMA, yönlendirme YOK. Hata olduğu gibi reject edilir →
         // `lib/error.ts` `getErrorMessage` yanıt yokluğunu görüp mevcut
         // `auth.error.networkError` metnini gösterir. Yeni metin gerekmez.

@@ -186,7 +186,15 @@ export function buildApp(opts: BuildAppOptions): Express {
   );
   // ADR-020 — KDS endpoints (Phase 3 Sprint 12 PR-2b).
   mount(app, '/kds', kdsRouter({ db: opts.db, accessSecret: opts.accessSecret }));
-  mount(app, '/users', usersRouter({ db: opts.db, accessSecret: opts.accessSecret }));
+  mount(
+    app,
+    '/users',
+    usersRouter({
+      db: opts.db,
+      accessSecret: opts.accessSecret,
+      ...(opts.io !== undefined ? { io: opts.io } : {}),
+    }),
+  );
   mount(
     app,
     '/products',

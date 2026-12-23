@@ -10,6 +10,7 @@ import {
 import { verifyAccessToken } from '../auth/jwt.js';
 import { emitIncomingCall, emitToSocket } from './emit.js';
 import { REALTIME_ERROR_CODES, RealtimeConnectError } from './errors.js';
+import { isIssuedBeforeCut } from './session-cutoff.js';
 
 declare module 'socket.io' {
   interface SocketData {
@@ -76,6 +77,17 @@ export function createHandshakeMiddleware(deps: HandshakeDeps) {
     try {
       payload = verifyAccessToken(token, deps.accessSecret);
     } catch {
+      next(
+        new RealtimeConnectError(
+          'AUTH_TOKEN_INVALID',
+          REALTIME_ERROR_CODES.AUTH_TOKEN_INVALID,
+        ),
+      );
+      return;
+    }
+
+    // Yetki değişti / şifre sıfırlandı → kesilmeden önceki belirteç geçmez.
+    if (isIssuedBeforeCut(payload.sub, payload.iat)) {
       next(
         new RealtimeConnectError(
           'AUTH_TOKEN_INVALID',

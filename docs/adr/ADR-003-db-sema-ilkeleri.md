@@ -3233,3 +3233,8 @@ GRANT ...;
 
 ---
 
+---
+
+**ADR-003 Amendment (2026-12-23, denetim N-19 / N-50) — Müşteri silme**
+
+§8.3 Karar 3'te açık bırakılan `is_blacklisted` / `blacklist_reason` silmede temizlenir: gerekçe serbest metindir, bayrak kimliksiz satırda işlevsizdir. Silme önce müşteri satırlarını (id sırasıyla) kilitler; telefon/adres ekleme aynı satırı kilitler → eşzamanlı eklenen numara silinmiş müşteriye bağlı kalmaz. Siparişteki adres kopyaları için karar değişmedi.

@@ -50,8 +50,8 @@ describe('normalizePhoneTr', () => {
     expect(normalizePhoneTr('abc')).toBe('');
   });
 
-  it('14 hane fazla (90 + ekler) → 90 strip + 10 GSM normalize', () => {
-    expect(normalizePhoneTr('90539840085699')).toBe('05398400856');
+  it('12 haneden uzun numara başka bir numaraya kısaltılmaz (N-49)', () => {
+    expect(normalizePhoneTr('90539840085699')).toBe('90539840085699');
   });
 
   it('kısa servis numarası (112) — aynen', () => {

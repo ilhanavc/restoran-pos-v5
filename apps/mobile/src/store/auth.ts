@@ -72,8 +72,15 @@ interface AuthState {
   /**
    * Replace the access token (and, when rotated, the refresh token) after a
    * silent refresh. Persists to secure-store; does NOT touch the gate/user.
+   * `false` = the session changed meanwhile (logout / another login): nothing
+   * was applied.
    */
-  setTokens: (accessToken: string, refreshToken?: string) => Promise<void>;
+  setTokens: (
+    accessToken: string,
+    refreshToken: string | undefined,
+    /** The refresh token this answer belongs to (audit N-41). */
+    issuedFor: string,
+  ) => Promise<boolean>;
   /** Clear tokens (keep lastEmail) and reset to the unauthenticated state. */
   logout: () => Promise<void>;
   /** Read persisted tokens + profile + last e-mail on app start (best-effort). */
@@ -86,7 +93,12 @@ interface AuthState {
   clearLogoutReason: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+async function persistToken(key: string, value: string | null): Promise<void> {
+  if (value === null) await SecureStore.deleteItemAsync(key);
+  else await SecureStore.setItemAsync(key, value);
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
   refreshToken: null,
@@ -123,17 +135,26 @@ export const useAuthStore = create<AuthState>((set) => ({
     });
   },
 
-  setTokens: async (accessToken, refreshToken) => {
+  setTokens: async (accessToken, refreshToken, issuedFor) => {
+    if (get().refreshToken !== issuedFor) return false;
     await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, accessToken);
     if (refreshToken !== undefined) {
       // Refresh Token Rotation: persist the rotated token so the next refresh
       // uses the current family member (ADR-002 §4.3).
       await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, refreshToken);
     }
+    // Yazarken oturum değiştiyse cihazdaki kayıt GÜNCEL oturuma geri çevrilir.
+    const current = get();
+    if (current.refreshToken !== issuedFor) {
+      await persistToken(ACCESS_TOKEN_KEY, current.accessToken);
+      await persistToken(REFRESH_TOKEN_KEY, current.refreshToken);
+      return false;
+    }
     set((state) => ({
       accessToken,
       refreshToken: refreshToken ?? state.refreshToken,
     }));
+    return true;
   },
 
   logout: async () => {
@@ -145,15 +166,17 @@ export const useAuthStore = create<AuthState>((set) => ({
     // `logoutAndRevoke()` içindeki `logout()` sebebi silmez. Buradaki `set`
     // bir gün tam-değiştirmeye (`replace: true`) çevrilirse sebep sessizce
     // kaybolur ve giriş ekranı açıklamayı gösteremez.
-    await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
-    await SecureStore.deleteItemAsync(USER_KEY);
+    // Bellek ÖNCE (denetim N-41): süren bir yenileme oturumun bittiğini hemen
+    // görür ve belirteçleri geri yazmaz.
     set({
       user: null,
       accessToken: null,
       refreshToken: null,
       isAuthenticated: false,
     });
+    await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
+    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+    await SecureStore.deleteItemAsync(USER_KEY);
   },
 
   setUser: async (user) => {
