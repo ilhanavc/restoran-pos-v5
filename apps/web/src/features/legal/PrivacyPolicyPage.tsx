@@ -33,7 +33,7 @@
 const SUPPORT_EMAIL = 'destek@restoranpos.org';
 
 /** Politikanın en son gözden geçirildiği tarih (metin değişince güncellenir). */
-const LAST_UPDATED = '21 Ağustos 2026';
+const LAST_UPDATED = '23 Aralık 2026';
 
 function Section({
   title,
@@ -159,10 +159,10 @@ export default function PrivacyPolicyPage(): JSX.Element {
               duvarı ve yetkisiz giriş denemelerine karşı koruma etkindir.
             </li>
             <li>
-              Garson, yalnızca kendi hazırladığı paket servis siparişine iliştirilen müşteri
-              adı/telefonunu görebilir. Müşteri veritabanının tamamına (arama, adres, sipariş
-              geçmişi) ve düzenleme işlemlerine yalnızca yönetici ve kasiyer rolleri erişebilir;
-              mutfak rolü müşteri iletişim bilgisine hiç erişemez.
+              Yönetici, kasiyer ve garson, paket servis siparişi alabilmek için müşteri kayıtlarını
+              (ad, telefon, adres, not, sipariş geçmişi) arayıp görebilir, ekleyebilir ve
+              düzenleyebilir. Müşteri kaydını yalnızca yönetici silebilir. Mutfak rolü müşterinin
+              yalnızca adını görür; telefonuna ve adresine erişemez.
             </li>
           </ul>
         </Section>

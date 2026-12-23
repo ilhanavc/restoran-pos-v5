@@ -41,6 +41,8 @@ function RealtimeBridge(): null {
   useEffect(() => {
     if (!isAuthenticated || accessToken === null) {
       disconnectSocket();
+      // Denetim N-34 — ortak telefonda sonraki kullanıcı öncekinin verisini görmez.
+      queryClient.clear();
       return;
     }
     const socket = connectSocket(accessToken);

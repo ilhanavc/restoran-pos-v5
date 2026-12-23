@@ -166,6 +166,14 @@ async function performRefresh(): Promise<string> {
   return newToken;
 }
 
+/** One refresh at a time, shared by the interceptor and the realtime socket. */
+export function refreshAccessToken(): Promise<string> {
+  refreshPromise ??= performRefresh().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
@@ -197,12 +205,8 @@ api.interceptors.response.use(
 
     original._retry = true;
 
-    refreshPromise ??= performRefresh().finally(() => {
-      refreshPromise = null;
-    });
-
     try {
-      const token = await refreshPromise;
+      const token = await refreshAccessToken();
       const headers = original.headers ?? {};
       // axios v1 supports plain object header assignment.
       (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;

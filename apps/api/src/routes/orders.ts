@@ -497,12 +497,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    * *"mutfak terminalinin müşteri verisiyle hiçbir işi yoktur"* diyor; güvenlik
    * kapısı bunu ORTA bulgu olarak işaretledi.
    *
-   * Bugünkü gerçek durum (koddan doğrulandı, S130): mutfak rolü `GET /orders/:id`
-   * üzerinden teslimat **adresini** zaten görüyor (ham `orders` satırı dönüyor),
-   * ama **telefonu görmüyor** — telefon yalnız bu DTO'da, `customer_phones`
-   * join'iyle geliyor. Yani maskelenmeden bırakılırsa telefon mutfak için
-   * **YENİ** bir maruziyet olurdu: paylaşımlı, oturumu hiç kapanmayan bir
-   * terminale müşteri numarası düşer.
+   * Telefon yalnız bu DTO'da, `customer_phones` join'iyle geliyor: maskelenmeden
+   * bırakılırsa paylaşımlı, oturumu hiç kapanmayan bir terminale müşteri
+   * numarası düşer. Ham satır dönen uçların adresi `maskOrderRowForKitchen`'da.
    *
    * Ürün sahibi kararı (2026-09-27): **maskelenir.** Sonucu: mobil Mutfak/Paket
    * sekmesinde "Ara" butonu `kitchen` rolünde çalışmaz (numara gelmez) —
@@ -524,6 +521,17 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
       deliveryAddressSnapshot: null,
       deliveryNote: null,
     };
+  }
+
+  /**
+   * Denetim N-21 — aynı kural ham sipariş satırı için (`GET /orders`,
+   * `GET /orders/:id`): mutfak terminali teslimat adresini ve tarifini görmez.
+   */
+  function maskOrderRowForKitchen<
+    T extends { delivery_address_snapshot: string | null; delivery_note: string | null },
+  >(row: T, role: string): T {
+    if (role !== 'kitchen') return row;
+    return { ...row, delivery_address_snapshot: null, delivery_note: null };
   }
 
   /**
@@ -3052,7 +3060,10 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         }
 
         res.status(200).json({
-          data: { order: result.order, items: result.items },
+          data: {
+            order: maskOrderRowForKitchen(result.order, req.user!.role),
+            items: result.items,
+          },
         });
         return;
       } catch (err) {
@@ -3110,7 +3121,11 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         const orders = await withTenant(deps.db, req.user!.tenantId, (trx) =>
           createOrdersRepository(trx).findMany(req.user!.tenantId, filters),
         );
-        res.status(200).json({ data: { orders } });
+        res.status(200).json({
+          data: {
+            orders: orders.map((o) => maskOrderRowForKitchen(o, req.user!.role)),
+          },
+        });
         return;
       } catch (err) {
         return next(err);

@@ -20,14 +20,9 @@ export function normalizePhoneTr(input: string | null | undefined): string {
     return '0' + digits.slice(2);
   }
 
-  // 13+ hane (örn. yanlış girilmiş +90 905..., uzun PBX prefix): 90 strip,
-  // sonraki 10 hane GSM `5` ile başlıyorsa cep formatla.
-  if (digits.length > 12 && digits.startsWith('90')) {
-    const stripped = digits.slice(2, 12);
-    if (stripped.startsWith('5') && stripped.length === 10) {
-      return '0' + stripped;
-    }
-  }
+  // 13+ hane tek bir cep numarası DEĞİLDİR (birleşmiş iki numara, dahili eki):
+  // fazlalık atılıp eşleştirilirse yanlış müşteri bulunur (denetim N-49; v3
+  // paritesinden bilinçli sapma). Aşağıda rakamlar aynen döner.
 
   // 11 hane: 05XXXXXXXXX (zaten doğru format)
   if (digits.length === 11 && digits.startsWith('05')) {

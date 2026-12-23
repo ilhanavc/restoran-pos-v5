@@ -134,10 +134,21 @@ async function performRefresh(): Promise<string> {
     // atılmaz. `!_retry` guard'ı yüzünden sıkı bir döngü oluşmaz.
     throw new RefreshFailedError({ kind: 'http', status: res.status });
   }
-  await useAuthStore
+  // Denetim N-41 — bu sırada çıkış yapıldıysa ya da başka biri giriş yaptıysa
+  // yanıt o eski oturuma aittir: yazılmaz, yeni oturuma dokunulmaz.
+  const applied = await useAuthStore
     .getState()
-    .setTokens(parsed.data.accessToken, parsed.data.refreshToken);
+    .setTokens(parsed.data.accessToken, parsed.data.refreshToken, refreshToken);
+  if (!applied) throw new RefreshFailedError({ kind: 'network' });
   return parsed.data.accessToken;
+}
+
+/** Tek seferde tek yenileme; istekler ve canlı bağlantı aynı sonucu paylaşır. */
+export function refreshAccessToken(): Promise<string> {
+  refreshPromise ??= performRefresh().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
 }
 
 /**
@@ -244,10 +255,7 @@ export async function apiRequest<T>(
     path !== LOGIN_PATH
   ) {
     try {
-      refreshPromise ??= performRefresh().finally(() => {
-        refreshPromise = null;
-      });
-      await refreshPromise;
+      await refreshAccessToken();
     } catch (err) {
       // ADR-002 §13 (Amd7) — AĞ HATASI İLE 401 BURADA AYRILIR.
       //

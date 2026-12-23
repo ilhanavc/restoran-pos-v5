@@ -154,14 +154,15 @@ Bu yüzden karar: **anonimleştir.** Gecelik task `ip_address`/`user_agent`/`dev
 
 ⚠️ **Kalan ve AYRI boşluk — IP anonimleştirme YAZIM ANINDA (v5.1, §12.5).** Retention'ın kapanması `ip_address`'in ilk 37 gün boyunca **düz metin** tutulduğu gerçeğini değiştirmez. IP'yi yazarken maskeleme/hash'leme (ya da `/24` kırpma) hâlâ v5.1 maddesidir ve bu FLAG'in kapanmasıyla **karıştırılmamalıdır**: biri saklama SÜRESİ (kapandı), öteki saklama BİÇİMİ (açık).
 
-**FLAG — mevcut durumda otomatik müşteri imha/anonimleştirme YOKTUR.** `customers` tablosunda `deleted_at` soft-delete kolonu vardır (`packages/db/migrations/000_init.sql:222`) ancak otomatik TTL/anonymize devrede değildir. Silme talebi geldiğinde **geçici manuel imha prosedürü** uygulanır:
+**FLAG — otomatik (süreye bağlı) müşteri imhası YOKTUR.** Silme talebi geldiğinde yönetici elle siler; silme **anonimleştirmedir** (ADR-003 §8.3 Amendment):
 
 1. Admin, müşteriyi web UI'dan tespit eder (GET /customers/search).
-2. Kalıcı silme gerekiyorsa admin-only `DELETE /customers/bulk` endpoint'i gerçek DELETE yapar (`apps/api/src/routes/customers/index.ts:599-630`) — kayıt DB'den tamamen kaldırılır (anonimleştirme değil, hard-delete).
+2. Yönetici müşteriyi siler (`DELETE /customers/bulk`, `packages/db/src/repositories/customers.ts` `bulkDelete`): telefonlar ve adresler DB'den **kalıcı silinir**; ad "Anonim" olur, not ve kara liste bilgisi temizlenir. Müşteri satırı ve siparişleri kalır.
+   - **Silinmeyen kopyalar (başvurana söylenmeli):** geçmiş paket siparişlerindeki teslimat adresi, tarif ve sipariş notu (ticari kayıt; ADR-003 §8.3 Karar 3) · gelen arama kaydı (30 gün) · fiş içerikleri (30 gün) · şifreli yedekler (yedek saklama süresi kadar). Bu kopyaların saklama gerekçesi **hukukçu teyidi bekliyor**.
 3. İşlem `audit_logs`'a sanitize edilmiş payload ile (yalnız id + adet) kaydedilir.
 4. Silme kararı ve tarihi işletme tarafından KVKK imha kaydına (kağıt/dış) işlenir.
 
-anonymizeCustomer (ad→'Anonim', telefon/adres hard-delete, `anonymized_at` damgası) domain servisi UYGULANMAMIŞTIR (ADR-003 §8.3 tasarım deseni; v5.1) — §12.
+Ayrı bir `anonymized_at` damgası yoktur; işaretçi `deleted_at`'tir.
 
 ---
 

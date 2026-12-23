@@ -1,17 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { router } from './router';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthBootstrapGate } from './components/AuthBootstrapGate';
 import { PeriodicRefresh } from './lib/PeriodicRefresh';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false },
-    mutations: { retry: false },
-  },
-});
+import { queryClient } from './lib/query-client';
 
 export default function App() {
   return (

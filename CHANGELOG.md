@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — oturum ve kişisel veri denetim paketi (N-19, 20, 21, 22, 34, 41, 49, 50, 80; 2026-12-23)
+
+Migration yok. **Oturum:** yetkisi/şifresi değişen kullanıcının canlı bağlantısı kesilir; uzun açık kalan ekran taze belirteçle kendiliğinden bağlanır (ADR-010); çıkışta önbellek boşalır (web + mobil); geç gelen yenileme yanıtı çıkmış oturumu geri getirmez; API, veritabanı rolü doğrulanmadan dinlemez. **Kişisel veri:** mutfak paket adresini ve tarifini almaz; silinen müşteriye eşzamanlı numara eklenemez, kara liste metni de silinir (ADR-003); 12 haneden uzun numara başka müşteriyle eşleşmez; gizlilik sayfası ve KVKK envanteri gerçeği yazar.
+
 ### Düzeltildi — para ve adisyon denetim paketi (N-01, 02, 04, 07, 08, 09, 11, 12, 13, 16, 37, 39, 42, 55; 2026-12-23)
 
 Migration yok. **Ödeme:** ayrı ayrı ödemede tutar seçilen ürünlere eşit olmak zorunda, ödenmiş ürün iptal edilemez, yanıtı kaybolan ödeme ikinci kez alınamaz, para üstü bahşişi içermez, masası silinmiş adisyonun ödemesi geri alınamaz (ADR-014). **Adisyon:** porsiyon kaldırılınca farkı da düşer; birleşen adisyon kapalı sayılır; birleştirme, mutfak durumu ve ürün düzenleme eşzamanlı değişikliği ezmez. **Fiş:** ikram adisyon fişinde 0 ₺; iptal fişi üretim fişinden önce basılmaz; iptal fişi hatası loglanır. **Rapor:** ikram ciroya katılmaz, tek ürün iptalleri ve geri alınan ödemeler İptal ve Düzeltmeler'de (ADR-015 Amd 13). **Ekran:** seçenek grubunda varsayılan değişikliği çalışır; bayat mutfak kartı uyarır.
