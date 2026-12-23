@@ -23,6 +23,23 @@ export function formatMoney(cents: MoneyCents, locale = 'tr-TR'): string {
   }).format(cents / 100);
 }
 
+/**
+ * Reads a price typed by the user into cents; `null` when it is not a price
+ * (audit N-06: an empty field used to become 0 TL and "12.50" 1250 TL).
+ *
+ * Both "," and "." work as the decimal separator (phone keyboards may only
+ * offer "."). A dot followed by groups of three digits is a thousands
+ * separator, as in "1.250,50" and "1.250". 0 is valid; negatives are not.
+ */
+export function parsePriceInput(text: string): number | null {
+  const match = /^(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d{0,2}))?$|^(\d+)\.(\d{0,2})$/.exec(text.trim());
+  if (match === null) return null;
+  const whole = (match[1] ?? match[3] ?? '').replace(/\./g, '');
+  const fraction = (match[2] ?? match[4] ?? '').padEnd(2, '0');
+  const cents = Number(whole) * 100 + Number(fraction);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
 export function parseMoney(formatted: string): MoneyCents {
   const cleaned = formatted.replace(/[^\d,.-]/g, '').replace(',', '.');
   if (!/\d/.test(cleaned)) throw new TypeError(`parseMoney: cannot parse "${formatted}"`);

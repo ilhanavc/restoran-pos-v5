@@ -44,6 +44,7 @@ import { MergeTableModal } from '../tables/components/MergeTableModal';
 import { useOrderCart, type CartItem } from './useOrderCart';
 import {
   isDefiniteRejection,
+  linesChangedAfterSave,
   linesLeftAfterSave,
   resolveSaveAttempt,
   type SaveAttempt,
@@ -65,6 +66,14 @@ import {
   type OrderItemPatch,
 } from './api';
 import { OrderNoteModal } from './components/OrderNoteModal';
+
+/** What one save attempt left behind (ADR-013 Amd7 K4/K5). */
+interface SaveOutcome {
+  leftover: number;
+  changed: number;
+}
+const NOTHING_LOST: SaveOutcome = { leftover: 0, changed: 0 };
+const LOSS_TOAST_MS = 15_000;
 
 /**
  * Masa Detay / Sipariş Alma — ADR-013 (Phase 2).
@@ -473,6 +482,11 @@ export default function OrderScreenPage() {
     () => ({ ...(toastOpts ?? {}), duration: CONFIRM_TOAST_MS }),
     [toastOpts],
   );
+  /** Kaydedilmeyen değişikliğin tek izi bu bildirim → uzun kalır (hci). */
+  const lossToastOpts = useMemo(
+    () => ({ ...(toastOpts ?? {}), duration: LOSS_TOAST_MS }),
+    [toastOpts],
+  );
 
   const leaveScreen = () => navigate('/tables');
   // Geri/kapat: yeni ürün sepeti için DOĞRUDAN çıkılır — kaydedilmemiş sepet
@@ -540,12 +554,21 @@ export default function OrderScreenPage() {
   // dine_in + hasPersisted koşuluyla render edilir; guard belt-and-suspenders.
   const handleTransferTable = () => {
     if (isTakeaway || persistedOrderId === null) return;
+    // Denetim N-36 — taşıma/aktarma ekrandan çıkar, kaydedilmemişler kaybolurdu.
+    if (isDirty) {
+      toast.info(t('order.adisyon.saveBeforeMove'), toastOpts);
+      return;
+    }
     setMoveOpen(true);
   };
   // ADR-029: birleştirme yalnız persisted dine_in siparişinde anlamlı. Buton
   // zaten dine_in + hasPersisted koşuluyla render edilir; guard belt-and-suspenders.
   const handleMergeTable = () => {
     if (isTakeaway || persistedOrderId === null) return;
+    if (isDirty) {
+      toast.info(t('order.adisyon.saveBeforeMove'), toastOpts);
+      return;
+    }
     setMergeOpen(true);
   };
 
@@ -835,13 +858,40 @@ export default function OrderScreenPage() {
   };
   /**
    * Amd7 K4 — success or replay: the cart is NOT cleared wholesale; only the
-   * lines this attempt sent leave it. Returns how many lines were added in the
-   * meantime — they stay and go with a NEW key on the next Save.
+   * lines this attempt sent leave it. `leftover` lines were added in the
+   * meantime — they stay and go with a NEW key on the next Save. `changed`
+   * lines were edited/removed meanwhile: the server wrote the original (K5).
    */
-  const settleSaveAttempt = (attempt: SaveAttempt<CartItem>): number => {
+  const settleSaveAttempt = (attempt: SaveAttempt<CartItem>): SaveOutcome => {
     pendingSaveRef.current = null;
+    const outcome = {
+      leftover: linesLeftAfterSave(cartItemsRef.current, attempt).length,
+      changed: linesChangedAfterSave(cartItemsRef.current, attempt).length,
+    };
     for (const line of attempt.lines) cart.removeItem(line.rowId);
-    return linesLeftAfterSave(cartItemsRef.current, attempt).length;
+    // Told here, not with the final result: a failing item patch must not hide it.
+    if (outcome.changed > 0) {
+      toast.warning(
+        t('order.adisyon.saveSuccessEditsLost', { lineCount: outcome.changed }),
+        lossToastOpts,
+      );
+    }
+    return outcome;
+  };
+  /** Tells what was saved; true = everything was, the screen may close. */
+  const reportSaved = (
+    { leftover, changed }: SaveOutcome,
+    successText: string,
+  ): boolean => {
+    if (changed === 0) {
+      toast.success(
+        leftover > 0
+          ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
+          : successText,
+        confirmToastOpts,
+      );
+    }
+    return leftover === 0 && changed === 0;
   };
   /** Amd7 K4 — a definite 4xx wrote nothing → next Save starts fresh. */
   const dropSaveAttemptIfRejected = (err: unknown) => {
@@ -857,7 +907,7 @@ export default function OrderScreenPage() {
       // tekrar sorulmaz. Backend addItems takeaway'i de kapsıyor (type-agnostic).
       if (isTakeawayEdit && persistedOrderId !== null) {
         const attempt = cart.items.length > 0 ? beginSaveAttempt() : null;
-        let leftover = 0;
+        let outcome: SaveOutcome = NOTHING_LOST;
         try {
           // Denetim N-83/N-137: fişi basan istek EN SON gider (fiş o anki
           // veritabanından çizilir). Sıra: fiş bastırmayan yamalar → yeni
@@ -871,7 +921,7 @@ export default function OrderScreenPage() {
               batchKey: attempt.key,
               printPacking: afterAdd.length === 0,
             });
-            leftover = settleSaveAttempt(attempt);
+            outcome = settleSaveAttempt(attempt);
           }
           if (stagedEdits.isDirty) {
             const late = await commitStagedEdits(persistedOrderId, afterAdd, true);
@@ -893,16 +943,10 @@ export default function OrderScreenPage() {
               return;
             }
           }
-          toast.success(
-            leftover > 0
-              ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
-              : t('order.adisyon.saveSuccess'),
-            confirmToastOpts,
-          );
+          const complete = reportSaved(outcome, t('order.adisyon.saveSuccess'));
           void queryClient.invalidateQueries({ queryKey: ['tables'] });
-          // Amd7 K4 — lines added during the attempt wait for the next Save.
-          if (leftover > 0) return;
-          navigate('/tables');
+          // Amd7 K4/K5 — unsaved lines or edits keep the screen open.
+          if (complete) navigate('/tables');
         } catch (err) {
           dropSaveAttemptIfRejected(err);
           toast.error(extractError(err, t('order.adisyon.saveError')), toastOpts);
@@ -922,13 +966,26 @@ export default function OrderScreenPage() {
     // dine_in flow — ADR-013 §1+§2.
     if (!table) return;
     const attempt = cart.items.length > 0 ? beginSaveAttempt() : null;
-    let leftover = 0;
+    let outcome: SaveOutcome = NOTHING_LOST;
     try {
       // Race koruma: cache'deki active_order_id stale olabilir.
       // Save öncesi tables refetch — fresh aktif sipariş id'si.
       const fresh = await tablesQuery.refetch();
       const freshTable = fresh.data?.find((tbl) => tbl.id === table.id);
       const targetOrderId = freshTable?.active_order_id ?? null;
+
+      // Denetim N-32 — düzenlenen adisyon bu arada kapandı/aktarıldı: yamaların
+      // hedefi yok. Hiçbir şey yazılmaz ve söylenir; yamalar bırakılır ki yeni
+      // ürünler sonraki Kaydet ile gidebilsin.
+      if (
+        stagedEdits.isDirty &&
+        (targetOrderId !== persistedOrderId ||
+          !persistedItems.some((it) => stagedEdits.staged.has(it.id)))
+      ) {
+        stagedEdits.clear();
+        toast.error(t('order.adisyon.orderClosedMeanwhile'), lossToastOpts);
+        return;
+      }
 
       // Amd4 K5 (a): ÖNCE yeni ürünler. Sıra kasıtlı — yeni kalemler önce
       // eklenince sipariş commit boyunca en az bir canlı kalem taşır, böylece
@@ -961,7 +1018,7 @@ export default function OrderScreenPage() {
             ...(pendingNote !== null ? { note: pendingNote } : {}),
           });
         }
-        leftover = settleSaveAttempt(attempt);
+        outcome = settleSaveAttempt(attempt);
       }
 
       // K5 (b): SONRA bekleyen kalem yamaları (yalnız kayıtlı sipariş varken
@@ -985,17 +1042,11 @@ export default function OrderScreenPage() {
         }
       }
 
-      toast.success(
-        leftover > 0
-          ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
-          : t('order.adisyon.saveSuccess'),
-        confirmToastOpts,
-      );
+      const complete = reportSaved(outcome, t('order.adisyon.saveSuccess'));
       // Masa listesi taze (status='occupied' + tutar güncellemesi için).
       void queryClient.invalidateQueries({ queryKey: ['tables'] });
-      // Amd7 K4 — lines added during the attempt wait for the next Save.
-      if (leftover > 0) return;
-      navigate('/tables');
+      // Amd7 K4/K5 — unsaved lines or edits keep the screen open.
+      if (complete) navigate('/tables');
     } catch (err) {
       dropSaveAttemptIfRejected(err);
       toast.error(extractError(err, t('order.adisyon.saveError')), toastOpts);
@@ -1017,15 +1068,12 @@ export default function OrderScreenPage() {
         // 2026-08-03 canlı talep — sipariş kaydedilmeden ÖNCE girilen not.
         ...(pendingNote !== null ? { note: pendingNote } : {}),
       });
-      const leftover = settleSaveAttempt(attempt);
-      toast.success(
-        leftover > 0
-          ? t('order.adisyon.saveSuccessLeftover', { lineCount: leftover })
-          : t('takeaway.success.created'),
-        confirmToastOpts,
+      const complete = reportSaved(
+        settleSaveAttempt(attempt),
+        t('takeaway.success.created'),
       );
       setPaymentMethodOpen(false);
-      if (leftover > 0) {
+      if (!complete) {
         // Lines added meanwhile go to THIS order on the next Save (addItems).
         setCreatedTakeawayOrderId(created.id);
         return;

@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, parsePriceInput } from '@restoran-pos/shared-domain';
 import type { ProductWithVariants } from '@restoran-pos/shared-types';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -122,10 +122,8 @@ export function SavedItemSheet({
   }
 
   const variants = product?.variants ?? [];
-  const parsedPrice = Math.round(
-    Number(priceText.replace(/\./g, '').replace(',', '.')) * 100,
-  );
-  const priceValid = Number.isFinite(parsedPrice) && parsedPrice >= 0;
+  const parsedPrice = parsePriceInput(priceText);
+  const priceValid = parsedPrice !== null;
   const lineTotal = priceValid ? parsedPrice * qty : 0;
 
   if (item === null) return <Modal visible={false} transparent />;
@@ -253,8 +251,13 @@ export function SavedItemSheet({
                 onChangeText={setPriceText}
                 editable={!isSaving}
                 keyboardType="decimal-pad"
-                style={styles.priceInput}
+                style={[styles.priceInput, !priceValid && styles.priceInputInvalid]}
               />
+              {!priceValid ? (
+                <Text style={styles.priceError}>
+                  {t('order.itemDetail.priceInvalidError')}
+                </Text>
+              ) : null}
               <Text style={styles.hint}>{t('order.itemDetail.priceScopeHint')}</Text>
             </View>
 
@@ -485,6 +488,16 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.lg,
     fontWeight: typography.weight.bold,
     color: colors.textPrimary,
+  },
+  priceInputInvalid: {
+    borderWidth: 2,
+    borderColor: colors.danger,
+  },
+  priceError: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.danger,
+    marginTop: spacing.xs,
   },
   hint: { fontSize: typography.fontSize.xs, color: colors.textSecondary },
   totalRow: {

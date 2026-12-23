@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, parsePriceInput } from '@restoran-pos/shared-domain';
 import type { ProductWithVariants } from '@restoran-pos/shared-types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -90,26 +90,6 @@ function stateSignature(
 /** Web `OrderProductDetailModal` ile aynı biçim: "12,50" (TR ondalık virgülü). */
 function formatPriceText(cents: number): string {
   return (cents / 100).toFixed(2).replace('.', ',');
-}
-
-/**
- * Serbest metni kuruşa çevirir; geçersizse `null` (ADR-013 Amd5 K5 — negatif
- * REDDEDİLİR, 0 meşrudur (ikram), ÜST SINIR YOKTUR).
- *
- * Web'den FARK: `decimal-pad` klavyesi platform/klavye diline göre ondalık
- * ayırıcı olarak hem ',' hem '.' üretebilir. Web'in "tüm noktaları sil"
- * kuralı burada "12.50"yi 1250 TL yapardı → ',' varsa TR biçimi (nokta =
- * binlik), yoksa '.' ondalık kabul edilir.
- */
-function parsePriceCents(text: string): number | null {
-  const trimmed = text.trim();
-  if (trimmed === '') return null;
-  const normalized = trimmed.includes(',')
-    ? trimmed.replace(/\./g, '').replace(',', '.')
-    : trimmed;
-  if (!/^\d+(\.\d*)?$/.test(normalized)) return null;
-  const cents = Math.round(Number(normalized) * 100);
-  return Number.isFinite(cents) && cents >= 0 ? cents : null;
 }
 
 export function LineDetailSheet({
@@ -320,7 +300,7 @@ export function LineDetailSheet({
     setPriceText(formatPriceText(basePrice + variantDelta + totalExtraCents));
   }, [line, selectedVariantId, totalExtraCents, basePrice, variantDelta]);
 
-  const parsedPriceCents = parsePriceCents(priceText);
+  const parsedPriceCents = parsePriceInput(priceText);
   const priceValid = parsedPriceCents !== null;
   // Kullanıcı fiyata hiç dokunmadıysa metin zaten hesaplanan değere eşittir →
   // override GÖNDERİLMEZ (temiz katalog kaydı; audit yalnız gerçek sapmada, K6).

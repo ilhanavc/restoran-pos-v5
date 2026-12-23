@@ -40,6 +40,18 @@ export function linesLeftAfterSave<L extends { rowId: string }>(
 }
 
 /**
+ * ADR-013 Amd7 K5 — sent lines the user edited or removed since the attempt
+ * started. The server got the original line, so the user must be told.
+ */
+export function linesChangedAfterSave<L extends { rowId: string }>(
+  cartLines: readonly L[],
+  attempt: SaveAttempt<L>,
+): L[] {
+  const current = new Map(cartLines.map((l) => [l.rowId, JSON.stringify(l)]));
+  return attempt.lines.filter((l) => current.get(l.rowId) !== JSON.stringify(l));
+}
+
+/**
  * Network/timeout/5xx failures may have been written server-side → keep the
  * attempt (retry re-sends key + lines). A domain rejection (4xx code) wrote
  * nothing → the attempt can be dropped so the next save uses the corrected

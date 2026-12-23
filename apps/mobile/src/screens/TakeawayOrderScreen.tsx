@@ -20,6 +20,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createTakeawayOrder } from '../api/client';
 import { genIdempotencyKey } from '../api/uuid';
 import { useCart, type CartLine } from '../features/orders/cart';
+import {
+  isAmbiguousSaveFailure,
+  linesChangedAfterSave,
+  linesLeftAfterSave,
+  resolveSaveAttempt,
+  type SaveAttempt,
+} from '../features/orders/saveAttempt';
 import { AdisyonSheet } from '../features/orders/components/AdisyonSheet';
 import { CategoryGrid } from '../features/orders/components/CategoryGrid';
 import { LineDetailSheet } from '../features/orders/components/LineDetailSheet';
@@ -30,10 +37,7 @@ import {
   PaymentTypeSheet,
   type PlannedPaymentType,
 } from '../features/takeaway/PaymentTypeSheet';
-import {
-  resolveIdempotencyKey,
-  sheetAfterNext,
-} from '../features/takeaway/flow';
+import { sheetAfterNext } from '../features/takeaway/flow';
 import {
   buildTakeawayItems,
   canSubmitTakeaway,
@@ -152,8 +156,15 @@ export function TakeawayOrderScreen({
    * taşır (ref null'a düşene kadar) → sunucu ikinci isteği 200 replay ile
    * yanıtlar. Mobil ağı kararsızdır; bu olmadan retry = çift sipariş = çift
    * mutfak fişi + çift paket fişi + çift para.
+   *
+   * Amd7 K5 — key ile birlikte satırlar da sabittir; hata ile yeniden deneme
+   * arasında değişen sepet sessizce kaybolmaz, kayıttan sonra söylenir.
    */
-  const saveKeyRef = useRef<string | null>(null);
+  const pendingSaveRef = useRef<SaveAttempt<CartLine> | null>(null);
+  const cartLinesRef = useRef<CartLine[]>(cart.lines);
+  useEffect(() => {
+    cartLinesRef.current = cart.lines;
+  }, [cart.lines]);
 
   const canSubmit = canSubmitTakeaway({
     customerId: customer?.id ?? null,
@@ -167,20 +178,25 @@ export function TakeawayOrderScreen({
     }
     setSaving(true);
     setSaveError(null);
-    saveKeyRef.current = resolveIdempotencyKey(
-      saveKeyRef.current,
+    const attempt = resolveSaveAttempt(
+      pendingSaveRef.current,
+      cart.lines,
       genIdempotencyKey,
     );
+    pendingSaveRef.current = attempt;
     try {
       await createTakeawayOrder(
         {
           customerId: customer.id,
           plannedPaymentType: paymentType,
-          items: buildTakeawayItems(cart.lines),
+          items: buildTakeawayItems(attempt.lines),
         },
-        saveKeyRef.current,
+        attempt.key,
       );
-      saveKeyRef.current = null; // başarı → sonraki sipariş için taze key
+      pendingSaveRef.current = null; // başarı → sonraki sipariş için taze key
+      const cartDiffers =
+        linesLeftAfterSave(cartLinesRef.current, attempt).length > 0 ||
+        linesChangedAfterSave(cartLinesRef.current, attempt).length > 0;
       cart.clear();
       setPaymentVisible(false);
       // K5.5 — Mutfak listesi TAZELENİR ve garson kaydettiği siparişi orada
@@ -188,7 +204,15 @@ export function TakeawayOrderScreen({
       // eder, kullanıcıyı ağ turu kadar bekletmeyiz.
       invalidateAfterTakeawaySave(queryClient);
       navigation.goBack();
-    } catch {
+      if (cartDiffers) {
+        Alert.alert(
+          t('takeaway.save.editsLostTitle'),
+          t('takeaway.save.editsLost'),
+        );
+      }
+    } catch (error) {
+      // Amd7 K4 — kesin ret hiçbir şey yazmadı → düzeltilmiş sepet gidebilir.
+      if (!isAmbiguousSaveFailure(error)) pendingSaveRef.current = null;
       // Satır-içi hata (sheet AÇIK kalır — modal üstünde toast görünmez).
       // Sepet korunur; garson aynı key ile tekrar deneyebilir.
       setSaveError(t('takeaway.save.error'));

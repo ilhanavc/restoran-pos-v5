@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Loader2, Minus, Plus } from 'lucide-react';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, parsePriceInput } from '@restoran-pos/shared-domain';
 import {
   Dialog,
   DialogContent,
@@ -236,10 +236,8 @@ export function OrderProductDetailModal({
       ? Math.min(99, Math.max(1, Number(qtyDraft)))
       : quantity;
 
-  const parsedPriceCents = Math.round(
-    Number(priceText.replace(/\./g, '').replace(',', '.')) * 100,
-  );
-  const priceValid = Number.isFinite(parsedPriceCents) && parsedPriceCents >= 0;
+  const parsedPriceCents = parsePriceInput(priceText);
+  const priceValid = parsedPriceCents !== null;
   // K9 doğal sonucu: kullanıcı fiyatı hiç dokunmadıysa priceText zaten
   // hesaplanan değere eşittir → override GÖNDERİLMEZ (temiz "katalog fiyatı"
   // kaydı; audit yalnız gerçek sapmada tetiklenir, K6).

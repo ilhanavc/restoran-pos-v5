@@ -769,6 +769,8 @@ Amendment 1 anahtarı iki ayrı yerde arar: oluşturma `orders.idempotency_key`'
 
 **Sepet değişirse (ürün sahibi onayıyla kapsama alındı, 2026-12-15):** hata ile yeniden deneme arasında sepete kalem eklenirse aynı anahtar ilk denemenin sonucunu döndürür. Bu yüzden istemci başarıda sepeti toptan **temizlemez**: denemenin gönderdiği satırların anlık görüntüsünü (snapshot) tutar, başarı/replay sonrası **yalnız o satırları** sepetten düşer. Sonradan eklenen satırlar sepette bekler ve bir sonraki Kaydet'te **yeni** anahtarla gider. Böylece kalem sessizce kaybolmaz (web dine_in + takeaway, mobil). Test: başarısız kayıt → kalem ekle → tekrar dene → ilk kalemler bir kez yazılır, yeni kalem sepette kalır ve sonraki Kaydet'te tek kez yazılır.
 
+**K5 — Değişen satır sessizce kaybolmaz (Amd 2026-12-23, PR #917 Codex yorumu).** Hata ile yeniden deneme arasında gönderilmiş bir satır düzenlenir ya da silinirse sunucuya yine ilk hâli yazılır (anahtar ve satırlar sabit, K4). İstemci farkı söyler ve sipariş ekranında kalır; kullanıcı düzeltmeyi kayıtlı kalem üzerinden yapar. Farkı kendiliğinden göndermek reddedildi: düzeltme mutfağa ikinci fiş demektir, kararı kullanıcı verir. Mobil yeni paket ekranı da (ADR-039) artık bu kurala uyar; ekran kapanır, uyarı çıkar. **Sınır:** arada değiştirilen ödeme tipi veya müşteri için uyarı yoktur.
+
 ### Alternatifler
 
 - **(A) `addItemsTx`'te "anahtar = hedef siparişin `orders.idempotency_key`'i ise replay" karşılaştırması** (ekibin ilk önerisi). Çalışır ve daha küçüktür, ama yalnız **hedef siparişe** bakar: arada masa birleştirme/taşıma olmuşsa ya da ters yön (K3) yaşanmışsa kaçırır; iki tabloyu özel bir kuralla birbirine bağlar. **Reddedildi** — K2 aynı maliyete yakın ve kuralı tek yere (parti işaretçisi) toplar.
@@ -793,7 +795,7 @@ Migration yok → tek PR revert + API yeniden yükleme + web build. Yeni kodun y
 - (+) Sepet tekrar eklenmesi ve ikinci mutfak fişi her iki yönde de biter; web paket tekrarında çift sipariş biter. Veri bütünlüğü (öncelik #2).
 - (+) `addItemsTx` dokunulmaz; mevcut, test edilmiş çakışma yolu yeniden kullanılır.
 - (−) Her anahtarlı oluşturma bir işaretçi satırı daha yazar (sipariş başına 1 küçük satır).
-- (−) Yeniden denemede değişen sepetin farkı gönderilmez (Açık kalan, yukarıda).
+- (−) Yeniden denemede değişen sepetin farkı gönderilmez; K5 ile kullanıcıya söylenir.
 - **Kapılar:** `security-reviewer` (sipariş/para bütünlüğü) · `qa-engineer` · `db-migration-guard` gerekmez (şema yok) · web değişikliği görünür metin eklemez → `hci-reviewer` hızlı geçiş.
 
 ---

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addMoney, formatMoney, multiplyMoney, parseMoney, subtractMoney } from './money.js';
+import {
+  addMoney,
+  formatMoney,
+  multiplyMoney,
+  parseMoney,
+  parsePriceInput,
+  subtractMoney,
+} from './money.js';
 
 describe('addMoney', () => {
   it('adds two cent values', () => { expect(addMoney(100, 50)).toBe(150); });
@@ -39,4 +46,27 @@ describe('parseMoney', () => {
   it('parses 123.45', () => { expect(parseMoney('123.45')).toBe(12345); });
   it('parses with comma', () => { expect(parseMoney('123,45')).toBe(12345); });
   it('throws on invalid input', () => { expect(() => parseMoney('abc')).toThrow(TypeError); });
+});
+
+describe('parsePriceInput (audit N-06)', () => {
+  it.each([
+    ['12,50', 1250],
+    ['12.50', 1250],
+    ['12.5', 1250],
+    ['1250,00', 125000],
+    ['1.250', 125000],
+    ['1.250,50', 125050],
+    ['12,', 1200],
+    ['0', 0],
+    [' 85 ', 8500],
+  ])('reads %j as %i cents', (text, cents) => {
+    expect(parsePriceInput(text)).toBe(cents);
+  });
+
+  it.each(['', '   ', 'abc', '-5', '12,505', '12.5050', '1,2,3', '1.25,00', ',', '.'])(
+    'rejects %j',
+    (text) => {
+      expect(parsePriceInput(text)).toBeNull();
+    },
+  );
 });

@@ -56,6 +56,15 @@ const FAZ_A_TABLE_ACTIONS: readonly TableActionKind[] = [
 ] as const;
 
 /**
+ * Denetim N-36 — aksiyon KAYITLI adisyonla çalışır (ödeme, fiş) ya da ekrandan
+ * çıkarır (taşıma, aktarma): sepette kaydedilmemiş ürün varken kapalıdır.
+ * İptal muaftır; yoksa iptal etmek için önce mutfağa fiş göndermek gerekirdi.
+ */
+export function needsSavedOrder(action: TableActionKind): boolean {
+  return action !== 'cancelOrder';
+}
+
+/**
  * Bir masa için görünür 3-nokta aksiyonları. Aktif sipariş yoksa (orderId null)
  * ödenecek/bastırılacak bir şey yoktur → aksiyon yok. Aksi hâlde Faz A sabit
  * kümesi (garson dahil tüm roller — ADR-027).

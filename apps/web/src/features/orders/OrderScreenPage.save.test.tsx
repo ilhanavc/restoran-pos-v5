@@ -24,6 +24,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AxiosError } from 'axios';
+import { toast } from 'sonner';
 import { callToTakeawayRoute } from '../caller-id/orderRoute';
 
 declare global {
@@ -60,7 +61,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), promise: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), promise: vi.fn() },
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -132,8 +133,13 @@ vi.mock('./components/AdisyonPanel', () => ({
     persistedItems: Array<{ id: string }>;
     onPersistedVoid: (item: { id: string }) => void;
     onPersistedEdit: (item: { id: string }) => void;
+    onPendingIncrement: (rowId: string) => void;
+    onTransferTable?: () => void;
+    onMergeTable?: () => void;
   }) => (
     <div>
+      <button type="button" data-testid="transfer" onClick={p.onTransferTable} />
+      <button type="button" data-testid="merge" onClick={p.onMergeTable} />
       {p.persistedItems.map((it) => (
         <div key={it.id}>
           <button type="button" data-testid={`void-${it.id}`} onClick={() => p.onPersistedVoid(it)} />
@@ -142,7 +148,14 @@ vi.mock('./components/AdisyonPanel', () => ({
       ))}
       <ul data-testid="pending">
         {p.pendingItems.map((it) => (
-          <li key={it.rowId}>{it.productId}</li>
+          <li key={it.rowId}>
+            {it.productId}
+            <button
+              type="button"
+              data-testid={`qty2-${it.productId}`}
+              onClick={() => p.onPendingIncrement(it.rowId)}
+            />
+          </li>
         ))}
       </ul>
       <div data-testid="actions">{p.actionsSlot}</div>
@@ -182,8 +195,12 @@ vi.mock('./components/CustomerPickerModal', () => ({
 vi.mock('./components/OrderNoteModal', () => ({ OrderNoteModal: Null }));
 vi.mock('../payment/components/QuickPaymentModal', () => ({ QuickPaymentModal: Null }));
 vi.mock('../payment/components/DetailedPaymentModal', () => ({ DetailedPaymentModal: Null }));
-vi.mock('../tables/components/MoveTableModal', () => ({ MoveTableModal: Null }));
-vi.mock('../tables/components/MergeTableModal', () => ({ MergeTableModal: Null }));
+vi.mock('../tables/components/MoveTableModal', () => ({
+  MoveTableModal: (p: { open: boolean }) => (p.open ? <div data-testid="move-modal" /> : null),
+}));
+vi.mock('../tables/components/MergeTableModal', () => ({
+  MergeTableModal: (p: { open: boolean }) => (p.open ? <div data-testid="merge-modal" /> : null),
+}));
 
 const { default: OrderScreenPage } = await import('./OrderScreenPage');
 
@@ -287,6 +304,7 @@ function pendingProductIds(): string[] {
 
 interface SentItem {
   productId: string;
+  quantity: number;
 }
 interface CreateCall {
   items: SentItem[];
@@ -314,6 +332,7 @@ beforeEach(() => {
     m.mutateAsync.mockReset();
   }
   h.refetchTables.mockReset();
+  for (const fn of [toast.success, toast.error, toast.warning, toast.info]) vi.mocked(fn).mockReset();
   h.tables = [table(null)];
   h.ordersById.clear();
   h.customersById.clear();
@@ -517,5 +536,113 @@ describe('payment actions (ADR-017 Amd4 K4)', () => {
     expect(byTestId('actions')?.textContent).not.toContain(
       'order.adisyon.takeawayPaysOnDelivery',
     );
+  });
+});
+
+describe('no silent loss on save (audit N-32, N-36; ADR-013 Amd7 K5)', () => {
+  function openTable(): void {
+    h.tables = [table('ord-1')];
+    h.refetchTables.mockResolvedValue({ data: h.tables });
+    h.ordersById.set('ord-1', persistedOrder('ord-1', 'dine_in'));
+  }
+
+  it('a line edited after a failed save: sent once as it was, the user is told, the screen stays', async () => {
+    h.refetchTables.mockResolvedValue({ data: [table(null)] });
+    h.createOrder.mutateAsync
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce({ order: { id: 'order-1' }, items: [] });
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('add-prod-p'));
+    await click(buttonWithText('order.adisyon.save')); // fails
+    await click(byTestId('qty2-prod-p')); // edited between failure and retry
+    await click(buttonWithText('order.adisyon.save')); // retry
+
+    expect(createCall(1).items.map((it) => it.quantity)).toEqual([1]);
+    expect(vi.mocked(toast.success).mock.calls.map((c) => c[0])).not.toContain(
+      'order.adisyon.saveSuccess',
+    );
+    expect(vi.mocked(toast.warning).mock.calls.map((c) => c[0])).toEqual(['order.adisyon.saveSuccessEditsLost']);
+    expect(byTestId('tables-page')).toBeNull();
+  });
+
+  it('edited line + a failing item patch: the lost edit is still reported', async () => {
+    openTable();
+    h.addItems.mutateAsync
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce({ order: { id: 'ord-1' }, items: [] });
+    h.updateItem.mutateAsync.mockRejectedValue(networkError());
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('edit-ord-1-item-1'));
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save')); // addItems fails
+    await click(byTestId('qty2-prod-q'));
+    await click(buttonWithText('order.adisyon.save')); // items written, patch fails
+
+    expect(h.updateItem.mutateAsync).toHaveBeenCalled();
+    expect(vi.mocked(toast.warning).mock.calls.map((c) => c[0])).toEqual([
+      'order.adisyon.saveSuccessEditsLost',
+    ]);
+    expect(byTestId('tables-page')).toBeNull();
+  });
+
+  it.each([
+    ['closed', null],
+    ['replaced by another order', 'ord-2'],
+  ])('order %s while an item was being edited: nothing is written, an error is shown', async (_, active) => {
+    openTable();
+    h.refetchTables.mockResolvedValue({ data: [table(active)] });
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('edit-ord-1-item-1'));
+    await click(byTestId('save-note'));
+    await click(byTestId('add-prod-q'));
+    await click(buttonWithText('order.adisyon.save'));
+
+    expect(h.updateItem.mutateAsync).not.toHaveBeenCalled();
+    expect(h.addItems.mutateAsync).not.toHaveBeenCalled();
+    expect(h.createOrder.mutateAsync).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.success).mock.calls.map((c) => c[0])).not.toContain(
+      'order.adisyon.saveSuccess',
+    );
+    expect(vi.mocked(toast.error).mock.calls.map((c) => c[0])).toEqual(['order.adisyon.orderClosedMeanwhile']);
+    expect(pendingProductIds()).toEqual(['prod-q']);
+
+    // Not stuck: the new item can still be saved on the next attempt.
+    h.createOrder.mutateAsync.mockResolvedValue({ order: { id: 'ord-3' }, items: [] });
+    h.addItems.mutateAsync.mockResolvedValue({ order: { id: 'ord-2' }, items: [] });
+    await click(buttonWithText('order.adisyon.save'));
+    expect(byTestId('tables-page')).not.toBeNull();
+  });
+
+  it('the screen already noticed the order is gone before Save: still no false success', async () => {
+    openTable();
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('edit-ord-1-item-1'));
+    h.tables = [table(null)]; // realtime refresh between edit and Save
+    h.refetchTables.mockResolvedValue({ data: h.tables });
+    await click(byTestId('save-note'));
+    await click(buttonWithText('order.adisyon.save'));
+
+    expect(vi.mocked(toast.success).mock.calls.map((c) => c[0])).not.toContain(
+      'order.adisyon.saveSuccess',
+    );
+    expect(vi.mocked(toast.error).mock.calls.map((c) => c[0])).toEqual(['order.adisyon.orderClosedMeanwhile']);
+  });
+
+  it.each(['transfer', 'merge'])('%s is refused while changes are unsaved', async (action) => {
+    openTable();
+    await mount(`/tables/${TABLE_ID}/order`);
+    const modal = action === 'transfer' ? 'move-modal' : 'merge-modal';
+    await click(byTestId('add-prod-q'));
+    await click(byTestId(action));
+    expect(byTestId(modal)).toBeNull();
+    expect(vi.mocked(toast.info).mock.calls.map((c) => c[0])).toEqual(['order.adisyon.saveBeforeMove']);
+  });
+
+  it('transfer opens when nothing is unsaved', async () => {
+    openTable();
+    await mount(`/tables/${TABLE_ID}/order`);
+    await click(byTestId('transfer'));
+    expect(byTestId('move-modal')).not.toBeNull();
   });
 });

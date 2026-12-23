@@ -48,6 +48,18 @@ export function linesLeftAfterSave<L extends { rowId: string }>(
 }
 
 /**
+ * ADR-013 Amd7 K5 — sent lines the user edited or removed since the attempt
+ * started. The server got the original line, so the user must be told.
+ */
+export function linesChangedAfterSave<L extends { rowId: string }>(
+  cartLines: readonly L[],
+  attempt: SaveAttempt<L>,
+): L[] {
+  const current = new Map(cartLines.map((l) => [l.rowId, JSON.stringify(l)]));
+  return attempt.lines.filter((l) => current.get(l.rowId) !== JSON.stringify(l));
+}
+
+/**
  * The server answered with a 4xx: the request was processed and rejected,
  * nothing was written under the key → the attempt can be dropped and the next
  * save starts fresh from the (possibly corrected) cart. Network errors,

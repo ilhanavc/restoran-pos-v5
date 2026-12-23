@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/errors';
 import {
   isAmbiguousSaveFailure,
+  linesChangedAfterSave,
   linesLeftAfterSave,
   resolveSaveAttempt,
   type SaveAttempt,
@@ -58,5 +59,23 @@ describe('mobile save attempt (Amd7 K4)', () => {
     expect(isAmbiguousSaveFailure(new Error('boom'))).toBe(true);
     expect(isAmbiguousSaveFailure(new ApiError('PRODUCT_NOT_FOUND'))).toBe(false);
     expect(isAmbiguousSaveFailure(new ApiError('HTTP_409'))).toBe(false);
+  });
+});
+
+describe('linesChangedAfterSave (ADR-013 Amd7 K5)', () => {
+  interface QtyLine {
+    rowId: string;
+    quantity: number;
+  }
+  const a: QtyLine = { rowId: 'a', quantity: 1 };
+  const b: QtyLine = { rowId: 'b', quantity: 1 };
+  const attempt: SaveAttempt<QtyLine> = { key: 'k1', lines: [a, b] };
+
+  it('untouched lines (even as new objects) and lines added later do not count', () => {
+    expect(linesChangedAfterSave([{ ...a }, b, { rowId: 'c', quantity: 3 }], attempt)).toEqual([]);
+  });
+
+  it('an edited line and a removed line were not saved as the user sees them', () => {
+    expect(linesChangedAfterSave([{ ...a, quantity: 2 }], attempt)).toEqual([a, b]);
   });
 });

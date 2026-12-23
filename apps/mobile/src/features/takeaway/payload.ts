@@ -45,7 +45,7 @@ export function canSubmitTakeaway(draft: TakeawayDraft): boolean {
  * anahtar varlığı anlamlıdır), fiyat override yalnız kullanıcı elle yazdıysa
  * gider (ADR-013 Amd5 K1; aksi halde fiyat otoritesi sunucudadır).
  */
-export function buildTakeawayItems(lines: CartLine[]): OrderItemInput[] {
+export function buildTakeawayItems(lines: readonly CartLine[]): OrderItemInput[] {
   return lines.map((line) => ({
     productId: line.productId,
     quantity: line.quantity,
