@@ -19,7 +19,8 @@
 | Öğe | Değer |
 |---|---|
 | Sunucu | `restoran-pos-prod` · IP `167.233.78.127` · Ubuntu 24.04 LTS · Hetzner projesi `restoran-pos` |
-| SSH | `ssh -i ~/.ssh/restoran_pos_ed25519 root@167.233.78.127` (yalnız anahtar; parola girişine güvenme) |
+| SSH — okuma/teşhis | `ssh -i ~/.ssh/restoran_pos_ops ops@167.233.78.127` (§18; root değil, sırları ve müşteri bilgisini göremez) |
+| SSH — kırık cam | `ssh -i ~/.ssh/restoran_pos_ed25519 root@167.233.78.127` (yalnız yayın/bakım, her seferinde onayla — §18.4) |
 | Kod | `/srv/restoran-pos/releases/<UTC>-<sha7>` + `current` işaretçisi (ADR-047, §11) ← `pos-release build` ile `/opt/git/restoran-pos.git`'ten (bare; lokal `prod` remote'u buraya push'lar). Eski çalışma kopyası `/opt/restoran-pos` 2026-11-24 cutover'ından sonra **30 gün dokunulmaz** (geri alma yolu), sonra arşivlenir |
 | API süreci | PM2 `pos-api` → `/srv/restoran-pos/bin/run-api.sh` (env source + `POS_RELEASE_ID` + `cd current/apps/api` + `tsx src/index.ts`; API'de dist build YOK, `build`=typecheck) |
 | Kalıcılık | `pm2-root.service` enabled + `pm2 save` → reboot sonrası otomatik ayağa kalkar |
@@ -2188,3 +2189,93 @@ tail -n 200 /var/log/nginx/access.log | awk -F'"' '$2 ~ /\?/ || $4 ~ /\?/' | wc 
 ```
 
 **Sınır:** `error.log` biçimi değiştirilemez; upstream hatasında istek satırını sorguyla birlikte yazar. Eski günlükler logrotate ile 14 günde silinir.
+## 18. Kısıtlı erişim: `ops` kullanıcısı + `ops_readonly` rolü (ADR-060)
+
+Teşhis **`ops`** ile yapılır; root yalnız yayın ve bakım içindir ("kırık cam").
+
+### 18.1 Günlük kullanım
+
+```bash
+OPS="ssh -i ~/.ssh/restoran_pos_ops -o IdentitiesOnly=yes ops@167.233.78.127"
+$OPS sudo -n pos-ops-read release-status       # canlı sürüm + migration
+$OPS sudo -n pos-ops-read pm2-status
+$OPS sudo -n pos-ops-read api-log out 200      # ya da: api-log err 200
+$OPS sudo -n pos-ops-read web-log 200
+$OPS sudo -n pos-ops-read backup-status
+```
+
+Veritabanı — her sorguda **bir** işletme seçilir, seçilmezse 0 satır döner:
+
+```bash
+$OPS 'psql -U ops_readonly -d pos_prod -At' <<'SQL'
+BEGIN;
+SELECT set_config('app.current_tenant_id', (SELECT id::text FROM tenants WHERE slug = 'dilan-pide'), true);
+SELECT status, count(*) FROM orders WHERE created_at > now() - interval '1 day' GROUP BY 1;
+COMMIT;
+SQL
+```
+
+Görünmeyenler (`permission denied` = beklenen): müşteri adı/telefonu/adresi, notlar, personel adı/e-postası, şifre ve anahtar özetleri, fiş içeriği. Tam liste: `packages/db/src/ops-readonly.ts`. `SELECT *` bu yüzden çoğu tabloda reddedilir; kolon adı yazılır. Her sorgu sunucuda PostgreSQL günlüğüne düşer.
+
+### 18.2 Kurulum (bir kez; yeni sunucuda da aynı)
+
+Ön koşul: mig **082** canlıda (`pos-release status`), `out.log`'da `M6 OK: ops_readonly`. API, PM2 ve Nginx yeniden başlatılmaz. Root ile **iki** oturum açılır; biri hiç kapatılmaz.
+
+```bash
+# 0) Geliştirme makinesinde: ssh-keygen -t ed25519 -f ~/.ssh/restoran_pos_ops -C ops@restoranpos
+# 1) Kullanıcı + anahtar (parolası yok; restrict: yönlendirme ve terminal kapalı)
+useradd --create-home --shell /bin/bash ops && passwd -l ops
+usermod -aG systemd-journal ops
+install -d -m 700 -o ops -g ops /home/ops/.ssh
+printf 'restrict %s\n' '<restoran_pos_ops.pub içeriği>' > /home/ops/.ssh/authorized_keys
+chown ops:ops /home/ops/.ssh/authorized_keys && chmod 600 /home/ops/.ssh/authorized_keys
+chmod 600 /etc/restoran-pos/backup.env          # systemd root olarak okur; herkese açıktı
+
+# 2) Tek sudo kapısı — ara dosyalar yalnız root'un görebildiği klasörde (/tmp'ye ops önceden dosya koyabilir)
+D=$(mktemp -d /root/ops-kurulum.XXXXXX)
+git --git-dir=/opt/git/restoran-pos.git show main:apps/api/scripts/ops/pos-ops-read.sh > $D/pos-ops-read &&
+  bash -n $D/pos-ops-read &&
+  install -o root -g root -m 0755 $D/pos-ops-read /usr/local/sbin/pos-ops-read
+echo 'ops ALL=(root) NOPASSWD: /usr/local/sbin/pos-ops-read' > $D/pos-ops &&
+  visudo -cf $D/pos-ops &&
+  install -o root -g root -m 0440 $D/pos-ops /etc/sudoers.d/pos-ops && visudo -c
+rm -r $D
+
+# 3) Veritabanı: işletim sistemi kullanıcısı ops → rol ops_readonly (parola doğmaz)
+HBA=$(sudo -u postgres psql -At -c 'show hba_file'); IDENT=$(sudo -u postgres psql -At -c 'show ident_file')
+TS=$(date -u +%Y%m%dT%H%M%SZ); cp -p "$HBA" "$HBA.bak-$TS"; cp -p "$IDENT" "$IDENT.bak-$TS"
+echo 'ops  ops  ops_readonly' >> "$IDENT"
+sed -i '0,/^local[[:space:]]\+all[[:space:]]\+all/s//local   pos_prod        ops_readonly                            peer map=ops\n&/' "$HBA"
+grep -n '^local' "$HBA"                          # ops_readonly satırı 'local all all'dan ÖNCE olmalı
+sudo -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 <<'SQL'
+ALTER ROLE ops_readonly LOGIN;
+ALTER ROLE ops_readonly SET default_transaction_read_only = on;
+ALTER ROLE ops_readonly SET statement_timeout = '30s';
+ALTER ROLE ops_readonly SET idle_in_transaction_session_timeout = '60s';
+ALTER ROLE ops_readonly SET lock_timeout = '2s';
+ALTER ROLE ops_readonly SET log_statement = 'all';
+SELECT count(*) AS hba_hatasi FROM pg_hba_file_rules WHERE error IS NOT NULL;
+SQL
+systemctl reload postgresql                      # hba_hatasi 0 ise; restart DEĞİL
+```
+
+### 18.3 Doğrulama (geliştirme makinesinden, `ops` ile)
+
+| Komut | Beklenen |
+|---|---|
+| `$OPS 'cat /etc/restoran-pos/api.env /etc/restoran-pos/backup.env /root/pos-secrets.env'` | üç kez `Permission denied` |
+| `$OPS 'sudo -n -l'` | yalnız `/usr/local/sbin/pos-ops-read` |
+| `$OPS 'sudo -n cat /etc/shadow'` | reddedilir |
+| `$OPS 'psql -U postgres -d pos_prod -c "select 1"'` ve `-U migrator` | `Peer authentication failed` |
+| `$OPS 'psql -U ops_readonly -d pos_prod -Atc "select current_user"'` | `ops_readonly` |
+| aynı biçimde `select full_name from customers` · `select password_hash from users` · `delete from orders` | `permission denied` |
+| işletme seçmeden `select count(id) from orders` / seçerek | `0` / sıfırdan büyük |
+
+**Geri alma:** `ALTER ROLE ops_readonly NOLOGIN` · `.bak-…` dosyalarını geri koy + `systemctl reload postgresql` · `rm /etc/sudoers.d/pos-ops` · `userdel -r ops`. Her adım tek başına geri alınabilir, canlı servise dokunmaz.
+
+### 18.4 Kırık cam (root)
+
+Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği ve elle veri düzeltmesi için, ürün sahibinin **o seferki** onayıyla. Eski root anahtarı bugün hâlâ geçerlidir; parolalı yeni root anahtarına geçiş ve eskisinin kapatılması (ADR-060 K5 adım 5) ayrı bir gecede, ürün sahibi yeni anahtarı denedikten sonra yapılır.
+
+| Tarih | Amaç | Onaylayan | Yordam |
+|---|---|---|---|

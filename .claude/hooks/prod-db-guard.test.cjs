@@ -8,6 +8,8 @@ const path = require('node:path');
 
 const HOOK = path.join(__dirname, 'prod-db-guard.cjs');
 const PROD = 'ssh -i ~/.ssh/restoran_pos_ed25519 root@167.233.78.127';
+// ADR-060: the restricted user; reads through it need no question from this hook.
+const OPS = 'ssh -i ~/.ssh/restoran_pos_ops ops@167.233.78.127';
 
 function run(stdin) {
   const result = spawnSync(process.execPath, [HOOK], { input: stdin, encoding: 'utf8' });
@@ -83,26 +85,51 @@ const MUST_ASK = {
   'comment delimiters inside string literals': `${PROD} "psql pos_prod -c \\"SELECT '/*'; DELETE FROM orders; SELECT '*/';\\""`,
 };
 
+const BREAK_GLASS = {
+  'root login that only reads': `${PROD} pm2 ls`,
+  'root with -l': 'ssh -l root 167.233.78.127 uptime',
+  'plain push to prod': 'git push prod main',
+  'push to prod followed by a semicolon': 'git push prod; echo ok',
+  'push to prod from another folder': 'git -C /d/restoran-pos-v5 push prod main',
+  'root by host name': 'ssh root@restoranpos.org uptime',
+  'superuser psql': `${OPS} "sudo -u postgres psql -d pos_prod -Atc 'SELECT 1'"`,
+  'superuser psql with -n': `${OPS} "sudo -n -u postgres psql -d pos_prod -Atc 'SELECT 1'"`,
+  'psql -U postgres': `${OPS} "psql -U postgres -d pos_prod -Atc 'SELECT 1'"`,
+  'secrets file': `${OPS} cat /etc/restoran-pos/api.env`,
+  'code push to prod': 'GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519" git push prod main',
+};
+
 const MUST_PASS = {
-  'prod read-only SELECT': `${PROD} "sudo -u postgres psql -d pos_prod -Atc \\"SELECT count(*) FROM orders\\""`,
-  'prod UPDATE with real WHERE (still allowed by guard)': `${PROD} "psql pos_prod -c \\"UPDATE orders SET note='x' WHERE id='abc'\\""`,
-  'prod pm2 ls': `${PROD} pm2 ls`,
-  'prod pm2 logs': `${PROD} "pm2 logs pos-api --lines 50 --nostream"`,
+  'prod read-only SELECT': `${OPS} "psql -U ops_readonly -d pos_prod -Atc \\"SELECT count(*) FROM orders\\""`,
+  'prod UPDATE with real WHERE (still allowed by guard)': `${OPS} "psql pos_prod -c \\"UPDATE orders SET note='x' WHERE id='abc'\\""`,
+  'prod pm2 ls': `${OPS} pm2 ls`,
+  'prod pm2 logs': `${OPS} "pm2 logs pos-api --lines 50 --nostream"`,
   'prod health curl': 'curl -s https://restoranpos.org/api/health',
   'local dev DELETE': 'psql -d pos_dev -c "DELETE FROM orders"',
   'local rm -rf node_modules': 'rm -rf node_modules',
   'local migrate down on dev': 'pnpm --filter @restoran-pos/db migrate:down',
-  'prod SELECT with < comparison': `${PROD} "psql pos_prod -c \\"SELECT count(*) FROM orders WHERE total_kurus < 1000\\""`,
-  'prod psql output piped to head': `${PROD} "psql pos_prod -Atc \\"SELECT 1\\" | head -5"`,
-  'prod last reboot (read-only)':`${PROD} last reboot`,
-  'prod grep log for shutdown': `${PROD} "pm2 logs pos-api --nostream | grep shutdown"`,
-  'prod UPDATE alias with WHERE': `${PROD} "psql pos_prod -c \\"UPDATE orders o SET note='x' WHERE o.id='abc'\\""`,
-  'prod SELECT mentioning deleted_at':`${PROD} "psql pos_prod -c \\"SELECT count(*) FROM products WHERE deleted_at IS NULL\\""`,
+  'prod SELECT with < comparison': `${OPS} "psql pos_prod -c \\"SELECT count(*) FROM orders WHERE total_kurus < 1000\\""`,
+  'prod psql output piped to head': `${OPS} "psql pos_prod -Atc \\"SELECT 1\\" | head -5"`,
+  'prod last reboot (read-only)':`${OPS} last reboot`,
+  'prod grep log for shutdown': `${OPS} "pm2 logs pos-api --nostream | grep shutdown"`,
+  'prod UPDATE alias with WHERE': `${OPS} "psql pos_prod -c \\"UPDATE orders o SET note='x' WHERE o.id='abc'\\""`,
+  'prod SELECT mentioning deleted_at':`${OPS} "psql pos_prod -c \\"SELECT count(*) FROM products WHERE deleted_at IS NULL\\""`,
+  'ops wrapper: release status': `${OPS} sudo -n pos-ops-read release-status`,
+  'ops wrapper: api log': `${OPS} sudo -n pos-ops-read api-log out 100`,
+  'git push of a branch named after prod': 'git push origin fix/prod-guard',
+  'git push to GitHub': 'git push origin fix/restoranpos.org-link',
 };
 
 for (const [name, command] of Object.entries(MUST_ASK)) {
   test(`asks: ${name}`, () => {
     assert.equal(decisionFor(command), 'ask');
+  });
+}
+
+for (const [name, command] of Object.entries(BREAK_GLASS)) {
+  test(`asks as break-glass: ${name}`, () => {
+    const { stdout } = run(JSON.stringify({ tool_name: 'Bash', tool_input: { command } }));
+    assert.match(JSON.parse(stdout).hookSpecificOutput.permissionDecisionReason, /^Kırık cam/);
   });
 }
 
