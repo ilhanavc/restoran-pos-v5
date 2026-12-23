@@ -166,7 +166,7 @@ systemctl start pg-backup.service && systemctl show pg-backup.service -p Result 
 
 **KVKK:** IONOS yeni bir **veri işleyen (alt işleyen)**; müşteri sözleşmesi / aydınlatma metni hazırlanırken (ADR-046 K6) listeye girer. IONOS'un veri işleme sözleşmesi (AVV/DPA) hesapta kabul edilir.
 
-**KVKK — silme talebi ve yedekler (yazılı tutum, 2026-11-26):** (a) silme/anonimleştirme **canlı veritabanında hemen** yapılır; (b) yedeklerdeki kopyalar erişime kapalı ve `age` ile şifreli durur, **en geç saklama süresi sonunda kendiliğinden yok olur** — belirleyici süre IONOS'un 30 günü değil **Storage Box'ın 180 günü** (§6) → imha en geç 180 günde tamamlanır; (c) yedekten **geri yükleme** yapılırsa, yedek tarihinden sonra yapılmış silmeler **yeniden uygulanmalıdır**. *Doğrulanmamış / açık iş:* (c) için kişisel veri içermeyen bir silme kaydı (örn. müşteri id + tarih) bugün tutuluyor mu — audit kaydında karşılığı aranacak; yoksa §7 geri yükleme reçetesine adım + ayrı iş. Bu tutum ADR-046 K6 aydınlatma/imha politikasına taşınır.
+**KVKK — silme talebi ve yedekler (yazılı tutum, 2026-11-26):** (a) silme/anonimleştirme **canlı veritabanında hemen** yapılır; (b) yedeklerdeki kopyalar erişime kapalı ve `age` ile şifreli durur, **en geç saklama süresi sonunda kendiliğinden yok olur** — belirleyici süre IONOS'un 30 günü değil **Storage Box'ın 180 günü** (§6) → imha en geç 180 günde tamamlanır; (c) yedekten **geri yükleme** yapılırsa, yedek tarihinden sonra yapılmış silmeler **yeniden uygulanmalıdır**. (c)'nin adımı: **§7.2** (silinen müşterinin satırı kimliksiz kaldığı için liste veritabanının kendisindedir; ayrı kayıt gerekmez). Bu tutum ADR-046 K6 aydınlatma/imha politikasına taşınır.
 
 ## 5. Şifreleme (`age`) — at-rest + KRİTİK anahtar uyarısı
 
@@ -230,6 +230,9 @@ rclone copy storagebox:restoran-pos-backups/pos_prod-YYYYMMDD-HHMMSS.dump.age /t
 # 2) age ile çöz (private key kasadan)
 age -d -i /path/to/age-key.txt /tmp/pos_prod-YYYYMMDD-HHMMSS.dump.age > /tmp/pos_prod.dump
 
+# 2b) 🔴 GERÇEK GERİ DÖNÜŞTE, eski veritabanı hâlâ açılıyorsa: önce §7.2-A (silinenlerin listesi).
+#     3. adım üstüne yazınca liste bir daha alınamaz.
+
 # 3) Restore (DİKKAT: --clean mevcut veriyi siler; önce throwaway DB'de dene)
 #    ⚠️ YENİ/BOŞ SUNUCUDA: bu adımdan ÖNCE aşağıdaki "Roller" notu (roller + doğrulama),
 #    ve pg_restore'u --no-owner OLMADAN koş. Aşağıdaki --no-owner yalnız AYNI sunucuda
@@ -251,9 +254,12 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 
 # 5) 🔴 YALNIZ GERÇEK GERİ DÖNÜŞTE (yedek pos_prod olarak canlıya alınırken) — deneme geri yüklemesinde
 #    ASLA: komut CANLI fiş kuyruğunu kapatır. API açılmadan önce yedekle gelen yarım fişler kapatılır
-#    (denetim N-71); yoksa ajanlar bağlanınca belki çoktan basılmış fişler yeniden çıkar. Kapananlar
-#    kasada "yazdırılamadı" uyarısı olarak görünür; gerçekten basılmamış olan oradan elle basılır.
-#    sudo -u postgres psql -d pos_prod -c "UPDATE print_jobs SET status='failed' WHERE status IN ('queued','printing','retry') RETURNING tenant_id, created_at;"
+#    (denetim N-71); yoksa ajanlar bağlanınca belki çoktan basılmış fişler yeniden çıkar. Kapanan
+#    mutfak fişleri 24 saat kasada "basılamadı" şeridinde görünür; gerçekten basılmamış olan oradan
+#    "Tekrar bas" ile basılır. Kasa fişi gerekiyorsa adisyondan yeniden yazdırılır.
+#    sudo -u postgres psql -d pos_prod -c "UPDATE print_jobs SET status='cancelled' WHERE status IN ('queued','printing','retry') RETURNING tenant_id, created_at;"
+
+# 5b) 🔴 GERÇEK GERİ DÖNÜŞTE: §7.2-B (silinen müşteri/personel yeniden silinir, oturumlar kapanır)
 
 # 6) API'yi restore edilen DB'ye yönelt + restart (prod restore senaryosunda)
 ```
@@ -280,6 +286,49 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 > ```
 >
 > *Doğrulanmamış:* boş sunucuda uçtan uca sıra (ADR-051 PR-1 tatbikatı ölçer). `createdb` + `pg_restore` (`-C` olmadan) veritabanı düzeyi ayarları (`GRANT CONNECT ON DATABASE`, `ALTER DATABASE/ROLE … SET`) taşımaz — **prod'da 2026-11-26 okundu: `pos_prod` ACL varsayılan, `pg_db_role_setting` boş** → kaybolan ayar yok; biri eklenirse bu not güncellenir. Mevcut sunucuya geri yüklemede roller zaten vardır, bu adım atlanır.
+
+### 7.2 Yedekten sonra yapılmış silmeleri yeniden uygula (KVKK, denetim N-72)
+
+Yedek alındıktan **sonra** silinen müşteri ve personel hesapları geri yüklemeyle geri gelir. Personel hesabı ayrıca **erişim** demektir. Bu yüzden API açılmadan önce:
+
+**A) Listeyi çıkar** — en yeni kaynaktan: eski veritabanı hâlâ açılıyorsa ondan (geri yüklemeden **ÖNCE**), açılmıyorsa en yeni yedeği `pos_prod_restore`'a yükleyip ondan. Dosyalarda yalnız kimlik numarası vardır.
+
+```bash
+install -d -o postgres -g postgres -m 700 /var/lib/postgresql/silmeler   # /root'u postgres okuyamaz
+K=pos_prod          # ya da pos_prod_restore
+sudo -u postgres psql -d "$K" -At -F, -c "SELECT tenant_id, id FROM customers WHERE deleted_at IS NOT NULL" > /var/lib/postgresql/silmeler/musteri.csv
+sudo -u postgres psql -d "$K" -At -F, -c "SELECT tenant_id, entity_id FROM audit_logs WHERE event_type = 'user.deleted' AND entity_id IS NOT NULL" > /var/lib/postgresql/silmeler/personel.csv
+wc -l /var/lib/postgresql/silmeler/*.csv
+```
+
+**B) Geri yüklenen veritabanına uygula** (tek işlem; zaten silinmiş olanlara dokunmaz):
+
+```bash
+cat > /var/lib/postgresql/silmeler/uygula.sql <<'SQL'
+BEGIN;
+CREATE TEMP TABLE gone_customers (tenant_id uuid, id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE gone_users (tenant_id uuid, id uuid) ON COMMIT DROP;
+\copy gone_customers FROM '/var/lib/postgresql/silmeler/musteri.csv' CSV
+\copy gone_users FROM '/var/lib/postgresql/silmeler/personel.csv' CSV
+DELETE FROM customer_phones p USING gone_customers g WHERE p.tenant_id = g.tenant_id AND p.customer_id = g.id;
+DELETE FROM customer_addresses a USING gone_customers g WHERE a.tenant_id = g.tenant_id AND a.customer_id = g.id;
+UPDATE customers c
+   SET full_name = 'Anonim', note = NULL, is_blacklisted = false, blacklist_reason = NULL, deleted_at = now()
+  FROM gone_customers g
+ WHERE c.tenant_id = g.tenant_id AND c.id = g.id AND c.deleted_at IS NULL;
+DELETE FROM users u USING gone_users g WHERE u.tenant_id = g.tenant_id AND u.id = g.id;
+-- Yedekten sonra kapatılmış oturumlar geri gelmesin: herkes bir kez yeniden giriş yapar.
+DELETE FROM refresh_tokens;
+COMMIT;
+SQL
+chown postgres: /var/lib/postgresql/silmeler/*
+sudo -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -f /var/lib/postgresql/silmeler/uygula.sql
+rm -r /var/lib/postgresql/silmeler
+```
+
+**Şifreler:** yedekten sonra sıfırlanan şifre eski hâline döner. İşletmeye sorulur; şüpheli hesabın şifresi API açılınca hemen yeniden sıfırlanır.
+
+**Kapsamadığı:** en yeni kaynaktan sonraki silmeler (en çok ~1 saat; işletme sahiplerine sorulur) ve müşterisi durup tek tek silinen telefon/adresler. Rutin anonimleştirme alanları değişirse (`customers.ts` `bulkDelete`) buradaki `UPDATE` de değişir.
 
 ### 7.1 Parça geri yükleme — yalnız bir sütunun verisi (ADR-049 K2/S3)
 

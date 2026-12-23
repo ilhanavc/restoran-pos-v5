@@ -1213,7 +1213,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
   // POST /customers/:id/phones
   router.post(
     '/:id/phones',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK rectification (N-77)
     // ADR-039 K2 — kasiyer paritesi: garson müşteri alanında kasiyerin
     // yapabildiği her şeyi yapar. `['admin']`-only uçlar (import/export/bulk/
     // blacklist) DOKUNULMADAN kalır (K2.3).
@@ -1327,7 +1327,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
   // POST /customers/:id/addresses
   router.post(
     '/:id/addresses',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK rectification (N-77)
     // ADR-039 K2 — kasiyer paritesi: garson müşteri alanında kasiyerin
     // yapabildiği her şeyi yapar. `['admin']`-only uçlar (import/export/bulk/
     // blacklist) DOKUNULMADAN kalır (K2.3).
@@ -1388,7 +1388,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
   // PATCH /customers/:id/addresses/:addressId
   router.patch(
     '/:id/addresses/:addressId',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK rectification (N-77)
     // ADR-039 K2 — kasiyer paritesi: garson müşteri alanında kasiyerin
     // yapabildiği her şeyi yapar. `['admin']`-only uçlar (import/export/bulk/
     // blacklist) DOKUNULMADAN kalır (K2.3).

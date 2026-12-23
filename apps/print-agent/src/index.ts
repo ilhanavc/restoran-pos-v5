@@ -217,6 +217,7 @@ async function reportResultOnce(
   cfg: AgentConfig,
   session: AgentSession,
   jobId: string,
+  claimedAt: string,
   status: 'success' | 'failed',
   errorText?: string,
 ): Promise<AckAttemptOutcome> {
@@ -230,6 +231,7 @@ async function reportResultOnce(
       },
       body: JSON.stringify({
         status,
+        claimedAt,
         ...(errorText !== undefined ? { errorText } : {}),
       }),
       signal: AbortSignal.timeout(ACK_FETCH_TIMEOUT_MS),
@@ -266,11 +268,12 @@ async function reportResult(
   cfg: AgentConfig,
   session: AgentSession,
   jobId: string,
+  claimedAt: string,
   status: 'success' | 'failed',
   errorText?: string,
 ): Promise<AckResult> {
   const result = await ackWithRetry(() =>
-    reportResultOnce(cfg, session, jobId, status, errorText),
+    reportResultOnce(cfg, session, jobId, claimedAt, status, errorText),
   );
   if (result === 'gave-up') {
     console.error(
@@ -399,7 +402,7 @@ async function pollOnce(
   const jobOutcome = await processJob(job, {
     dispatch: (bytes) => dispatchToPrinter(bytes, printerConfig),
     report: (status, errorText) =>
-      reportResult(cfg, session, job.id, status, errorText),
+      reportResult(cfg, session, job.id, job.updatedAt, status, errorText),
   });
   return { session, outcome: jobOutcome };
 }

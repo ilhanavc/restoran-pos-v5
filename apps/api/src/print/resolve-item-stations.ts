@@ -23,7 +23,7 @@
  * yönlendirme hatası). Alt küme ile bu yapısal olarak imkânsızdır.
  */
 
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
 import {
   DEFAULT_KITCHEN_STATION,
@@ -93,4 +93,35 @@ export async function resolveItemStations(
   }
 
   return groups;
+}
+/**
+ * Audit N-43 — the station each item's kitchen slip was actually sent to, read
+ * from the slip jobs themselves (latest wins). Items without a record (sent
+ * before the ids were stored, or never sent) are missing from the map.
+ */
+export async function findSentStations(
+  db: Kysely<DB>,
+  tenantId: string,
+  items: readonly { id: string; created_at: Date }[],
+): Promise<Map<string, KitchenStationKind>> {
+  const stations = new Map<string, KitchenStationKind>();
+  if (items.length === 0) return stations;
+  const ids = items.map((it) => it.id);
+  const oldest = new Date(Math.min(...items.map((it) => it.created_at.getTime())));
+  const { rows } = await sql<{ item_id: string; kind: string }>`
+    SELECT sent.item_id, j.payload->>'kind' AS kind
+      FROM print_jobs j
+     CROSS JOIN LATERAL jsonb_array_elements_text(
+             CASE jsonb_typeof(j.payload->'meta'->'itemIds')
+               WHEN 'array' THEN j.payload->'meta'->'itemIds' ELSE '[]'::jsonb END
+           ) AS sent(item_id)
+     WHERE j.tenant_id = ${tenantId}
+       AND j.created_at >= ${oldest}
+       AND sent.item_id = ANY(${ids}::text[])
+     ORDER BY j.created_at
+  `.execute(db);
+  for (const row of rows) {
+    if (isKitchenStation(row.kind)) stations.set(row.item_id, row.kind);
+  }
+  return stations;
 }

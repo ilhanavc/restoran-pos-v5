@@ -441,7 +441,7 @@ artar → aynı fiş ikinci kez basılır). Yazıcı ekranı `0 bekliyor / 0 ba�
 - **Acil rollback (mig 067):** `REVOKE UPDATE (ip_address, user_agent, device_label) ON
   public.refresh_tokens FROM cron_purger;` → retention tekrar kırılır (sessiz DEĞİL: watchdog
   alarm çalar). ⚠️ Geriye dönük veri KURTARMAZ.
-- **Acil rollback (mig 066):** `ALTER TABLE public.refresh_tokens DROP CONSTRAINT
+- **Acil rollback (mig 066):** ⚠️ mig 081'den (2026-12-23) sonra geçersiz (yeni ad `refresh_tokens_parent_id_tenant_id_fkey`). `ALTER TABLE public.refresh_tokens DROP CONSTRAINT
   refresh_tokens_parent_id_fkey; ALTER TABLE public.refresh_tokens ADD CONSTRAINT
   refresh_tokens_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES refresh_tokens(id);`
   → bugün gözlenebilir etkisi YOK (yukarıdaki ampirik ölçüm).

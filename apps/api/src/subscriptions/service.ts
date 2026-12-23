@@ -17,7 +17,7 @@
  *   - amounts are integer kuruş, references ≤ 64 chars and never IBAN-shaped,
  *     operator is a handle, complimentary reason is an enum code (K6.2, K7).
  */
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { DB } from '@restoran-pos/db';
 import {
   endOfLocalDate,
@@ -420,6 +420,22 @@ export async function recordPayment(
       `Yeni dönem sonu mevcut dönem sonundan (${row.paidUntil.toISOString()}) sonra olmalı — dönem kısaltılamaz.`,
     );
   }
+  // Audit N-76 — one bank receipt pays for one period of one business. The ops
+  // role sees every tenant's audit rows.
+  // The advisory lock makes the check atomic across tenants too (two commands at once).
+  const reference = input.reference.trim();
+  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payment-reference:${reference.toUpperCase()}`}, 0))`.execute(trx);
+  const used = await trx
+    .selectFrom('audit_logs')
+    .select(['tenant_id', 'created_at'])
+    .where('event_type', '=', 'subscription.payment_recorded')
+    .where(sql<string>`upper(payload->>'reference')`, '=', reference.toUpperCase())
+    .executeTakeFirst();
+  if (used !== undefined) {
+    throw new SubscriptionRefusedError(
+      `Bu dekont/işlem numarası ${used.created_at.toISOString().slice(0, 10)} tarihinde kaydedilmiş (işletme ${String(used.tenant_id)}) — aynı ödeme iki kez yazılmaz.`,
+    );
+  }
   await trx
     .updateTable('tenant_subscriptions')
     .set({ status: 'active', paid_until: after, locked_at: null, lock_reason: null })
@@ -433,7 +449,7 @@ export async function recordPayment(
     rawPayload: {
       amount_cents: input.amountCents,
       method: input.method,
-      reference: input.reference.trim(),
+      reference,
       paid_until_before: iso(row.paidUntil),
       paid_until_after: after.toISOString(),
       via: ctx.via,

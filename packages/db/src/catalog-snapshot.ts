@@ -1,5 +1,6 @@
 import { sql, type QueryExecutorProvider } from 'kysely';
 import type {
+  CatalogPolicyRow,
   CatalogSchemaRow,
   CatalogSecurityDefinerFunctionRow,
   CatalogSequenceRow,
@@ -62,6 +63,7 @@ interface TablePrivilegeRow {
   name: string;
   row_security: boolean;
   force_row_security: boolean;
+  policies: CatalogPolicyRow[];
   role: string;
   privileges: TablePrivilege[];
   column_privileges: ColumnPrivilege[];
@@ -72,6 +74,12 @@ async function readTables(db: QueryExecutorProvider, roles: string[]): Promise<C
     SELECT n.nspname || '.' || c.relname AS name,
            c.relrowsecurity AS row_security,
            c.relforcerowsecurity AS force_row_security,
+           COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                       'name', pol.polname,
+                       'command', pol.polcmd::text,
+                       'using', pg_get_expr(pol.polqual, pol.polrelid),
+                       'check', pg_get_expr(pol.polwithcheck, pol.polrelid)) ORDER BY pol.polname)
+                       FROM pg_policy pol WHERE pol.polrelid = c.oid), '[]'::jsonb) AS policies,
            r.role,
            ARRAY(SELECT p FROM unnest(${[...TABLE_PRIVILEGES]}::text[]) AS p
                  WHERE has_table_privilege(r.role, c.oid, p)) AS privileges,
@@ -89,6 +97,7 @@ async function readTables(db: QueryExecutorProvider, roles: string[]): Promise<C
       name: string;
       rowSecurity: boolean;
       forceRowSecurity: boolean;
+      policies: CatalogPolicyRow[];
       privileges: Record<string, TablePrivilege[]>;
       columnPrivileges: Record<string, ColumnPrivilege[]>;
     }
@@ -98,6 +107,7 @@ async function readTables(db: QueryExecutorProvider, roles: string[]): Promise<C
       name: row.name,
       rowSecurity: row.row_security,
       forceRowSecurity: row.force_row_security,
+      policies: row.policies,
       privileges: {},
       columnPrivileges: {},
     };

@@ -283,6 +283,9 @@ export async function enqueueKitchenJob(
             orderNo: ctx.orderNo,
             // K4c — meta artık GRUP bazlı: itemCount o grubun kalem sayısıdır.
             itemCount: groupItems.length,
+            // Denetim N-43 — hangi kalem hangi istasyona gitti: iptal fişi menü
+            // ayarı sonradan değişse de aynı istasyondan çıkar.
+            itemIds: [...group.itemIds],
             groupIndex: groupIndex + 1,
             groupCount,
             renderedAt,

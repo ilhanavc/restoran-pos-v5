@@ -126,6 +126,8 @@ const LOCKED_WRITE_ALLOWLIST = new Set<string>([
   'orders.ts POST /:id/cancel',
   'orders.ts POST /:id/print-bill',
   'orders.ts PATCH /:id/takeaway-stage',
+  // only the exact body { status: 'paid' } passes (`closesPaidBill`, audit N-77)
+  'orders.ts PATCH /:id',
   // account security
   'users.ts PATCH /:id/password',
   'users.ts DELETE /:id',
@@ -136,6 +138,10 @@ const LOCKED_WRITE_ALLOWLIST = new Set<string>([
   'customers/index.ts PATCH /:id',
   'customers/index.ts DELETE /:id/phones/:phoneId',
   'customers/index.ts DELETE /:id/addresses/:addressId',
+  // correcting a phone = add the right one, delete the wrong one (audit N-77)
+  'customers/index.ts POST /:id/phones',
+  'customers/index.ts POST /:id/addresses',
+  'customers/index.ts PATCH /:id/addresses/:addressId',
 ]);
 
 /**
@@ -157,7 +163,7 @@ function hasTrialQuota(r: RouteReg): boolean {
 }
 
 function hasAllowWhenLocked(r: RouteReg): boolean {
-  return /\bauthenticate\s*\([^)]*\ballowWhenLocked\s*:\s*true\b/.test(r.call);
+  return /\bauthenticate\s*\([^)]*\ballowWhenLocked\s*:\s*(?:true|closesPaidBill)\b/.test(r.call);
 }
 
 function id(r: RouteReg): string {

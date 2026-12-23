@@ -438,6 +438,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
       ]);
     });
 
+    it('N-23: a policy that lets every tenant through, or a missing one → rls-policy', async () => {
+      const open = await violationsAfter(['ALTER POLICY orders_tenant_isolation ON orders USING (true)']);
+      expect(open).toEqual([expect.objectContaining({ rule: 'rls-policy', object: 'public.orders' })]);
+      const gone = await violationsAfter(['DROP POLICY orders_tenant_isolation ON orders']);
+      expect(gone).toEqual([expect.objectContaining({ rule: 'rls-policy', object: 'public.orders' })]);
+    });
+
     it('(e) GRANT TRUNCATE on an RLS table → dangerous privilege', async () => {
       const v = await violationsAfter(['GRANT TRUNCATE ON public.orders TO app_tenant']);
       expect(v).toEqual([

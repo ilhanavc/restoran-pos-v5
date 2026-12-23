@@ -3238,3 +3238,7 @@ GRANT ...;
 **ADR-003 Amendment (2026-12-23, denetim N-19 / N-50) — Müşteri silme**
 
 §8.3 Karar 3'te açık bırakılan `is_blacklisted` / `blacklist_reason` silmede temizlenir: gerekçe serbest metindir, bayrak kimliksiz satırda işlevsizdir. Silme önce müşteri satırlarını (id sırasıyla) kilitler; telefon/adres ekleme aynı satırı kilitler → eşzamanlı eklenen numara silinmiş müşteriye bağlı kalmaz. Siparişteki adres kopyaları için karar değişmedi.
+
+**ADR-003 Amendment (2026-12-23, denetim N-24, mig 081) — Kişi ilişkileri işletmeyi de denetler**
+
+`payments`, `order_item_batches`, `agent_registration_keys`, `caller_bridge_keys`, `tenant_settings` içindeki kullanıcı ilişkileri ve `refresh_tokens.parent_id` artık `(x, tenant_id)` bileşik yabancı anahtarıdır; başka işletmenin kaydına bağlanmak veritabanında reddedilir. `audit_logs.actor_user_id` bilinçli olarak tek kolonlu kalır (platform işlemi başka işletmenin kaydına düşebilir).

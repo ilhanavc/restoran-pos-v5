@@ -585,8 +585,9 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
         //    yarış-tespit yeniden okuması aynı tx'e girer ve HTTP yanıtı
         //    açık transaction içinden verilirdi.
         const existing = await withTenant(deps.db, tenantId, (trx) =>
-          sql<PrintJobRow>`
-          SELECT id, tenant_id, status, attempts, payload, created_at, updated_at, last_error
+          sql<PrintJobRow & { claim_mark: string }>`
+          SELECT id, tenant_id, status, attempts, payload, created_at, updated_at, last_error,
+                 updated_at::text AS claim_mark
           FROM print_jobs
           WHERE id = ${jobId} AND tenant_id = ${tenantId}
         `.execute(trx),
@@ -613,6 +614,17 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
         // 3) Halen printing değilse ve idempotent koşula uymadıysa → 400.
         if (existingRow.status !== 'printing') {
           return next(domainError('PRINT_JOB_NOT_IN_PRINTING_STATE', 400));
+        }
+
+        // Denetim N-17 — iş bu arada başka bir çekime geçmiş: geç gelen yanıt
+        // süren baskının sonucunu yazmaz. 200 döner, ajan yeniden denemez.
+        const isLateAnswer = (row: PrintJobRow): boolean =>
+          input.claimedAt !== undefined &&
+          row.status === 'printing' &&
+          row.updated_at.toISOString() !== input.claimedAt;
+        if (isLateAnswer(existingRow)) {
+          res.status(200).json({ job: rowToJobDto(existingRow) });
+          return;
         }
 
         // 4) Atomik transition. attempts hesabı:
@@ -646,6 +658,9 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
         // halde `errorText: ''` önceki gerçek hatayı boş string ile ezerdi.
         const lastErrorExpr = sql`COALESCE(${input.errorText === undefined || input.errorText === '' ? null : input.errorText}, last_error)`;
 
+        // Çekim, okuma ile yazma arasında değişirse satır tutmaz (N-17).
+        const claimMark = input.claimedAt === undefined ? null : existingRow.claim_mark;
+
         // ADR-041 Amd4 — RLS: tenant context (yukarıdaki notun aynısı).
         const updated = await withTenant(deps.db, tenantId, (trx) =>
           sql<PrintJobRow>`
@@ -657,6 +672,7 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
           WHERE id = ${jobId}
             AND tenant_id = ${tenantId}
             AND status = 'printing'
+            AND (${claimMark}::text IS NULL OR updated_at::text = ${claimMark}::text)
           RETURNING id, tenant_id, status, attempts, payload, created_at, updated_at, last_error
         `.execute(trx),
         );
@@ -694,6 +710,7 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
           return next(domainError('PRINT_JOB_NOT_FOUND', 404));
         }
         if (
+          isLateAnswer(rereadRow) ||
           (rereadRow.status === 'success' && input.status === 'success') ||
           (rereadRow.status === 'cancelled' && input.status === 'failed')
         ) {

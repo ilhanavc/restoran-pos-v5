@@ -46,11 +46,21 @@ export interface CatalogSchemaRow {
   readonly createRoles: readonly string[];
 }
 
+/** One row-level-security policy, expressions as PostgreSQL prints them. */
+export interface CatalogPolicyRow {
+  readonly name: string;
+  /** `pg_policy.polcmd`: `*` all, `r` select, `a` insert, `w` update, `d` delete. */
+  readonly command: string;
+  readonly using: string | null;
+  readonly check: string | null;
+}
+
 export interface CatalogTableRow {
   /** `schema.name` */
   readonly name: string;
   readonly rowSecurity: boolean;
   readonly forceRowSecurity: boolean;
+  readonly policies: readonly CatalogPolicyRow[];
   /** `has_table_privilege` results per checked role. */
   readonly privileges: PrivilegesByRole<TablePrivilege>;
   /** `has_any_column_privilege` results per checked role (true also via table level). */
@@ -177,6 +187,7 @@ export type CatalogViolationRule =
   | 'schema-not-allowlisted'
   | 'schema-create'
   | 'table-without-rls'
+  | 'rls-policy'
   | 'rls-free-table-privileges'
   | 'rls-free-table-column-privilege'
   | 'table-dangerous-privilege'
@@ -265,6 +276,44 @@ function checkSchemas(
   return out;
 }
 
+const TENANT_MATCH =
+  "(tenant_id = (NULLIF(current_setting('app.current_tenant_id'::text, true), ''::text))::uuid)";
+/** The only two conditions a policy may carry (audit N-23). */
+const POLICY_EXPRESSIONS: readonly string[] = [
+  TENANT_MATCH,
+  `(${TENANT_MATCH} AND (tenant_id IS NOT NULL))`,
+];
+
+// Audit N-23 — RLS switched on says nothing about WHAT it lets through: `USING (true)`
+// would expose every tenant while the flags stay green.
+function checkRlsPolicies(table: CatalogTableRow): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  if (!table.policies.some((p) => p.command === '*' || p.command === 'r')) {
+    out.push({
+      rule: 'rls-policy',
+      object: table.name,
+      message: `${table.name} için okuma politikası yok (tablo uygulamaya boş görünür)`,
+    });
+  }
+  for (const p of table.policies) {
+    // INSERT has only CHECK; for the others a missing CHECK falls back to USING.
+    const main = p.command === 'a' ? p.check : p.using;
+    const extra = p.command === 'a' ? p.using : p.check;
+    if (
+      main === null ||
+      !POLICY_EXPRESSIONS.includes(main) ||
+      (extra !== null && !POLICY_EXPRESSIONS.includes(extra))
+    ) {
+      out.push({
+        rule: 'rls-policy',
+        object: table.name,
+        message: `${table.name} politikası ${p.name} işletme eşitliği dışında bir koşul taşıyor`,
+      });
+    }
+  }
+  return out;
+}
+
 // K2.3 b, c, d — tables.
 function checkTables(
   snapshot: CatalogSnapshot,
@@ -284,6 +333,8 @@ function checkTables(
         object: table.name,
         message: `${table.name} force-RLS değil (ENABLE + FORCE) ve RLS'siz tablo beyaz listesinde değil`,
       });
+    } else {
+      out.push(...checkRlsPolicies(table));
     }
     out.push(...checkDangerousPrivileges(table, restricted));
   }

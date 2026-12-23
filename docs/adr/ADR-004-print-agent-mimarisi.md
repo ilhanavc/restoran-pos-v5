@@ -1796,3 +1796,7 @@ API + web birlikte, restoran **kapalıyken** (`pos-release deploy`); önce migra
 **ADR-004 Amendment (2026-12-23) — İptal fişi üretim fişini geçemez (denetim N-42)**
 
 `GET /print/v1/jobs/next` bir iptal fişini (`item-cancel`, `order-cancel`), aynı siparişin aynı istasyona giden daha eski ve sonuçlanmamış (`queued`/`retry`/`printing`) fişi bitene kadar vermez. Üretim fişi sonuçlanınca (basıldı ya da vazgeçildi) iptal fişi gider. Sınır: uyarı şeridindeki "Tekrar bas" eski fişi olduğu gibi basar.
+
+**ADR-004 Amendment (2026-12-23, denetim N-17) — Geç gelen yazıcı sonucu**
+
+Ajan sonucu bildirirken işi aldığı andaki `updatedAt`'i `claimedAt` olarak geri gönderir. İş o arada başka bir çekime geçtiyse sunucu yanıtı yok sayar (200 + güncel hâl), süren baskının sonucuna yazmaz. Alan isteğe bağlıdır: 0.0.5 ve öncesi ajanlar bugünkü gibi çalışır, koruma yeni ajan dükkâna kurulunca başlar.

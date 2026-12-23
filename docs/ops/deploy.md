@@ -407,6 +407,8 @@ pos-release status                                           # DB head = RELEASE
 - `auth-429-watch.service` + `.timer` (§10.1; günlük 06:00 UTC, `EnvironmentFile=/etc/restoran-pos/auth-429-watch.env` = `RESTAURANT_IPS=`).
 - `systemctl daemon-reload && systemctl enable --now pg-backup.timer auth-429-watch.timer && systemctl start pg-backup.service` → `Result=success` + yeni sunucudan Storage Box'a ilk `.dump.age` + `.globals.sql.age` çifti.
 
+**7b) Silmeler ve yarım fişler** — DNS yeni sunucuyu göstermeden **önce** `backup-strategy.md` §7.2 (yedekten sonra silinen müşteri ve personel, açık oturumlar) ve §7 5. adım (yarım kalan fişler). Bundan sonra herkes bir kez yeniden giriş yapar.
+
 **8) DNS + SSL** — Namecheap → A `@` ve A `www` → **yeni IP** (TTL bugün 1799 sn ≈ 30 dk; istemcilerin geçişi bu kadar sürebilir) → `dig +short restoranpos.org @1.1.1.1` yeni IP'yi gösterince:
 ```bash
 certbot --nginx -d restoranpos.org -d www.restoranpos.org --redirect   # LE e-posta/sözleşme onayı ürün sahibinden

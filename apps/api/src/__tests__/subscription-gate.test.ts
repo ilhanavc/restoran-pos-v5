@@ -471,7 +471,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
     expect(routes.filter((r) => r.url === null).map((r) => r.id)).toEqual([]);
 
     const gated = routes.filter((r) => !/\ballowWhenLocked\b/.test(r.call));
-    expect(gated.length).toBe(routes.length - 12);
+    expect(gated.length).toBe(routes.length - 16);
 
     const before = await tenantFingerprint(T_LOCKED);
     const wrong: string[] = [];
@@ -621,6 +621,21 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
     results['PATCH /customers/:id'] = (
       await request(app).patch(`/customers/${CUST_EDIT}`).set(...auth(T_LOCKED)).send({ fullName: 'Düzeltilmiş Ad' })
     ).status;
+    results['POST /customers/:id/phones'] = (
+      await request(app).post(`/customers/${CUST_EDIT}/phones`).set(...auth(T_LOCKED)).send({ rawPhone: '05550009977' })
+    ).status;
+    results['PATCH /customers/:id/addresses/:addressId'] = (
+      await request(app)
+        .patch(`/customers/${CUST_EDIT}/addresses/${CUST_EDIT_ADDRESS}`)
+        .set(...auth(T_LOCKED))
+        .send({ addressLine: 'Düzeltilmiş Sokak 5' })
+    ).status;
+    results['POST /customers/:id/addresses'] = (
+      await request(app)
+        .post(`/customers/${CUST_EDIT}/addresses`)
+        .set(...auth(T_LOCKED))
+        .send({ title: 'İş', addressLine: 'Yeni Sokak 7' })
+    ).status;
     results['DELETE /customers/:id/phones/:phoneId'] = (
       await request(app).delete(`/customers/${CUST_EDIT}/phones/${CUST_EDIT_PHONE_2}`).set(...auth(T_LOCKED))
     ).status;
@@ -633,6 +648,18 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
 
     const notOk = Object.entries(results).filter(([, status]) => status < 200 || status > 299);
     expect(notOk).toEqual([]);
+  });
+
+  it('N-77: PATCH /orders/:id only closes a bill while locked; it does not cancel or carry anything else', async () => {
+    const patch = (body: object) =>
+      request(must('app')).patch(`/orders/${must('orderPrint')}`).set(...auth(T_LOCKED)).send(body);
+    for (const body of [{ status: 'cancelled' }, { status: 'paid', note: 'x' }, {}]) {
+      const res = await patch(body);
+      expect([res.status, res.body.error.code]).toEqual([403, 'SUBSCRIPTION_LOCKED']);
+    }
+    // Reaches the handler: refused because the bill is not paid, not because of the lock.
+    const close = await patch({ status: 'paid' });
+    expect([close.status, close.body.error.code]).toEqual([400, 'PAYMENT_INSUFFICIENT_FOR_CLOSE']);
   });
 
   // ── K3.7 caller bridge ───────────────────────────────────────────────────

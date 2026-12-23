@@ -87,14 +87,17 @@ describe('parseSubscriptionArgs', () => {
   });
 });
 
+// Receipts are unique across businesses (N-76) → a run must not reuse an earlier one.
+const RECEIPT = `EFT-#${randomUUID().slice(0, 8)}`;
 const T_LIVE = randomUUID(); // complimentary, plays TENANT_ID
 const T_TRIAL = randomUUID(); // trial ending in 3 days
 const T_TLOCK = randomUUID(); // locked: trial_expired
 const T_PLOCK = randomUUID(); // locked: paid_period_expired
 const T_PLOCK2 = randomUUID(); // locked: paid_period_expired (past-date refusal)
 const T_ACTIVE = randomUUID(); // active, 10 days left
+const T_ONCE = randomUUID(); // active, 10 days left (N-76)
 const T_NO_ROW = randomUUID(); // no subscription row
-const ALL = [T_LIVE, T_TRIAL, T_TLOCK, T_PLOCK, T_PLOCK2, T_ACTIVE, T_NO_ROW];
+const ALL = [T_LIVE, T_TRIAL, T_TLOCK, T_PLOCK, T_PLOCK2, T_ACTIVE, T_ONCE, T_NO_ROW];
 
 interface SubRow {
   status: string;
@@ -170,6 +173,10 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
       await q(
         `INSERT INTO tenant_subscriptions (tenant_id, status, paid_until) VALUES ($1, 'active', now() + interval '10 days')`,
         [T_ACTIVE],
+      );
+      await q(
+        `INSERT INTO tenant_subscriptions (tenant_id, status, paid_until) VALUES ($1, 'active', now() + interval '10 days')`,
+        [T_ONCE],
       );
     });
 
@@ -280,6 +287,25 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
       }
     });
 
+    it('N-76: one bank receipt is recorded once, for one business', async () => {
+      const reference = `EFT-${randomUUID().slice(0, 8)}`;
+      const pay = (tenantId: string, days: number, ref: string): SubscriptionCommand => ({
+        mode: 'record-payment', tenantId, operator: 'ilhan', until: localDate(days),
+        amountCents: 150000, method: 'transfer', reference: ref, dryRun: false,
+      });
+      await run(pay(T_ONCE, 30, reference));
+      // Two commands at the same moment for two businesses: only one may win.
+      const race = `EFT-${randomUUID().slice(0, 8)}`;
+      const both = await Promise.allSettled([run(pay(T_ONCE, 40, race)), run(pay(T_ACTIVE, 40, race))]);
+      expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      await expectRefusedUnchanged(T_ONCE, pay(T_ONCE, 60, reference), 'aynı ödeme iki kez yazılmaz');
+      await expectRefusedUnchanged(
+        T_PLOCK2,
+        pay(T_PLOCK2, 30, reference.toLowerCase()),
+        'aynı ödeme iki kez yazılmaz',
+      );
+    });
+
     it('--until more than 400 days ahead (2072 for 2027) → refused, unchanged', async () => {
       await expectRefusedUnchanged(
         T_PLOCK,
@@ -309,14 +335,14 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
     it('record-payment on a paid lock → active + unlocked in one step; audit carries integer kuruş + reference', async () => {
       await run({
         mode: 'record-payment', tenantId: T_PLOCK, operator: 'ilhan', until: localDate(30),
-        amountCents: 150000, method: 'transfer', reference: 'EFT-20261201-#4471', dryRun: false,
+        amountCents: 150000, method: 'transfer', reference: RECEIPT, dryRun: false,
       });
       expect(await row(T_PLOCK)).toMatchObject({ status: 'active', locked_at: null, lock_reason: null });
       const [payload] = await audit(T_PLOCK, 'subscription.payment_recorded');
       expect(payload).toMatchObject({
         amount_cents: 150000,
         method: 'transfer',
-        reference: 'EFT-20261201-#4471',
+        reference: RECEIPT,
         via: 'ops_script',
         operator: 'ilhan',
       });
