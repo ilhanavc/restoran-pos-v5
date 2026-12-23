@@ -11,7 +11,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-23 23:05 · Session 164 (bağımsız denetimin orta/düşük bulguları kapandı ve canlıda; mobil OTA ve dükkân ziyareti bekliyor) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-23 · Session 164 KAPANIŞI (bağımsız denetimin orta/düşük bulguları kapandı ve canlıda; mobil OTA ve dükkân ziyareti bekliyor) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
 - Canlı **`20261223T195842Z-edc255a`** (23 Ara 22:59 TR, #954–#960, `--servis-icinde` ürün sahibi onayıyla, dükkân kapalıyken; migration yok, DB head `082`). Geçiş 7 sn, hata 0. Geri dönüş hedefi: `20261223T122944Z-f3436c3`. Yeni `pos-release` kurulu; yeni yedek betiği elle koşuldu, dışarı kopya tamam.
@@ -40,10 +40,11 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 1. **İlk gerçek siparişleri doğrula** (24 Ara servis): hata günlüğü, fişler basıldı mı, ödeme toplamları.
 2. **Mobil OTA (#955):** Android denemesi → onayla gönder.
 3. **Dükkân ziyareti** [USER]: ajan 0.0.8 + köprü + USB çıkar-tak denemesi → sonra onayla `PRINT_AGENT_EXPECTED_VERSION=0.0.8` + API yeniden başlatma.
-4. **Küçükler:** sipariş yazılıp mutfak fişi kuyruğa girmeden süreç çökerse tekrar istek fişi üretmiyor · garson/mutfak menüsünde "Kullanıcılar" görünüyor (sunucu reddeder) · bozuk sıkıştırılmış istek 500 dönüyor.
-5. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
-6. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 → bayrak [USER]. S5 (tahsilat) ve S3 (şifre sıfırlama) kendi ADR'lerini bekliyor.
-7. **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5).
+4. **PUSULA Katman 3'e dönüldü — sıradaki kalem S3 şifre sıfırlama:** önce ADR (beklenen numara 061), ürün sahibi onayından sonra kod. Avukat cevabını beklemez, herkese açık kayıttan önce şart (ADR-055 K9). Tasarımda ele alınacak: yönetici e-postayı doğrulamasız değiştirebiliyor (ADR-056 bulgu k). Oturum kartı 23 Ara'da hazırlandı, 30 Ara'ya kadar geçerli.
+5. **Küçükler:** sipariş yazılıp mutfak fişi kuyruğa girmeden süreç çökerse tekrar istek fişi üretmiyor · garson/mutfak menüsünde "Kullanıcılar" görünüyor (sunucu reddeder) · bozuk sıkıştırılmış istek 500 dönüyor.
+6. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
+7. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 → bayrak [USER]. S5 (tahsilat) kendi ADR'sini bekliyor.
+8. **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5).
 
 ### Açık riskler
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
