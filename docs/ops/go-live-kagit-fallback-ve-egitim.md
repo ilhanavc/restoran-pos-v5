@@ -25,6 +25,8 @@
 
 ### 3) Sistem gelince (mutabakat — reconciliation)
 1. Kağıt adisyonları **sırayla** sisteme gir (önce sipariş, sonra ödeme).
+   - ⚠️ **Her girişte mutfaktan yeniden fiş çıkar.** Girişe başlamadan mutfağa haber ver: "şimdi çıkan fişler eski, hazırlamayın". Çıkan fişleri kağıt adisyonla birlikte ayır.
+   - ⚠️ Sipariş **girildiği günün** raporuna yazılır. Kesinti gece yarısını aşacaksa eski günün adisyonlarını **24:00'ten önce** gir; yetişmezse toplamı kağıda not et, müdüre bildir (sisteme geriye dönük tarih verilemez).
 2. Girdiğin adisyonu **işaretle/ayır** → çift-giriş olmasın.
 3. **Nakit kasa sayımı** ile sistem toplamını karşılaştır; fark varsa müdüre bildir.
 

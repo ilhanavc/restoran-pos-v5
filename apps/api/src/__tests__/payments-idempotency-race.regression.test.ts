@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import type { Pool, PoolClient } from 'pg';
@@ -229,6 +229,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const losingId = randomUUID(); // gerçek repo çağrısının denediği id (asla yazılmaz)
 
       rawClient = await ctx.pool!.connect();
+      const blockerPid = (await rawClient.query('SELECT pg_backend_pid() AS pid')).rows[0].pid as number;
       await rawClient.query('BEGIN');
       await rawClient.query(
         `INSERT INTO payments (id, tenant_id, order_id, payment_type, payment_scope, amount_cents, idempotency_key)
@@ -238,7 +239,6 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       // COMMIT ETME — satır kasıtlı uncommitted kalıyor.
 
       let settled = false;
-      const startedAt = Date.now();
       const tracked = ctx
         .db!.transaction()
         .execute((trx) =>
@@ -263,9 +263,18 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           },
         );
 
-      // ~150ms bekle — repo çağrısı conn2'nin uncommitted INSERT'ini
-      // beklediği için bu noktada HÂLÂ pending olmalı (bloklandı = doğru).
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      // Süreye güvenilmez: PostgreSQL, repo çağrısının conn2'nin kilidinde
+      // beklediğini KENDİSİ söyleyene kadar beklenir (denetim N-59).
+      await vi.waitFor(
+        async () => {
+          const { rows } = await ctx.pool!.query(
+            'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+            [blockerPid],
+          );
+          expect(rows).toHaveLength(1);
+        },
+        { timeout: 5_000, interval: 20 },
+      );
       expect(settled).toBe(false);
 
       await rawClient.query('COMMIT');
@@ -273,11 +282,6 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       rawClient = undefined;
 
       const result = await tracked;
-      const elapsedMs = Date.now() - startedAt;
-
-      // Repo çağrısı en az bloklandığı süre kadar sürmüş olmalı (tesadüfen
-      // hızlı dönmedi kanıtı) — kesin eşik değil, gevşek alt sınır.
-      expect(elapsedMs).toBeGreaterThanOrEqual(130);
 
       // BEKLENEN (fix): hata YOK, replay — kazananın satırı döner.
       // ESKİ davranışta bu yol 25P02 → 500'dü (recovery SELECT aborted tx'te).

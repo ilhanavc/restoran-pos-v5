@@ -6,7 +6,7 @@
  *
  * UYARI: TRUNCATE bütün e2e tablolarını siler. Üçlü guard:
  *  - NODE_ENV=production iken fail-fast
- *  - CI ≠ 'true' iken DB ismi pos_dev|pos_main ise fail-fast (geliştirici dev DB'si korunur)
+ *  - Bağlanılan DB'nin adı `_e2e` ile bitmiyorsa fail-fast (izin listesi; CI dahil)
  *  - Default DATABASE_URL → pos_e2e (lokal'da kazara dev DB'ye dokunulamaz)
  */
 
@@ -50,22 +50,22 @@ export async function truncateAndSeed(connectionString: string): Promise<void> {
     throw new Error('[e2e/seed] NODE_ENV=production — fail-fast');
   }
 
-  // ADR-019 §3.1: Lokal'da pos_dev'e truncate dev verisini siler.
-  // CI'de postgres service container ephemeral (her job yeniden başlar) — reuse güvenli.
-  const isCI = process.env['CI'] === 'true' || process.env['CI'] === '1';
-  if (!isCI && /\/(pos_dev|pos_main)(\?|$)/.test(connectionString)) {
-    throw new Error(
-      '[e2e/seed] LOKAL koşum tespit edildi (CI≠true) ve DB ismi pos_dev|pos_main. ' +
-        'Dev verisi silinmesin diye fail-fast. Çözüm: createdb pos_e2e + ' +
-        'DATABASE_URL=postgresql://postgres:postgres@localhost:5432/pos_e2e. ' +
-        'Talimat: apps/web/e2e/README.md',
-    );
-  }
-
   const pool = new Pool({ connectionString, max: 4 });
   const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
 
   try {
+    // ADR-019 §3.1 — izin listesi: ad SUNUCUDAN okunur, bağlantı metninden değil
+    // (servis dosyası / PGDATABASE ile başka DB'ye düşülmesin). Yasak listesi
+    // `pos_prod`'u kaçırıyordu.
+    const { rows } = await sql<{ name: string }>`SELECT current_database() AS name`.execute(db);
+    const name = rows[0]?.name ?? '';
+    if (!name.endsWith('_e2e')) {
+      throw new Error(
+        `[e2e/seed] '${name}' boşaltılmaz: yalnız adı _e2e ile biten test veritabanı. ` +
+          'Çözüm: createdb pos_e2e — talimat: apps/web/e2e/README.md',
+      );
+    }
+
     // 1) TRUNCATE — yabancı anahtar zincirini bozmamak için CASCADE.
     //    ADR-019 §3: DB reuse, ama her run idempotent başlangıç.
     await sql`

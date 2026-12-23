@@ -51,10 +51,7 @@ export const WEB_BASE_URL =
  * DB connection string — global-setup seed için.
  *
  * Default: `pos_e2e` (ADR-019 §3.1). Lokal'da `pos_dev` truncate edilirse
- * dev verisi silinir — seed.ts guard fail-fast atar (CI dışı + pos_dev|pos_main).
- *
- * CI: workflow `DATABASE_URL=...pos_dev` set eder; CI=true olduğu için guard
- * by-pass eder (postgres service container ephemeral).
+ * dev verisi silinir — seed.ts yalnız adı `_e2e` ile biten DB'yi boşaltır (CI dahil).
  *
  * İlk lokal kurulum: bkz. apps/web/e2e/README.md
  */

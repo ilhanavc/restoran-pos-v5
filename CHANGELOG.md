@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — yedek, yayın ve test denetim paketi (N-51, 56, 57, 59, 61, 62, 66, 68, 69, 70, 71, 74; 2026-12-23)
+
+Uygulama davranışı değişmez. `pos-release deploy` CI'ı yeşil olmayan commit'i ve o anda alınmamış yedeği kabul etmez (ADR-047); yerel yedek temizliği dış depo arızasında da çalışır (ADR-023); E2E seed'i yalnız adı `_e2e` ile biten veritabanını boşaltır; iki test artık yanlış nedenle geçemez. Belgeler: boş sunucuda kurulum sırası, tek işlemde geri yükleme, yedekle gelen yarım fişlerin kapatılması, saatlik yedek alarmı, kâğıttan girişte fiş ve gün uyarısı, mağaza yayını.
+
 ### Düzeltildi — müşteri, ayar ve liste sözleşmesi denetim paketi (N-26, 27, 28, 29, 30, 40, 52; 2026-12-23)
 
 Migration yok. Müşteri içe aktarımında kayıtlı bir telefona denk gelen satır artık bütün aktarımı düşürmez (satır telefonsuz oluşur); Caller ID istasyonu ve atlama kalıpları gerçekten kaydedilir (ADR-016); `GET /orders` bütün sipariş durumlarını kabul eder, paket kuyruğu uygulamadığı süzgeci reddeder; `?format=CSV` denetim günlüğünün tamamını verir; paket siparişi havale ile planlanamaz; X raporu geçmiş saat için alınamaz (ADR-015).

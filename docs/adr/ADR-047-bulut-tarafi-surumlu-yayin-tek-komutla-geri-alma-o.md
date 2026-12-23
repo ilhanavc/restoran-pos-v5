@@ -258,3 +258,8 @@ Alt komutlar (davranış sözleşmesi; uygulama PR-2'de):
 
 ---
 
+**ADR-047 Amendment (2026-12-23, denetim N-61, N-62) — Yayın öncesi iki kanıt**
+
+- **CI:** `pos-release deploy`, commit'in `ci` ve `Playwright Smoke (Chromium)` sonuçlarını GitHub'dan okur; ikisi de yeşil değilse ya da okunamıyorsa derlemeden durur. Depo herkese açık olduğundan sunucuda anahtar yoktur. Kaçış: `--ci-atla` (çıktıda uyarı). S4 değişmez: yayını yine insan başlatır. main'deki her commit'in CI'ı artık iptal edilmeden biter.
+- **Yedek:** "başarılı" sonucu yetmez; yedek biriminin **bu komuttan sonra** bitmiş olması gerekir. Eski bir çalışmanın sonucu şema değişikliğini açamaz.
+- `activate` ve `rollback` CI'a bakmaz: daha önce hazırlanmış sürümlerle çalışırlar.
