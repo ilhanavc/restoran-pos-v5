@@ -134,6 +134,7 @@ vi.mock('./components/AdisyonPanel', () => ({
     onPersistedVoid: (item: { id: string }) => void;
     onPersistedEdit: (item: { id: string }) => void;
     onPendingIncrement: (rowId: string) => void;
+    onPendingRemove: (rowId: string) => void;
     onTransferTable?: () => void;
     onMergeTable?: () => void;
   }) => (
@@ -154,6 +155,11 @@ vi.mock('./components/AdisyonPanel', () => ({
               type="button"
               data-testid={`qty2-${it.productId}`}
               onClick={() => p.onPendingIncrement(it.rowId)}
+            />
+            <button
+              type="button"
+              data-testid={`remove-${it.productId}`}
+              onClick={() => p.onPendingRemove(it.rowId)}
             />
           </li>
         ))}
@@ -427,6 +433,32 @@ describe('takeaway create (ADR-013 Amd7 K4)', () => {
     expect(addCall(0).orderId).toBe('tk-1');
     expect(addCall(0).items.map((it) => it.productId)).toEqual(['prod-q']);
     expect(addCall(0).batchKey).not.toBe(calls[0]?.idempotencyKey);
+  });
+});
+
+describe('takeaway create: replaced cart after a lost response (ADR-013 Amd7 K5)', () => {
+  it('re-sends the first attempt instead of opening a second order', async () => {
+    h.customersById.set(CUSTOMER_ID, { id: CUSTOMER_ID, fullName: 'Customer', phones: [] });
+    h.createTakeaway.mutateAsync
+      .mockRejectedValueOnce(networkError())
+      .mockResolvedValueOnce({ id: 'tk-1' });
+    await mount(`/orders/new?type=takeaway&customerId=${CUSTOMER_ID}`);
+    await click(byTestId('add-prod-p'));
+    await click(buttonWithText('order.adisyon.save'));
+    await click(byTestId('pm-cash')); // written on the server, response lost
+    await click(byTestId('remove-prod-p'));
+    await click(byTestId('add-prod-q'));
+    await click(byTestId('pm-cash')); // retry with a completely new cart
+
+    const calls = h.createTakeaway.mutateAsync.mock.calls.map(
+      (c) => c[0] as { idempotencyKey?: string; items: SentItem[] },
+    );
+    expect(calls[1]?.idempotencyKey).toBe(calls[0]?.idempotencyKey);
+    expect(calls[1]?.items.map((it) => it.productId)).toEqual(['prod-p']);
+    expect(pendingProductIds()).toEqual(['prod-q']);
+    expect(vi.mocked(toast.warning).mock.calls.map((c) => c[0])).toEqual([
+      'order.adisyon.saveSuccessEditsLost',
+    ]);
   });
 });
 

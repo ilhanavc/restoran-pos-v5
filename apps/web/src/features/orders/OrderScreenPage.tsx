@@ -1058,7 +1058,9 @@ export default function OrderScreenPage() {
     if (selectedCustomer === null || cart.items.length === 0) return;
     // ADR-013 Amd7 K4 / ADR-039 K1 paritesi — attempt-fixed key: a retry after
     // a lost response replays the first order instead of opening a second one.
-    const attempt = beginSaveAttempt();
+    // An unresolved attempt is re-sent even when every line was replaced: a new
+    // key could open a second order (nothing on screen would show the first).
+    const attempt = pendingSaveRef.current ?? beginSaveAttempt();
     try {
       const created = await createTakeaway.mutateAsync({
         customerId: selectedCustomer.id,

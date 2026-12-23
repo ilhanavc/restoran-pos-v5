@@ -178,11 +178,11 @@ export function TakeawayOrderScreen({
     }
     setSaving(true);
     setSaveError(null);
-    const attempt = resolveSaveAttempt(
-      pendingSaveRef.current,
-      cart.lines,
-      genIdempotencyKey,
-    );
+    // Çözülmemiş deneme, sepetin TAMAMI değişse de aynı key ile gider: yeni key
+    // ikinci bir sipariş açabilirdi ve bu ekranda ilki görünmez.
+    const attempt =
+      pendingSaveRef.current ??
+      resolveSaveAttempt(null, cart.lines, genIdempotencyKey);
     pendingSaveRef.current = attempt;
     try {
       await createTakeawayOrder(
