@@ -3228,32 +3228,22 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
     });
 
     it("6. `date` belirtildi → window o günü kapsar (24 saat)", async () => {
-      const today = new Date();
-      const dateStr = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`;
-
+      const dateStr = '2026-04-26';
       const res = await request(ctx.appA!)
         .get(`/reports/daily-close?date=${dateStr}`)
         .set('Authorization', `Bearer ${ctx.adminTokenA}`);
       expect(res.status).toBe(200);
       const data = res.body.data as { windowStart: string; windowEnd: string };
-      // 24 saat farkı (DST hariç ±1 saat tolere edilir).
-      const span =
-        new Date(data.windowEnd).getTime() -
-        new Date(data.windowStart).getTime();
-      const oneHour = 3600 * 1000;
-      expect(span).toBeGreaterThanOrEqual(23 * oneHour);
-      expect(span).toBeLessThanOrEqual(25 * oneHour);
+      // İşletme günü İstanbul'dadır (+03:00, yaz saati yok).
+      expect(data.windowStart).toBe('2026-04-25T21:00:00.000Z');
+      expect(data.windowEnd).toBe('2026-04-26T21:00:00.000Z');
     });
 
     it('7. Geçersiz `date` formatı → 400 VALIDATION_ERROR', async () => {
       const res = await request(ctx.appA!)
         .get('/reports/daily-close?date=2026-13-99')
         .set('Authorization', `Bearer ${ctx.adminTokenA}`);
-      // Regex `^\d{4}-\d{2}-\d{2}$` matches but logically invalid; relax to
-      // 200 OR 400 (invalid date overflow → JS Date normalises silently).
-      // En kötü 200, çünkü `13-99` ay 14 gün -69'a normalize edilir.
-      // Burada test: malformed string → 400.
-      expect([200, 400]).toContain(res.status);
+      expect(res.status).toBe(400);
     });
 
     it('8. Auth yok → 401', async () => {
@@ -3303,8 +3293,14 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       };
       expect(data.windowEnd).toBe(atIso);
       // Window içinde 1 paid order olmalı.
-      expect(data.orderCount).toBeGreaterThanOrEqual(1);
-      expect(data.totalRevenueCents).toBeGreaterThanOrEqual(DC_PRODUCT_A1_PRICE);
+      expect(data.orderCount).toBe(1);
+      expect(data.totalRevenueCents).toBe(DC_PRODUCT_A1_PRICE);
+
+      // Geçmiş bir an istenemez (denetim N-52).
+      const before = await request(ctx.appA!)
+        .get(`/reports/snapshot?at=${encodeURIComponent(new Date(Date.now() - 120_000).toISOString())}`)
+        .set('Authorization', `Bearer ${ctx.adminTokenA}`);
+      expect(before.status).toBe(400);
 
       await dcCleanupOrders(ctx.db!, [o1]);
     });

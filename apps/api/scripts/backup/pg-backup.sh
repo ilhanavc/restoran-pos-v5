@@ -145,10 +145,14 @@ run() {
 }
 
 main() {
-  local ts dump_file globals_file
+  local ts dump_file globals_file dump_tmp globals_tmp
   ts="$(date +%Y%m%d-%H%M%S)"
   dump_file="${BACKUP_DIR}/${PGDATABASE}-${ts}.dump.age"
   globals_file="${BACKUP_DIR}/${PGDATABASE}-${ts}.globals.sql.age"
+  # Denetim N-191 — önce geçici ada yazılır, tamamlanınca yerine alınır: elektrik
+  # kesilirse yarım dosya sağlam yedek adıyla kalmaz ve dışarı kopyalanmaz.
+  dump_tmp="${BACKUP_DIR}/.partial-${ts}.dump"
+  globals_tmp="${BACKUP_DIR}/.partial-${ts}.globals"
 
   log "başladı db=${PGDATABASE} host=${PGHOST:-<socket>}:${PGPORT} hedef=${dump_file}"
   ping_hc "/start"
@@ -164,6 +168,8 @@ main() {
 
   # 2) Yedek dizini
   run mkdir -p "${BACKUP_DIR}"
+  # Önceki çöken koşumdan kalan yarım dosyalar.
+  run find "${BACKUP_DIR}" -maxdepth 1 -name '.partial-*' -mmin +360 -delete
 
   # 2b) Roller (ADR-051 bulgu g): pg_dump yalnız DB içini alır; app_tenant / migrator /
   #     cron_purger + öznitelikleri (LOGIN, BYPASSRLS, CONNECTION LIMIT) + üyelikler
@@ -174,10 +180,11 @@ main() {
   if [ "${DRY_RUN}" -eq 1 ]; then
     log "DRY-RUN: pg_dumpall --globals-only --no-role-passwords | age -r \"${AGE_RECIPIENT:-<recipient>}\" > \"${globals_file}\""
   else
-    if ! pg_dumpall --globals-only --no-role-passwords | age -r "${AGE_RECIPIENT}" >"${globals_file}"; then
-      rm -f "${globals_file}"
+    if ! pg_dumpall --globals-only --no-role-passwords | age -r "${AGE_RECIPIENT}" >"${globals_tmp}"; then
+      rm -f "${globals_tmp}"
       die "pg_dumpall --globals-only/age başarısız — kısmi dosya silindi"
     fi
+    mv "${globals_tmp}" "${globals_file}"
     log "roller yazıldı: ${globals_file}"
   fi
 
@@ -186,10 +193,12 @@ main() {
   if [ "${DRY_RUN}" -eq 1 ]; then
     log "DRY-RUN: pg_dump -Fc \"${PGDATABASE}\" | age -r \"${AGE_RECIPIENT:-<recipient>}\" > \"${dump_file}\""
   else
-    if ! pg_dump -Fc "${PGDATABASE}" | age -r "${AGE_RECIPIENT}" >"${dump_file}"; then
-      rm -f "${dump_file}"
+    if ! pg_dump -Fc "${PGDATABASE}" | age -r "${AGE_RECIPIENT}" >"${dump_tmp}"; then
+      rm -f "${dump_tmp}"
       die "pg_dump/age başarısız — kısmi dosya silindi"
     fi
+    sync "${dump_tmp}" 2>/dev/null || true # best-effort: mv below is what makes the file count
+    mv "${dump_tmp}" "${dump_file}"
     log "dump yazıldı: ${dump_file} ($(du -h "${dump_file}" | cut -f1))"
   fi
 
@@ -216,7 +225,7 @@ main() {
     if [ "${DRY_RUN}" -eq 1 ]; then
       log "DRY-RUN: rclone copy --immutable \"${BACKUP_DIR}\" \"${OFFSITE2_REMOTE}\""
       ping_hc2 ""
-    elif rclone copy --immutable "${BACKUP_DIR}" "${OFFSITE2_REMOTE}"; then
+    elif rclone copy --immutable --exclude '.partial-*' "${BACKUP_DIR}" "${OFFSITE2_REMOTE}"; then
       log "ikinci off-site copy tamam: ${OFFSITE2_REMOTE}"
       ping_hc2 ""
     else
@@ -229,7 +238,7 @@ main() {
   #    ADR-023 Amd1: `copy` ADDITIVE — off-site kopyayı ASLA silmez. (`sync` mirror
   #    olduğu için off-site'ı local'e = 14 güne düşürür + eskiyi siler = DR veri-kaybı
   #    tuzağı; "haftalık-8/aylık-6" imkansızdı.)
-  run rclone copy "${BACKUP_DIR}" "${RCLONE_REMOTE}"
+  run rclone copy --exclude '.partial-*' "${BACKUP_DIR}" "${RCLONE_REMOTE}"
   log "off-site copy tamam: ${RCLONE_REMOTE}"
 
   # 4b) Off-site retention: OFFSITE_RETENTION_DAYS günden eski off-site dump'ları

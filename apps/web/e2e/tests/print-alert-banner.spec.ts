@@ -84,6 +84,6 @@ test.describe('Basılamayan mutfak fişi şeridi', () => {
       'SELECT acknowledged_at FROM print_jobs WHERE id = $1',
       [PRINT_JOB_ID],
     );
-    expect(row.rows[0]?.acknowledged_at).not.toBeNull();
+    expect(row.rows[0]?.acknowledged_at).toBeInstanceOf(Date);
   });
 });

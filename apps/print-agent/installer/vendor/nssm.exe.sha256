@@ -1,0 +1,6 @@
+eee9c44c29c2be011f1f1e43bb8c3fca888cb81053022ec5a0060035de16d848 *nssm.exe
+
+# Denetim N-149 — depodaki dosyanın içerik özeti (2026-12-23'te kaydedildi).
+# Dosya bu tarihten önce depodaydı; nssm.cc'nin yayımladığı pakete karşı ayrıca
+# DOĞRULANMADI. Yeni sürüm alınırken özet yayıncının paketinden hesaplanmalı.
+# Doğrula:  sha256sum --ignore-missing -c nssm.exe.sha256

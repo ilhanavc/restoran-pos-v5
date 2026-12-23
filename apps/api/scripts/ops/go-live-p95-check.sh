@@ -109,7 +109,7 @@ if [ "${n_skipped:-0}" -gt 0 ]; then
     "$n_skipped" "$EXCLUDES"
 fi
 printf "  p50=%sms  p95=%sms  p99=%sms  max=%sms\n" "$p50" "$p95" "$p99" "$pmax"
-verdict="PASS"; [ "$p95" -ge "$THRESHOLD_MS" ] && verdict="FAIL"
+verdict="PASS"; if [ "$p95" -ge "$THRESHOLD_MS" ]; then verdict="FAIL"; fi
 printf "  p95 %sms  (eşik <%sms) -> %s\n" "$p95" "$THRESHOLD_MS" "$verdict"
 
 echo "=== pm2 '$PM2_APP' (restart charter :131) ==="
@@ -127,3 +127,5 @@ echo "=== GO / NO-GO ==="
   || echo "  p95 FAIL ($p95 ms >= ${THRESHOLD_MS} ms) -> yoğun-saat verisiyle tekrar ölç"
 echo "  + pm2 restart artişi 0 olmali (yukaridan doğrula)."
 echo "  NOT: Nginx p95 = server-side; charter 'UI etkileşim'i client-render dahil daha geniş — bu server-side alt-sinir kontrolü."
+# Çıkış kodu (denetim N-183): 0 = PASS · 1 = eşik aşıldı · 2 = ölçülemedi.
+[ "$verdict" = "PASS" ] && exit 0 || exit 1

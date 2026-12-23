@@ -196,7 +196,11 @@ if [ "$unparsable" -gt 0 ]; then
 fi
 
 echo "=== VERDICT ==="
-if [ "$rest_count" -eq 0 ]; then
+if [ "$rest_count" -eq 0 ] && [ "$unparsable" -gt 0 ]; then
+  # Denetim N-183 — okunamayan satır varken "yok" denemez.
+  verdict="UNKNOWN"
+  echo "  ÖLÇÜLEMEDİ — 429 görülmedi ama $unparsable satır okunamadı; önce onları incele."
+elif [ "$rest_count" -eq 0 ]; then
   verdict="PASS"
   echo "  PASS — restoran IP'sinden 429 YOK. K8 saglikli."
 else
@@ -218,4 +222,4 @@ if [ "$APPEND" -eq 1 ]; then
   echo "  (snapshot eklendi: $SNAPSHOT_LOG)"
 fi
 
-[ "$verdict" = "PASS" ] && exit 0 || exit 1
+case "$verdict" in PASS) exit 0 ;; UNKNOWN) exit 2 ;; *) exit 1 ;; esac

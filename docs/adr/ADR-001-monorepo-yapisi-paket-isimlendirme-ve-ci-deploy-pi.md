@@ -316,3 +316,11 @@ Migration runner ve deploy workflow'ları bu reusable'ı `uses:` ile çağırır
 
 ---
 
+## Amendment — CI'da sır maskeleme adımı kaldırıldı, eylemler sabit sürüme bağlandı (2026-12-23)
+
+**Durum:** Accepted · **Kaynak:** bağımsız denetim N-184, N-185
+
+- Yukarıdaki `_setup-secrets.yml` ve `ci.yml` içindeki "Mask sensitive secrets" adımı **kaldırıldı**. Hiçbir CI işi üretim sırrı kullanmıyor; adım, değerleri yalnız maskelemek için işe taşıyordu. Migration ve yayın sunucuda koşar (ADR-047). Bir CI işi sır isterse yalnız o adıma `env:` ile verilir.
+- Bütün `uses:` satırları tam commit kimliğine bağlıdır; satır sonundaki `# vX.Y.Z` okunabilirlik içindir. Güvenlik güncellemesi Dependabot PR'ı olarak gelir.
+
+---

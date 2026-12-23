@@ -7,7 +7,7 @@ import {
   type DB,
 } from '@restoran-pos/db';
 import { createAppTenantPool } from './helpers/appTenantPool';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Pool } from 'pg';
 import type { Express } from 'express';
 import { buildApp } from '../app';
@@ -664,7 +664,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           .select('deleted_at')
           .where('id', '=', variantIds[1]!)
           .executeTakeFirst();
-        expect(eski2?.deleted_at).not.toBeNull();
+        expect(eski2?.deleted_at).toBeInstanceOf(Date);
       });
 
       it('admin + variants: [] → tüm variants soft delete', async () => {
@@ -687,7 +687,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
             .select('deleted_at')
             .where('id', '=', id)
             .executeTakeFirst();
-          expect(row?.deleted_at).not.toBeNull();
+          expect(row?.deleted_at).toBeInstanceOf(Date);
         }
       });
 
@@ -873,7 +873,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           .select('deleted_at')
           .where('id', '=', productId)
           .executeTakeFirst();
-        expect(productRow?.deleted_at).not.toBeNull();
+        expect(productRow?.deleted_at).toBeInstanceOf(Date);
 
         // Variants cascade soft delete
         const variants = await ctx.db!
@@ -1041,48 +1041,50 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
     // ────────────────────────────────────────────────────────────────────
     describe('Transaction atomicity', () => {
       it('POST sırasında variant insert hatası → product oluşmamalı (rollback)', async () => {
-        // Geçersiz UUID id ile variant gönder (zod yakalamadan önce repo'ya
-        // ulaşırsa transaction patlayacak). zod schema id: uuid().optional()
-        // → string ama non-uuid 400 olur. Daha gerçekçi test: name min 1
-        // boş → zod 400. Burada DB-level rollback'i test etmek için yapay
-        // unique violation kullanırız: aynı id ile iki variant gönder.
-        const dupId = randomUUID();
-        const productCountBefore = (
-          await ctx.db!
-            .selectFrom('products')
-            .select(({ fn }) => fn.countAll().as('c'))
-            .where('tenant_id', '=', TENANT_ID)
-            .executeTakeFirstOrThrow()
-        ).c;
+        // Denetim N-173 — geçerli istek, ürün satırı yazıldıktan SONRA veritabanında
+        // patlar: varyant adı 'PATLA' iken hata veren geçici bir tetikleyici.
+        const send = (name: string, secondVariant: string) =>
+          request(ctx.app!)
+            .post('/products')
+            .set('Authorization', `Bearer ${ctx.adminToken!}`)
+            .send({
+              categoryId: CATEGORY_A_ID,
+              name,
+              priceCents: 1000,
+              variants: [
+                { name: 'V1', priceDeltaCents: 0, isDefault: true },
+                { name: secondVariant, priceDeltaCents: 100, isDefault: false },
+              ],
+            });
+        const countOf = async (name: string) =>
+          (
+            await ctx.db!
+              .selectFrom('products')
+              .select('id')
+              .where('tenant_id', '=', TENANT_ID)
+              .where('name', '=', name)
+              .execute()
+          ).length;
 
-        const res = await request(ctx.app!)
-          .post('/products')
-          .set('Authorization', `Bearer ${ctx.adminToken!}`)
-          .send({
-            categoryId: CATEGORY_A_ID,
-            name: 'Atomic-Test',
-            priceCents: 1000,
-            variants: [
-              { id: dupId, name: 'V1', priceDeltaCents: 0, isDefault: true },
-              { id: dupId, name: 'V2', priceDeltaCents: 100, isDefault: false },
-            ],
-          });
-        // İkinci variant insert PK conflict → 500 INTERNAL_ERROR (ya da repo
-        // mapping sonucu). Ama önemli olan transaction rollback'i.
-        expect([400, 500, 409]).toContain(res.status);
+        await sql`
+          CREATE FUNCTION test_variant_fail() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN RAISE EXCEPTION 'test_variant_fail'; END $$`.execute(ctx.db!);
+        await sql`
+          CREATE TRIGGER test_variant_fail BEFORE INSERT ON product_variants
+          FOR EACH ROW WHEN (NEW.name = 'PATLA') EXECUTE FUNCTION test_variant_fail()`.execute(
+          ctx.db!,
+        );
+        try {
+          const failed = await send('Atomic-Test', 'PATLA');
+          expect(failed.status).toBeGreaterThanOrEqual(400);
+          expect(await countOf('Atomic-Test')).toBe(0);
 
-        const productCountAfter = (
-          await ctx.db!
-            .selectFrom('products')
-            .select(({ fn }) => fn.countAll().as('c'))
-            .where('tenant_id', '=', TENANT_ID)
-            .where('name', '=', 'Atomic-Test')
-            .executeTakeFirstOrThrow()
-        ).c;
-        // Rollback başarılı → Atomic-Test isimli ürün yok
-        expect(Number(productCountAfter)).toBe(0);
-        // Total product count diff yok (sadece Atomic-Test target)
-        expect(Number(productCountBefore)).toBeGreaterThanOrEqual(0);
+          const ok = await send('Atomic-Test', 'V2');
+          expect(ok.status).toBe(201);
+          expect(await countOf('Atomic-Test')).toBe(1);
+        } finally {
+          await sql`DROP FUNCTION test_variant_fail() CASCADE`.execute(ctx.db!);
+        }
       });
     });
   },

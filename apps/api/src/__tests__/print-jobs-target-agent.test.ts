@@ -8,6 +8,7 @@ import type { Kysely } from 'kysely';
 import type { Pool } from 'pg';
 import type { Express } from 'express';
 import { buildApp } from '../app';
+import { createAppTenantPool } from './helpers/appTenantPool';
 
 /**
  * ADR-032 Amendment 4 — `print_jobs.target_agent_id` claim regresyonu (K1.3).
@@ -57,6 +58,8 @@ function agentToken(agentId: string): string {
   });
 }
 
+let appDb: Kysely<DB> | undefined;
+
 describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
   'ADR-032 Amd4 — hedefli print job claim yüklemi (target_agent_id)',
   () => {
@@ -65,9 +68,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const db = createKysely(pool);
       ctx.pool = pool;
       ctx.db = db;
+      // Denetim N-168 — uygulama üretimdeki gibi app_tenant (NOBYPASSRLS) altında;
+      // hazırlık verisi ayrıcalıklı bağlantıyla yazılır.
+      const appTenantPool = createAppTenantPool(DB_URL ?? '');
+      appDb = createKysely(appTenantPool);
       ctx.app = buildApp({
-        pool,
-        db,
+        pool: appTenantPool,
+        db: appDb,
         accessSecret: ACCESS_SECRET,
         agentSecret: AGENT_SECRET,
         tenantId: TENANT_ID,
@@ -121,6 +128,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await db.deleteFrom('agents').where('tenant_id', '=', TENANT_ID).execute();
       await db.deleteFrom('tenants').where('id', '=', TENANT_ID).execute();
       await db.destroy();
+      await appDb?.destroy();
     });
 
     /** Agent-JWT ile claim (token yoksa kimliksiz çağrı → e senaryosu). */

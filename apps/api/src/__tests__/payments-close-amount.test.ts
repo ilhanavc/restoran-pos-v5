@@ -317,7 +317,7 @@ describe.skipIf(DB_URL === undefined)(
       expect(await orderStatus(orderId)).toBe('open');
     });
 
-    it('fazla ödenmiş sipariş "Masayı Kapat" ile de kapanmaz (iki kapanış yolu aynı kuralı uygular)', async () => {
+    it('kapatmadan tam tahsil edilen sipariş "Masayı Kapat" ile kapanır', async () => {
       await freeTable();
       const orderId = await createOrder(ctx.app!, ctx.adminToken!);
 
@@ -325,14 +325,33 @@ describe.skipIf(DB_URL === undefined)(
       const exact = await pay(ctx.app!, ctx.cashierToken!, orderId, ORDER_TOTAL, 'pay');
       expect(exact.status).toBe(201);
 
-      // Tavan artık createTx'te; fazlalık zaten oluşamıyor. Bu test kapanış
-      // yolunun kuralını doğrular: tam tahsilatta PATCH status=paid GEÇER.
       const close = await request(ctx.app!)
         .patch(`/orders/${orderId}`)
         .set('Authorization', `Bearer ${ctx.cashierToken!}`)
         .send({ status: 'paid' });
       expect(close.status).toBe(200);
       expect(await orderStatus(orderId)).toBe('paid');
+    });
+
+    // Fazlalık ödeme ucundan oluşamaz; ödemeden SONRA toplam düşerse oluşur.
+    // Denetim N-225: bu durumu adıyla vaat eden test tam tutarı deniyordu.
+    it('fazla ödenmiş sipariş "Masayı Kapat" ile kapanmaz', async () => {
+      await freeTable();
+      const orderId = await createOrder(ctx.app!, ctx.adminToken!);
+      await pay(ctx.app!, ctx.cashierToken!, orderId, ORDER_TOTAL, 'pay');
+      await ctx.db!
+        .updateTable('orders')
+        .set({ total_cents: ORDER_TOTAL - 1 })
+        .where('id', '=', orderId)
+        .execute();
+
+      const close = await request(ctx.app!)
+        .patch(`/orders/${orderId}`)
+        .set('Authorization', `Bearer ${ctx.cashierToken!}`)
+        .send({ status: 'paid' });
+      expect(close.status).toBeGreaterThanOrEqual(400);
+      expect(close.status).toBeLessThan(500);
+      expect(await orderStatus(orderId)).toBe('open');
     });
 
     it('idempotency replay → 200 replay, çift kapatma yok', async () => {

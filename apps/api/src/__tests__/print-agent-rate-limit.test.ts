@@ -5,6 +5,7 @@ import type { Kysely } from 'kysely';
 import type { Pool } from 'pg';
 import type { Express } from 'express';
 import { buildApp } from '../app';
+import { createAppTenantPool } from './helpers/appTenantPool';
 
 /**
  * Güvenlik (Session 70 denetimi) — agent auth endpoint rate-limit regression.
@@ -29,6 +30,8 @@ interface TestCtx {
 const ctx: Partial<TestCtx> = {};
 const TENANT_ID = '00000000-0000-0000-0000-0000000000aa';
 
+let appDb: Kysely<DB> | undefined;
+
 describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
   'agent auth endpoint rate-limit (Session 70 güvenlik)',
   () => {
@@ -37,9 +40,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const db = createKysely(pool);
       ctx.pool = pool;
       ctx.db = db;
+      // Denetim N-168 — uygulama üretimdeki gibi app_tenant (NOBYPASSRLS) altında;
+      // hazırlık verisi ayrıcalıklı bağlantıyla yazılır.
+      const appTenantPool = createAppTenantPool(DB_URL ?? '');
+      appDb = createKysely(appTenantPool);
       ctx.app = buildApp({
-        pool,
-        db,
+        pool: appTenantPool,
+        db: appDb,
         accessSecret: 'test-secret-min-32-chars-please-be-long-enough',
         agentSecret: 'test-agent-secret-min-32-chars-please-long',
         tenantId: TENANT_ID,
@@ -49,6 +56,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
 
     afterAll(async () => {
       if (ctx.db !== undefined) await ctx.db.destroy();
+      await appDb?.destroy();
     });
 
     it('30 istekten sonra /agent/register → 429 AUTH_RATE_LIMITED', async () => {
