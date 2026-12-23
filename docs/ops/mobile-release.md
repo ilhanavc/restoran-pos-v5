@@ -1,6 +1,7 @@
 # Mobil Sürüm Runbook — Garson Uygulaması (Android Release APK + iOS Ad-hoc IPA)
 
 > Kaynak karar: **ADR-031 K9** (Android release APK sideload; prod API URL gömülü; self-signed sabit keystore kasada; build = EAS ücretsiz queue VEYA lokal gradle — "en maliyetsiz/basit"). iOS: **ADR-031 Amendment 1** (pilot kapsamında, EAS ad-hoc/internal — §11). Prod endpoint: **K1/K2** (tek Hetzner box, Nginx path-based, HTTPS).
+> **Güncel dağıtım yolu mağazalardır (§12)**; §4–§8 ve §11 pilot dönemindeki elle kurulum yoludur, yedek olarak durur.
 > Bu doküman garson (`apps/mobile`) uygulamasının **Android release APK + iOS ad-hoc IPA** üretim + dağıtım prosedürüdür. Deploy runbook'u (API/web/prod sunucu) ayrı: `docs/ops/deploy.md`.
 
 ## 1. Ne üretir
@@ -72,12 +73,12 @@ cd android && ./gradlew assembleRelease
   keytool -genkeypair -v -keystore garson-release.jks -alias garson \
     -keyalg RSA -keysize 2048 -validity 10000
   ```
-- Play App Signing v5.1 (store dağıtımı pilot dışı).
+- Mağaza yayınında (§12) imzayı EAS ve Google Play App Signing yönetir; buradaki anahtar yalnız elle kurulan APK içindir.
 
 ## 7. Sürümleme
 
 - `app.json` → `expo.version` (kullanıcıya görünen sürüm) + Android `versionCode` (tam sayı, her sürümde ARTIRILIR — Android güncelleme semantiği bunu gerektirir).
-- **Yol A (EAS):** `eas.json` → `appVersionSource: "remote"` → `versionCode`'u EAS otomatik artırır (elle yönetme).
+- **Yol A (EAS):** `eas.json` → `appVersionSource: "remote"` → sayaç EAS'ta tutulur; `store` profilinde `autoIncrement: true` olduğu için her mağaza derlemesinde kendiliğinden artar (elle yönetme). Mağaza aynı numarayı ikinci kez kabul etmez.
 - **Yol B (lokal):** `app.json` → `expo.android.versionCode`'u her release'de elle artır (prebuild bunu `android/`'e taşır).
 
 ## 8. Sideload (garson cihazına kurulum)
@@ -229,3 +230,17 @@ Android'dekiyle aynı Expo Go LAN akışı (Amd1 K4; `config.ts` Metro `scriptUR
 - [ ] Uçak modu → çevrimdışı bandı görünür; kapatınca kaybolur ve veriler tazelenir.
 
 İki platform da geçince → **iki-platform pilot go/no-go** (ADR-031 K10 + Amendment 1 DoD).
+
+## 12. Mağaza yayını (App Store + Google Play) — güncel yol
+
+> Yalnız JavaScript değiştiyse mağaza sürümü gerekmez: OTA (§9.2) yeterli. Mağaza sürümü; yeni paket, Expo SDK, izin, simge ya da `app.json` sürümü değişince gerekir. Gönderim ürün sahibinin onayıyla yapılır.
+
+1. `app.json` → `expo.version` artırılır (mağazada görünen numara). Derleme numarası (`versionCode` / `buildNumber`) `store` profilindeki `autoIncrement` ile artar.
+2. `apps/mobile` içinde: `eas build --platform all --profile store` (iki paket: `.aab` + `.ipa`).
+3. `eas submit --platform ios --profile store --latest` → App Store Connect'te "İncelemeye gönder".
+4. `eas submit --platform android --profile store --latest` → Play Console'da üretim sürümü. Servis hesabı dosyası (`google-service-account.json`) depoda **yoktur**; dosya yoksa `.aab` Play Console'dan elle yüklenir.
+5. Onay gelince bir telefonda mağazadan güncellenip §9 kontrolü yapılır.
+
+**Hesaplar ve erişim:** Expo, Apple Developer ve Google Play hesapları ürün sahibinindir. Başka biri devralacaksa üçünde de kullanıcı olarak eklenir; parola paylaşılmaz. Android yükleme anahtarı ile iOS sertifikaları EAS'ta durur (`eas credentials`).
+
+**Geri alma:** mağazada eski sürüme dönülmez. JavaScript hatasında önceki OTA grubu yeniden yayımlanır (§10); yerel tarafta hata varsa düzeltilmiş yeni sürüm gönderilir.

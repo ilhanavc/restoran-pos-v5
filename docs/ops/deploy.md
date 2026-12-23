@@ -96,7 +96,7 @@ Migration için ayrıca: `MIGRATOR_DATABASE_URL` = `postgresql://migrator:<PG_MI
    > **Kabul kanıtı:** (1) Nginx erişim kaydında 5 dk'da bir `UptimeRobot` kullanıcı-ajanı · (2) **tatbikat:** gece penceresinde `pm2 stop pos-api` ~11 dk → telefona bildirim gelir → `pm2 start pos-api` → "up" bildirimi. Kişisel veri içermez (yalnız genel URL yoklanır) → KVKK alt işleyen değil.
 
 **B) Yedek dead-man's-switch — healthchecks.io (OPS-5).**
-1. [healthchecks.io](https://healthchecks.io) ücretsiz hesap → yeni Check: **Period = 1 day**, **Grace = 2-3 saat** (03:00 yedeğe uygun). Bildirim kanalını (e-posta) doğrula.
+1. [healthchecks.io](https://healthchecks.io) ücretsiz hesap → yeni Check: **Period = 1 hour**, **Grace = 1 hour** (yedek saatlik; `backup-strategy.md` §3). Bildirim kanalını (e-posta) doğrula.
 2. Check ping URL'ini (`https://hc-ping.com/<uuid>`) `/etc/restoran-pos/backup.env`'e ekle:
    ```bash
    echo 'HEALTHCHECK_URL=https://hc-ping.com/<uuid>' >> /etc/restoran-pos/backup.env
@@ -398,7 +398,7 @@ cp -a -n /srv/restoran-pos/current/apps/web/dist/assets/. /srv/restoran-pos/shar
 pm2 start /srv/restoran-pos/bin/run-api.sh --name pos-api --time --kill-timeout 8000 && pm2 save && pm2 startup systemd
 pos-release status                                           # DB head = RELEASE.json migration_head
 ```
-⚠️ `main`'in son migration'ı yedeğin head'inden **ilerideyse** (yedek eski) bekleyen migration'ları `pos-release deploy main` uygular — o durumda `build`+elle `current` yerine doğrudan `deploy` kullanılır (yedek önce alınır).
+⚠️ `main`'in son migration'ı yedeğin head'inden **ilerideyse** (yedek eski) bekleyen migration'ları `pos-release deploy main` uygular. **Sıra (denetim N-66):** yukarıdaki blok aynen koşulur (`build` + `current` + pm2; API bu arada açılmayabilir, beklenen) → **7. adımdaki yedek birimi kurulur** ve bir kez elle çalıştırılıp `Result=success` görülür → `pos-release deploy main`. Deploy migration'dan önce yedek alır; birim yokken durur.
 
 **6) Nginx** — `/etc/nginx/sites-available/restoranpos`: §11.4 blokları + §1 rotaları (`/api/` → `127.0.0.1:3001/` strip · `/socket.io/` upgrade başlıkları + `proxy_read_timeout 300s` · `location / { try_files $uri $uri/ /index.html; }`), yalnız `listen 80` ile → `ln -s` sites-enabled → `nginx -t && systemctl reload nginx`. SSL'i certbot 8. adımda ekler.
 
@@ -1205,7 +1205,7 @@ Operasyonel geri dönüş (restoran akışı) değişmedi: ADR-031 K10 — kısa
 pos-release status                 # canlı sürüm, DB head, önceki sürüm, servis kilidi
 pos-release deploy main            # ya da tam sha
 ```
-Betik sırayla: sürümü hazırlar (canlıya dokunmaz) → bekleyen migration'ları etiketleriyle listeler → `breaking` varsa `--breaking-onay` ister → **yedek** (`pg-backup.service`, `Result=success` değilse DURUR) → migration (`migrator`, şifre `PGPASSWORD` ile, ekrana basılmaz) → web parçalarını havuza ekler → `current`'ı atomik çevirir → `pm2 restart pos-api` → smoke (§4'teki health · `/` · socket.io · token'sız 5 uç = 401 · pm2 kararlı) → başarılıysa eski sürümleri budar. Süreyi yazdırır.
+Betik sırayla: commit'in CI'ı yeşil mi bakar (GitHub'dan; `ci` + `Playwright Smoke (Chromium)`; main'e yeni birleşen commit için ~15 dk beklenir, acil durumda `--ci-atla`) → sürümü hazırlar (canlıya dokunmaz) → bekleyen migration'ları etiketleriyle listeler → `breaking` varsa `--breaking-onay` ister → **yedek** (`pg-backup.service`; ŞİMDİ çalışıp `Result=success` vermediyse DURUR) → migration (`migrator`, şifre `PGPASSWORD` ile, ekrana basılmaz) → web parçalarını havuza ekler → `current`'ı atomik çevirir → `pm2 restart pos-api` → smoke (§4'teki health · `/` · socket.io · token'sız 5 uç = 401 · pm2 kararlı) → başarılıysa eski sürümleri budar. Süreyi yazdırır.
 
 - **Smoke başarısız + bu deploy'da migration YOK** → betik kendiliğinden önceki sürüme döner (S3).
 - **Smoke başarısız + migration VAR** → durur, K5 kararını basar; karar insanda.
@@ -1245,6 +1245,8 @@ Hedef süre (K7): **≤ 2 dk** (geçiş + smoke); betik yazdırır, cutover tatb
 |---|---|
 | `Başka bir pos-release işlemi sürüyor` | `shared/.lock` tutuluyor; başka oturumda betik koşuyor mu bak |
 | `pnpm sürümü uyuşmuyor` | betik pnpm'i sürümün içinden sorar (corepack → `packageManager`); uyuşmazlık corepack'in bozulduğunu gösterir |
+| `CI yeşil değil` / `CI sonucu okunamadı` | GitHub'da o commit'in kontrollerine bak; koşu sürüyorsa bekle. GitHub'a ulaşılamıyor ve iş acilse `--ci-atla` |
+| `Yedek ŞİMDİ çalışmadı` | `systemctl status pg-backup.service` (maskeli / yok / başlatılamadı); eski yedeğin sonucu kabul edilmez |
 | `Yedek başarısız` | `journalctl -u pg-backup.service -n 50`; yedek olmadan migration koşmaz, canlı etkilenmedi |
 | `Geri dönüş REDDEDİLDİ` | listelenen migration'lardan biri `breaking`; §11.3 |
 | `izinleri güvensiz` | `/root/pos-secrets.env` `root 600` olmalı |

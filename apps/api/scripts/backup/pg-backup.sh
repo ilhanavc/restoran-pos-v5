@@ -193,6 +193,16 @@ main() {
     log "dump yazıldı: ${dump_file} ($(du -h "${dump_file}" | cut -f1))"
   fi
 
+  # 3b) Lokal retention — off-site adımlarından ÖNCE (denetim N-69): Storage Box
+  #     dolar ya da erişilemezse betik orada durur ve yerel disk hiç temizlenmezdi.
+  #     Taze ve sağlam dump az önce yazıldığı için en yeni yedek her zaman kalır.
+  if [ "${DRY_RUN}" -eq 1 ]; then
+    log "DRY-RUN: find \"${BACKUP_DIR}\" \\( -name '*.dump.age' -o -name '*.globals.sql.age' \\) -mtime +${RETENTION_DAILY_DAYS} -delete"
+  else
+    find "${BACKUP_DIR}" \( -name '*.dump.age' -o -name '*.globals.sql.age' \) -mtime +"${RETENTION_DAILY_DAYS}" -delete
+    log "lokal retention uygulandı (>${RETENTION_DAILY_DAYS} gün silindi)"
+  fi
+
   # 3c) İKİNCİ off-site kopya — Hetzner DIŞI (ADR-051 K3, hesap düzeyi SPOF).
   #     Storage Box adımından ÖNCE: o adım düşerse (hesap askısı = tam da bu kopyanın
   #     var olma sebebi) set -e betiği bitirir; ikinci kopya ondan önce yazılmış olur.
@@ -229,14 +239,6 @@ main() {
   else
     rclone delete "${RCLONE_REMOTE}" --min-age "${OFFSITE_RETENTION_DAYS}d"
     log "off-site retention uygulandı (>${OFFSITE_RETENTION_DAYS} gün budandı)"
-  fi
-
-  # 5) Lokal retention (off-site retention yukarıda; bu yalnız lokal disk)
-  if [ "${DRY_RUN}" -eq 1 ]; then
-    log "DRY-RUN: find \"${BACKUP_DIR}\" \\( -name '*.dump.age' -o -name '*.globals.sql.age' \\) -mtime +${RETENTION_DAILY_DAYS} -delete"
-  else
-    find "${BACKUP_DIR}" \( -name '*.dump.age' -o -name '*.globals.sql.age' \) -mtime +"${RETENTION_DAILY_DAYS}" -delete
-    log "lokal retention uygulandı (>${RETENTION_DAILY_DAYS} gün silindi)"
   fi
 
   log "tamamlandı"

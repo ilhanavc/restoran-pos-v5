@@ -85,8 +85,14 @@ EOF
 cat >"$STUBS/systemctl" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  start) [[ -n "${STUB_BACKUP_FAIL:-}" ]] && exit 1; touch "$STUB_DB.backup-taken" ;;
-  show) if [[ -n "${STUB_BACKUP_FAIL:-}" ]]; then echo exit-code; else echo success; fi ;;
+  start)
+    [[ -n "${STUB_BACKUP_FAIL:-}" ]] && exit 1
+    [[ -n "${STUB_BACKUP_NOOP:-}" ]] && exit 0 # "started" but nothing ran: Result stays from last time
+    echo run >>"$STUB_DB.backup-taken" ;;
+  show)
+    if [[ "$*" == *ExecMainExitTimestampMonotonic* ]]; then cat "$STUB_DB.backup-taken" 2>/dev/null | wc -l
+    elif [[ -n "${STUB_BACKUP_FAIL:-}" ]]; then echo exit-code
+    else echo success; fi ;;
 esac
 EOF
 # Like run-api.sh, a restarted process takes POS_RELEASE_ID from `current` at start (N-60).
@@ -115,6 +121,12 @@ cat >"$STUBS/curl" <<'EOF'
 #!/usr/bin/env bash
 url=""; code=0
 for a in "$@"; do [[ "$a" == http* ]] && url="$a"; [[ "$a" == "%{http_code}" ]] && code=1; done
+if [[ "$url" == https://api.github.com/* ]]; then
+  [[ -n "${STUB_CI_DOWN:-}" ]] && exit 22
+  [[ -n "${STUB_CI_NONE:-}" ]] && { echo '{"check_runs":[]}'; exit 0; }
+  printf '{"check_runs":[{"name":"ci","conclusion":%s},{"name":"Playwright Smoke (Chromium)","conclusion":"success"},{"name":"osv-full","conclusion":"skipped"}]}\n' "${STUB_CI:-\"success\"}"
+  exit 0
+fi
 live=$(basename "$(readlink "$POS_ROOT/current")")
 if [[ -n "${STUB_SMOKE_FAIL_SHA:-}" && "$live" == *"$STUB_SMOKE_FAIL_SHA" ]]; then
   (( code )) && echo 500 || echo "Bad Gateway"; exit 0
@@ -167,6 +179,14 @@ check "no pending migrations → no backup" [ ! -f "$STUB_DB.backup-taken" ]
 check "RELEASE.json migration_head" grep -q '"migration_head": "072_last_legacy"' "$POS_ROOT/releases/$R1/RELEASE.json"
 check "web env copied into release" [ -f "$POS_ROOT/releases/$R1/apps/web/.env.production" ]
 check "assets added to pool" [ "$(count_files "$POS_ROOT/shared/web-assets")" = 1 ]
+echo "== only a commit with green CI is deployed (audit N-62)"
+n=$(count_releases)
+refused() { if run deploy "$C2"; then echo "  FAIL deploy should be refused: $1"; exit 1; fi; check "refused: $1" out_has "$2"; }
+STUB_CI='"failure"' refused "red CI" "ci: failure"
+STUB_CI=null refused "CI still running" "CI yeşil değil"
+STUB_CI_NONE=1 refused "no CI result" "sonuç yok"
+STUB_CI_DOWN=1 refused "GitHub unreachable" "CI sonucu okunamadı"
+check "nothing was built" [ "$(count_releases)" = "$n" ]
 sleep 1
 run deploy "$C2" || { cat "$T/out"; exit 1; }
 R2=$(current)
@@ -196,7 +216,8 @@ check "refused without --breaking-onay" out_has "breaking"
 check "live unchanged" [ "$(current)" = "$R2" ]
 check "074 not applied" bash -c "! grep -qx 074_drop_b '$STUB_DB'"
 sleep 1
-run deploy "$C3" --breaking-onay || { cat "$T/out"; exit 1; }
+STUB_CI='"failure"' run deploy "$C3" --breaking-onay --ci-atla || { cat "$T/out"; exit 1; }
+check "--ci-atla is announced" out_has "CI KONTROLÜ ATLANDI"
 R3=$(current)
 check "c3 live after consent" [ "${R3##*-}" = "${C3:0:7}" ]
 
@@ -266,6 +287,9 @@ sleep 1
 export STUB_BACKUP_FAIL=1
 if run deploy "$C5"; then echo "  FAIL deploy should stop on backup failure"; exit 1; fi
 unset STUB_BACKUP_FAIL
+sleep 1
+if STUB_BACKUP_NOOP=1 run deploy "$C5"; then echo "  FAIL deploy should stop when the backup did not run now"; exit 1; fi
+check "an old backup result does not count (audit N-61)" out_has "Yedek ŞİMDİ çalışmadı"
 check "075 not applied" bash -c "! grep -qx 075_x '$STUB_DB'"
 check "live unchanged" [ "$(current)" = "$R3" ]
 

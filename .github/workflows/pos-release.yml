@@ -7,10 +7,12 @@ on:
     branches: [main]
     paths:
       - 'apps/api/scripts/deploy/**'
+      - 'apps/api/scripts/backup/**'
       - '.github/workflows/pos-release.yml'
   pull_request:
     paths:
       - 'apps/api/scripts/deploy/**'
+      - 'apps/api/scripts/backup/**'
       - '.github/workflows/pos-release.yml'
 
 jobs:
@@ -29,3 +31,6 @@ jobs:
 
       - name: End-to-end test (fake root, stub binaries)
         run: bash apps/api/scripts/deploy/test-pos-release.sh
+
+      - name: Backup script test (stub binaries)
+        run: bash apps/api/scripts/backup/test-pg-backup.sh

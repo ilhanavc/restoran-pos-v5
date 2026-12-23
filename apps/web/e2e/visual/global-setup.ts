@@ -104,7 +104,7 @@ async function pinTimestamps(anchorMs: number): Promise<void> {
     // `created_at` kolonları append-only tetikleyiciyle korunuyor (canlı
     // denetim izi). Bu, her koşuda sıfırlanan TEST DB'si; tetikleyiciler yalnız
     // bu işlem süresince (SET LOCAL) kapatılır. Seed'in guard'ı
-    // (NODE_ENV=production / lokal pos_dev) bu noktaya gelmeden fail-fast eder.
+    // (NODE_ENV=production / adı `_e2e` ile bitmeyen DB) bu noktaya gelmeden fail-fast eder.
     await client.query('BEGIN');
     await client.query('SET LOCAL session_replication_role = replica');
     await client.query(

@@ -85,7 +85,7 @@ pencerede ping GELMEZSE healthchecks.io **kendisi alarm üretir** (e-posta) — 
 alarm, yedeği alan sisteme bağlı değildir (box tümüyle düşse bile çalışır).
 
 **Kurulum (insan — bir kez, [USER]):**
-1. healthchecks.io ücretsiz hesap → yeni Check oluştur; **Period = 1 day**, **Grace = 2-3 saat** (03:00 yedeğe uygun).
+1. healthchecks.io ücretsiz hesap → yeni Check oluştur; **Period = 1 hour**, **Grace = 1 hour** (timer saatlik + en çok 5 dk rastgele gecikme).
 2. Check'in ping URL'ini (`https://hc-ping.com/<uuid>`) `backup.env`'e `HEALTHCHECK_URL` olarak koy.
 3. Bildirim kanalını (e-posta) doğrula. İsteğe bağlı: bir gün bilerek `HEALTHCHECK_URL` bozup ertesi gün alarmın geldiğini teyit et.
 
@@ -239,8 +239,9 @@ age -d -i /path/to/age-key.txt /tmp/pos_prod-YYYYMMDD-HHMMSS.dump.age > /tmp/pos
 #    Throwaway DB'ye (aynı sunucu):
 createdb pos_prod_restore
 pg_restore --no-owner --dbname=pos_prod_restore /tmp/pos_prod.dump
-#    Veya mevcut DB üzerine (prod restore — çok dikkatli; --no-owner YOK, sahiplik migrator'da kalmalı):
-#    sudo -u postgres pg_restore --clean --if-exists --dbname=pos_prod /tmp/pos_prod.dump
+#    Veya mevcut DB üzerine (prod restore — çok dikkatli; --no-owner YOK, sahiplik migrator'da kalmalı).
+#    Önce `pm2 stop pos-api`. --single-transaction: hata olursa HİÇBİR ŞEY değişmez (yarım DB kalmaz):
+#    sudo -u postgres pg_restore --clean --if-exists --single-transaction --exit-on-error --dbname=pos_prod /tmp/pos_prod.dump
 #    → ardından deploy.md §5.0 "3a) Yetki doğrulaması" sorgusu (-d pos_prod); eşleşmiyorsa API'yi açma
 
 # 4) Doğrulama sorguları
@@ -248,7 +249,13 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM orders;"
 psql -d pos_prod_restore -c "SELECT max(created_at) FROM orders;"
 psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 
-# 5) API'yi restore edilen DB'ye yönelt + restart (prod restore senaryosunda)
+# 5) 🔴 YALNIZ GERÇEK GERİ DÖNÜŞTE (yedek pos_prod olarak canlıya alınırken) — deneme geri yüklemesinde
+#    ASLA: komut CANLI fiş kuyruğunu kapatır. API açılmadan önce yedekle gelen yarım fişler kapatılır
+#    (denetim N-71); yoksa ajanlar bağlanınca belki çoktan basılmış fişler yeniden çıkar. Kapananlar
+#    kasada "yazdırılamadı" uyarısı olarak görünür; gerçekten basılmamış olan oradan elle basılır.
+#    sudo -u postgres psql -d pos_prod -c "UPDATE print_jobs SET status='failed' WHERE status IN ('queued','printing','retry') RETURNING tenant_id, created_at;"
+
+# 6) API'yi restore edilen DB'ye yönelt + restart (prod restore senaryosunda)
 ```
 
 > **Roller (2026-11-26'dan beri her yedekte, ADR-051):** aynı zaman damgalı `pos_prod-YYYYMMDD-HHMMSS.globals.sql.age` = `pg_dumpall --globals-only --no-role-passwords`. **Yeni/boş sunucuda** sıra: önce roller, sonra DB, sonra parolalar:
@@ -262,11 +269,12 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 > #   beklenen (prod'dan okundu 2026-11-26):  app_tenant t f -1 · cron_purger t t 4 · migrator t t -1 · postgres t t -1
 > #   (rolname rolcanlogin rolbypassrls rolconnlimit). Eşleşmiyorsa pg_restore'a GEÇME.
 > createdb -O postgres pos_prod
-> pg_restore --dbname=pos_prod /tmp/pos_prod.dump     # --no-owner / --no-acl / -x YOK: tablolar migrator'da kalır,
+> pg_restore --exit-on-error --dbname=pos_prod /tmp/pos_prod.dump     # --no-owner / --no-acl / -x YOK: tablolar migrator'da kalır,
 > #   CREATE POLICY/GRANT ... TO app_tenant satırları rol var olduğu için başarılı olur
 > # hemen sonra: deploy.md §5.0 "3a) Yetki doğrulaması" (ADR-054 K5.1) — beklenen çıktı orada;
 > #   yedek mig 074'ten eskiyse app_tenant satırları geniş görünür (beklenen) → doğrulama
 > #   pos-release deploy'dan SONRA tekrarlanır (deploy 074'ü migrator ile uygular)
+> # yarım kalan fişler: yukarıdaki 5. adımın UPDATE'i (API açılmadan önce)
 > # sonra deploy.md §12.3 A: üç rolün parolasını üret + api.env/pos-secrets.env'e yaz
 > #   (o ana dek roller parolasız → LOGIN olsa bile giriş reddedilir; açık kapı yok)
 > ```

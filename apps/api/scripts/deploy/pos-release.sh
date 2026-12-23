@@ -28,6 +28,7 @@ POS_PM2_APP="${POS_PM2_APP:-pos-api}"
 POS_PROC_DIR="${POS_PROC_DIR:-/proc}" # overridable for test-pos-release.sh only
 POS_BACKUP_UNIT="${POS_BACKUP_UNIT:-pg-backup.service}"
 POS_SMOKE_WAIT_SECS="${POS_SMOKE_WAIT_SECS:-60}"
+POS_CI_REPO="${POS_CI_REPO:-ilhanavc/restoran-pos-v5}"
 POS_PGHOST="${POS_PGHOST:-/var/run/postgresql}"   # local socket → peer auth for `postgres` (ADR-049 K4)
 
 RELEASES="$POS_ROOT/releases"
@@ -77,6 +78,7 @@ Seçenekler:
   --servis-icinde         Servis saatinde deploy/activate'e izin ver (yalnız acil düzeltme)
   --breaking-onay         'breaking' migration içeren deploy'u onayla (geri dönüş betikle mümkün olmaz)
   --sema-geri             rollback: down dosyalarıyla şema geri alma (ADR-049)
+  --ci-atla               deploy: CI yeşil mi kontrolünü atla (yalnız acil durum; GitHub'a ulaşılamıyorsa)
   --onay                  --sema-geri listesini okuduğunu ve onayladığını belirtir
 EOF
 }
@@ -534,17 +536,48 @@ run_migrations() {
 }
 
 take_backup() {
-  info "Migration öncesi yedek alınıyor ($POS_BACKUP_UNIT)…"
-  systemctl start "$POS_BACKUP_UNIT" || true
-  local result
+  info "Yedek alınıyor ($POS_BACKUP_UNIT)…"
+  local before after result
+  # `Result` alone may still describe an EARLIER run (unit masked, start refused) → the unit must
+  # have finished again after this moment (audit N-61).
+  before=$(systemctl show "$POS_BACKUP_UNIT" -p ExecMainExitTimestampMonotonic --value)
+  systemctl start "$POS_BACKUP_UNIT" || die "Yedek başarısız (journalctl -u $POS_BACKUP_UNIT) — işlem DURDURULDU, canlı sistem etkilenmedi."
+  after=$(systemctl show "$POS_BACKUP_UNIT" -p ExecMainExitTimestampMonotonic --value)
+  [[ -n "$after" && "$after" != "0" && "$after" != "$before" ]] || die "Yedek ŞİMDİ çalışmadı ($POS_BACKUP_UNIT) — işlem DURDURULDU, canlı sistem etkilenmedi."
   result=$(systemctl show "$POS_BACKUP_UNIT" -p Result --value)
   [[ "$result" == "success" ]] || die "Yedek başarısız (Result=$result) — deploy DURDURULDU, canlı sistem etkilenmedi."
   ok "Yedek alındı (Result=success)."
 }
 
+# ADR-047 Amendment (2026-12-23): only a commit whose required checks are green goes live.
+# The repository is public → no token on the server.
+require_green_ci() {
+  local rev="$1" skip="$2" sha body verdict
+  sha=$(git --git-dir="$POS_GIT_DIR" rev-parse --verify --quiet "${rev}^{commit}") || die "Commit bulunamadı: $rev ($POS_GIT_DIR)"
+  if [[ "$skip" == "1" ]]; then
+    warn "CI KONTROLÜ ATLANDI (--ci-atla): ${sha:0:7}"
+    return 0
+  fi
+  body=$(curl -fsS --max-time 20 "https://api.github.com/repos/$POS_CI_REPO/commits/$sha/check-runs?per_page=100") ||
+    die "CI sonucu okunamadı (GitHub'a ulaşılamadı ya da commit GitHub'da yok) — deploy DURDURULDU. Acil durumda --ci-atla."
+  # shellcheck disable=SC2016
+  verdict=$(node -e '
+    const runs = JSON.parse(require("fs").readFileSync(0, "utf8")).check_runs ?? [];
+    const bad = ["ci", "Playwright Smoke (Chromium)"].flatMap((name) => {
+      const own = runs.filter((r) => r.name === name);
+      if (own.length === 0) return [`${name}: sonuç yok`];
+      return own.filter((r) => r.conclusion !== "success").map((r) => `${name}: ${r.conclusion ?? r.status}`);
+    });
+    console.log(bad.join(", "));
+  ' <<<"$body") || die "CI sonucu okunamadı (beklenmeyen yanıt) — deploy DURDURULDU."
+  [[ -z "$verdict" ]] || die "CI yeşil değil (${sha:0:7} — $verdict) — deploy DURDURULDU. main'e yeni birleşen commit'in CI'ı ~15 dk sürer."
+  ok "CI yeşil: ${sha:0:7}"
+}
+
 cmd_deploy() {
-  local rev="$1" allow="$2" breaking_ok="$3" prev new pending name file v breaking=0
+  local rev="$1" allow="$2" breaking_ok="$3" ci_skip="$4" prev new pending name file v breaking=0
   require_outside_service "$allow"
+  require_green_ci "$rev" "$ci_skip"
   prev=$(current_id)
   cmd_build "$rev"
   new="$BUILT_ID"
@@ -660,20 +693,21 @@ cmd_self_install() {
 # --- main ---------------------------------------------------------------------------------------
 main() {
   local cmd="${1:-}"; shift || true
-  local allow=0 breaking_ok=0 sema_geri=0 onay=0 args=()
+  local allow=0 breaking_ok=0 sema_geri=0 onay=0 ci_skip=0 args=()
   for a in "$@"; do
     case "$a" in
       --servis-icinde) allow=1 ;;
       --breaking-onay) breaking_ok=1 ;;
       --sema-geri) sema_geri=1 ;;
       --onay) onay=1 ;;
+      --ci-atla) ci_skip=1 ;;
       -*) die "Bilinmeyen seçenek: $a" ;;
       *) args+=("$a") ;;
     esac
   done
   case "$cmd" in
     build)        [[ ${#args[@]} -eq 1 ]] || die "Kullanım: pos-release build <commit>"; with_lock; cmd_build "${args[0]}" ;;
-    deploy)       [[ ${#args[@]} -eq 1 ]] || die "Kullanım: pos-release deploy <commit>"; with_lock; cmd_deploy "${args[0]}" "$allow" "$breaking_ok" ;;
+    deploy)       [[ ${#args[@]} -eq 1 ]] || die "Kullanım: pos-release deploy <commit>"; with_lock; cmd_deploy "${args[0]}" "$allow" "$breaking_ok" "$ci_skip" ;;
     activate)     [[ ${#args[@]} -eq 1 ]] || die "Kullanım: pos-release activate <sürüm>"; with_lock; cmd_activate "${args[0]}" "$allow" ;;
     rollback)     [[ ${#args[@]} -le 1 ]] || die "Kullanım: pos-release rollback [<sürüm>]"; with_lock; cmd_rollback "${args[0]:-}" "$sema_geri" "$onay" "$allow" ;;
     prune)        with_lock; cmd_prune ;;

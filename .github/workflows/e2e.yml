@@ -6,7 +6,7 @@ on:
   pull_request:
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -25,8 +25,8 @@ jobs:
     timeout-minutes: 15
     env:
       # Smoke için ayrı DB değil — postgres service container reuse (ADR-019 §3).
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_dev
-      MIGRATOR_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_dev
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_e2e
+      MIGRATOR_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_e2e
       JWT_ACCESS_SECRET: e2e-test-secret-min-32-characters-long-xx
       JWT_AGENT_SECRET: e2e-agent-secret-min-32-characters-long-x
       TENANT_ID: '00000000-0000-7000-8000-000000000001'
@@ -47,11 +47,11 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: pos_dev
+          POSTGRES_DB: pos_e2e
           LANG: C.UTF-8
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U postgres -d pos_dev"
+          --health-cmd "pg_isready -U postgres -d pos_e2e"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5

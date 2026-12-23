@@ -1120,16 +1120,24 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
 
     it('tenant_settings: A context içinde B tenant_id ile INSERT WITH CHECK ihlali', async () => {
       const db = sc.db!;
+      // The tenant exists, so a foreign key error (23503) cannot stand in for
+      // the policy: only the row-level-security refusal counts.
       const thirdTenant = randomUUID();
-      await expect(
-        withTenant(db, S_TA, async (trx) => {
-          await sql`set local role app_tenant`.execute(trx);
-          await sql`
-            insert into tenant_settings (tenant_id, timezone)
-            values (${thirdTenant}::uuid, 'Europe/Istanbul')
-          `.execute(trx);
-        }),
-      ).rejects.toThrow();
+      const slug = `s-c-${thirdTenant.slice(0, 8)}`;
+      await db.insertInto('tenants').values({ id: thirdTenant, name: slug, slug }).execute();
+      try {
+        await expect(
+          withTenant(db, S_TA, async (trx) => {
+            await sql`set local role app_tenant`.execute(trx);
+            await sql`
+              insert into tenant_settings (tenant_id, timezone)
+              values (${thirdTenant}::uuid, 'Europe/Istanbul')
+            `.execute(trx);
+          }),
+        ).rejects.toMatchObject({ code: '42501' });
+      } finally {
+        await db.deleteFrom('tenants').where('id', '=', thirdTenant).execute();
+      }
     });
 
     it('tenant_settings: fail-closed — boş context + app_tenant → sıfır satır', async () => {

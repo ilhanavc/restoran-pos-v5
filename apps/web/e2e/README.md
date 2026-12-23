@@ -61,7 +61,7 @@ Rapor: `pnpm e2e:report`.
 
 ## CI
 
-`.github/workflows/e2e.yml` her PR'da çalışır. Postgres service container ephemeral olduğu için CI'de `pos_dev` ismi reuse edilir; guard CI=true olduğu için bypass eder.
+`.github/workflows/e2e.yml` her PR'da çalışır. CI de `pos_e2e` adını kullanır; seed, adı `_e2e` ile bitmeyen veritabanını hiçbir ortamda boşaltmaz.
 
 ## Klasör yapısı
 

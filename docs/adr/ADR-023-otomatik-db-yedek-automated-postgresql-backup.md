@@ -177,3 +177,4 @@ Not: `hetzner-deployment` skill'i stale (eski DB adı + gzip→b2 reçetesi, ADR
 
 ---
 
+**ADR-023 Amendment (2026-12-23, denetim N-69):** Yerel saklama temizliği, dış depoya kopyadan **önce** koşar. Storage Box dolduğunda ya da erişilemediğinde betik yine hata verip alarm üretir, ama yerel diskte eski yedekler birikmez. En yeni yedek az önce yazıldığı için her zaman kalır.
