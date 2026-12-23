@@ -886,7 +886,7 @@ Script'in yaptığı iş, önceki düz `grep -c '" 429 '` sayımının **ayrış
 
 - Deploy öncesi taban değer: **0** (2026-10-01→10-10 ölçümü).
 - **Restoranın kendi IP'sinden** (başarılı `/auth/login` 200'lerinin 6/6'sı ve `refresh` 200'lerinin 503'ü tek bir baskın adresten) servis saatinde **≥1** `429` → derhal `pm2 restart pos-api` + tavanları yeniden değerlendir. Script bunu `RESTORAN IP 429` satırında verir.
-  - ⚠️ **Adres repo'da TUTULMAZ** (repo public; işletmenin internet bağlantısını ifşa eder). Sunucuda `/etc/restoran-pos/auth-429-watch.env` (600) içinde: `RESTAURANT_IPS="<ip>"`. Script env'i okur, tanımsızsa **sessiz 0 dönmez** — anlamlı hatayla `exit 2` verir. Elle koşumda: `--only-ip <ip>`.
+  - ⚠️ **Adres repo'da TUTULMAZ** (repo public; işletmenin internet bağlantısını ifşa eder). Sunucuda `/etc/restoran-pos/auth-429-watch.env` (600) içinde: `RESTAURANT_IPS="<ip>"`. Script env'i okur, tanımsızsa **sessiz 0 dönmez** — anlamlı hatayla `exit 3` verir. Elle koşumda: `--only-ip <ip>`.
 - **7 günde ≥2** böyle olay → PR geri alınır.
 - Dış IP'lerden gelen `429` **beklenen sonuçtur**, ölçüt değildir (ölçümde 10 günde 88 adet `POST /auth/signin` taraması vardı) — script bunu ayrı `diger IP 429` satırında tutar.
 

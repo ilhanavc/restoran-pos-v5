@@ -297,6 +297,11 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
   const agentAuthLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 30,
+    // Sunucunun kendi arızası (5xx) sayılmaz: ajan 0.0.8 açılışta sunucu dönene
+    // kadar yeniden dener; sayılsaydı veritabanı döndükten sonra da dükkânın bütün
+    // yazıcıları 15 dakikaya kadar 429 alırdı. Yanlış anahtar (4xx) sayılmaya devam.
+    skipFailedRequests: true,
+    requestWasSuccessful: (_req, res) => res.statusCode < 500,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (_req, res) => {
