@@ -19,7 +19,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ### Düzeltildi — orta ve düşük denetim bulguları, 6. paket: testler, CI, yayın ve yedek betikleri (2026-12-23)
 
-- **Yayın betiği** web programının gerçekten yüklendiğini denetler (beyaz ekran yayını geri alınır) ve uygulanmış bir migration dosyası sonradan değiştiyse durur (N-181, N-182; betik sunucuya yeniden kurulmalı, deploy.md §2).
+- **Yayın betiği** web programının gerçekten yüklendiğini denetler (beyaz ekran yayını geri alınır) ve uygulanmış bir migration dosyası sonradan değiştiyse durur (N-181, N-182; yayından sonra `pos-release self-install <canlı-id>` gerekir).
 - **Yedek:** yarım kalan döküm sağlam yedek adıyla kalmaz ve dışarı kopyalanmaz (N-191). Yeni sunucuya geri yükleme komutu düzeltildi: dosyayı okuyamıyordu (N-194). Tek sütun geri yükleme yeni değerlerin üstüne yazmaz (N-190).
 - **Sahte yeşil verebilen testler** kapatıldı: fazla ödeme, geri alma, rapor günü, ağ hatası, silinmiş satır, köprüde iki çağrı, para girişi (N-168, 170–173, 175, 178, 225, 233). Domain kapsama eşiği CI'da uygulanır (N-235). Yük betiği reddedilen istekleri başarı saymaz (N-176, N-199). Saha betikleri başarısızlıkta hata koduyla biter (N-183).
 - **CI:** eylemler sabit commit'e bağlı, gereksiz sırlar kaldırıldı, yazıcı kurulumundaki hazır dosyalar özetle doğrulanır, MSI etiketi sürümle eşleşmek zorunda, köprü paketleri kilitli (N-149, N-184, N-185, N-187, N-236, N-237).
