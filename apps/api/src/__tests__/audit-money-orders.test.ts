@@ -387,6 +387,16 @@ describe.skipIf(SKIP)('audit: money and orders', () => {
     expect([res.status, res.body.error.code]).toEqual([409, 'PAYMENT_VOID_TABLE_DELETED']);
   });
 
+  it('N-16: a table is not deleted while its order is being re-opened', async () => {
+    const o = await open(tableId, [{ productId: PIDE, quantity: 1 }]);
+    await pay({ orderId: o.id, amountCents: 1000, operation: 'pay_and_close' });
+    const res = await race(
+      (c) => c.query(`UPDATE orders SET status = 'open' WHERE id = $1`, [o.id]),
+      () => auth(request(app).delete(`/tables/${tableId}`)),
+    );
+    expect([res.status, res.body.error.code]).toEqual([409, 'TABLE_ALREADY_OCCUPIED']);
+  });
+
   it('N-42: the cancel slip waits for the earlier kitchen slip that is being retried', async () => {
     const o = await open(tableId, [
       { productId: PIDE, quantity: 1 },

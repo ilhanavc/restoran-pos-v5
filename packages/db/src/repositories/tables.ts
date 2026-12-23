@@ -351,6 +351,16 @@ export function createTablesRepository(db: DbExecutor): TablesRepository {
         .where('id', '=', id)
         .forUpdate()
         .execute();
+      // Masanın siparişleri de: eşzamanlı ödeme geri alma siparişi yeniden
+      // açıyorsa beklenir, sonraki açık-sipariş kontrolü onu görür.
+      await db
+        .selectFrom('orders')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('table_id', '=', id)
+        .orderBy('id')
+        .forUpdate()
+        .execute();
     },
 
     async hasActiveOrders(tenantId, id) {

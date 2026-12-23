@@ -226,6 +226,11 @@ export function QuickPaymentModal({
       toast.error(
         localized !== '' ? localized : t('payment.paymentError'),
       );
+      // Audit N-02 — the earlier attempt was written: start a new one.
+      if (message === 'IDEMPOTENCY_KEY_REUSED') {
+        setIdempotencyKey(crypto.randomUUID());
+        void splitStateQuery.refetch();
+      }
     }
   };
 
