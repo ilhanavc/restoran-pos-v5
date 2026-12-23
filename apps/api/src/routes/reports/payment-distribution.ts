@@ -12,6 +12,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.5 (Amendment 2 — 2026-05-12) —
@@ -98,7 +99,7 @@ export function paymentDistributionRoute(deps: {
           };
         });
 
-    return PaymentDistributionResponseSchema.parse({
+    return parseResponse(PaymentDistributionResponseSchema, {
       segments,
       totalCents: grand,
       asOf: new Date().toISOString(),

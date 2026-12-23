@@ -24,6 +24,46 @@ export function computeBackoff(prevMs: number): number {
   return Math.min(next, BACKOFF_MAX_MS);
 }
 
+/** Sunucu yanıt verdi ve isteği reddetti (HTTP durumuyla). */
+export class HttpStatusError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Denetim N-158 — açılıştaki kayıt, sunucuya ULAŞILAMADIĞI sürece yeniden denenir.
+ * Eskiden süreç kapanıyordu; nssm art arda kapanan servisi gittikçe seyrek açtığı
+ * için (elektrik sonrası modem geç gelir) fişler internet döndükten sonra da
+ * dakikalarca bekleyebiliyordu. Sunucunun reddi (4xx: yanlış anahtar) hata olarak
+ * fırlatılır — onu beklemek düzeltmez.
+ */
+export async function retryWhileUnreachable<T>(
+  attempt: () => Promise<T>,
+  onRetry: (err: unknown, waitMs: number) => void,
+  wait: (ms: number) => Promise<void> = sleep,
+): Promise<T> {
+  let backoffMs = 0;
+  for (;;) {
+    try {
+      return await attempt();
+    } catch (err) {
+      const refused =
+        err instanceof HttpStatusError &&
+        err.status < 500 &&
+        err.status !== 408 &&
+        err.status !== 429;
+      if (refused) throw err;
+      backoffMs = computeBackoff(backoffMs);
+      onRetry(err, backoffMs);
+      await wait(backoffMs);
+    }
+  }
+}
+
 /**
  * P11-B-02 — süreç yaşam-döngüsü handler'ları: SIGTERM/SIGINT'te temiz exit(0),
  * yakalanmamış hata/rejection'da temiz mesaj + exit(1) (nssm restart, ham-stack

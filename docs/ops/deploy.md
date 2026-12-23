@@ -331,6 +331,7 @@ SQL
 **4) Sırlar — hepsi YENİ üretilir** (eski `api.env`/`pos-secrets.env` sunucuyla gitti; §12 kuralları: sunucuda üret, ekrana basma):
 
 ```bash
+(  # alt kabuk: umask 077 sonraki adımların klasörlerine geçmesin
 umask 077; mkdir -p /etc/restoran-pos
 APP=$(openssl rand -hex 24); CRON=$(openssl rand -hex 24); MIG=$(openssl rand -hex 24)
 printf "ALTER ROLE app_tenant PASSWORD '%s';\nALTER ROLE cron_purger PASSWORD '%s';\nALTER ROLE migrator PASSWORD '%s';\n" "$APP" "$CRON" "$MIG" \
@@ -348,7 +349,7 @@ WEB_ORIGIN=https://restoranpos.org
 TENANT_ID=${TENANT}
 SENTRY_DSN=
 CRON_DATABASE_URL=postgresql://cron_purger:${CRON}@127.0.0.1:5432/pos_prod
-PRINT_AGENT_EXPECTED_VERSION=0.0.7
+PRINT_AGENT_EXPECTED_VERSION=0.0.8
 EOF
 cat > /root/pos-secrets.env <<EOF
 JWT_ACCESS_SECRET=${JA}
@@ -359,9 +360,11 @@ PG_APP_PASSWORD=${APP}
 PG_CRON_PURGER_PASSWORD=${CRON}
 EOF
 unset APP CRON MIG JA JG BT
+)
 ```
 **`app_signup` eki (yalnız 3a'daki `app_signup` sorgusu `t|…` verdiyse — kayıt eski sunucuda açılmıştı):** yedekteki eski parola özeti geçersiz sayılır, yeni parola §16.1'in sır-güvenli yoluyla verilir (ortamdan `\getenv`, log kapalı); `SIGNUP_ENABLED` bu adımda **yazılmaz** (kayıt kapalı açılır, §16.3 ayrı karar):
 ```bash
+(
 umask 077; export P=$(openssl rand -hex 32)
 if sudo --preserve-env=P -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -q <<'SQL'
 SET log_statement = 'none';
@@ -375,6 +378,7 @@ then printf 'PG_APP_SIGNUP_PASSWORD=%s\n' "$P" >> /root/pos-secrets.env
      printf 'SIGNUP_DATABASE_URL=postgresql://app_signup:%s@127.0.0.1:5432/pos_prod\n' "$P" >> /etc/restoran-pos/api.env
 else echo "DUR: ALTER ROLE başarısız"; fi
 unset P
+)
 ```
 Sonra §16.1 "Doğrulama" bloğu. `SIGNUP_HMAC_PEPPER` ve `EMAIL_*` satırları §14.3 ile (pepper yeni üretilirse §12.2 satırındaki etkisi geçerlidir).
 
@@ -882,7 +886,7 @@ Script'in yaptığı iş, önceki düz `grep -c '" 429 '` sayımının **ayrış
 
 - Deploy öncesi taban değer: **0** (2026-10-01→10-10 ölçümü).
 - **Restoranın kendi IP'sinden** (başarılı `/auth/login` 200'lerinin 6/6'sı ve `refresh` 200'lerinin 503'ü tek bir baskın adresten) servis saatinde **≥1** `429` → derhal `pm2 restart pos-api` + tavanları yeniden değerlendir. Script bunu `RESTORAN IP 429` satırında verir.
-  - ⚠️ **Adres repo'da TUTULMAZ** (repo public; işletmenin internet bağlantısını ifşa eder). Sunucuda `/etc/restoran-pos/auth-429-watch.env` (600) içinde: `RESTAURANT_IPS="<ip>"`. Script env'i okur, tanımsızsa **sessiz 0 dönmez** — anlamlı hatayla `exit 2` verir. Elle koşumda: `--only-ip <ip>`.
+  - ⚠️ **Adres repo'da TUTULMAZ** (repo public; işletmenin internet bağlantısını ifşa eder). Sunucuda `/etc/restoran-pos/auth-429-watch.env` (600) içinde: `RESTAURANT_IPS="<ip>"`. Script env'i okur, tanımsızsa **sessiz 0 dönmez** — anlamlı hatayla `exit 3` verir. Elle koşumda: `--only-ip <ip>`.
 - **7 günde ≥2** böyle olay → PR geri alınır.
 - Dış IP'lerden gelen `429` **beklenen sonuçtur**, ölçüt değildir (ölçümde 10 günde 88 adet `POST /auth/signin` taraması vardı) — script bunu ayrı `diger IP 429` satırında tutar.
 
@@ -907,6 +911,7 @@ EnvironmentFile=/etc/restoran-pos/auth-429-watch.env
 ExecStart=/opt/restoran-pos/apps/api/scripts/ops/auth-429-watch.sh --append
 # Script ALERT'te exit 1 döner; bu birim için başarısızlık DEĞİL (ölçüm yapıldı demek).
 # exit 2 = 429 görülmedi ama okunamayan günlük satırı var; bu da ölçüm sonucudur.
+# exit 3 = RESTAURANT_IPS tanımsız: hiçbir şey ölçülmedi, birim BAŞARISIZ görünmeli (listede yok).
 SuccessExitStatus=0 1 2
 ```
 

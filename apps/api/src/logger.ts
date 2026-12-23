@@ -1,10 +1,11 @@
 import pino, { type LoggerOptions } from 'pino';
-import { SENSITIVE_BODY_KEYS } from '@restoran-pos/shared-types';
+import { redactPiiString, SENSITIVE_BODY_KEYS } from '@restoran-pos/shared-types';
 
 // Only safe, non-PII fields from Error objects are emitted.
 // Full err object is never serialized — avoids stack/config/response leaking tokens.
 export function safeErrSerializer(err: unknown): Record<string, unknown> {
-  if (err == null || typeof err !== 'object') return { raw: String(err) };
+  // Bare message text (audit N-120): a library may quote an address or a phone in it.
+  if (err == null || typeof err !== 'object') return { raw: redactPiiString(String(err)) };
   const e = err as Record<string, unknown>;
   return {
     name: typeof e['name'] === 'string' ? e['name'] : 'Error',

@@ -18,6 +18,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 8 K2 (2026-08-11) — GET /reports/trend/daily
@@ -123,7 +124,7 @@ export function trendDailyRoute(deps: {
       };
     });
 
-    return TrendDailyResponseSchema.parse({
+    return parseResponse(TrendDailyResponseSchema, {
       points,
       totalRevenueCents: points.reduce((s, p) => s + p.revenueCents, 0),
       totalOrderCount: points.reduce((s, p) => s + p.orderCount, 0),

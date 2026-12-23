@@ -74,5 +74,26 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(blocked.status).toBe(429);
       expect(blocked.body.error.code).toBe('AUTH_RATE_LIMITED');
     });
+
+    // Denetim N-158 — ajan artık açılışta yeniden dener: sunucunun arızası sınırı
+    // doldurursa veritabanı döndükten sonra da kimse kayıt olamaz.
+    it('sunucu arızası (5xx) sınırı doldurmaz', async () => {
+      const deadPool = createPool({ connectionString: DB_URL ?? '' });
+      await deadPool.end();
+      const app = buildApp({
+        pool: deadPool,
+        db: createKysely(deadPool),
+        accessSecret: 'test-secret-min-32-chars-please-be-long-enough',
+        agentSecret: 'test-agent-secret-min-32-chars-please-long',
+        tenantId: TENANT_ID,
+        webOrigin: 'http://localhost:5173',
+      });
+      for (let i = 0; i < 35; i++) {
+        const res = await request(app)
+          .post('/print/v1/agent/register')
+          .send({ apiKey: `pk2_${TENANT_ID.replaceAll('-', '')}_${'a'.repeat(32)}`, deviceFingerprint: 'dukkan-pc' });
+        expect(res.status).toBe(500);
+      }
+    });
   },
 );

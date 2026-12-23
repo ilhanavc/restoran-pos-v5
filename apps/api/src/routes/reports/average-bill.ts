@@ -12,6 +12,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.3 (Amendment 4 — 2026-05-05 / Session 53c; Amendment 2 — 2026-05-12) —
@@ -71,7 +72,7 @@ export function averageBillRoute(deps: {
     const cnt = Number(row.cnt);
     const avg = cnt > 0 ? Math.floor(total / cnt) : 0;
 
-    return AverageBillResponseSchema.parse({
+    return parseResponse(AverageBillResponseSchema, {
       averageBillCents: avg,
       sampleSize: cnt,
       asOf: new Date().toISOString(),

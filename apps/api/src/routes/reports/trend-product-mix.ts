@@ -20,6 +20,7 @@ import { soldCategoryId } from './sold-category';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 8 K2/K7 (2026-08-11) —
@@ -135,7 +136,7 @@ export function trendProductMixRoute(deps: {
       return { date, entities: dayEntities };
     });
 
-    return TrendProductMixResponseSchema.parse({
+    return parseResponse(TrendProductMixResponseSchema, {
       dimension,
       entities,
       points,

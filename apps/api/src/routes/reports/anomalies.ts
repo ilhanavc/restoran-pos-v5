@@ -16,6 +16,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 1 (Karar 2, 2026-05-11) — GET /reports/anomalies
@@ -366,7 +367,7 @@ export function anomaliesRoute(deps: {
         new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
     );
 
-    return AnomaliesResponseSchema.parse({
+    return parseResponse(AnomaliesResponseSchema, {
       summary: {
         cancelCount,
         voidCount,

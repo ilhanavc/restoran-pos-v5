@@ -12,6 +12,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 1 (Karar 3, 2026-05-11) — GET /reports/user-performance
@@ -180,7 +181,7 @@ export function userPerformanceRoute(deps: {
       };
     });
 
-    return UserPerformanceResponseSchema.parse({
+    return parseResponse(UserPerformanceResponseSchema, {
       users,
       windowStart: startUtc.toISOString(),
       windowEnd: endUtc.toISOString(),

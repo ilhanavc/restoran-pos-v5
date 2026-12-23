@@ -90,7 +90,7 @@ afterEach(() => {
   container.remove();
 });
 
-it.each(['orders.created', 'orders.statusChanged', 'orders.cancelled'])(
+it.each(['orders.created', 'orders.statusChanged', 'orders.cancelled', 'tables.changed'])(
   'refetches on %s',
   async (event) => {
     const before = h.get.mock.calls.length;

@@ -12,6 +12,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.2 (Session 53c Amendment 2026-05-05; Amendment 2 — 2026-05-12) —
@@ -79,7 +80,7 @@ export function orderCountRoute(deps: {
     }
     const total = paid;
 
-    return OrderCountResponseSchema.parse({
+    return parseResponse(OrderCountResponseSchema, {
       totalOrders: total,
       byStatus: { open, paid, cancelled },
       asOf: new Date().toISOString(),

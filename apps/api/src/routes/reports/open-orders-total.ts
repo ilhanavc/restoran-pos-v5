@@ -10,6 +10,7 @@ import { withTenant, type DB } from '@restoran-pos/db';
 import { OpenOrdersTotalResponseSchema } from '@restoran-pos/shared-types';
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-026 Amendment 5 K6 — GET /reports/kpi/open-orders-total
@@ -93,7 +94,7 @@ export function openOrdersTotalRoute(deps: {
             .executeTakeFirstOrThrow(),
         );
 
-        const data = OpenOrdersTotalResponseSchema.parse({
+        const data = parseResponse(OpenOrdersTotalResponseSchema, {
           openTotalCents: Number(row.open_total),
           openPaidCents: Number(row.open_paid),
           openOrderCount: Number(row.open_orders),

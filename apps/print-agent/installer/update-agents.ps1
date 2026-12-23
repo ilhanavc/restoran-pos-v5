@@ -57,7 +57,7 @@
   RestoranPosPrintAgentBill (KASA).
 
 .PARAMETER ExpectedVersion
-  Beklenen surum (or. 0.0.7). -LogPath ile birlikte boot log'unda aranir.
+  Beklenen surum (or. 0.0.8). -LogPath ile birlikte boot log'unda aranir.
 
 .PARAMETER LogPath
   Ajanin stdout log dosyasi (nssm AppStdout). Verilirse surum dogrulamasi
@@ -71,10 +71,10 @@
   baslatir. Kopyalama sonrasi bir sorun gorulurse elle cagrilir.
 
 .EXAMPLE
-  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.7 -DryRun
+  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.8 -DryRun
 
 .EXAMPLE
-  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.7
+  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.8
 
 .EXAMPLE
   .\update-agents.ps1 -Rollback

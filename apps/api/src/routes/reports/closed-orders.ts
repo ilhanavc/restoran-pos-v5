@@ -17,6 +17,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.8 (Amendment 2 — 2026-05-12) —
@@ -164,7 +165,7 @@ export function closedOrdersRoute(deps: {
       paymentVoidAllowed: r.payment_void_allowed === true,
     }));
 
-    return ClosedOrdersResponseSchema.parse({
+    return parseResponse(ClosedOrdersResponseSchema, {
       orders,
       totalClosedCount: Number(totalRow.cnt),
       asOf: new Date().toISOString(),
