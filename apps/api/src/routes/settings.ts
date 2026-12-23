@@ -194,13 +194,14 @@ export function settingsRouter(deps: SettingsRouterDeps): ExpressRouter {
             }),
           };
           // `users(id)` FK'sı işletmeyi denetlemez → başka işletmenin kullanıcısı
-          // istasyon yapılamaz.
+          // istasyon yapılamaz. Mutfak ve garson müşteri telefonunu almaz.
           if (typeof body.callerIdStationUserId === 'string') {
             const station = await trx
               .selectFrom('users')
               .select('id')
               .where('tenant_id', '=', tenantId)
               .where('id', '=', body.callerIdStationUserId)
+              .where('role', 'in', ['admin', 'cashier'])
               .executeTakeFirst();
             if (station === undefined) throw domainError('USER_NOT_FOUND', 404);
           }

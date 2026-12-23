@@ -586,5 +586,5 @@ Kod restoran PC'sine (`C:\restoran-pos\caller-bridge`) 3 cutover ile indirildi (
 
 **ADR-016 Amendment (2026-12-23) — Caller ID ayarları ve uzun numara (denetim N-27, N-49)**
 
-- `PATCH /settings` istasyon kullanıcısını ve atlama kalıplarını gerçekten yazar, `GET /settings` döndürür. İstasyon aynı işletmenin kullanıcısı olmak zorunda (404 `USER_NOT_FOUND`); geçersiz kalıp 400. Ekranı henüz yok.
+- `PATCH /settings` istasyon kullanıcısını ve atlama kalıplarını gerçekten yazar, `GET /settings` döndürür. İstasyon aynı işletmenin yöneticisi ya da kasiyeri olmak zorunda (404 `USER_NOT_FOUND`); rolü sonradan mutfağa/garsona çevrilen istasyon arama almaz. Kalıp yalnız "şununla başlayan" olabilir (`^0850`, `^0850\d+`): serbest düzenli ifade tek süreci kilitleyebilirdi. Yeni istasyon, ekranı yeniden bağlanınca çalışır. Ekranı henüz yok.
 - 12 haneden uzun numara kısaltılıp eşleştirilmez (§11 v3 paritesinden bilinçli sapma): birleşmiş numara yanlış müşteriyi açardı.

@@ -19,6 +19,7 @@ const TENANT = randomUUID();
 const OTHER = randomUUID();
 const ADMIN = randomUUID();
 const FOREIGN_USER = randomUUID();
+const KITCHEN = randomUUID();
 const PASSWORD = 'adminpass1234';
 
 describe.skipIf(SKIP)('audit: customers, settings and list contracts', () => {
@@ -61,6 +62,17 @@ describe.skipIf(SKIP)('audit: customers, settings and list contracts', () => {
         })
         .execute();
     }
+    await db
+      .insertInto('users')
+      .values({
+        id: KITCHEN,
+        tenant_id: TENANT,
+        email: `mutfak-${TENANT.slice(0, 8)}@example.com`,
+        username: `mutfak-${TENANT.slice(0, 8)}`,
+        password_hash: 'x',
+        role: 'kitchen',
+      })
+      .execute();
     const res = await request(app)
       .post('/auth/login')
       .send({ email: `acm-${TENANT.slice(0, 8)}@example.com`, password: PASSWORD });
@@ -145,15 +157,16 @@ describe.skipIf(SKIP)('audit: customers, settings and list contracts', () => {
       expect(res.body.data.settings).toMatchObject(patch);
     });
 
-    it('refuse another business’s user and a broken pattern', async () => {
-      const foreign = await auth(request(app).patch('/settings')).send({
-        callerIdStationUserId: FOREIGN_USER,
-      });
-      expect([foreign.status, foreign.body.error.code]).toEqual([404, 'USER_NOT_FOUND']);
-      const broken = await auth(request(app).patch('/settings')).send({
-        callerIdBypassPatterns: ['('],
-      });
-      expect(broken.status).toBe(400);
+    it('refuse another business’s user, the kitchen, and a free or broken pattern', async () => {
+      for (const id of [FOREIGN_USER, KITCHEN]) {
+        const res = await auth(request(app).patch('/settings')).send({ callerIdStationUserId: id });
+        expect([res.status, res.body.error.code]).toEqual([404, 'USER_NOT_FOUND']);
+      }
+      const patterns = async (p: string): Promise<number> =>
+        (await auth(request(app).patch('/settings')).send({ callerIdBypassPatterns: [p] })).status;
+      expect(await patterns('(')).toBe(400);
+      expect(await patterns('\\d*\\d*\\d*x')).toBe(400);
+      expect(await patterns('^0850\\d+')).toBe(200);
     });
   });
 

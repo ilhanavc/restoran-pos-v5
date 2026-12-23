@@ -594,10 +594,13 @@ describe('caller-station room (ADR-016 §11 — S86 regresyonları)', () => {
     }
   });
 
-  it('istasyon OLMAYAN kullanıcı (aynı tenant) caller.incoming ALMAZ', async () => {
+  it.each([
+    ['istasyon OLMAYAN kullanıcı (aynı tenant)', USER_ADMIN_A, 'admin'],
+    ['rolü mutfağa çevrilmiş istasyon kullanıcısı', USER_CASHIER_A, 'kitchen'],
+  ] as const)('%s caller.incoming ALMAZ', async (_name, sub, role) => {
     const other = await connectClient(
       fx.port,
-      signTestToken({ sub: USER_ADMIN_A, tenantId: TENANT_A, role: 'admin' }),
+      signTestToken({ sub, tenantId: TENANT_A, role }),
     );
     try {
       await other.__hello;
