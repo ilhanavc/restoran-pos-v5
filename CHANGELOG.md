@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — kalan yüksek öncelikli denetim bulguları (N-17, 23, 24, 43, 72, 76, 77; 2026-12-23, **mig 081**)
+
+İptal fişi, menü ayarı sonradan değişse de ürünün gönderildiği istasyondan çıkar (ADR-032). Geç gelen yazıcı sonucu süren baskıya yazılmaz (ADR-004; yeni ajanla). Kilitli işletmede ödenmiş masa kapatılabilir, müşteri telefonu ve adresi düzeltilebilir; aynı dekont iki kez kaydedilemez (ADR-053). Veritabanı bekçisi politika içeriğini de denetler (ADR-054). Mig 081: yedi kişi ilişkisi işletmeyi de denetler (ADR-003). Belge: yedekten dönüşte silmelerin yeniden uygulanması.
+
 ### Düzeltildi — yazıcı ajanı ve Caller ID köprüsü denetim paketi (N-44, 46, 47; 2026-12-23)
 
 Kendi ayar dosyasını kaybeden ajan başka yazıcının ayarıyla çalışmaz, durur; ajan güncelleme betiği hata olursa eski sürümü geri getirip üç servisi de başlatır (ADR-032); Caller ID köprüsü açılışta cihazı bulamazsa denemeyi sürdürür (ADR-016). Üçü de dükkân bilgisayarına yeni sürüm kurulunca geçerli olur. Gizlilik sayfasında hata izleme cümlesi netleşti.

@@ -29,7 +29,16 @@ export interface AuthenticateOptions {
    * `locked`. CLOSED list, pinned by `LOCKED_WRITE_ALLOWLIST` in
    * `route-auth-coverage.test.ts` (an extra or a missing marker fails CI).
    */
-  allowWhenLocked?: true;
+  allowWhenLocked?: true | ((req: Request) => boolean);
+}
+
+/**
+ * Audit N-77 — `PATCH /orders/:id` both cancels and closes; while locked only
+ * "close this fully paid bill" (body exactly `{ status: 'paid' }`) stays open.
+ */
+export function closesPaidBill(req: Request): boolean {
+  const body = req.body as Record<string, unknown> | undefined;
+  return body !== undefined && Object.keys(body).length === 1 && body['status'] === 'paid';
 }
 
 /** ADR-053 K3.2 — methods that never write; open on a locked tenant. */
@@ -48,7 +57,7 @@ export function authenticate(
   accessSecret: string,
   options: AuthenticateOptions = {},
 ): RequestHandler {
-  const allowWhenLocked = options.allowWhenLocked === true;
+  const openWhenLocked = options.allowWhenLocked ?? false;
   return (req: Request, res: Response, next: NextFunction): void => {
     const header = req.headers.authorization;
     if (header === undefined || !header.startsWith('Bearer ')) {
@@ -74,9 +83,9 @@ export function authenticate(
     }
     req.user = user;
     if (
-      !allowWhenLocked &&
       !READ_METHODS.has(req.method) &&
-      subscriptionCache.isLocked(user.tenantId)
+      subscriptionCache.isLocked(user.tenantId) &&
+      !(typeof openWhenLocked === 'function' ? openWhenLocked(req) : openWhenLocked)
     ) {
       next(domainError(SUBSCRIPTION_LOCKED_ERROR_CODE, 403));
       return;

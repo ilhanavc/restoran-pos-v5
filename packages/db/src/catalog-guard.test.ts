@@ -12,10 +12,20 @@ import {
  * `__tests__/catalog-guard.integration.test.ts`.
  */
 
+const TENANT_MATCH =
+  "(tenant_id = (NULLIF(current_setting('app.current_tenant_id'::text, true), ''::text))::uuid)";
+const TENANT_POLICY = {
+  name: 'tenant_isolation',
+  command: '*',
+  using: TENANT_MATCH,
+  check: TENANT_MATCH,
+};
+
 const rlsTable = (name: string): CatalogTableRow => ({
   name,
   rowSecurity: true,
   forceRowSecurity: true,
+  policies: [TENANT_POLICY],
   privileges: {
     app_tenant: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     cron_purger: [],
@@ -33,6 +43,7 @@ const signupTable = (name: string): CatalogTableRow => ({
   name,
   rowSecurity: false,
   forceRowSecurity: false,
+  policies: [],
   privileges: { cron_purger: ['SELECT', 'DELETE'] },
   columnPrivileges: { cron_purger: ['SELECT'] },
 });
@@ -52,6 +63,7 @@ function cleanSnapshot(): CatalogSnapshot {
         name: 'public.tenants',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
       },
@@ -59,6 +71,7 @@ function cleanSnapshot(): CatalogSnapshot {
         name: 'public.pgmigrations',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
       },
@@ -66,6 +79,7 @@ function cleanSnapshot(): CatalogSnapshot {
         name: 'public.tenant_subscriptions',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
       },
@@ -73,6 +87,7 @@ function cleanSnapshot(): CatalogSnapshot {
         name: 'public.email_deliveries',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: {
           app_tenant: ['SELECT', 'INSERT', 'UPDATE'],
           cron_purger: ['SELECT', 'DELETE'],
@@ -88,6 +103,7 @@ function cleanSnapshot(): CatalogSnapshot {
         name: 'public.legal_acceptances',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
       },
@@ -95,6 +111,7 @@ function cleanSnapshot(): CatalogSnapshot {
         name: 'public.legal_document_versions',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
         columnPrivileges: { app_tenant: ['SELECT'], cron_purger: [], app_admin: ['SELECT'] },
       },

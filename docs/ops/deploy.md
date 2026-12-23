@@ -417,6 +417,8 @@ systemctl list-timers | grep certbot
 
 **10) Caller ID** — `BRIDGE_TOKEN` yeni → §12.5 ile dükkân PC'sinde güncellenir (o ana dek arayan numara açılır penceresi çalışmaz; sipariş alınabilir).
 
+**10b) Silmeler** — API trafiğe açılmadan önce `backup-strategy.md` §7.2 (yedekten sonra silinen müşteri ve personel) ve §7 5. adım (yarım kalan fişler).
+
 **11) Kapanış** — `shred -u /root/age-key.txt /root/restore/*` · eski sunucu (erişilebiliyorsa) **hemen silinmez**: kapatılır, 7 gün sonra silinir · ADR-051 durumuna ve `backup-strategy.md` §8'e süre + kayıp aralığı yazılır · `deploy.md` §2 envanterindeki IP güncellenir.
 
 **Tatbikat süreleri** (ADR-051 PR-1 — geçici sunucu, DNS çevrilmeden, `/etc/hosts` ile):

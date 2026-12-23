@@ -19,6 +19,7 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DB } from '@restoran-pos/db';
 import { enqueueKitchenJob } from '../print/enqueue-kitchen-job.js';
+import { enqueueCancelJob } from '../print/enqueue-cancel-job.js';
 import { enqueuePackingJob } from '../print/enqueue-packing-job.js';
 
 const DB_URL = process.env['DATABASE_URL'];
@@ -225,6 +226,35 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         itemIds: await itemIdsOf(orderId),
       });
       expect(await kindsFor(orderId)).toEqual(['grill', 'kitchen']);
+    });
+
+    it('N-43: iptal fişi, menü ayarı sonradan değişse de ürünün gönderildiği istasyondan çıkar', async () => {
+      const orderId = await seedOrder('dine_in');
+      const itemIds = await itemIdsOf(orderId);
+      await enqueueKitchenJob(ctx.db!, {
+        orderId,
+        tenantId: TENANT_ID,
+        orderNo: 21,
+        tableCodeSnapshot: 'Masa 1',
+        areaNameSnapshot: null,
+        waiterUserId: null,
+        itemIds,
+      });
+      const setGrill = (patch: { kitchen_print: boolean; print_station: string | null }) =>
+        ctx.db!.updateTable('categories').set(patch).where('id', '=', grillCat).execute();
+      await setGrill({ kitchen_print: false, print_station: null });
+      try {
+        await enqueueCancelJob(ctx.db!, {
+          orderId,
+          tenantId: TENANT_ID,
+          variant: 'order-cancel',
+          itemIds,
+        });
+      } finally {
+        await setGrill({ kitchen_print: true, print_station: 'grill' });
+      }
+      // Two production slips + one cancel slip per station.
+      expect(await kindsFor(orderId)).toEqual(['grill', 'grill', 'kitchen', 'kitchen']);
     });
 
     it('kalem eklenince YALNIZ yeni kalem basılır — önceki istasyon tekrar basmaz', async () => {

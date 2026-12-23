@@ -325,6 +325,36 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(res.body.job.lastError).toBe('Real error');
     });
 
+    it('N-17: a late answer for a job claimed again since is ignored; the current claim is accepted', async () => {
+      const jobId = randomUUID();
+      await ctx.db!
+        .insertInto('print_jobs')
+        .values({ id: jobId, tenant_id: TENANT_ID, status: 'printing', attempts: 0, payload: { kind: 'kitchen' } })
+        .execute();
+      const claim = async (): Promise<string> => {
+        await ctx.db!.updateTable('print_jobs').set({ status: 'printing' }).where('id', '=', jobId).execute();
+        const row = await ctx.db!
+          .selectFrom('print_jobs')
+          .select('updated_at')
+          .where('id', '=', jobId)
+          .executeTakeFirstOrThrow();
+        return row.updated_at.toISOString();
+      };
+      const report = (claimedAt: string) =>
+        request(ctx.app!)
+          .post(`/print/v1/jobs/${jobId}/result`)
+          .set('Authorization', `Bearer ${ctx.agentToken!}`)
+          .send({ status: 'success', claimedAt });
+
+      const first = await claim();
+      await new Promise((r) => setTimeout(r, 5));
+      const second = await claim();
+      const late = await report(first);
+      expect([late.status, late.body.job.status]).toEqual([200, 'printing']);
+      const current = await report(second);
+      expect([current.status, current.body.job.status]).toEqual([200, 'success']);
+    });
+
     it('queued + result POST → 400 PRINT_JOB_NOT_IN_PRINTING_STATE', async () => {
       const jobId = randomUUID();
       await ctx.db!

@@ -248,6 +248,12 @@ export type AgentRefreshResponse = z.infer<typeof AgentRefreshResponseSchema>;
 export const JobResultRequestSchema = z.object({
   status: z.enum(['success', 'failed']),
   errorText: z.string().max(500).optional(),
+  /**
+   * The job's `updatedAt` as received when it was claimed (audit N-17). Lets the
+   * server ignore a late answer for a job another agent has taken over since.
+   * Agents before 0.0.6 do not send it.
+   */
+  claimedAt: z.string().datetime().optional(),
 });
 export type JobResultRequest = z.infer<typeof JobResultRequestSchema>;
 

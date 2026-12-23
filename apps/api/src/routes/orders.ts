@@ -59,7 +59,7 @@ import {
   PrintBillRequestSchema,
   type PrintBillRequest,
 } from '@restoran-pos/shared-types';
-import { authenticate } from '../middleware/authenticate';
+import { authenticate, closesPaidBill } from '../middleware/authenticate';
 import { authorize } from '../middleware/authorize';
 import {
   validateBody,
@@ -1768,7 +1768,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    */
   router.patch(
     '/:id',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: closesPaidBill }), // ADR-053 K3.3 closes a fully paid bill (N-77)
     authorize(['admin', 'cashier']),
     validateParams(idParamSchema),
     validateBody(OrderUpdateSchema),

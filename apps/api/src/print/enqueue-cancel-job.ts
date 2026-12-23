@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
 import { formatReceiptDateTime } from './format-receipt-datetime.js';
-import { resolveItemStations } from './resolve-item-stations.js';
+import { findSentStations, resolveItemStations } from './resolve-item-stations.js';
 import {
   renderCancelReceipt,
   type CancelReceiptItem,
@@ -84,7 +84,10 @@ export async function enqueueCancelJob(
   //
   //    ⚠️ `resolveItemStations` istasyonsuz kalemi DEFAULT_KITCHEN_STATION'a
   //    düşürür → filtre olmadan içecek iptali FIRINDAN çıkardı.
-  const items = await db
+  //
+  //    Denetim N-43 — menü ayarı gönderimden sonra değişmiş olabilir: kalem
+  //    gerçekten bir istasyona gittiyse bugünkü `kitchen_print` sorulmaz.
+  const candidates = await db
     .selectFrom('order_items')
     .innerJoin('products', (join) =>
       join
@@ -102,13 +105,16 @@ export async function enqueueCancelJob(
       'order_items.quantity as quantity',
       'order_items.note as note',
       'order_items.variant_name_snapshot as variant_name_snapshot',
+      'order_items.created_at as created_at',
+      'categories.kitchen_print as kitchen_print',
     ])
     .where('order_items.order_id', '=', ctx.orderId)
     .where('order_items.tenant_id', '=', ctx.tenantId)
     .where('order_items.id', 'in', [...ctx.itemIds])
-    .where('categories.kitchen_print', '=', true)
     .orderBy('order_items.created_at', 'asc')
     .execute();
+  const sentStations = await findSentStations(db, ctx.tenantId, candidates);
+  const items = candidates.filter((it) => sentStations.has(it.id) || it.kitchen_print);
   // Yalnız içecek iptal edildiyse burada 0 kalır → hiç fiş basılmaz (A5 guard).
   if (items.length === 0) return;
 
@@ -178,11 +184,18 @@ export async function enqueueCancelJob(
   //    tutar/müşteri PII basmaz, dolayısıyla paket siparişlerde de bölünür.
   const renderedAt = new Date().toISOString();
   const itemById = new Map(items.map((it) => [it.id, it]));
+  //
+  //    Kaydı olmayan kalem (bu düzeltmeden önce gönderilmiş) bugünkü ayara göre.
   const groups = await resolveItemStations(
     db,
     ctx.tenantId,
-    items.map((it) => it.id),
+    items.filter((it) => !sentStations.has(it.id)).map((it) => it.id),
   );
+  for (const it of items) {
+    const station = sentStations.get(it.id);
+    if (station === undefined) continue;
+    groups.set(station, [...(groups.get(station) ?? []), it.id]);
+  }
 
   // 8. Grup başına render + print job insert — `kind` = istasyon (A2 payload
   //    ŞEKLİ değişmez), varyant meta'da. Meta PII-safe (ADR-024).

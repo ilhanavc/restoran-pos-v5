@@ -15,6 +15,15 @@ import { createCronPurgerPool } from '../__tests__/helpers/cronPurgerPool.js';
 
 const FAKE_DB = {} as QueryExecutorProvider;
 
+const TENANT_MATCH =
+  "(tenant_id = (NULLIF(current_setting('app.current_tenant_id'::text, true), ''::text))::uuid)";
+const TENANT_POLICY = {
+  name: 'tenant_isolation',
+  command: '*',
+  using: TENANT_MATCH,
+  check: TENANT_MATCH,
+};
+
 function cleanSnapshot(role: string): CatalogSnapshot {
   return {
     roles: [role],
@@ -24,6 +33,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name: 'public.tenants',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { [role]: ['SELECT'] },
         columnPrivileges: { [role]: ['SELECT'] },
       },
@@ -31,6 +41,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name: 'public.pgmigrations',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { [role]: [] },
         columnPrivileges: { [role]: [] },
       },
@@ -39,6 +50,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name: 'public.tenant_subscriptions',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { [role]: ['SELECT'] },
         columnPrivileges: { [role]: ['SELECT'] },
       },
@@ -47,6 +59,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name: 'public.email_deliveries',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: {
           [role]: role === 'cron_purger' ? ['SELECT', 'DELETE'] : ['SELECT', 'INSERT', 'UPDATE'],
         },
@@ -59,6 +72,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name: 'public.legal_acceptances',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { [role]: [] },
         columnPrivileges: { [role]: [] },
       },
@@ -67,6 +81,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name: 'public.legal_document_versions',
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { [role]: role === 'app_tenant' ? ['SELECT'] : [] },
         columnPrivileges: { [role]: role === 'app_tenant' ? ['SELECT'] : [] },
       },
@@ -76,6 +91,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name,
         rowSecurity: false,
         forceRowSecurity: false,
+        policies: [],
         privileges: { [role]: role === 'cron_purger' ? (['SELECT', 'DELETE'] as const) : [] },
         columnPrivileges: {
           [role]:
@@ -90,6 +106,7 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         name: 'public.orders',
         rowSecurity: true,
         forceRowSecurity: true,
+        policies: [TENANT_POLICY],
         privileges: { [role]: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
         columnPrivileges: { [role]: ['SELECT', 'INSERT', 'UPDATE'] },
       },

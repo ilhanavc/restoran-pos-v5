@@ -877,3 +877,7 @@ Amd2 K10'un `queueDepths` hesabı bugün saf kind-bazlıdır. Hedefli iş girinc
 - `PRINT_AGENT_CONFIG_PATH` verilmişse ajan **yalnız** o dosyayı okur; dosya yoksa durur. Eskiden ortak `%PROGRAMDATA%` ayarına düşüyor, ikinci servis birinci yazıcıya bütün fiş türlerini basıyordu. Tek servisli kurulum değişmez.
 - `update-agents.ps1`: servisler durduktan sonraki her hata otomatik geri alma çalıştırır; eski `.exe` geri gelir ve üç servis de başlatılır.
 - Ajan tarafı ancak yeni `print-agent.exe` dükkâna kurulunca geçerli olur.
+
+**ADR-032 Amendment (2026-12-23, denetim N-43) — İptal fişi, ürünün gönderildiği istasyona gider**
+
+Mutfak fişinin `meta.itemIds` alanı hangi kalemin hangi istasyona gittiğini taşır (yalnız kimlik numarası, kişisel veri yok). İptal fişi istasyonu buradan okur; kategori sonradan başka istasyona alınsa ya da "mutfağa gitmez" yapılsa da iptal, ürünü hazırlayan yerden çıkar. Kaydı olmayan kalem (bu sürümden önce gönderilmiş) bugünkü menü ayarına göre gider. Şema değişmez.
