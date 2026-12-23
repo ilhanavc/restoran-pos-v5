@@ -392,7 +392,9 @@ cmd_activate() {
   require_release "$id"
   require_outside_service "$allow"
   [[ "$id" != "$(current_id)" ]] || die "Bu sürüm zaten canlı: $id"
-  local pending
+  local pending edited
+  edited=$(changed_migrations "$(release_dir "$id")") || die "Veritabanı okunamadı — uygulanmış migration'lar karşılaştırılamıyor."
+  [[ -z "$edited" ]] || die "Uygulanmış migration dosyası bu sürümde farklı: ${edited//$'\n'/, }. activate REDDEDİLDİ."
   pending=$(pending_migrations "$(release_dir "$id")") || die "Veritabanı okunamadı — bekleyen migration'lar belirlenemiyor."
   [[ -z "$pending" ]] || die "Bu sürümün uygulanmamış migration'ları var ($(echo "$pending" | tr '\n' ' ')). activate değil deploy kullanın."
   # Activating an older release is a rollback in disguise → same K5 schema check.
@@ -608,7 +610,7 @@ cmd_deploy() {
   new="$BUILT_ID"
 
   edited=$(changed_migrations "$(release_dir "$new")") || die "Veritabanı okunamadı — uygulanmış migration'lar karşılaştırılamıyor."
-  [[ -z "$edited" ]] || die "Uygulanmış migration dosyası sonradan DEĞİŞMİŞ: ${edited//$'\n'/, } — değişiklik veritabanına hiç ulaşmaz. Yeni bir migration yazın. (Hazırlanan sürüm duruyor: $new)"
+  [[ -z "$edited" ]] || die "Uygulanmış migration dosyası sonradan DEĞİŞMİŞ: ${edited//$'\n'/, } — değişiklik veritabanına hiç ulaşmaz (yorum satırı bile olsa durur). Eski dosyayı aynen geri getirin, değişikliği YENİ bir migration'a yazın. (Hazırlanan sürüm duruyor: $new)"
 
   pending=$(pending_migrations "$(release_dir "$new")") || die "Veritabanı okunamadı — bekleyen migration'lar belirlenemiyor."
   if [[ -n "$pending" ]]; then

@@ -23,6 +23,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Yedek:** yarım kalan döküm sağlam yedek adıyla kalmaz ve dışarı kopyalanmaz (N-191). Yeni sunucuya geri yükleme komutu düzeltildi: dosyayı okuyamıyordu (N-194). Tek sütun geri yükleme yeni değerlerin üstüne yazmaz (N-190).
 - **Sahte yeşil verebilen testler** kapatıldı: fazla ödeme, geri alma, rapor günü, ağ hatası, silinmiş satır, köprüde iki çağrı, para girişi (N-168, 170–173, 175, 178, 225, 233). Domain kapsama eşiği CI'da uygulanır (N-235). Yük betiği reddedilen istekleri başarı saymaz (N-176, N-199). Saha betikleri başarısızlıkta hata koduyla biter (N-183).
 - **CI:** eylemler sabit commit'e bağlı, gereksiz sırlar kaldırıldı, yazıcı kurulumundaki hazır dosyalar özetle doğrulanır, MSI etiketi sürümle eşleşmek zorunda, köprü paketleri kilitli (N-149, N-184, N-185, N-187, N-236, N-237).
+- Takılan bir sorgu 30 saniyede sunucuda kesilir; bağlantı havuzu kilitlenmez (N-89). Deneme işletmesinde bir masa siparişi kotadan iki değil bir düşer (N-100). İlk kurulum betiğinin yanlış anahtar tarifi düzeltildi (N-200, N-201).
 - Ana sayfada ham anahtar görünen iki metin eklendi (N-228). Aynı çağrının eşzamanlı iki bildirimi tek satır açar (N-226). İçe aktarma önizlemesi 15 dakikada bellekten silinir (N-245). Yerel kurulum kılavuzu düzeltildi (N-202, N-203, N-206, N-227).
 
 ### Düzeltildi — orta öncelikli denetim bulguları, 4. paket: yazıcı ve arayan numara (2026-12-23, **ajan 0.0.7**)

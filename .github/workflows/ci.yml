@@ -166,6 +166,10 @@ jobs:
       # ~30-45 sn, kabul edilebilir.
       - run: pnpm turbo run typecheck lint test build --concurrency=1
 
+      # Denetim N-235 — para ve sipariş kurallarının kapsama eşiği (%85) burada uygulanır.
+      - name: Domain coverage threshold
+        run: pnpm --filter @restoran-pos/shared-domain test:coverage
+
   # ADR-058 Kademe 1 — aynı takım Node 24 ile. ZORUNLU DEĞİL: branch korumasındaki
   # zorunlu kontrol yalnız `ci` (adı değişmez — matris onu yeniden adlandırırdı).
   # Node'dan bağımsız grep korumaları yalnız `ci`'de. Kademe 4'te (yalnız 24) bu iş

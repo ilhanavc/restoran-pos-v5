@@ -71,7 +71,7 @@ done
 
 # --- rt= değerlerini topla (ms), path öneğine göre süz ---
 tmp="$(mktemp)"; skipf="$(mktemp)"; trap 'rm -f "$tmp" "$skipf"' EXIT
-for f in "${LOGS[@]}"; do [ -r "$f" ] && cat "$f"; done \
+for f in "${LOGS[@]}"; do if [ -r "$f" ]; then cat "$f"; fi; done \
   | awk -v pfx="$PATH_PREFIX" -v exl="$EXCLUDES" -v skipf="$skipf" '
   BEGIN { nex = split(exl, ex, " ") }
   {

@@ -92,7 +92,13 @@ if (
 const databaseUrl =
   databaseUrlEnv ?? 'postgresql://postgres:postgres@localhost:5432/pos_dev';
 
-const pool = createPool({ connectionString: databaseUrl });
+// Denetim N-89 — istemci 15 sn'de vazgeçer ama sorgu sınırsız sürebilirdi; takılan
+// birkaç istek 10 bağlantının hepsini tutup kasayı kilitlerdi.
+const pool = createPool({
+  connectionString: databaseUrl,
+  connectionTimeoutMillis: 10_000,
+  statementTimeoutMillis: 30_000,
+});
 const db = createKysely(pool);
 
 // ADR-041 Amd5 K2 — TTL-cleanup cron'unun AYRI bağlantısı (`cron_purger`,

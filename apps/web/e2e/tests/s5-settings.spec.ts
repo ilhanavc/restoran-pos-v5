@@ -21,7 +21,9 @@ import { test, expect } from '@playwright/test';
 import { Pool } from 'pg';
 import {
   ADMIN_EMAIL,
-  ADMIN_PASSWORD, TEST_TENANT_ID } from '../helpers/test-data';
+  ADMIN_PASSWORD,
+  TEST_TENANT_ID,
+} from '../helpers/test-data';
 import { loginViaUI, spaNavigate } from '../helpers/auth-login';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -90,7 +92,7 @@ test.describe('S5 — Ayarlar timezone update', () => {
     try {
       await pool.query('UPDATE tenant_settings SET timezone = $1 WHERE tenant_id = $2', [
         'Europe/Istanbul',
-        TENANT_ID,
+        TEST_TENANT_ID,
       ]);
     } finally {
       await pool.end();

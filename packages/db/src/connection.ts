@@ -9,6 +9,10 @@ export interface PoolConfig {
   connectionString: string;
   max?: number;
   idleTimeoutMillis?: number;
+  /** Boş bağlantı için en uzun bekleme; aşılınca istek hata verir. */
+  connectionTimeoutMillis?: number;
+  /** Tek sorgunun (kilit beklemesi dahil) üst süresi; sunucu keser. */
+  statementTimeoutMillis?: number;
 }
 
 /**
@@ -20,5 +24,11 @@ export function createPool(config: PoolConfig): Pool {
     connectionString: config.connectionString,
     max: config.max ?? 10,
     idleTimeoutMillis: config.idleTimeoutMillis ?? 30_000,
+    ...(config.connectionTimeoutMillis !== undefined && {
+      connectionTimeoutMillis: config.connectionTimeoutMillis,
+    }),
+    ...(config.statementTimeoutMillis !== undefined && {
+      statement_timeout: config.statementTimeoutMillis,
+    }),
   });
 }

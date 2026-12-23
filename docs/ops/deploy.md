@@ -257,7 +257,7 @@ PostgreSQL varsayılanları yeterli (prod'da elle değiştirilmiş ayar yok; `pg
 
 ```bash
 # Storage Box anahtarı (0. adımdaki tabloya bak) → rclone remote 'storagebox' (backup-strategy.md §4.1)
-umask 077; install -d -m 700 /root/restore   # çözülmüş döküm müşteri verisi taşır
+install -d -m 700 /root/restore   # çözülmüş döküm müşteri verisi taşır; klasörü yalnız root görür (umask DEĞİŞTİRME: 5. adımın klasörleri 700 olurdu)
 rclone lsf storagebox:restoran-pos-backups --include 'pos_prod-*' | sort | tail -4   # en yeni ÇİFT: .dump.age + .globals.sql.age, aynı zaman damgası
 rclone copy storagebox:restoran-pos-backups/pos_prod-<TS>.dump.age /root/restore/
 rclone copy storagebox:restoran-pos-backups/pos_prod-<TS>.globals.sql.age /root/restore/
@@ -906,7 +906,8 @@ User=root
 EnvironmentFile=/etc/restoran-pos/auth-429-watch.env
 ExecStart=/opt/restoran-pos/apps/api/scripts/ops/auth-429-watch.sh --append
 # Script ALERT'te exit 1 döner; bu birim için başarısızlık DEĞİL (ölçüm yapıldı demek).
-SuccessExitStatus=0 1
+# exit 2 = 429 görülmedi ama okunamayan günlük satırı var; bu da ölçüm sonucudur.
+SuccessExitStatus=0 1 2
 ```
 
 `/etc/systemd/system/auth-429-watch.timer`:
