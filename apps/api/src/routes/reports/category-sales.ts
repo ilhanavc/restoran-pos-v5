@@ -102,7 +102,7 @@ export function categorySalesRoute(deps: {
               .select([
                 soldCategoryId.as('sold_category_id'),
                 sql<number>`SUM(oi.quantity)`.as('qty'),
-                sql<number>`SUM(oi.total_cents)`.as('revenue_cents'),
+                sql<number>`SUM(CASE WHEN oi.is_comped THEN 0 ELSE oi.total_cents END)`.as('revenue_cents'),
               ])
               .groupBy('sold_category_id')
               .as('s'),

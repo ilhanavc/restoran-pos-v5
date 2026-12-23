@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
@@ -346,6 +346,12 @@ export function SplitPaymentModal({
       : 0;
 
   const createPayment = useCreatePayment();
+  /**
+   * Audit N-02 — one key per payment attempt: a retry after a lost response
+   * re-sends the SAME key, so the server cannot take the payment twice. Any
+   * change to what is being paid starts a new attempt.
+   */
+  const attemptRef = useRef<{ signature: string; key: string } | null>(null);
 
   const handleCommitPayer = async () => {
     if (orderId === null || activePayerTotal <= 0) return;
@@ -368,8 +374,18 @@ export function SplitPaymentModal({
     // Türkçe açıklamayla önden durdurulur. Aşım tipik olarak şöyle oluşuyordu:
     // adisyona dağıtılmamış (scope='full') bir kısmi ödeme alınmış olur, split
     // ekranı kalemleri hâlâ "ödenmemiş" gösterir, kasiyer hepsini dağıtır.
+    // An unchanged retry skips this check: the lost attempt may already be in
+    // `remaining`, and the server then answers with the recorded payment.
+    const signature = JSON.stringify([
+      orderId,
+      activePayer.id,
+      activePayer.paymentType,
+      activePayerTotal,
+      allocations,
+    ]);
+    const isRetry = attemptRef.current?.signature === signature;
     const remainingNow = splitData?.totals.remaining_total_cents ?? 0;
-    if (activePayerTotal > remainingNow) {
+    if (!isRetry && activePayerTotal > remainingNow) {
       toast.error(
         t('payment.split.exceedsRemaining', {
           remaining: formatMoney(remainingNow),
@@ -382,6 +398,11 @@ export function SplitPaymentModal({
       .map((a) => a.payer_no ?? 0)
       .reduce((m, n) => Math.max(m, n), 0);
 
+    if (!isRetry) {
+      attemptRef.current = { signature, key: crypto.randomUUID() };
+    }
+    const attempt = attemptRef.current!;
+
     setProcessingPayerId(activePayer.id);
     try {
       const result = await createPayment.mutateAsync({
@@ -389,7 +410,7 @@ export function SplitPaymentModal({
         paymentType: activePayer.paymentType,
         paymentScope: 'item',
         amountCents: activePayerTotal,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: attempt.key,
         operation: 'pay',
         itemAllocations: allocations,
         ...(activePayer.paymentType === 'cash'
@@ -405,6 +426,7 @@ export function SplitPaymentModal({
               label: t('payment.split.payerLabel', { no: activePayer.no }),
             }),
       );
+      attemptRef.current = null;
       onPayerCommitted?.();
       void splitStateQuery.refetch();
       dispatch({
@@ -421,8 +443,14 @@ export function SplitPaymentModal({
         ? t(`payment.errors.${code}`, { defaultValue: '' })
         : '';
       toast.error(
-        localized !== '' ? localized : t('payment.split.commitError'),
+        localized !== ''
+          ? localized
+          : isAxiosError(err) && err.response === undefined
+            ? t('payment.split.noResponse')
+            : t('payment.split.commitError'),
       );
+      // The payment may have been written although the response was lost.
+      void splitStateQuery.refetch();
     } finally {
       setProcessingPayerId(null);
     }

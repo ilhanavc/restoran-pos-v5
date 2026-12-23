@@ -286,7 +286,7 @@
       "orderCount": "Toplam Sipariş",
       "averageBill": "Ortalama Adisyon",
       "cancelCount": "İptal Sayısı",
-      "cancelCountInfo": "İptal ve ikram kalemlerinin toplamı",
+      "cancelCountInfo": "Tamamı iptal edilen siparişlerin sayısı. Tek ürün iptalleri ve geri alınan ödemeler aşağıdaki listede.",
       "openOrders": "Şu An Tahsil Edilecek",
       "openOrdersInfo": "Açık masa ve paket siparişlerinin ödenmemiş tutarı. Tarih aralığından bağımsız, anlık değer.",
       "error": {
@@ -318,7 +318,9 @@
         "type": {
           "cancel": "İptal",
           "void": "Sil",
-          "comp": "İkram"
+          "comp": "İkram",
+          "item_void": "Ürün iptali",
+          "payment_void": "Ödeme geri alma"
         }
       }
     },
@@ -1356,6 +1358,9 @@
       "PAYMENT_QTY_EXCEEDS_ORDER_ITEM": "Ödenen miktar kalem adedini aşıyor",
       "COMP_ITEM_IN_PAYMENT": "İkram kalem ödemeye eklenemez",
       "PAYMENT_INSUFFICIENT_FOR_CLOSE": "Sipariş kapatılamaz — ödenen tutar sipariş toplamından az",
+      "PAYMENT_ITEMS_MISMATCH": "Seçilen ürünlerin tutarı değişmiş. Pencereyi kapatıp yeniden açın, sonra tekrar deneyin.",
+      "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
+      "PAYMENT_VOID_TABLE_DELETED": "Bu adisyonun masası silinmiş, ödemesi geri alınamaz. Nakit/kart farkını elle not edin.",
       "PAYMENT_EXCEEDS_TOTAL": "Sipariş kapatılamaz — ödenen tutar sipariş toplamını aşıyor",
       "VALIDATION_ERROR": "Geçersiz ödeme bilgisi"
     },
@@ -1426,6 +1431,7 @@
       "commitPayer": "Bu kişiden ödemeyi al",
       "payerCommitted": "{{label}} ödemesi alındı",
       "commitError": "Ödeme alınamadı",
+      "noResponse": "Yanıt alınamadı. Ödeme alınmış olabilir; aynı ürünlerle tekrar deneyin, ikinci kez tahsilat yapılmaz.",
       "noItemsForPayer": "Önce bu kişiye ürün ekleyin",
       "exceedsRemaining": "Bu tutar kalandan fazla. Adisyonda tahsil edilecek {{remaining}} kaldı — bir kısmı zaten ödenmiş olabilir.",
       "cashReceivedTooLow": "Alınan nakit tutarı eksik",
@@ -1541,6 +1547,9 @@
     "PAYMENT_VOID_ORDER_TERMINAL": "Bu adisyonun ödemesi geri alınamaz",
     "PAYMENT_VOID_TAKEAWAY_UNSUPPORTED": "Paket sipariş ödemesi geri alınamaz",
     "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin.",
+    "PAYMENT_ITEMS_MISMATCH": "Seçilen ürünlerin tutarı değişmiş. Pencereyi kapatıp yeniden açın, sonra tekrar deneyin.",
+    "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
+    "PAYMENT_VOID_TABLE_DELETED": "Bu adisyonun masası silinmiş, ödemesi geri alınamaz. Nakit/kart farkını elle not edin.",
     "PAYMENT_EXCEEDS_TOTAL": "Bu tutar adisyon toplamını aşıyor. Adisyonun bir kısmı zaten ödenmiş olabilir — kalan tutarı kontrol edin.",
     "ORDER_TOTAL_BELOW_PAID": "Bu adisyonda tahsilat yapılmış. Ürünü ikram etmek veya silmek için önce ödemeyi iptal edin (Ödeme İptali), sonra tekrar deneyin.",
     "TAKEAWAY_CANCEL_NOT_PREPARING": "Teslimatta olan paket iptal edilemez; son ürün de silinemez.",

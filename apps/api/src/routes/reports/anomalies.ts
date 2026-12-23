@@ -32,12 +32,16 @@ import { getTenantInfo } from '../../utils/tenant-info';
  *   satır sayısı" yapısal invariant olur; eskiden özet `o.created_at`, cancel
  *   detayı `audit_logs.created_at`, comp ise `order_items.updated_at` okuduğu
  *   için "5 iptal var" deyip 4 satır listelemek mümkündü.
+ * ADR-015 Amendment 13 (denetim N-55) — tek kalem iptali (`item_void`) ve ödeme
+ *   geri alma (`payment_void`) eklendi. Tamamı iptal edilen siparişin kalemleri
+ *   `cancel`'da, ikram kalemler `comp`'ta sayılır → tür başına tek kez. Geri
+ *   alınan ödeme kayıp değildir (tahsilat yeniden girilir) → toplama katılmaz.
  *   K7 — `occurredAt` GERÇEK olay anını göstermeye devam eder; pencerenin
  *   dışına düşebilir (D'de açılıp D+1'de iptal edilen sipariş).
  */
 
 type AnomalyDetail = {
-  type: 'cancel' | 'void' | 'comp';
+  type: 'cancel' | 'void' | 'comp' | 'item_void' | 'payment_void';
   orderId: string;
   amountCents: number;
   reason: string | null;
@@ -50,6 +54,8 @@ type AnomaliesData = {
     cancelCount: number;
     voidCount: number;
     compCount: number;
+    itemVoidCount: number;
+    paymentVoidCount: number;
     totalLossCents: number;
   };
   details: AnomalyDetail[];
@@ -160,7 +166,6 @@ export function anomaliesRoute(deps: {
     const compCount = Number(compSummary.comp_count);
     const cancelVoidLoss = Number(cancelVoidSummary.cancel_void_loss);
     const compLoss = Number(compSummary.comp_loss);
-    const totalLossCents = cancelVoidLoss + compLoss;
 
     // --- DETAILS ---
     // cancel: audit_logs join order_items SUM. Amd7 K6 — pencere artık olay
@@ -261,6 +266,78 @@ export function anomaliesRoute(deps: {
       .execute(),
     );
 
+    // Amd13 — tek kalem iptali: denetim olayı `order_item.voided` (entity = kalem).
+    const itemVoidRows = await withTenant(deps.db, tenantId, (trx) =>
+      trx
+        .selectFrom('audit_logs as al')
+        .innerJoin('order_items as oi', (join) =>
+          join
+            .onRef('oi.id', '=', 'al.entity_id')
+            .onRef('oi.tenant_id', '=', 'al.tenant_id'),
+        )
+        .innerJoin('orders as o', (join) =>
+          join
+            .onRef('o.id', '=', 'oi.order_id')
+            .onRef('o.tenant_id', '=', 'oi.tenant_id'),
+        )
+        .select([
+          'oi.order_id as order_id',
+          'oi.product_name as product_name',
+          'oi.total_cents as amount_cents',
+          'al.created_at as occurred_at',
+          'al.actor_user_id as actor_user_id',
+        ])
+        .where('al.tenant_id', '=', tenantId)
+        .where('al.event_type', '=', 'order_item.voided')
+        .where('oi.is_comped', '=', false)
+        .where('o.status', 'not in', ['cancelled', 'void'])
+        .where('o.store_date', '>=', storeDateBound(startDate))
+        .where('o.store_date', '<=', storeDateBound(endDate))
+        .execute(),
+    );
+
+    const paymentVoidRows = await withTenant(deps.db, tenantId, (trx) =>
+      trx
+        .selectFrom('payments as p')
+        .innerJoin('orders as o', (join) =>
+          join
+            .onRef('o.id', '=', 'p.order_id')
+            .onRef('o.tenant_id', '=', 'p.tenant_id'),
+        )
+        .select([
+          'p.order_id as order_id',
+          'p.amount_cents as amount_cents',
+          'p.voided_at as occurred_at',
+          'p.voided_by_user_id as actor_user_id',
+        ])
+        .where('p.tenant_id', '=', tenantId)
+        .where('p.voided_at', 'is not', null)
+        .where('o.store_date', '>=', storeDateBound(startDate))
+        .where('o.store_date', '<=', storeDateBound(endDate))
+        .execute(),
+    );
+
+    const itemVoidDetails: AnomalyDetail[] = itemVoidRows.map((r) => ({
+      type: 'item_void',
+      orderId: r.order_id,
+      amountCents: Number(r.amount_cents),
+      reason: r.product_name,
+      occurredAt: toIsoString(r.occurred_at),
+      actorUserId: r.actor_user_id,
+    }));
+    const paymentVoidDetails: AnomalyDetail[] = paymentVoidRows.map((r) => ({
+      type: 'payment_void',
+      orderId: r.order_id,
+      amountCents: Number(r.amount_cents),
+      reason: null,
+      occurredAt: toIsoString(r.occurred_at),
+      actorUserId: r.actor_user_id,
+    }));
+    const totalLossCents =
+      cancelVoidLoss +
+      compLoss +
+      itemVoidDetails.reduce((sum, d) => sum + d.amountCents, 0);
+
     const cancelDetails: AnomalyDetail[] = cancelRows.map((r) => ({
       type: 'cancel',
       orderId: r.order_id as string,
@@ -288,7 +365,13 @@ export function anomaliesRoute(deps: {
       actorUserId: null,
     }));
 
-    const details = [...cancelDetails, ...voidDetails, ...compDetails].sort(
+    const details = [
+      ...cancelDetails,
+      ...voidDetails,
+      ...compDetails,
+      ...itemVoidDetails,
+      ...paymentVoidDetails,
+    ].sort(
       (a, b) =>
         new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
     );
@@ -298,6 +381,8 @@ export function anomaliesRoute(deps: {
         cancelCount,
         voidCount,
         compCount,
+        itemVoidCount: itemVoidDetails.length,
+        paymentVoidCount: paymentVoidDetails.length,
         totalLossCents,
       },
       details,

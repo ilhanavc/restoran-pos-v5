@@ -7,6 +7,7 @@ import type {
   PaymentType,
 } from '../generated.js';
 import { mapPgError, RepositoryError } from '../errors.js';
+import { TERMINAL_ORDER_STATUSES } from './order-status.js';
 import { canCloseOrder } from '@restoran-pos/shared-domain';
 
 export type PaymentRow = Selectable<Payments>;
@@ -157,6 +158,23 @@ export interface PaymentsRepository {
   ): Promise<VoidPaymentTxResult>;
 }
 
+/**
+ * Audit N-02 — an idempotency key belongs to ONE payment. Replaying it for a
+ * different order, amount or type must not report the old payment as success.
+ */
+function assertSamePayment(
+  existing: { order_id: string; amount_cents: number; payment_type: string },
+  params: { orderId: string; amountCents: number; paymentType: string },
+): void {
+  if (
+    existing.order_id !== params.orderId ||
+    existing.amount_cents !== params.amountCents ||
+    existing.payment_type !== params.paymentType
+  ) {
+    throw new RepositoryError('check', 'IDEMPOTENCY_KEY_REUSED');
+  }
+}
+
 export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
   return {
     async findByIdempotencyKey(tenantId, idempotencyKey) {
@@ -205,6 +223,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
         .where('idempotency_key', '=', params.idempotencyKey)
         .executeTakeFirst();
       if (existing !== undefined) {
+        assertSamePayment(existing, params);
         // Replay: mutation yok → route audit yazmaz (K3).
         return {
           payment: existing as PaymentRow,
@@ -243,11 +262,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           `status=${order.status}`,
         );
       }
-      if (
-        order.status === 'paid' ||
-        order.status === 'cancelled' ||
-        order.status === 'void'
-      ) {
+      if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError(
           'check',
           'ORDER_INVARIANT_VIOLATED',
@@ -263,7 +278,10 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           : null;
       const changeAmount =
         cashReceived !== null
-          ? Math.max(0, cashReceived - params.amountCents)
+          ? Math.max(
+              0,
+              cashReceived - params.amountCents - (params.tipAmountCents ?? 0),
+            )
           : null;
 
       // Idempotency yarışı: ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
@@ -315,6 +333,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           .where('tenant_id', '=', tenantId)
           .where('idempotency_key', '=', params.idempotencyKey)
           .executeTakeFirstOrThrow();
+        assertSamePayment(replay, params);
         return {
           payment: replay as PaymentRow,
           replayed: true,
@@ -338,6 +357,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           .where('tenant_id', '=', tenantId)
           .where('order_id', '=', params.orderId)
           .where('id', 'in', itemIds)
+          .where('status', '!=', 'cancelled')
           .execute();
         if (orderItems.length !== itemIds.length) {
           throw new RepositoryError(
@@ -392,6 +412,21 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
               `order_item_id=${itemId} total_alloc=${totalAfter} > order_qty=${oi.quantity}`,
             );
           }
+        }
+
+        // Denetim N-01 — tutar, seçilen kalemlerin sunucudaki bedeline eşit
+        // olmalı (bayat ekran kişiye yanlış tutar yazamaz).
+        const allocatedCents = params.itemAllocations.reduce(
+          (sum, a) =>
+            sum + a.quantity * itemMap.get(a.orderItemId)!.unit_price_cents,
+          0,
+        );
+        if (allocatedCents !== params.amountCents) {
+          throw new RepositoryError(
+            'check',
+            'PAYMENT_ITEMS_MISMATCH',
+            `allocated=${allocatedCents} amount=${params.amountCents}`,
+          );
         }
 
         // 4c. INSERT batch (Migration 024 payer_no/label denormalize)
@@ -573,6 +608,12 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           'PAYMENT_VOID_TAKEAWAY_UNSUPPORTED',
           `type=${order.order_type}`,
         );
+      }
+
+      // Denetim N-16 — masası silinmiş ödenmiş adisyon yeniden açılırsa hiçbir
+      // masada görünmez; ödeme geri alınmaz.
+      if (order.status === 'paid' && order.table_id === null) {
+        throw new RepositoryError('check', 'PAYMENT_VOID_TABLE_DELETED');
       }
 
       // 6. K2 — aynı-gün guard. Karşılaştırma PG'de (JS date-parse tuzağı yok);

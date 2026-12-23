@@ -31,7 +31,7 @@ import { getTenantInfo } from '../../utils/tenant-info';
  * `gün × (N+1)` ile sınırlı (30×26 = 780 satır tavan).
  *
  * **Dürüstlük notu (K7):** `order_items` toplamları `orders.total_cents` ile
- * eşit OLMAK ZORUNDA DEĞİLDİR (ikram/iptal kalem, sipariş düzeyi düzeltmeler) —
+ * eşit OLMAK ZORUNDA DEĞİLDİR (sipariş düzeyi düzeltmeler; ikram 0 sayılır) —
  * `category-sales` ile aynı özellik. UI, `trend/daily` cirosuyla bu toplamı
  * toplamsal olarak eşitlemeye ÇALIŞMAZ.
  *
@@ -251,7 +251,7 @@ async function selectMixRows(
         // bile geçmiş gün satıldığı adla raporlanır.
         'oi.product_name as entity_name',
         eb.fn.coalesce(eb.fn.sum<number>('oi.quantity'), sql<number>`0`).as('qty'),
-        eb.fn.coalesce(eb.fn.sum<number>('oi.total_cents'), sql<number>`0`).as('revenue_cents'),
+        sql<number>`SUM(CASE WHEN oi.is_comped THEN 0 ELSE oi.total_cents END)`.as('revenue_cents'),
       ])
       .groupBy(['o.store_date', 'oi.product_id', 'oi.product_name'])
       .execute();
@@ -274,7 +274,7 @@ async function selectMixRows(
       'c.id as entity_id',
       'c.name as entity_name',
       eb.fn.coalesce(eb.fn.sum<number>('oi.quantity'), sql<number>`0`).as('qty'),
-      eb.fn.coalesce(eb.fn.sum<number>('oi.total_cents'), sql<number>`0`).as('revenue_cents'),
+      sql<number>`SUM(CASE WHEN oi.is_comped THEN 0 ELSE oi.total_cents END)`.as('revenue_cents'),
     ])
     .groupBy(['o.store_date', 'c.id', 'c.name'])
     .execute();

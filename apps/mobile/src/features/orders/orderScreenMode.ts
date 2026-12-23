@@ -33,7 +33,15 @@
  * Değerler sunucu sözleşmesinin `order_type` sözlüğüyle aynıdır (ADR-017).
  */
 export type OrderScreenMode =
-  | { mode: 'dine_in'; tableId: string }
+  | {
+      mode: 'dine_in';
+      tableId: string;
+      /**
+       * Mutfak kartından gelindiyse kartın siparişi (denetim N-39). Hedef yine
+       * masadır; masada artık başka bir adisyon varsa garson uyarılır.
+       */
+      expectedOrderId?: string;
+    }
   | {
       mode: 'takeaway';
       orderId: string;
@@ -55,6 +63,22 @@ export type OrderScreenMode =
        */
       customerName: string | null;
     };
+
+/**
+ * Karttaki sipariş masada değil mi? (denetim N-39) `undefined` = henüz
+ * yüklenmedi → karar yok; `null` = masa boş.
+ */
+export function isDifferentOrder(
+  target: OrderScreenMode,
+  activeOrderId: string | null | undefined,
+): boolean {
+  return (
+    target.mode === 'dine_in' &&
+    target.expectedOrderId !== undefined &&
+    activeOrderId !== undefined &&
+    activeOrderId !== target.expectedOrderId
+  );
+}
 
 /**
  * Aktif sipariş sorgusunun önbellek anahtarı (ADR-039 Amd4 K2).

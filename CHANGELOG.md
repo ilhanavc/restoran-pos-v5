@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — para ve adisyon denetim paketi (N-01, 02, 04, 07, 08, 09, 11, 12, 13, 16, 37, 39, 42, 55; 2026-12-23)
+
+Migration yok. **Ödeme:** ayrı ayrı ödemede tutar seçilen ürünlere eşit olmak zorunda, ödenmiş ürün iptal edilemez, yanıtı kaybolan ödeme ikinci kez alınamaz, para üstü bahşişi içermez, masası silinmiş adisyonun ödemesi geri alınamaz (ADR-014). **Adisyon:** porsiyon kaldırılınca farkı da düşer; birleşen adisyon kapalı sayılır; birleştirme, mutfak durumu ve ürün düzenleme eşzamanlı değişikliği ezmez. **Fiş:** ikram adisyon fişinde 0 ₺; iptal fişi üretim fişinden önce basılmaz; iptal fişi hatası loglanır. **Rapor:** ikram ciroya katılmaz, tek ürün iptalleri ve geri alınan ödemeler İptal ve Düzeltmeler'de (ADR-015 Amd 13). **Ekran:** seçenek grubunda varsayılan değişikliği çalışır; bayat mutfak kartı uyarır.
+
 ### Düzeltildi — sipariş ekranında sessiz kayıplar (denetim N-32, N-36, N-06; ADR-013 Amd 7 K5, 2026-12-23)
 
 Migration yok, API değişmedi; web ve mobil. Kaydedilmemiş ürün varken mobilde Hızlı Öde / Yazdır / Masayı Değiştir / Adisyon Aktar, web'de Taşı / Aktar önce kaydetmeyi istiyor (iptal serbest). Bağlantı hatasından sonra değiştirilen satır ilk hâliyle yazılırsa kullanıcıya söyleniyor (mobil yeni paket ekranı dahil). Düzenlenen adisyon bu arada kapandıysa "kaydedildi" yerine hata çıkıyor. Boş fiyat artık 0 ₺ sayılmıyor, "12.50" 12,50 ₺ okunuyor (ortak `parsePriceInput`).

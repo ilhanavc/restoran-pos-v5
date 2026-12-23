@@ -11,6 +11,7 @@ import {
   sortTakeawayQueue,
   telUri,
 } from './takeaway';
+import { isDifferentOrder } from '../orders/orderScreenMode';
 
 function order(
   over: Partial<OpenTakeawayOrder> & { id: string },
@@ -124,6 +125,21 @@ describe('ADR-039 Amd2 — kuyruk sıralaması', () => {
   });
 });
 
+describe('denetim N-39 — bayat mutfak kartı', () => {
+  const target = { mode: 'dine_in', tableId: 'm1', expectedOrderId: 's1' } as const;
+
+  it('masada başka adisyon var ya da masa boş → uyar', () => {
+    expect(isDifferentOrder(target, 's2')).toBe(true);
+    expect(isDifferentOrder(target, null)).toBe(true);
+  });
+
+  it('aynı adisyon, henüz yüklenmedi ya da kart dışından açıldı → uyarma', () => {
+    expect(isDifferentOrder(target, 's1')).toBe(false);
+    expect(isDifferentOrder(target, undefined)).toBe(false);
+    expect(isDifferentOrder({ mode: 'dine_in', tableId: 'm1' }, 's2')).toBe(false);
+  });
+});
+
 describe('ADR-039 Amd3 + Amd4 — kart dokunma hedefi', () => {
   it('masa siparişi → dine_in kipi (OrderScreen masa kimliğiyle açılır)', () => {
     expect(
@@ -133,7 +149,7 @@ describe('ADR-039 Amd3 + Amd4 — kart dokunma hedefi', () => {
         orderId: 'siparis-1',
         customerName: null,
       }),
-    ).toEqual({ mode: 'dine_in', tableId: 'masa-1' });
+    ).toEqual({ mode: 'dine_in', tableId: 'masa-1', expectedOrderId: 'siparis-1' });
   });
 
   it('PAKET siparişi → takeaway kipi (Amd4: artık etkisiz DEĞİL)', () => {

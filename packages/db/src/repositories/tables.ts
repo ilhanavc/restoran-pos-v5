@@ -80,6 +80,13 @@ export interface TablesRepository {
    * Görev 12+ orders semantiği netleştiğinde tek noktadan güncellenir.
    */
   hasActiveOrders(tenantId: string, id: string): Promise<boolean>;
+
+  /**
+   * Denetim N-16 — masa satırını kilitler: sipariş açma FK kontrolü bu kilidi
+   * bekler, böylece açık-sipariş kontrolü ile silme arasına yeni sipariş giremez.
+   * `hasActiveOrders`'tan önce, aynı transaction içinde çağrılır.
+   */
+  lockForDelete(tenantId: string, id: string): Promise<void>;
   /**
    * Sprint 5 Görev 23 — `PATCH /tables/:id/area` (ADR-009). Composite FK
    * `(area_id, tenant_id) → areas (id, tenant_id)` tenant scope'u DB seviyesinde
@@ -333,6 +340,16 @@ export function createTablesRepository(db: DbExecutor): TablesRepository {
         .deleteFrom('tables')
         .where('tenant_id', '=', tenantId)
         .where('id', '=', id)
+        .execute();
+    },
+
+    async lockForDelete(tenantId, id) {
+      await db
+        .selectFrom('tables')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .forUpdate()
         .execute();
     },
 

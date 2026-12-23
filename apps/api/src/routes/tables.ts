@@ -278,6 +278,7 @@ export function tablesRouter(deps: TablesRouterDeps): ExpressRouter {
           // engellenir. Geçmiş (paid/cancelled) siparişler engel değil; FK
           // ON DELETE SET NULL (Migration 030) + orders.table_code_snapshot
           // raporu korur — bölge adı dahil.
+          await repo.lockForDelete(tenantId, tableId);
           const hasActive = await repo.hasActiveOrders(tenantId, tableId);
           if (hasActive) {
             throw domainError('TABLE_ALREADY_OCCUPIED', 409);

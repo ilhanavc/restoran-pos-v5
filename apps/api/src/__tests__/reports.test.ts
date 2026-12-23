@@ -1495,6 +1495,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         cancelCount: 0,
         voidCount: 0,
         compCount: 0,
+        itemVoidCount: 0,
+        paymentVoidCount: 0,
         totalLossCents: 0,
       });
       expect(res.body.data.details).toEqual([]);

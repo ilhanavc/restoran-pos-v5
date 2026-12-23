@@ -60,6 +60,7 @@ import {
   activeOrderQueryKey,
   canCreateOrder,
   canMoveItemInMode,
+  isDifferentOrder,
   resolvesTable,
   showsTableActions,
 } from '../features/orders/orderScreenMode';
@@ -256,6 +257,24 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
   }, [products, searchQuery, selectedCategoryId]);
 
   const activeOrder = activeOrderQuery.data ?? null;
+
+  // Denetim N-39 — bayat mutfak kartı: masada artık başka adisyon var (ya da
+  // hiç yok). Karar ilk TAZE yanıtta bir kez verilir; sonrası ekranın kendi işi.
+  const cardCheckedRef = useRef(false);
+  const freshOrderId =
+    activeOrderQuery.isSuccess &&
+    activeOrderQuery.isFetchedAfterMount &&
+    !activeOrderQuery.isFetching
+      ? (activeOrderQuery.data?.id ?? null)
+      : undefined;
+  useEffect(() => {
+    if (cardCheckedRef.current || freshOrderId === undefined) return;
+    cardCheckedRef.current = true;
+    if (isDifferentOrder(target, freshOrderId)) {
+      Alert.alert(t('order.staleCard.title'), t('order.staleCard.body'));
+    }
+  }, [freshOrderId, target, t]);
+
   const savedItems = useMemo(() => activeOrder?.items ?? [], [activeOrder]);
 
   /** Kalemin ürünü (porsiyon listesi + Amd4 K6 fiyat ön-gösterimi için). */

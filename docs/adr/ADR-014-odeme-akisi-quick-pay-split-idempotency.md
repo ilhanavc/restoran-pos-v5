@@ -618,3 +618,11 @@ Ortak kök: **siparişi kapatmanın iki yolu vardı ve kuralları birbirine zıt
 
 ---
 
+---
+
+**ADR-014 Amendment (2026-12-23) — Ödeme bütünlüğü (denetim N-01, N-02, N-04, N-16)**
+
+- **K1 — Kalem bazlı ödeme:** tutar, seçilen kalemlerin sunucudaki bedeline eşit olmak zorunda (`PAYMENT_ITEMS_MISMATCH`); iptal edilmiş kalem ödenemez. Ödenmiş kalem iptal/ikram edilemez, fiyatı değişemez, adedi ödenenin altına inemez (`ORDER_TOTAL_BELOW_PAID`: önce Ödeme İptali). Adisyona dağıtılmamış (`scope='full'`) ödemede kural değişmez.
+- **K2 — Tekrar anahtarı tek ödemeye aittir:** aynı anahtar başka sipariş, tutar ya da ödeme tipiyle gelirse eski ödeme "başarılı" diye dönmez → 409 `IDEMPOTENCY_KEY_REUSED`. Ayrı Ayrı Öde artık yanıt kaybında aynı anahtarla yeniden dener.
+- **K3 — Para üstü (§11.4 düzeltmesi):** `change_amount_cents = alınan − ödeme − bahşiş`. Eski kayıtlar düzeltilmez; sütunu okuyan rapor ya da fiş yok.
+- **K4 — Masası silinmiş ödenmiş adisyon** yeniden açılmaz (`PAYMENT_VOID_TABLE_DELETED`); hiçbir masada görünmezdi. Masa silme, açık sipariş kontrolünden önce masa satırını kilitler.

@@ -83,6 +83,7 @@ export async function enqueueBillJob(
       'variant_name_snapshot',
       'quantity',
       'total_cents',
+      'is_comped',
       'note',
     ])
     .where('tenant_id', '=', tenantId)
@@ -167,10 +168,12 @@ export async function enqueueBillJob(
       table_label: order.table_code_snapshot,
       area_label: order.area_name_snapshot,
       items: items.map((it) => ({
-        name: it.product_name,
+        // İkram `order.total_cents`'e girmez → satır 0 basılır (paket fişi
+        // kuralı); yoksa satırların toplamı TUTAR'ı tutmaz (denetim N-08).
+        name: it.is_comped ? `${it.product_name} (İKRAM)` : it.product_name,
         qty: it.quantity,
         variantName: it.variant_name_snapshot,
-        lineTotalCents: it.total_cents,
+        lineTotalCents: it.is_comped ? 0 : it.total_cents,
         note: it.note,
         modifiers: modsByItem.get(it.id) ?? [],
       })),

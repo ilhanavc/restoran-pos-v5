@@ -176,7 +176,7 @@ export async function computeDailyCloseAggregate(
           'c.id as category_id',
           'c.name as category_name',
           sql<number>`SUM(oi.quantity)`.as('qty'),
-          sql<number>`SUM(oi.total_cents)`.as('revenue_cents'),
+          sql<number>`SUM(CASE WHEN oi.is_comped THEN 0 ELSE oi.total_cents END)`.as('revenue_cents'),
         ])
         .groupBy(['c.id', 'c.name'])
         .orderBy('revenue_cents', 'desc')

@@ -127,7 +127,11 @@ export function cardTapTarget(batch: {
     };
   }
   if (batch.tableId === null) return null;
-  return { mode: 'dine_in', tableId: batch.tableId };
+  return {
+    mode: 'dine_in',
+    tableId: batch.tableId,
+    expectedOrderId: batch.orderId,
+  };
 }
 
 /**

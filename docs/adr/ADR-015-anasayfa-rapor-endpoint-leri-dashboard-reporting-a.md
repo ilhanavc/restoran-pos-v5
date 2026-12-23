@@ -1111,3 +1111,11 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 - **K3 — Yanıt şekli değişmez** (`categoryId` UUID kalır). ADR-003 §7.3'ün `GROUP BY category_name_snapshot` biçimi bu yüzden birebir uygulanmaz: yeniden adlandırılan kategori iki satıra bölünmez, güncel adıyla tek satır kalır.
 - **Bilinen sınır:** ne adı eşleşen kategorisi ne ürünü olan kalem `category-sales`/`topCategories`'te görünmez, `product-mix`'te `other`'a düşer (bugünkü davranış). Eski adı yeni bir kategoriye verilirse eski satışlar o kategoride görünür.
 - Migration ve RBAC değişikliği yok. §3 (Amd1 Karar 1) içindeki `GROUP BY c.id` SQL taslağının yerine geçer.
+
+<!-- ADR-015 Amendment 13 Accepted (2026-12-23) — denetim N-08, N-09, N-55. -->
+
+**ADR-015 Amendment 13 — İkram, birleşen adisyon ve tek kalem iptali raporlarda**
+
+- **K1 — İkram 0 sayılır:** ürün ve kategori ciroları (`top-selling`, `category-sales`, `daily-close`/`snapshot`, `trend/product-mix`) ikram kalemi 0 ₺ ile toplar; adet değişmez. Adisyon fişinde ikram satırı "(İKRAM)" ve 0 ₺ basılır (paket fişi kuralı).
+- **K2 — Birleşen (`merged`) adisyon** "açık adisyon" sayılmaz; kalemleri hedef adisyonda yaşar.
+- **K3 — İptal ve Düzeltmeler** iki yeni tür içerir: `item_void` (kapanmamış/iptal edilmemiş siparişte tek kalem iptali; `reason` = ürün adı) ve `payment_void` (geri alınan ödeme). Geri alınan ödeme kayıp toplamına girmez.
