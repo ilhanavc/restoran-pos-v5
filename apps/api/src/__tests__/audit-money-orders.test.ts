@@ -289,10 +289,11 @@ describe.skipIf(SKIP)('audit: money and orders', () => {
       items: { name: string; lineTotalCents: number }[];
       totalCents: number;
     };
-    expect(input.items.map((i) => [i.name, i.lineTotalCents])).toEqual([
-      ['Pide', 1000],
-      ['Ayran (İKRAM)', 0],
-    ]);
+    // Both items share one timestamp, so their order is not part of the claim.
+    expect(Object.fromEntries(input.items.map((i) => [i.name, i.lineTotalCents]))).toEqual({
+      Pide: 1000,
+      'Ayran (İKRAM)': 0,
+    });
     expect(input.totalCents).toBe(1000);
 
     const before = await topRevenue();
