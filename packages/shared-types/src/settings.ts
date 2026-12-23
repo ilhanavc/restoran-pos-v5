@@ -47,6 +47,15 @@ export const TenantSettingsSchema = z.object({
 });
 export type TenantSettings = z.infer<typeof TenantSettingsSchema>;
 
+function isValidRegex(source: string): boolean {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * PATCH /settings request body — admin only.
  *
@@ -65,7 +74,10 @@ export const TenantSettingsUpdateSchema = z
     /** ADR-016 §11 Karar 11.3 — null = istasyon ataması temizle. */
     callerIdStationUserId: z.string().uuid().nullable().optional(),
     /** ADR-016 §11 — bypass regex listesi tam değiştirme (PATCH semantik). */
-    callerIdBypassPatterns: z.array(z.string().min(1).max(200)).max(50).optional(),
+    callerIdBypassPatterns: z
+      .array(z.string().min(1).max(200).refine(isValidRegex, 'invalid regex'))
+      .max(50)
+      .optional(),
   })
   .refine(
     (data) =>

@@ -40,6 +40,11 @@ export function snapshotRoute(deps: {
       throw domainError('VALIDATION_ERROR', 400);
     }
     const { at } = parsed.data;
+    // Denetim N-52 — hesap siparişlerin ŞU ANKİ durumundan yapılır; geçmiş bir
+    // saat istenirse sonradan ödenen masalar da o saate yazılırdı.
+    if (at !== undefined && Date.parse(at) < Date.now() - 60_000) {
+      throw domainError('VALIDATION_ERROR', 400);
+    }
     const tenantId = req.user!.tenantId;
     const tz = await resolveTenantTimezone(deps.db, tenantId);
     const { startUtc, endUtc } = getSnapshotWindow(tz, at);
