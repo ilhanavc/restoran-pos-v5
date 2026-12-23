@@ -9,7 +9,8 @@ interface AnomaliesDetailPanelProps {
 }
 
 /**
- * Detailed anomaly feed (cancel/void/comp) for the current window.
+ * Detailed anomaly feed (cancelled orders and items, comps, taken-back payments)
+ * for the current window.
  * The KPI tile above already surfaces the cancel count; this panel adds the
  * per-row context (who/when/why) so the manager can spot patterns. We reuse
  * the cancel-count query (`useAnomalies`) — `data.details` is the new field.

@@ -1791,3 +1791,8 @@ API + web birlikte, restoran **kapalıyken** (`pos-release deploy`); önce migra
 
 ---
 
+---
+
+**ADR-004 Amendment (2026-12-23) — İptal fişi üretim fişini geçemez (denetim N-42)**
+
+`GET /print/v1/jobs/next` bir iptal fişini (`item-cancel`, `order-cancel`), aynı siparişin aynı istasyona giden daha eski ve sonuçlanmamış (`queued`/`retry`/`printing`) fişi bitene kadar vermez. Üretim fişi sonuçlanınca (basıldı ya da vazgeçildi) iptal fişi gider. Sınır: uyarı şeridindeki "Tekrar bas" eski fişi olduğu gibi basar.

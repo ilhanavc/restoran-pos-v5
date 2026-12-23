@@ -468,6 +468,21 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
                   OR (status = 'retry' AND retry_at IS NOT NULL AND retry_at <= now())
                   OR (status = 'printing' AND updated_at < now() - make_interval(secs => ${RECLAIM_STALE_SECONDS}))
                 )
+                -- Denetim N-42: iptal fisi, ayni siparisin ayni istasyondaki daha
+                -- eski ve henuz sonuclanmamis fisini bekler. Yoksa hata sonrasi
+                -- yeniden denenen uretim fisi iptalden SONRA basilir. COALESCE sart:
+                -- normal fiste variant yok, NULL kosul onu da bekletirdi.
+                AND NOT (
+                  COALESCE(payload->'meta'->>'variant', '') IN ('item-cancel', 'order-cancel')
+                  AND EXISTS (
+                    SELECT 1 FROM print_jobs earlier
+                    WHERE earlier.tenant_id = print_jobs.tenant_id
+                      AND earlier.status IN ('queued', 'retry', 'printing')
+                      AND earlier.created_at < print_jobs.created_at
+                      AND earlier.payload->>'kind' = print_jobs.payload->>'kind'
+                      AND earlier.payload->'meta'->>'orderId' = print_jobs.payload->'meta'->>'orderId'
+                  )
+                )
               ORDER BY (status = 'printing'), created_at
               FOR UPDATE SKIP LOCKED
               LIMIT 1

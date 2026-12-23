@@ -1126,11 +1126,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
       // Closed/cancelled siparişe kalem eklenemez (ADR-013 §6 + v3 paritesi).
-      if (
-        order.status === 'paid' ||
-        order.status === 'cancelled' ||
-        order.status === 'void'
-      ) {
+      if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError('check', 'ORDER_INVARIANT_VIOLATED', `status=${order.status}`);
       }
 
@@ -1255,11 +1251,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
-      if (
-        order.status === 'paid' ||
-        order.status === 'cancelled' ||
-        order.status === 'void'
-      ) {
+      if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError(
           'check',
           'ORDER_INVARIANT_VIOLATED',
@@ -1276,6 +1268,45 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .executeTakeFirst();
       if (item === undefined) {
         throw new RepositoryError('not_found', 'ORDER_ITEM_NOT_FOUND');
+      }
+
+      // Denetim N-01 — kişiye ayrılmış (ödenmiş) kalem iptal edilemez, adedi
+      // ödenenin altına inemez, fiyatı değişemez; yoksa "kim neyi ödedi" kaydı
+      // tahsil edilen tutardan kopar. Doğru yol: önce Ödeme İptali.
+      if (
+        params.status === 'cancelled' ||
+        params.isComped === true ||
+        (params.quantity !== undefined && params.quantity < item.quantity) ||
+        (params.unitPriceCents !== undefined &&
+          params.unitPriceCents !== item.unit_price_cents)
+      ) {
+        const allocated = await trx
+          .selectFrom('payment_items')
+          .innerJoin('payments', 'payments.id', 'payment_items.payment_id')
+          .select((eb) =>
+            eb.fn
+              .coalesce(eb.fn.sum<number>('payment_items.quantity'), eb.lit(0))
+              .as('qty'),
+          )
+          .where('payment_items.tenant_id', '=', tenantId)
+          .where('payment_items.order_item_id', '=', itemId)
+          .where('payments.voided_at', 'is', null)
+          .executeTakeFirstOrThrow();
+        const paidQty = Number(allocated.qty);
+        const onlyFewer =
+          params.status !== 'cancelled' &&
+          params.isComped !== true &&
+          (params.unitPriceCents === undefined ||
+            params.unitPriceCents === item.unit_price_cents) &&
+          params.quantity !== undefined &&
+          params.quantity >= paidQty;
+        if (paidQty > 0 && !onlyFewer) {
+          throw new RepositoryError(
+            'check',
+            'ORDER_TOTAL_BELOW_PAID',
+            `order_item_id=${itemId} paid_qty=${paidQty}`,
+          );
+        }
       }
 
       // ADR-024 K3 — before-snapshot (route audit payload + no-op tespiti için).
@@ -1430,11 +1461,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           `status=${order.status}`,
         );
       }
-      if (
-        order.status === 'paid' ||
-        order.status === 'cancelled' ||
-        order.status === 'void'
-      ) {
+      if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError(
           'check',
           'ORDER_INVARIANT_VIOLATED',
@@ -2054,11 +2081,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
-      if (
-        order.status === 'paid' ||
-        order.status === 'cancelled' ||
-        order.status === 'void'
-      ) {
+      if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError(
           'check',
           'ORDER_INVARIANT_VIOLATED',
@@ -2152,11 +2175,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         );
       }
       // 3. Terminal (kapalı/ödenmiş/iptal) sipariş taşınamaz.
-      if (
-        order.status === 'paid' ||
-        order.status === 'cancelled' ||
-        order.status === 'void'
-      ) {
+      if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError(
           'check',
           'ORDER_ALREADY_CLOSED',
@@ -2302,6 +2321,16 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       }
       // Hedef satır kilit-sonrası kaybolduysa → hedef masa artık boş.
       if (target === undefined) {
+        throw new RepositoryError(
+          'check',
+          'MERGE_TARGET_NOT_OCCUPIED',
+          `targetTableId=${targetTableId}`,
+        );
+      }
+
+      // Denetim N-11 — hedef sipariş, kilidi beklerken başka masaya taşındıysa
+      // kullanıcının seçtiği masa artık o sipariş değildir.
+      if (target.table_id !== targetTableId) {
         throw new RepositoryError(
           'check',
           'MERGE_TARGET_NOT_OCCUPIED',

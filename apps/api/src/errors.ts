@@ -192,6 +192,12 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   // S105: artık kapatmayan (`operation='pay'`) ödemelerde de tavan — fazla
   // tahsilat tüm yollarda reddedilir.
   PAYMENT_EXCEEDS_TOTAL: 'error.payment.exceedsTotal',
+  // Denetim N-01 — kalem bazlı ödemede tutar ≠ seçilen kalemlerin bedeli.
+  PAYMENT_ITEMS_MISMATCH: 'error.payment.itemsMismatch',
+  // Denetim N-02 — aynı tekrar anahtarı farklı bir ödemeyle geldi.
+  IDEMPOTENCY_KEY_REUSED: 'error.payment.idempotencyKeyReused',
+  // Denetim N-16 — masası silinmiş adisyon yeniden açılamaz.
+  PAYMENT_VOID_TABLE_DELETED: 'error.payment.voidTableDeleted',
   // S105 (ADR-014 Amd1 K3 revizyonu) — kalem ikram/silme adisyon toplamını
   // tahsil edilen tutarın ALTINA düşüremez; önce ödeme iptali gerekir.
   ORDER_TOTAL_BELOW_PAID: 'error.order.totalBelowPaid',

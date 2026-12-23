@@ -367,12 +367,16 @@ export const AnomaliesSummarySchema = z.object({
   cancelCount: z.number().int().nonnegative(),
   voidCount: z.number().int().nonnegative(),
   compCount: z.number().int().nonnegative(),
+  /** ADR-015 Amd13 — single items cancelled on an order that was not cancelled. */
+  itemVoidCount: z.number().int().nonnegative(),
+  /** ADR-015 Amd13 — taken-back payments; NOT part of `totalLossCents`. */
+  paymentVoidCount: z.number().int().nonnegative(),
   totalLossCents: z.number().int().nonnegative(),
 });
 export type AnomaliesSummary = z.infer<typeof AnomaliesSummarySchema>;
 
 export const AnomalyDetailSchema = z.object({
-  type: z.enum(['cancel', 'void', 'comp']),
+  type: z.enum(['cancel', 'void', 'comp', 'item_void', 'payment_void']),
   orderId: z.string().uuid(),
   amountCents: z.number().int().nonnegative(),
   reason: z.string().nullable(),

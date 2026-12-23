@@ -1260,8 +1260,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                 itemIds: liveItemIds,
               }),
             );
-          } catch {
+          } catch (err) {
             // best-effort — Amd6 A7; iptal başarısı fişe bağlanmaz.
+            logger.error({ err, orderId }, '[cancel-receipt] enqueue failed');
           }
         }
 
@@ -1840,8 +1841,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                   itemIds: liveItemIds,
                 }),
               );
-            } catch {
+            } catch (err) {
               // best-effort — Amd6 A7; iptal başarısı fişe bağlanmaz.
+              logger.error({ err, orderId }, '[cancel-receipt] enqueue failed');
             }
           }
         }
@@ -2523,7 +2525,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         if (current === null) {
           return next(domainError('ORDER_NOT_FOUND', 404));
         }
-        const targetItem = current.items.find((it) => it.id === itemId);
+        // Denetim N-12 — yalnız ön kontrol; fiyat/adet/denetim kaydının tabanı
+        // transaction içinde, sipariş kilidi altında yeniden okunur.
+        let targetItem = current.items.find((it) => it.id === itemId);
         if (targetItem === undefined) {
           return next(domainError('ORDER_ITEM_NOT_FOUND', 404));
         }
@@ -2572,7 +2576,6 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               variantIdSnapshot: string | null;
               variantNameSnapshot: string | null;
               variantPriceDeltaCentsSnapshot: number | null;
-              recomputedUnitPriceCents?: number;
             }
           | undefined;
         if (req.body.variantId !== undefined) {
@@ -2603,23 +2606,38 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               variantNameSnapshot: v.name,
               variantPriceDeltaCentsSnapshot: v.price_delta_cents,
             };
-            // Porsiyon değişince birim fiyat yeniden kurulur: mevcut birimden
-            // ESKİ delta düşülür, YENİ delta eklenir (ürün tabanı + özellik
-            // ekstraları korunur). Kullanıcı ayrıca `unitPriceCents` verdiyse
-            // O KAZANIR (açık override, K2).
-            const oldDelta = targetItem.variant_price_delta_cents_snapshot ?? 0;
-            variantPatch.recomputedUnitPriceCents =
-              targetItem.unit_price_cents - oldDelta + v.price_delta_cents;
           }
         }
-        const effectiveUnitPrice =
-          req.body.unitPriceCents ?? variantPatch?.recomputedUnitPriceCents;
 
         // ADR-024 K1/K3 — tek transaction: updateItemTx + writeAudit aynı tx'te
         // (ADR-002 §10.4). Gerçek değişimde (before != after) comp/void audit
         // yazılır; no-op toggle'da audit atlanır.
         // ADR-041 F3a — orders RLS'li → withTenant context.
         const result = await withTenant(deps.db, tenantId, async (trx) => {
+          await trx
+            .selectFrom('orders')
+            .select('id')
+            .where('id', '=', orderId)
+            .where('tenant_id', '=', tenantId)
+            .forUpdate()
+            .execute();
+          const locked = (
+            await createOrdersRepository(trx).findByIdWithItems(tenantId, orderId)
+          )?.items.find((it) => it.id === itemId);
+          if (locked === undefined) {
+            throw new RepositoryError('not_found', 'ORDER_ITEM_NOT_FOUND');
+          }
+          // Porsiyon değişince VEYA kaldırılınca (N-07) birim fiyat yeniden
+          // kurulur: mevcut birimden ESKİ delta düşülür, YENİ delta eklenir
+          // (ürün tabanı + özellik ekstraları korunur). Kullanıcı ayrıca
+          // `unitPriceCents` verdiyse O KAZANIR (açık override, K2).
+          const effectiveUnitPrice: number | undefined =
+            req.body.unitPriceCents ??
+            (variantPatch !== undefined
+              ? locked.unit_price_cents -
+                (locked.variant_price_delta_cents_snapshot ?? 0) +
+                (variantPatch.variantPriceDeltaCentsSnapshot ?? 0)
+              : undefined);
           const r = await repo.updateItemTx(trx, tenantId, orderId, itemId, {
             ...(req.body.note !== undefined && { note: req.body.note }),
             ...(req.body.status !== undefined && { status: req.body.status }),
@@ -2646,17 +2664,17 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           // kontroldür — yoksa tutar sessizce düşürülebilir ve izi kalmaz.
           //
           // `itemBefore` bu üç alanı taşımaz (comp/void için tasarlandı) →
-          // önceki değerler handler'ın pre-fetch ettiği `targetItem`'dan gelir.
+          // önceki değerler kilit altında okunan `locked`'tan gelir.
           // Yalnız GERÇEKTEN değişen alan yazılır (no-op audit üretmez).
-          const qtyAfter = req.body.quantity ?? targetItem.quantity;
-          const unitAfter = effectiveUnitPrice ?? targetItem.unit_price_cents;
+          const qtyAfter = req.body.quantity ?? locked.quantity;
+          const unitAfter = effectiveUnitPrice ?? locked.unit_price_cents;
           const variantAfter =
             variantPatch !== undefined
               ? variantPatch.variantIdSnapshot
-              : targetItem.variant_id_snapshot;
-          const qtyChanged = qtyAfter !== targetItem.quantity;
-          const unitChanged = unitAfter !== targetItem.unit_price_cents;
-          const variantChanged = variantAfter !== targetItem.variant_id_snapshot;
+              : locked.variant_id_snapshot;
+          const qtyChanged = qtyAfter !== locked.quantity;
+          const unitChanged = unitAfter !== locked.unit_price_cents;
+          const variantChanged = variantAfter !== locked.variant_id_snapshot;
           if (qtyChanged || unitChanged || variantChanged) {
             await writeAudit(trx, {
               tenantId,
@@ -2667,21 +2685,21 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               rawPayload: {
                 order_id: orderId,
                 order_item_id: itemId,
-                product_id: targetItem.product_id,
+                product_id: locked.product_id,
                 ...(qtyChanged && {
-                  quantity_before: targetItem.quantity,
+                  quantity_before: locked.quantity,
                   quantity_after: qtyAfter,
                 }),
                 ...(unitChanged && {
-                  unit_price_cents_before: targetItem.unit_price_cents,
+                  unit_price_cents_before: locked.unit_price_cents,
                   unit_price_cents_after: unitAfter,
                 }),
                 ...(variantChanged && {
-                  variant_id_before: targetItem.variant_id_snapshot,
+                  variant_id_before: locked.variant_id_snapshot,
                   variant_id_after: variantAfter,
                 }),
                 // Parasal etkinin tek satırda görünmesi için satır toplamı.
-                total_cents_before: targetItem.total_cents,
+                total_cents_before: locked.total_cents,
                 total_cents_after: unitAfter * qtyAfter,
               },
             });
@@ -2772,12 +2790,14 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                 items: cancelled.items,
                 itemBefore: r.itemBefore,
                 autoCancelled: true,
+                locked,
               };
             }
           }
 
-          return { ...r, autoCancelled: false };
+          return { ...r, autoCancelled: false, locked };
         });
+        targetItem = result.locked;
 
         // ADR-004 Amd6 A6/A7 — kalem canlı→cancelled GEÇİŞİNDE mutfağa İPTAL
         // fişi (audit guard'ıyla aynı koşul = zaten-iptal re-PATCH ikinci fiş
@@ -2797,8 +2817,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                 itemIds: [itemId],
               }),
             );
-          } catch {
+          } catch (err) {
             // best-effort — Amd6 A7; iptal başarısı fişe bağlanmaz.
+            logger.error({ err, orderId, itemId }, '[cancel-receipt] enqueue failed');
           }
 
           // 🐛 Canlı bug fix (2026-08-02) — kalem silindiğinde yalnız mutfağa
@@ -3156,11 +3177,19 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             throw domainError('ORDER_ITEM_INVALID_STATUS_TRANSITION', 422);
           }
 
-          await trx
+          const updated = await trx
             .updateTable('order_items')
             .set({ status: newStatus })
             .where('id', '=', itemId)
+            .where('tenant_id', '=', tenantId)
+            .where('status', '=', item.status)
+            .returning('id')
             .execute();
+          // Denetim N-12 — kalem okuma ile yazma arasında değiştiyse (ör. iptal)
+          // eski durumun üstüne yazılmaz.
+          if (updated.length === 0) {
+            throw domainError('ORDER_ITEM_INVALID_STATUS_TRANSITION', 422);
+          }
 
           await writeAudit(trx, {
             tenantId,

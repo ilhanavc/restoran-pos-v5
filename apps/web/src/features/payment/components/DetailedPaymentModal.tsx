@@ -317,6 +317,17 @@ export function DetailedPaymentModal({
       }
     } catch (err) {
       toast.error(extractError(err, t('payment.paymentError')));
+      // Audit N-02 — the earlier attempt with this key was written: start a new
+      // attempt and show what is really left to pay.
+      if (
+        isAxiosError(err) &&
+        (err.response?.data as { error?: { code?: string } } | undefined)?.error
+          ?.code === 'IDEMPOTENCY_KEY_REUSED'
+      ) {
+        setIdempotencyKey(crypto.randomUUID());
+        void splitStateQuery.refetch();
+        void orderQuery.refetch();
+      }
     }
   };
 

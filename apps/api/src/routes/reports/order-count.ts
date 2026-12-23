@@ -74,7 +74,8 @@ export function orderCountRoute(deps: {
       const c = Number(r.cnt);
       if (r.status === 'paid') paid += c;
       else if (r.status === 'cancelled' || r.status === 'void') cancelled += c;
-      else open += c;
+      // ADR-029 — merged orders live on in the target order; not open (N-09).
+      else if (r.status !== 'merged') open += c;
     }
     const total = paid;
 

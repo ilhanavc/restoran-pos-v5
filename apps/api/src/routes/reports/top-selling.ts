@@ -66,7 +66,8 @@ export function topSellingRoute(deps: {
         'oi.product_id as product_id',
         'oi.product_name as product_name',
         eb.fn.sum<number>('oi.quantity').as('qty'),
-        eb.fn.sum<number>('oi.total_cents').as('rev'),
+        // Comped items are sold for 0 (audit N-08).
+        sql<number>`SUM(CASE WHEN oi.is_comped THEN 0 ELSE oi.total_cents END)`.as('rev'),
       ])
       .where('oi.tenant_id', '=', tenantId)
       .where('oi.status', '!=', 'cancelled')

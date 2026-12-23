@@ -21,7 +21,8 @@ export type OrderStatus =
   | 'billed'
   | 'paid'
   | 'cancelled'
-  | 'void';
+  | 'void'
+  | 'merged';
 
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery';
 

@@ -89,6 +89,14 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
             req.body.idempotencyKey,
           ),
         );
+        if (
+          existing !== null &&
+          (existing.order_id !== req.body.orderId ||
+            existing.amount_cents !== req.body.amountCents ||
+            existing.payment_type !== req.body.paymentType)
+        ) {
+          return next(domainError('IDEMPOTENCY_KEY_REUSED', 409));
+        }
         if (existing !== null) {
           res.status(200).json({ data: { payment: existing, replay: true } });
           return;
@@ -98,12 +106,15 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           req.body.operation === 'pay_and_close' ||
           req.body.operation === 'pay_and_print_close';
 
-        let itemAllocations: Array<{ orderItemId: string; quantity: number }> | undefined;
+        let itemAllocations:
+          | Array<{ orderItemId: string; quantity: number | null }>
+          | undefined;
         if (req.body.itemAllocations !== undefined) {
           itemAllocations = req.body.itemAllocations;
         } else if (req.body.orderItemIds !== undefined) {
           itemAllocations = (req.body.orderItemIds as string[]).map(
-            (oid: string) => ({ orderItemId: oid, quantity: 1 }),
+            // null = the whole line; the repository resolves it under the lock.
+            (oid: string) => ({ orderItemId: oid, quantity: null }),
           );
         }
 
@@ -280,6 +291,12 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           // flatten it to ORDER_INVARIANT_VIOLATED.
           if (err.cause === 'check' && err.messageKey === 'TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY') {
             return next(domainError('TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY', 409));
+          }
+          if (err.cause === 'check' && err.messageKey === 'PAYMENT_ITEMS_MISMATCH') {
+            return next(domainError('PAYMENT_ITEMS_MISMATCH', 409));
+          }
+          if (err.cause === 'check' && err.messageKey === 'IDEMPOTENCY_KEY_REUSED') {
+            return next(domainError('IDEMPOTENCY_KEY_REUSED', 409));
           }
           if (err.cause === 'check' && err.messageKey === 'COMP_ITEM_IN_PAYMENT') {
             return next(domainError('COMP_ITEM_IN_PAYMENT', 409));
@@ -637,6 +654,9 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           }
           if (err.cause === 'check' && err.messageKey === 'PAYMENT_VOID_CROSS_DAY') {
             return next(domainError('PAYMENT_VOID_CROSS_DAY', 409));
+          }
+          if (err.cause === 'check' && err.messageKey === 'PAYMENT_VOID_TABLE_DELETED') {
+            return next(domainError('PAYMENT_VOID_TABLE_DELETED', 409));
           }
           if (err.cause === 'unique' && err.messageKey === 'TABLE_ALREADY_OCCUPIED') {
             return next(domainError('TABLE_ALREADY_OCCUPIED', 409));

@@ -291,6 +291,10 @@
       "summaryWithStaged_one": "{{count}} ürün + {{changes}} değişiklik · {{total}}",
       "summaryWithStaged_other": "{{count}} ürün + {{changes}} değişiklik · {{total}}"
     },
+    "staleCard": {
+      "title": "Adisyon değişmiş",
+      "body": "Dokunduğun sipariş artık bu masada değil. Şu an masanın güncel hâlini görüyorsun."
+    },
     "leaveDialog": {
       "title": "Kaydedilmemiş değişiklikler var",
       "body": "Adisyondaki değişiklikleriniz henüz uygulanmadı. Çıkarsanız kaybolur; silinecek olarak işaretlediğiniz ürünler de adisyonda kalır.",

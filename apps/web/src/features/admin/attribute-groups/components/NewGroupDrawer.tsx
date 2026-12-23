@@ -234,9 +234,9 @@ export function NewGroupDrawer({
       sortIndex += 1;
     }
 
-    toast.success(t('admin.attributeGroups.createSuccess'));
+    // Audit N-37 — failures were already named one by one; do not claim success.
+    if (optionFailures === 0) toast.success(t('admin.attributeGroups.createSuccess'));
     onOpenChange(false);
-    void optionFailures;
   };
 
   const submitEdit = async (trimmedName: string) => {
@@ -269,9 +269,15 @@ export function NewGroupDrawer({
       }
     }
 
-    // Options diff
-    let sortIndex = 0;
-    for (const opt of options) {
+    // Options diff. The server allows one default in a single-choice group, so
+    // the old default must be cleared before the new one is set (audit N-37).
+    let failures = 0;
+    const clearsDefault = (o: (typeof options)[number]): boolean =>
+      o.existingId !== undefined && o.originalIsDefault === true && !o.isDefault;
+    const ordered = options
+      .map((opt, sortOrder) => ({ opt, sortOrder }))
+      .sort((a, b) => Number(clearsDefault(b.opt)) - Number(clearsDefault(a.opt)));
+    for (const { opt, sortOrder } of ordered) {
       const cents = Math.round(Number(opt.extraPriceText.replace(',', '.')) * 100);
       const safeCents = Number.isFinite(cents) && cents >= 0 ? cents : 0;
       const trimmedOptName = opt.name.trim();
@@ -284,9 +290,10 @@ export function NewGroupDrawer({
             name: trimmedOptName,
             extraPriceCents: safeCents,
             isDefault: opt.isDefault,
-            sortOrder: sortIndex,
+            sortOrder,
           });
         } catch {
+          failures += 1;
           toast.error(
             t('admin.attributeGroups.newGroupDrawer.errors.optionCreateFailed', {
               name: trimmedOptName,
@@ -316,11 +323,11 @@ export function NewGroupDrawer({
           try {
             await updateOption.mutateAsync(patch);
           } catch {
+            failures += 1;
             toast.error(t('admin.attributeGroups.errors.optionUpdateFailed'));
           }
         }
       }
-      sortIndex += 1;
     }
 
     // Silinmiş option'lar
@@ -328,11 +335,12 @@ export function NewGroupDrawer({
       try {
         await deleteOption.mutateAsync({ groupId: initialGroup.id, optionId: id });
       } catch {
+        failures += 1;
         toast.error(t('admin.attributeGroups.errors.optionDeleteFailed'));
       }
     }
 
-    toast.success(t('admin.attributeGroups.editSuccess'));
+    if (failures === 0) toast.success(t('admin.attributeGroups.editSuccess'));
     onOpenChange(false);
   };
 
