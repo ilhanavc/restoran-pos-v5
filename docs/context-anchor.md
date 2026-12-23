@@ -11,53 +11,51 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-23 · Session 163 KAPANIŞI (ajanlar Opus/Sonnet 5.6'ya göre ayarlandı; 5 değişiklik canlıda; mobil OTA 23 Ara gönderildi) · Session 162 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-23 · Session 163 KAPANIŞI (bağımsız denetimin yüksek öncelikli bulguları düzeltildi, sunucu + web canlıda; mobil OTA ve kısıtlı sunucu erişimi bekliyor) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Session 163 KAPANDI.** Canlı `20261222T161803Z-51c4ec4` (22 Ara 19:18 TR, #938 dahil, `--servis-icinde` ürün sahibi onayıyla, migration yok, DB head `080`); geçiş 12 sn, hata 0, 3 ajan bağlı. Geri dönüş hedefi: `20261221T111003Z-4b4e439`.
-- ⚠️ **Yeni sürümde henüz gerçek sipariş yok** (23 Ara 11:01 itibarıyla; 3 ajan bağlı, hata 0).
-- **Mobil OTA GÖNDERİLDİ (23 Ara 10:58 TR, `c646eae1`):** #930 + #925 mobil kısmı + #934 metni + socket.io-client 4.8.4. Grup `59868afa`; telefonda iki platformda da `01a2a1e9` görünür — ürün sahibinin telefonunda teyitli. Geri dönüş grubu `29882cba`. Önce Android + Expo Go denemesi: tek Kaydet'te 4 değişiklik → 1 paket fişi, 400 ₺.
-- **#933** Ajan ayarları: `architect`, `db-migration-guard`, `security-reviewer` → `effort: high`; `turkish-ux-reviewer` haiku → sonnet; `kapsam-kilidi-reviewer` diff'i çağırandan alır (Bash'i yok). CLAUDE.md: basit aramada `model: sonnet`, değişen yerin testi bir kez.
-- **#930 canlı doğrulaması:** 21 Ara'daki 5 pakette tek ve doğru fiş, ama hiçbiri sonradan düzenlenmemiş. Düzenleme yerelde web'den denendi: 4 değişiklik + tek Kaydet = 1 paket fişi, tutar doğru.
-- **#934** Ürün penceresindeki fiş ipucu düzeltildi (adet değişince ilave/iptal fişi gider; ADR-013 Amd 3 K6 revizyonu). Mobil metin OTA ile iner.
-- **#935 N-205** `VITE_SUPPORT_PHONE` tanımsızsa giriş ekranında telefon satırı yok (uydurma 0532 000 00 00 canlıdaydı).
-- **#936 N-164 / ADR-015 Amd 12** Üç kategori raporu satış anındaki kategoriyi kullanır (`routes/reports/sold-category.ts`); silinen ürün/kategori satışı düşmez.
-- **#937 N-213** Ücretli hesapta kilit şeridi "Ödediğiniz süre bitti"; deneme e-postası erteleme sınırını yazar (ADR-053 K8.2 Amd).
-- **#938** express 5.3.0, socket.io 4.8.4 ve alt paketleri (osv triyajı: 238 uyarının 142'si yalnız geliştirme aracı).
+- **Session 163 KAPANDI.** Canlı `20261223T100533Z-61d439e` (23 Ara 13:10 TR, #941–#947, `--servis-icinde` ürün sahibi onayıyla, **mig 081**, DB head `081`); geçiş 12 sn, hata 0, 3 ajan bağlı, M4/M5/M6 OK. Geri dönüş hedefi: `20261222T161803Z-51c4ec4` (mig 081 `additive`).
+- **#941 #942** Sipariş ve ödeme: kaydetme/taşıma sırasında sessiz kayıplar, aynı ödemenin iki kez yazılması, ikram tutarı, masa silme yarışı (ADR-013 Amd 7, ADR-014, ADR-015 Amd 13, ADR-004).
+- **#943** Rolü/şifresi değişenin canlı bağlantısı kesilir ve eski belirteçle dönemez (ADR-010); mutfak adres/telefon almaz; müşteri silme ve gizlilik sayfası gerçekle eşit.
+- **#944** İçe aktarma, Caller ID ayarları (istasyon yalnız yönetici/kasiyer, ADR-016), liste sözleşmeleri.
+- **#945** `pos-release deploy` artık CI'ı yeşil olmayan commit'i ve o anda alınmamış yedeği kabul etmez (sunucuda **kurulu**; acil kaçış `--ci-atla`). E2E veritabanı adı `_e2e` ile bitmek zorunda.
+- **#946** Ajan ve köprü düzeltmeleri — **dükkân bilgisayarına yeni sürüm kurulunca** etkili (ADR-032, ADR-016).
+- **#947** İptal fişi ürünün gönderildiği istasyondan çıkar; kilitli hesapta ödenmiş masa kapanır (ADR-053); bekçi politika içeriğini denetler (ADR-054); mig 081.
+- **Mobil:** telefonlarda hâlâ sabahki OTA (`01a2a1e9`, grup `59868afa`). #941–#943'ün mobil kısmı **GÖNDERİLMEDİ**; eski uygulama yeni sunucuyla uyumlu (istekler tek tek karşılaştırıldı).
 
 ### Aktif dal / PR
-- `docs/anchor-mobile-ota-sent` — bu güncelleme (yalnız belge).
+- **#948** `feat/adr-060-ops-readonly` (ADR-060 PR-1, **mig 082**) → **#949** `feat/adr-060-ops-access` (PR-2/3). İkisi de incelemelerden onaylı; #948 yeşilse birleşir, sonra #949 `origin/main`'i içine alıp tabanı `main` yapılır (force-push yasak; çakışma yalnız CHANGELOG'da, üst dalın hâli doğru).
 - `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
 - #822 (ADR-048 imza kararı) — Proposed, ürün sahibi kararı bekliyor.
 
 ### Son test / CI
-- `main` = `51c4ec4` (#938) — tüm kontroller yeşil. `ci` ~15–30 dk sürüyor. Yerelde API test dosyaları ayrı süreçlerde paralel koşulur (`npx vitest run <dosya>`, `pos_test`); tek komutta 8 dosya süreyi aşıyor.
+- `main` = `61d439e0` (#947). `ci` ~15–30 dk. Birleşmiş kod yerelde tarayıcıda denendi: sipariş → ayrı ödeme → Öde, Yazdır ve Kapat, tutar ve fiş kayıtları doğru. Ortak paket dal değişince yeniden derlenmeli (`pnpm --filter @restoran-pos/shared-types build`), yoksa testler yanlış kırmızı verir.
 
 ### Onaylanan kararlar
-- 2026-12-22 · Ana ajan Opus 5.6; ajan–model eşleşmesi #933'teki gibi.
-- 2026-12-22 · Mutfak yazıcısındaki `TCP timeout` kayıpları (22 Kas – 19 Ara, 141 fiş) **güç kablosu temassızlığıydı**, kablo 21 Ara'da değişti. Bundan sonraki kayıp yeni sorundur.
-- 2026-12-20 · Yoldaki paket iptal edilemez (ADR-017); **kapıda geri çevrilen paketi iptal etmenin yolu yok** — bilinen boşluk, ayrı ürün kararı.
-- 2026-12-20 · Gün dönen adisyonda ödeme geri alma kuralı KALIR (ADR-033 K2). N-54 yeniden açılmasın.
+- 2026-12-23 · İkinci yedek sağlayıcısı plandan çıkarıldı; hesap kapatma ertelendi (yeniden önerme).
+- 2026-12-23 · Yeşil + incelemesi onaylı paketler sorulmadan birleştirilir; **canlı yayın, sunucu ayarı ve OTA her seferinde onay ister**.
+- 2026-12-22 · Mutfak yazıcısındaki eski fiş kayıpları güç kablosu temassızlığıydı, kablo 21 Ara'da değişti.
+- 2026-12-20 · Yoldaki paket iptal edilemez (ADR-017); kapıda geri çevrilen paketi iptal etmenin yolu yok — ayrı ürün kararı. · Gün dönen adisyonda ödeme geri alma kuralı KALIR (ADR-033 K2).
 
 ### Bekleyen (sırayla)
-1. **Garson telefonları:** her garson uygulamayı iki kez tamamen kapatıp açmalı; Ayarlar altında `01a2a1e9` görünmeli [USER].
-2. **Orta denetim bulguları:** başlıkların hepsi tarandı; okunanların listesi hafızada (`project_audit_medium_findings_status`). Restoranda izi görülen kalmadı. 21 Düşük bulgu okunmadı.
-3. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely; mobil ağacı sayılmadı.
-4. **S5 (tahsilat) ADR'sine:** ücretli dönem bitmeden önceden uyarı yok. **S3 (şifre sıfırlama) ADR'sine:** tek yönetici şifresini unutursa yol yok · N-219 yönetici adresi doğrulanmıyor.
-5. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
-6. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · N-65 yedek tatbikatı + ikinci kopya [USER].
-7. Küçük: `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87) · mağazadaki Expo Go SDK 58, proje SDK 54 → iPhone'da deneme kapalı, Android'de SDK 54 Expo Go kurulur (adres hafıza notunda) · `settings.local.json`'da ~1330 eski izin · bozuk sıkıştırılmış istek 500 dönüyor, 400 olmalı (N-115, zararsız).
+1. **ADR-060'ı bitir:** #948 + #949 birleşsin → yayın (mig 082) → `out.log`'da `M6 OK: ops_readonly` → `deploy.md` §18.2 kurulumu + §18.3 doğrulaması. Yayın ve kurulum **ayrı onay** ister; eski root anahtarı kapatılmaz.
+2. **Mobil OTA:** Android denemesi (Hızlı Öde uyarısı; uçak modunda Kaydet → adet değiştir → tekrar Kaydet) → onayla gönder.
+3. **Dükkân ziyareti:** yeni ajan (`update-agents.ps1`) + Caller ID köprüsü. Köprüde ayrıca denenecek: USB çıkar-tak sonrası servis gerçekten yeniden başlıyor mu (`UsbWatchdog` temiz çıkıyor, Windows başlatmayabilir).
+4. **Orta denetim bulguları:** durum hafızada (`project_audit_medium_findings_status`); düşükler okunmadı.
+5. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
+6. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 → bayrak [USER]. S5 (tahsilat) ve S3 (şifre sıfırlama) kendi ADR'lerini bekliyor.
+7. **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · küçükler: `settings.local.json`'da ~1330 eski izin (root satırları ADR-060 K4.1 ile temizlenecek), bozuk sıkıştırılmış istek 500 dönüyor.
 
 ### Açık riskler
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
-- Canlıda Claude komutları hâlâ **root** (ADR-060 bekliyor) · `~/.ssh` anahtarı parolasız.
+- Canlıda Claude komutları hâlâ **root** (ADR-060 kurulumu bekliyor) · `~/.ssh` anahtarı parolasız.
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod main` ile geçiyor.
 
 ### TEK sonraki adım
-- Canlıda yeni sürümle geçen ilk siparişleri ve ilk paket **düzenlemesini** kayıtlardan doğrula (tek paket fişi, tutar, hata).
+- Canlıda `61d439e` ile geçen ilk siparişleri kayıtlardan doğrula: mutfak fişinde `meta.itemIds` var mı, ödeme toplamları tutuyor mu, hata var mı. Sonra "Bekleyen 1".
 
 ### [USER] işleri
-- Garson telefonlarında `01a2a1e9` teyidi · avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
+- healthchecks.io'da `pos-backup` süresi 1 saat + 1 saat tolerans mı · garson telefonlarında `01a2a1e9` teyidi · avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
 
 ## 3. Senin rolün (Claude.ai)
 
