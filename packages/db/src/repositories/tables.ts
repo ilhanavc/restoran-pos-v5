@@ -242,6 +242,15 @@ export function createTablesRepository(db: DbExecutor): TablesRepository {
     tenantId: string,
     areaId: string,
   ): Promise<number> {
+    // Bölge satırı kilitlenir: aynı anda aynı bölgeye giren iki masa aynı numarayı
+    // almasın (denetim N-95). Çağıran işlem açmış olmalı (withTenant).
+    await db
+      .selectFrom('areas')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('id', '=', areaId)
+      .forUpdate()
+      .execute();
     const row = await db
       .selectFrom('tables')
       .select(sql<number>`COALESCE(MAX(display_no), 0)`.as('max_no'))
@@ -385,17 +394,6 @@ export function createTablesRepository(db: DbExecutor): TablesRepository {
       // ADR-009 Amendment 2026-06-30 Karar A: bölge değişiminde display_no
       // yeniden atanır — yeni bölgede max+1; bölgesiz (unassign, null) →
       // display_no NULL (etiket ham code'a düşer).
-      // Bölge satırı kilitlenir: aynı anda aynı bölgeye atanan iki masa aynı
-      // numarayı almasın (denetim N-95). Çağıran işlem açmış olmalı (withTenant).
-      if (areaId !== null) {
-        await db
-          .selectFrom('areas')
-          .select('id')
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', areaId)
-          .forUpdate()
-          .execute();
-      }
       const displayNo =
         areaId === null ? null : (await maxDisplayNoInArea(tenantId, areaId)) + 1;
       // Composite FK violation (area_id, tenant_id) → 23503 foreign_key.

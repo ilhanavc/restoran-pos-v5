@@ -183,10 +183,11 @@ function syncRole(accessToken: string): void {
   if (user === null) return;
   try {
     const payload = accessToken.split('.')[1] ?? '';
-    const { role } = JSON.parse(
+    const { sub, role } = JSON.parse(
       atob(payload.replace(/-/g, '+').replace(/_/g, '/')),
-    ) as { role?: unknown };
-    if (typeof role === 'string' && role !== user.role) {
+    ) as { sub?: unknown; role?: unknown };
+    // Another tab may have signed in as someone else: not this person's role.
+    if (sub === user.id && typeof role === 'string' && role !== user.role) {
       setAuth(accessToken, { ...user, role: role as typeof user.role });
     }
   } catch {

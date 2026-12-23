@@ -113,7 +113,8 @@ export function createUsersRepository(db: DbExecutor): UsersRepository {
         .where('tenant_id', '=', tenantId)
         // Tekillik kısıtı da lower(email) üzerinde: "Ali@x.com" ile kaydedilen
         // personel "ali@x.com" yazarak girebilir (denetim N-102).
-        .where(sql<string>`lower(email)`, '=', email.trim().toLowerCase())
+        // İki tarafı da veritabanı küçültür: harf kuralı aynı olsun.
+        .where(sql<string>`lower(email)`, '=', sql<string>`lower(${email.trim()})`)
         .executeTakeFirst();
       return row ?? null;
     },

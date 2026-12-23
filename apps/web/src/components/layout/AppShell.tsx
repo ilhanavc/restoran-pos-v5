@@ -37,10 +37,10 @@ export function AppShell({ children }: AppShellProps) {
     try {
       await api.post('/auth/logout');
     } catch (err) {
-      // Yerel oturum yine sonlandırılır. Ama istek sunucuya ulaşmadıysa çerez
+      // Yerel oturum yine sonlandırılır. Ama sunucu çıkışı onaylamadıysa çerez
       // duruyor: ortak kasada sayfa yenilenirse oturum geri gelir — söylenir
       // (denetim N-97). Süresi dolmuş oturumda (401) söylenecek bir şey yok.
-      if (!isAxiosError(err) || err.response === undefined || err.response.status >= 500) {
+      if (!isAxiosError(err) || err.response?.status !== 401) {
         toast.warning(t('auth.logoutNotConfirmed'), { duration: 15_000 });
       }
     } finally {

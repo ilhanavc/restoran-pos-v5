@@ -53,4 +53,13 @@ it('takes the current role from the new token and keeps the rest of the profile'
   await refreshAccessToken();
   expect(useAuthStore.getState().user).toEqual({ ...user('u1'), role: 'waiter' });
   expect(useAuthStore.getState().accessToken).toBe(token);
+
+  // Another tab signed in as someone else: their role is not ours.
+  const foreign = `h.${btoa(JSON.stringify({ sub: 'u2', role: 'admin' }))}.s`;
+  vi.spyOn(axios, 'post').mockResolvedValue({
+    status: 200,
+    data: { accessToken: foreign, expiresIn: 1800 },
+  } as never);
+  await refreshAccessToken();
+  expect(useAuthStore.getState().user?.role).toBe('waiter');
 });

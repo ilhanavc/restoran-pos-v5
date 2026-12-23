@@ -1487,11 +1487,13 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
         // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
         await withTenant(deps.db, tenantId, async (trx) => {
-        await createCustomersRepository(trx).softDeleteAddress(
+        const removed = await createCustomersRepository(trx).softDeleteAddress(
           tenantId,
           params.data.id,
           params.data.addressId,
         );
+        // Zaten silinmiş adres: yanıt yine 204, ama olmayan bir silme için iz yazılmaz.
+        if (!removed) return;
         // ADR-039 (security-review MAJOR). Adres SOFT-delete'tir; sayım
         // yalnız CANLI (`is_deleted = false`) satırları kapsar — denetimi
         // okuyan kişi "müşterinin kaç adresi kaldı" sorusuna doğru cevabı

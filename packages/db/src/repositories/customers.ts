@@ -164,12 +164,15 @@ export interface CustomersRepository {
     payload: AddressUpdatePayload,
   ): Promise<CustomerAddressRow | null>;
 
-  /** Soft-delete — eski siparişlerden referans için kayıt korunur. */
+  /**
+   * Soft-delete — eski siparişlerden referans için kayıt korunur.
+   * `false`: silinecek (canlı) adres yoktu.
+   */
   softDeleteAddress(
     tenantId: string,
     customerId: string,
     addressId: string,
-  ): Promise<void>;
+  ): Promise<boolean>;
 
   /** Caller ID pipeline — incoming call lookup. */
   findCustomerByPhone(
@@ -690,13 +693,15 @@ export function createCustomersRepository(
     },
 
     async softDeleteAddress(tenantId, customerId, addressId) {
-      await db
+      const result = await db
         .updateTable('customer_addresses')
         .set({ is_deleted: true })
         .where('tenant_id', '=', tenantId)
         .where('customer_id', '=', customerId)
         .where('id', '=', addressId)
-        .execute();
+        .where('is_deleted', '=', false)
+        .executeTakeFirst();
+      return result.numUpdatedRows > 0n;
     },
 
     async findCustomerByPhone(tenantId, normalizedPhone) {

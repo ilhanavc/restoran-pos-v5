@@ -1191,6 +1191,7 @@ classifyRefreshFailure(f: RefreshFailure): 'keep-session' | 'session-ended'
 - **K1.** `POST /auth/refresh` çerez kaynaklıyken de, istemci gövdede çerezdekiyle **aynı oturum ailesinden** bir belirteç sunuyorsa yeni belirteci gövdede ayrıca döner. Aile eşleşmiyorsa veya değer tanınmıyorsa dönmez.
 - **K2.** Güvenlik sınırı korunur: yalnız çerezi olan tarayıcı (veya oradaki kötü niyetli betik) gövdede geçerli belirteç sunamaz, çünkü çerez HttpOnly'dir. Koşul rotasyondan önce, işletme bağlamında denetlenir.
 - **K3.** Mobil uygulamada değişiklik gerekmez; gövdedeki belirteci zaten saklıyor.
+- **Kabul edilen artık risk.** Aynı ailenin eski bir belirteci daha önce çalınmış VE tarayıcıda kötü niyetli betik çalışıyorsa ikisi birlikte yeni belirteci alabilir; ikisi de tek başına yetmez.
 - **K4.** Web, yenilenen belirteçteki rolü ekrandaki profile işler (yalnız görünüm; yetkiyi her istekte sunucu verir). Çıkış isteği sunucuya ulaşmadıysa kullanıcıya söylenir.
 
 **Geri alma.** Tek PR revert; şema ve veri değişmez.
