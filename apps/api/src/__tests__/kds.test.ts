@@ -423,10 +423,29 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(pide!.status).toBe('sent');
       expect(drink!.status).toBe('new');
 
+      // Denetim N-141 — seçilen ekstra kâğıt fişte vardı, ekranda yoktu.
+      await ctx.db!
+        .insertInto('order_item_attributes')
+        .values({
+          id: randomUUID(),
+          tenant_id: TENANT_ID,
+          order_item_id: pide!.id,
+          attribute_group_id: randomUUID(),
+          attribute_option_id: randomUUID(),
+          group_name_snapshot: 'Ekstra',
+          option_name_snapshot: 'Kaşarlı',
+          extra_price_cents_snapshot: 0,
+        })
+        .execute();
+
       // GET as kitchen
       const getRes = await request(ctx.app!)
         .get('/kds/orders')
         .set('Authorization', `Bearer ${ctx.kitchenToken!}`);
+      await ctx.db!
+        .deleteFrom('order_item_attributes')
+        .where('order_item_id', '=', pide!.id)
+        .execute();
       expect(getRes.status).toBe(200);
       expect(Array.isArray(getRes.body.data.orders)).toBe(true);
       const order = getRes.body.data.orders.find(
@@ -437,6 +456,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(order.items.length).toBe(1); // drink filtered (kitchen_print=false)
       expect(order.items[0].productId).toBe(PIDE_PRODUCT_ID);
       expect(order.items[0].status).toBe('sent');
+      expect(order.items[0].options).toEqual(['Kaşarlı']);
 
       // Cleanup: cancel order so TABLE_A1 is freed (subsequent tests don't need it,
       // but defensive).

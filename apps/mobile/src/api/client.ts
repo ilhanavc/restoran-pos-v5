@@ -410,6 +410,7 @@ export async function getRevenueForDate(date: string): Promise<TodayRevenue> {
 /** Açık adisyonlarda tahsil edilecek toplam — "şu an" (ADR-026 Amd5 K6 → `B`). */
 export interface OpenOrdersTotal {
   openTotalCents: number;
+  openPaidCents: number;
   openOrderCount: number;
 }
 

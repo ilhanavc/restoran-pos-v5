@@ -80,7 +80,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
         // ADR-041 F3a — orders RLS'li → withTenant context. İki sorgu (orders
         // ve order_items+products+categories) TEK context'te koşar; orderIds
         // ilk sorgudan türer, ikinci sorgu orders'la aynı transaction'da kalır.
-        const { orders, items } = await withTenant(
+        const { orders, items, options } = await withTenant(
           deps.db,
           tenantId,
           async (trx) => {
@@ -111,7 +111,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
               .execute();
 
             if (orders.length === 0) {
-              return { orders, items: [] };
+              return { orders, items: [], options: [] };
             }
 
             // 2) Tüm açık siparişlerin kitchen-routed kalemlerini TEK sorguda batch
@@ -160,7 +160,21 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
               .orderBy('order_items.created_at', 'asc')
               .execute();
 
-            return { orders, items };
+            // Seçilen ekstralar — kâğıt mutfak fişinde olan bilgi ekranda da olsun
+            // (denetim N-141).
+            const options =
+              items.length > 0
+                ? await trx
+                    .selectFrom('order_item_attributes')
+                    .select(['order_item_id', 'option_name_snapshot'])
+                    .where('tenant_id', '=', tenantId)
+                    .where('order_item_id', 'in', items.map((it) => it.id))
+                    .orderBy('created_at', 'asc')
+                    .orderBy('id', 'asc')
+                    .execute()
+                : [];
+
+            return { orders, items, options };
           },
         );
 
@@ -180,9 +194,16 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
             status: string;
             note: string | null;
             variantNameSnapshot: string | null;
+            options: string[];
             createdAt: string;
           }>
         >();
+        const optionsByItemId = new Map<string, string[]>();
+        for (const o of options) {
+          const names = optionsByItemId.get(o.order_item_id) ?? [];
+          names.push(o.option_name_snapshot);
+          optionsByItemId.set(o.order_item_id, names);
+        }
         for (const it of items) {
           const list = itemsByOrderId.get(it.order_id) ?? [];
           list.push({
@@ -193,6 +214,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
             status: it.status,
             note: it.note,
             variantNameSnapshot: it.variant_name_snapshot,
+            options: optionsByItemId.get(it.id) ?? [],
             createdAt: it.created_at.toISOString(),
           });
           itemsByOrderId.set(it.order_id, list);

@@ -216,6 +216,11 @@ function KdsItemRow({
               {item.variantNameSnapshot}
             </div>
           )}
+          {item.options !== undefined && item.options.length > 0 && (
+            <div className="mt-0.5 text-sm font-semibold">
+              {item.options.join(', ')}
+            </div>
+          )}
           {item.note !== null && item.note.trim() !== '' && (
             <div className="mt-1 flex items-start gap-1 text-xs font-semibold text-[var(--danger)]">
               <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />

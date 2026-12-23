@@ -2,6 +2,7 @@ import type { Category } from '@restoran-pos/shared-types';
 import {
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -17,6 +18,9 @@ import {
   typography,
 } from '../../../theme';
 import { TILE_H_PADDING, computeAndroidTileLayout } from './categoryGridLayout';
+
+/** Izgaranın kaplayabileceği en fazla ekran payı (denetim N-142). */
+const MAX_HEIGHT_RATIO = 0.45;
 
 interface CategoryGridProps {
   categories: Category[];
@@ -74,7 +78,11 @@ export function CategoryGrid({
   // `PixelRatio.getFontScale()` yerine bilerek buradan alınır: o anlık bir
   // okuma, bu ise hook — kullanıcı ayarı değiştirince bileşen yeniden
   // render olur ve ızgara kendini düzeltir.
-  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const {
+    width: windowWidth,
+    height: windowHeight,
+    fontScale,
+  } = useWindowDimensions();
   let tileWidthStyle: { width: number | `${number}%` };
   let fontSize: number;
 
@@ -88,7 +96,13 @@ export function CategoryGrid({
   }
 
   return (
-    <View style={styles.grid}>
+    // Denetim N-142 — çok kategoride ızgara ürün listesine yer bırakmıyordu:
+    // ekran payını aşınca kendi içinde kayar. Az kategoride görünüm aynıdır.
+    <ScrollView
+      style={{ maxHeight: windowHeight * MAX_HEIGHT_RATIO, flexGrow: 0 }}
+      contentContainerStyle={styles.grid}
+      keyboardShouldPersistTaps="handled"
+    >
       {categories.map((category, index) => {
         const isSelected = category.id === selectedId;
         const pastel = categoryPastels[index % categoryPastels.length];
@@ -111,7 +125,7 @@ export function CategoryGrid({
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 

@@ -550,6 +550,8 @@ export type DailyCloseResponse = z.infer<typeof DailyCloseResponseSchema>;
  */
 export const OpenOrdersTotalResponseSchema = z.object({
   openTotalCents: MoneyCentsSchema,
+  /** Σ aktif ödemeler, yalnız hâlâ açık adisyonlarda (kısmi tahsilat). */
+  openPaidCents: MoneyCentsSchema,
   openOrderCount: z.number().int().min(0),
   asOf: z.string().datetime(),
 });

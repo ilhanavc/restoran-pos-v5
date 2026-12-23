@@ -30,11 +30,12 @@ import type {
 } from '../api/orders';
 import { genIdempotencyKey } from '../api/uuid';
 import { useTables } from '../features/tables/queries';
-import { useCart, type CartLine } from '../features/orders/cart';
+import { hasQuickAddLine, useCart, type CartLine } from '../features/orders/cart';
 import {
   isAmbiguousSaveFailure,
   linesChangedAfterSave,
   linesLeftAfterSave,
+  isMissingRequiredOption,
   resolveSaveAttempt,
   type SaveAttempt,
 } from '../features/orders/saveAttempt';
@@ -70,7 +71,7 @@ import {
 } from '../features/payments/TableActionsController';
 import type { RootStackParamList } from '../navigation/types';
 import { useAuthStore } from '../store/auth';
-import { useCanMoveItem } from '../store/permissions';
+import { useCanMoveItem, useCanUseTableActions } from '../store/permissions';
 import { useSettingsStore } from '../store/settings';
 import {
   buttonHeight,
@@ -170,6 +171,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
   // "Kaydet" buraya yazar; sunucuya yalnız adisyon "Kaydet"i gönderir (K2).
   const stagedEdits = useStagedItemEdits();
   // Masa 3-nokta menüsü hedefi (ADR-027 K4); null = kapalı.
+  const canUseTableActions = useCanUseTableActions();
   const [actionTarget, setActionTarget] = useState<TableActionTarget | null>(
     null,
   );
@@ -648,6 +650,18 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
       if (!isAmbiguousSaveFailure(error)) pendingSaveRef.current = null;
       // No PII in the message; the cart is preserved so the waiter can retry
       // straight from the alert (HCI: one-tap recovery during rush hour).
+      // Denetim N-135 — kesin ret bağlantı hatası gibi gösterilmez; zorunlu
+      // seçim eksikse yeniden denemek işe yaramaz, adisyon açılır.
+      if (isMissingRequiredOption(error)) {
+        Alert.alert(t('order.save.errorTitle'), t('order.save.requiredOption'), [
+          { text: t('common.close'), style: 'cancel' },
+          {
+            text: t('order.save.openAdisyon'),
+            onPress: () => setSheetVisible(true),
+          },
+        ]);
+        return;
+      }
       Alert.alert(t('order.save.errorTitle'), t('order.save.error'), [
         { text: t('common.close'), style: 'cancel' },
         {
@@ -797,7 +811,10 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
           {/* 3-nokta operasyonel menü — yalnız aktif sipariş varsa (ADR-027 K4:
               garson masaya gitmeden ödeme/baskı yapabilir). ADR-039 Amd4 K5:
               paket kipinde HİÇ render edilmez (menü masa-bağlamlıdır). */}
-          {activeOrder !== null && showsTableActions(target) && tableId !== null ? (
+          {activeOrder !== null &&
+          canUseTableActions &&
+          showsTableActions(target) &&
+          tableId !== null ? (
             <Pressable
               style={styles.iconButton}
               onPress={() =>
@@ -898,7 +915,12 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
               width={cardWidth}
               onAdd={() => cart.addProduct(item)}
               onIncrement={() => cart.incrementProduct(item)}
-              onDecrement={() => cart.decrementProduct(item)}
+              onDecrement={() => {
+                // Denetim N-140 — kartın "−"si yalnız sade satırı azaltır; ürünün
+                // sepette yalnız notlu/seçenekli satırı varsa adisyon açılır.
+                if (hasQuickAddLine(cart.lines, item)) cart.decrementProduct(item);
+                else setSheetVisible(true);
+              }}
             />
           )}
           ListEmptyComponent={

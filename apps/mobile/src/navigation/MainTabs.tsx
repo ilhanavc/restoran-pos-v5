@@ -95,18 +95,20 @@ export function MainTabs(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const canSeeRevenue = useCanSeeRevenue();
 
-  const currentUser = useAuthStore((state) => state.user);
+  const accessToken = useAuthStore((state) => state.accessToken);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const setUser = useAuthStore((state) => state.setUser);
 
-  // S105 — profil boşsa sunucudan tazele. İki durumu kapatır: (1) S105 ÖNCESİ
+  // S105 — profili sunucudan tazele: açılışta ve her belirteç yenilemesinde
+  // (denetim N-96: eskiden yalnız profil BOŞKEN; rolü değişen personel yeniden
+  // giriş yapana kadar eski sekmeleri görüyordu). İki durumu kapatır: (1) S105 ÖNCESİ
   // kurulmuş oturumlarda profil hiç saklanmamıştı, (2) rol sonradan
   // değişmişse güncel gelsin. Kabuk seviyesinde durur (eskiden TablesScreen'de
   // idi) çünkü artık SEKME LİSTESİ bu profile bağlı. Best-effort: ağ yoksa
   // sessizce geçilir, uygulama çalışmaya devam eder (rol bilinmezken yalnız
   // rol-korumalı sekme gizli kalır — güvenli yön).
   useEffect(() => {
-    if (!isAuthenticated || currentUser !== null) return;
+    if (!isAuthenticated || accessToken === null) return;
     let cancelled = false;
     void getMe()
       .then((me) => {
@@ -118,7 +120,7 @@ export function MainTabs(): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, currentUser, setUser]);
+  }, [isAuthenticated, accessToken, setUser]);
 
   return (
     <View style={styles.shell}>

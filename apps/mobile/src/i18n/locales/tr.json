@@ -165,6 +165,7 @@
     },
     "save": {
       "error": "Sipariş kaydedilemedi. Tekrar deneyin.",
+      "requiredOption": "Zorunlu seçimi eksik bir ürün var. Bu pencereyi kapatın, adisyonda ürüne dokunup seçimi yapın.",
       "editsLostTitle": "Sipariş ilk hâliyle kaydedildi",
       "editsLost": "Sonradan yaptığınız değişiklikler kaydedilmedi. Alttaki Mutfak'a, sonra üstteki Siparişler'e basın. Müşterinin kartına dokunup düzeltin."
     },
@@ -304,6 +305,8 @@
     "save": {
       "errorTitle": "Kaydedilemedi",
       "error": "Sipariş kaydedilemedi. Bağlantını kontrol edip tekrar dene.",
+      "requiredOption": "Zorunlu seçimi eksik bir ürün var. Adisyonda ürüne dokunup seçimi yap, sonra Kaydet'e bas.",
+      "openAdisyon": "Adisyonu aç",
       "orderUnavailable": "Sipariş şu an açılamadı. Eklediklerin duruyor, birkaç saniye sonra tekrar Kaydet'e bas.",
       "orderClosedMeanwhile": "Adisyon kapatılmış veya aktarılmış olabilir; değişiklikler kaydedilmedi. Yeni eklediğin ürün varsa duruyor. Masayı kontrol edip Kaydet'e bas.",
       "editsLostTitle": "Sipariş ilk hâliyle kaydedildi",

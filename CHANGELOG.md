@@ -12,6 +12,15 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 Yazıcı ajanı `0.0.6` oldu (N-17 ve N-44 düzeltmeleri kurulu `0.0.5`'ten ekranda ayırt edilsin). Köprü artık `update-bridge.ps1` ile güncellenir: ayar ve cihaz sürücüsü korunur, yeni sürüm ayakta kalmazsa eskiye kendiliğinden döner.
 
+### Düzeltildi — orta öncelikli denetim bulguları, 2. paket: garson uygulaması (2026-12-23, **API yayını + OTA gerekir**)
+
+- Satış ekranı, açık masadan alınan kısmi ödemeyi "Tahsil edilen"e katar; adisyon kapanınca günün cirosu değişmez (N-133, ADR-026 Amd7).
+- Zorunlu seçimi eksik üründe "bağlantını kontrol et" yerine asıl sebep yazar ve adisyon açılır (N-135).
+- Paket müşterisi aranırken önceki aramadan kalan kişi seçilemez (N-132).
+- Yalnız notlu/seçenekli satırı kalan üründe kartın "−" düğmesi adisyonu açar (N-140).
+- Mutfak ekranı (telefon + web) seçilen ekstraları gösterir (N-141); masa işlemleri menüsü mutfak rolüne açılmaz (N-138).
+- Çok kategoride ürün listesi görünür kalır (N-142). Rolü değişen personelin sekmeleri kendiliğinden güncellenir (N-96). Cihaz deposu hatası çıkışı yarıda bırakmaz (N-139).
+
 ### Düzeltildi — arayan numara köprüsü kablo kopunca kapalı kalıyordu (ADR-016 §12 Amd5; 2026-12-23)
 
 Köprü USB kopmasını algılayınca normal kapanıyordu; Windows bunu arıza saymadığı için servisi yeniden açmıyordu. Artık hata koduyla kapanır ve Windows 5 saniye sonra başlatır. Yalnız dükkân bilgisayarına yeni köprü kurulunca etkili; çıkar-tak denemesi orada yapılacak (`caller-bridge-kurulum-smoke.md` §5.1 d).
