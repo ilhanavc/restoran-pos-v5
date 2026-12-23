@@ -6,4 +6,5 @@ export type { RepositoryErrorCause, PgErrorLogFields } from './errors.js';
 export * from './repositories/index.js';
 export * from './catalog-guard.js';
 export { readCatalogSnapshot } from './catalog-snapshot.js';
+export { checkOpsReadonly, readOpsReadonlyFacts, type OpsReadonlyFacts } from './ops-readonly.js';
 export type { DB } from './generated.js';

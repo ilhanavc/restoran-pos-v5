@@ -1,5 +1,8 @@
 import { sql, type QueryExecutorProvider } from 'kysely';
 import {
+  checkOpsReadonly,
+  readOpsReadonlyFacts,
+  type OpsReadonlyFacts,
   checkCatalog,
   readCatalogSnapshot,
   type CatalogSnapshot,
@@ -104,5 +107,33 @@ export async function runStartupCatalogCheck(
   }
   if (checked.length > 0) {
     deps.logger.info({ checked }, '[api] M6 OK: katalog bekçisi temiz (uygulama rollerinin yetkileri beklenen kümede)');
+  }
+}
+
+/**
+ * ADR-060 K1.8 — the diagnosis role `ops_readonly` never connects through the
+ * API, so M6 above cannot see it. Read by role NAME through the app pool; any
+ * difference from the column list (or a missing role) is an alarm, never an exit.
+ */
+export async function runOpsReadonlyCheck(
+  db: QueryExecutorProvider,
+  deps: Pick<CatalogCheckDeps, 'logger' | 'captureError'> & {
+    readonly readFacts?: (db: QueryExecutorProvider) => Promise<OpsReadonlyFacts>;
+  },
+): Promise<void> {
+  try {
+    const findings = checkOpsReadonly(await (deps.readFacts ?? readOpsReadonlyFacts)(db));
+    if (findings.length === 0) {
+      deps.logger.info({}, '[api] M6 OK: ops_readonly yalnız izinli kolonları okuyabiliyor');
+      return;
+    }
+    const message = 'M6 FAIL: ops_readonly beklenen yetki kümesinde değil (ADR-060 K1.8)';
+    deps.logger.error({ count: findings.length, findings: findings.slice(0, 20) }, `[api] ${message}`);
+    deps.captureError(new Error(message));
+  } catch (err) {
+    deps.logger.warn(
+      { err: err instanceof Error ? err.message : String(err) },
+      '[api] M6: ops_readonly yetkileri okunamadı',
+    );
   }
 }
