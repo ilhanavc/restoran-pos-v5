@@ -44,5 +44,6 @@ denied web-log "$T/secret"
 denied backup-status postgresql
 denied deploy main
 denied bash
+# shellcheck disable=SC2016
 denied '$(id)'
 echo "PASS ($n checks)"

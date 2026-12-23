@@ -25,7 +25,8 @@ TXT
   exit 2
 }
 lines() { # digits only, 1..MAX_LINES
-  [[ "$1" =~ ^[1-9][0-9]{0,3}$ ]] && (( $1 <= MAX_LINES )) || usage
+  [[ "$1" =~ ^[1-9][0-9]{0,3}$ ]] || usage
+  (( $1 <= MAX_LINES )) || usage
 }
 argc() { [[ "$1" -eq "$2" ]] || usage; }
 
