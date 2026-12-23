@@ -25,6 +25,12 @@ Yazıcı ajanı `0.0.6` oldu (N-17 ve N-44 düzeltmeleri kurulu `0.0.5`'ten ekra
 
 Köprü USB kopmasını algılayınca normal kapanıyordu; Windows bunu arıza saymadığı için servisi yeniden açmıyordu. Artık hata koduyla kapanır ve Windows 5 saniye sonra başlatır. Yalnız dükkân bilgisayarına yeni köprü kurulunca etkili; çıkar-tak denemesi orada yapılacak (`caller-bridge-kurulum-smoke.md` §5.1 d).
 
+### Düzeltildi — orta öncelikli denetim bulguları, 3. paket: raporlar ve bağlantı kesintisi (2026-12-23)
+
+- Bağlantı yokken basılan kaydet/öde düğmesi hemen hata verir; bağlantı dönünce kendiliğinden ikinci kez yazılmaz (N-156). İnternet kesikken yenilenen kasa giriş ekranına düşmez, bağlantı gelince oturum açılır (N-159). Mutfak ekranı hiç kurulamayan bağlantıyı da gösterir (N-157).
+- Tamamı ikram edilip ödemesiz kapanan masa "Kapanan Siparişler"de görünür (N-161). Raporların satırları ile toplamı aynı anı okur (N-163). Gün sonu özetinde ikram sayısı gerçek değerdir (N-162).
+- Açık sipariş listesi gece yarısını aşan masayı atlamaz (N-160). Özel tarih aralığı tam 90 gün, denetim günlüğünün "son 7 gün"ü 7 gündür; X/Z dosya adı yerel günü taşır (N-232, N-166, N-231). (ADR-015 Amd14)
+
 ### Eklendi — canlı teşhis için salt-okur veritabanı rolü (ADR-060 PR-1; 2026-12-23, **mig 082**)
 
 `ops_readonly` yalnız listelenen kolonları okuyabilir; müşteri adı, telefonu, adresi, personel bilgisi, şifre özetleri ve fiş içeriği görünmez, işletme seçilmeden satır dönmez. Rol giriş yapamaz durumda gelir. API her açılışta rolün yetkisini listeyle karşılaştırır.
