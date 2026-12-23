@@ -249,10 +249,11 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM orders;"
 psql -d pos_prod_restore -c "SELECT max(created_at) FROM orders;"
 psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 
-# 5) 🔴 API açılmadan ÖNCE: yedekle gelen yarım fişler kapatılır (denetim N-71). Yoksa ajanlar bağlanınca
-#    dökümden önceki, belki çoktan basılmış fişler yeniden çıkar. Kapananlar kasada "yazdırılamadı"
-#    uyarısı olarak görünür; gerçekten basılmamış olan oradan elle tekrar basılır.
-sudo -u postgres psql -d pos_prod -c "UPDATE print_jobs SET status='failed' WHERE status IN ('queued','printing','retry') RETURNING tenant_id, created_at;"
+# 5) 🔴 YALNIZ GERÇEK GERİ DÖNÜŞTE (yedek pos_prod olarak canlıya alınırken) — deneme geri yüklemesinde
+#    ASLA: komut CANLI fiş kuyruğunu kapatır. API açılmadan önce yedekle gelen yarım fişler kapatılır
+#    (denetim N-71); yoksa ajanlar bağlanınca belki çoktan basılmış fişler yeniden çıkar. Kapananlar
+#    kasada "yazdırılamadı" uyarısı olarak görünür; gerçekten basılmamış olan oradan elle basılır.
+#    sudo -u postgres psql -d pos_prod -c "UPDATE print_jobs SET status='failed' WHERE status IN ('queued','printing','retry') RETURNING tenant_id, created_at;"
 
 # 6) API'yi restore edilen DB'ye yönelt + restart (prod restore senaryosunda)
 ```
