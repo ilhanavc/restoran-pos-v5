@@ -78,9 +78,23 @@ it('goes on to the login page at once when the session is refused', async () => 
   expect(useAuthStore.getState().user).toBeNull();
 });
 
-it('lets the user leave the wait', async () => {
-  post.mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
+it('lets the user leave the wait; a late success does not sign the previous user in', async () => {
+  post.mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+  post.mockResolvedValue({ data: { accessToken: 't', user: { id: 'u1', role: 'cashier' } } });
   await render();
   await act(async () => container.querySelector('button')!.click());
   expect(container.textContent).toContain('APP');
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(useAuthStore.getState().user).toBeNull();
+});
+
+it('does not hold back public pages', async () => {
+  window.history.pushState({}, '', '/kayit/metin/aydinlatma-metni');
+  post.mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
+  await render();
+  expect(container.textContent).toContain('APP');
+  window.history.pushState({}, '', '/');
 });

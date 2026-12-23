@@ -1127,7 +1127,7 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 **Durum:** Accepted · **Kaynak:** bağımsız denetim N-160…N-163, N-166, N-195, N-231, N-232
 
 - **K1.** Birden çok sorgudan toplanan raporlar (gün sonu, anlık X, kapanan siparişler, iptal/ikram) sorgularını **tek veritabanı görüntüsünde** okur: `withTenant(..., { consistentRead: true })` (repeatable read). Satırlar ile toplam ayrışamaz.
-- **K2.** Tamamı ikram edilip ödemesiz kapanan adisyon "Kapanan Siparişler"de görünür; ödeme türü yerine "Ödeme yok" yazar, kapanış anı siparişin son güncellemesidir, ödeme iptali sunulmaz. Amd7 K8 (ödemeli adisyonda sıra ve saat = son aktif ödeme) değişmez.
+- **K2.** Tamamı ikram edilip ödemesiz kapanan adisyon "Kapanan Siparişler"de görünür; ödeme türü yerine "Ücretsiz kapatıldı" yazar, kapanış anı siparişin son güncellemesidir, ödeme iptali sunulmaz. Amd7 K8 (ödemeli adisyonda sıra ve saat = son aktif ödeme) değişmez.
 - **K3.** Gün sonu özetindeki `compCount` gerçek sayıdır (iptal/ikram raporuyla aynı tanım). `voidCount` 0 kalır: siparişe o durumu yazan bir yol yok.
 - **K4.** `GET /orders` açık adisyon isterken (veya garson istediğinde) gün süzgeci uygulamaz; gece yarısını aşan masa listede kalır.
 - **K5.** Özel aralık sınırı iki uç dahil 90 gündür. Denetim günlüğünün hazır aralıkları raporlarla aynı günleri kapsar. CSV dosya adı yerel günü taşır.
