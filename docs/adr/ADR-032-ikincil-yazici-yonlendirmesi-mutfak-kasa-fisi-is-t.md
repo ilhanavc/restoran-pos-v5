@@ -870,3 +870,10 @@ Amd2 K10'un `queueDepths` hesabı bugün saf kind-bazlıdır. Hedefli iş girinc
 
 ---
 
+---
+
+**ADR-032 Amendment (2026-12-23, denetim N-44, N-46) — Üç servisli kurulumda hata davranışı**
+
+- `PRINT_AGENT_CONFIG_PATH` verilmişse ajan **yalnız** o dosyayı okur; dosya yoksa durur. Eskiden ortak `%PROGRAMDATA%` ayarına düşüyor, ikinci servis birinci yazıcıya bütün fiş türlerini basıyordu. Tek servisli kurulum değişmez.
+- `update-agents.ps1`: servisler durduktan sonraki her hata otomatik geri alma çalıştırır; eski `.exe` geri gelir ve üç servis de başlatılır.
+- Ajan tarafı ancak yeni `print-agent.exe` dükkâna kurulunca geçerli olur.

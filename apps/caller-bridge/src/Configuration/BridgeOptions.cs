@@ -28,6 +28,9 @@ public sealed class BridgeOptions
     /// <summary>Mock device emits a synthetic call every N seconds when set (dev only).</summary>
     public int? MockEmitEverySeconds { get; set; }
 
+    /// <summary>Wait before trying again to open a device that failed to start (audit N-47).</summary>
+    public double DeviceStartRetrySeconds { get; set; } = 60;
+
     // ─── USB resilience (ADR-016 §12 Amendment 4, C12-USB-01) ──────────────────────────
     // Defense-in-depth against silent USB selective-suspend/disconnect. Pilot = RESTART-ONLY
     // (K6): watchdog detects a break and stops the host so Windows Service recovery restarts

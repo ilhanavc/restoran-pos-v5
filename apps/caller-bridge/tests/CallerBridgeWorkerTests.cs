@@ -95,4 +95,30 @@ public class CallerBridgeWorkerTests
             a => a.PostIncomingAsync(It.IsAny<IncomingCallEvent>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task Worker_KeepsTrying_UntilDeviceStarts()
+    {
+        // Audit N-47 — a device that is not ready at boot must be picked up later.
+        var started = new TaskCompletionSource();
+        var attempts = 0;
+        var device = new Mock<ICallerIdDevice>();
+        device.Setup(d => d.StartAsync(It.IsAny<CancellationToken>()))
+              .Returns(() =>
+              {
+                  if (++attempts < 3) throw new FileNotFoundException("cid.dll bulunamadı");
+                  started.TrySetResult();
+                  return Task.CompletedTask;
+              });
+        var worker = new CallerBridgeWorker(
+            device.Object, new Mock<IBridgeApiClient>().Object, NullLogger<CallerBridgeWorker>.Instance,
+            options: Microsoft.Extensions.Options.Options.Create(
+                new RestoranPos.CallerBridge.Configuration.BridgeOptions { DeviceStartRetrySeconds = 0.01 }));
+
+        await worker.StartAsync(CancellationToken.None);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal(3, attempts);
+    }
 }

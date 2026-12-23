@@ -64,29 +64,7 @@ public sealed class CallerBridgeWorker : BackgroundService
                 await _usbPowerManager.ApplyResilienceSettingsAsync(_options.DeviceHardwareId, stoppingToken);
             }
 
-            try
-            {
-                await _device.StartAsync(stoppingToken);
-            }
-            catch (OperationCanceledException)
-            {
-                // Normal durdurma sırasında StartAsync iptal edilirse (gelecekte
-                // ct-duyarlı bir device) 'başlatılamadı' ERROR'u değil, dış
-                // graceful-shutdown dalı devralsın.
-                throw;
-            }
-            catch (Exception ex)
-            {
-                // C12-ROB-01 — interop/cid.dll başlatma hatası host'u SESSİZCE
-                // öldürmesin: .NET 8 default StopHost host'u durdurur ama
-                // Program.cs üst-catch bunu YAKALAMAZ (temiz-çıkış gibi döner) →
-                // SCM restart etmeyebilir = sessiz-ölüm. Açık operatör-logu +
-                // graceful çıkış; finally yine çalışır (cleanup).
-                _logger.LogError(ex,
-                    "Cihaz başlatılamadı — Caller Bridge çağrı yakalayamayacak (cid.dll/USB kontrol edin): {Message}",
-                    ex.Message);
-                return;
-            }
+            await StartDeviceWithRetryAsync(stoppingToken);
             _logger.LogInformation("CallerBridgeWorker started");
 
             // K2/K3 — run the presence-poll watchdog alongside the queue reader. It self-gates
@@ -111,6 +89,33 @@ public sealed class CallerBridgeWorker : BackgroundService
             _device.NativeActivity -= OnNativeActivity;
             await _device.StopAsync(CancellationToken.None);
             _logger.LogInformation("CallerBridgeWorker stopped");
+        }
+    }
+
+    // C12-ROB-01 + audit N-47 — a failed start (missing cid.dll, driver not ready at boot) must
+    // neither kill the host nor leave a "Running" service that never listens again: log it and
+    // keep trying until it opens or the service is stopped.
+    private async Task StartDeviceWithRetryAsync(CancellationToken stoppingToken)
+    {
+        while (true)
+        {
+            try
+            {
+                await _device.StartAsync(stoppingToken);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "Cihaz başlatılamadı — Caller Bridge çağrı yakalayamıyor, {Seconds} sn sonra yeniden denenecek (cid.dll/USB kontrol edin): {Message}",
+                    _options.DeviceStartRetrySeconds, ex.Message);
+                await _device.StopAsync(CancellationToken.None); // release a half-loaded library
+                await Task.Delay(TimeSpan.FromSeconds(_options.DeviceStartRetrySeconds), stoppingToken);
+            }
         }
     }
 

@@ -113,7 +113,7 @@ function tryLoadFromPath(filePath: string): AgentConfig | null {
 
 /**
  * Config dosyasını öncelik sırasıyla çözer:
- *   1. `PRINT_AGENT_CONFIG_PATH` env varsa o dosya
+ *   1. `PRINT_AGENT_CONFIG_PATH` env varsa YALNIZ o dosya — yoksa hata
  *   2. Windows: `%PROGRAMDATA%/restoran-pos/print-agent.json`
  *   3. Unix/dev: `$HOME/.restoran-pos/print-agent.json`
  * İlk bulunan tam `AgentConfig` döner; hiçbiri yoksa `null` (çağıran
@@ -124,6 +124,13 @@ function resolveFileConfig(): AgentConfig | null {
   if (customPath !== undefined && customPath !== '') {
     const cfg = tryLoadFromPath(customPath);
     if (cfg !== null) return cfg;
+    // Denetim N-44 — ortak dosyaya düşülmez: ikinci/üçüncü servis kendi ayarını
+    // kaybederse birinci yazıcının ayarıyla, bütün fiş türlerini çekerek çalışırdı.
+    throw new Error(
+      `[print-agent] PRINT_AGENT_CONFIG_PATH dosyası yok: ${customPath}. ` +
+        'Ajan başka bir yazıcının ayarıyla çalışmaz; dosyayı geri koyun ya da ' +
+        'install-second-agent.ps1 ile yeniden kurun.',
+    );
   }
   const programData = process.env['PROGRAMDATA'];
   if (programData !== undefined && programData !== '') {

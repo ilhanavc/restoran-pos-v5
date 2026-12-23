@@ -177,7 +177,9 @@ function Invoke-Rollback {
   if (-not $DryRun) { Copy-Item -Path $bakPath -Destination $exePath -Force }
   $ok = $true
   foreach ($svc in $Services) {
-    if (-not (Start-ServiceVerified -ServiceName $svc)) { $ok = $false }
+    # Bir servisin hatasi digerlerinin baslatilmasini engellemez.
+    try { if (-not (Start-ServiceVerified -ServiceName $svc)) { $ok = $false } }
+    catch { Write-Step "HATA: $svc baslatilamadi: $($_.Exception.Message)"; $ok = $false }
   }
   if ($ok) {
     Write-Step 'GERI ALMA TAMAM - uc servis de eski exe ile calisiyor.'
@@ -228,31 +230,52 @@ if ($DryRun) {
 }
 
 # --- Uygulama ---------------------------------------------------------------
-Stop-AllServices
+# Denetim N-46: servisler durduktan sonra atilan HER hata (kopyalama, servis
+# baslatma) geri almayi tetikler; aksi halde uc yazici da kapali kalirdi.
+# .bak bu calismada yenilenmediyse (durdurma ya da yedek adimi dustu) kurulu exe
+# hala eskisidir: kopyalama yapilmaz, yalniz servisler baslatilir.
+$bakReady = $false
+try {
+  Stop-AllServices
 
-Write-Step "yedek aliniyor: $bakPath"
-Copy-Item -Path $exePath -Destination $bakPath -Force
+  Write-Step "yedek aliniyor: $bakPath"
+  Copy-Item -Path $exePath -Destination $bakPath -Force
+  $bakReady = $true
 
-Write-Step 'yeni exe kopyalaniyor'
-Copy-Item -Path $NewExe -Destination $exePath -Force
-$copiedHash = Get-Sha256 -Path $exePath
-if ($copiedHash -ne $newHash) {
-  Write-Step "HATA: kopyalama sonrasi SHA256 uyusmuyor (beklenen $newHash, bulunan $copiedHash)"
-  Invoke-Rollback
-  exit 1
-}
-Write-Step 'kopyalama dogrulandi (SHA256)'
-
-# Servisler SIRAYLA ve her biri dogrulanarak baslatilir: bozuk bir binary ilk
-# serviste yakalanir, diger ikisi hic baslatilmaz.
-$started = @()
-foreach ($svc in $Services) {
-  if (Start-ServiceVerified -ServiceName $svc) {
-    $started += $svc
-    continue
+  Write-Step 'yeni exe kopyalaniyor'
+  Copy-Item -Path $NewExe -Destination $exePath -Force
+  $copiedHash = Get-Sha256 -Path $exePath
+  if ($copiedHash -ne $newHash) {
+    Write-Step "HATA: kopyalama sonrasi SHA256 uyusmuyor (beklenen $newHash, bulunan $copiedHash)"
+    Invoke-Rollback
+    exit 1
   }
-  Write-Step "FAIL-FAST: $svc ayaga kalkmadi - baslatilanlar: $($started -join ', '); kalanlar BASLATILMADI."
-  Invoke-Rollback
+  Write-Step 'kopyalama dogrulandi (SHA256)'
+
+  # Servisler SIRAYLA ve her biri dogrulanarak baslatilir: bozuk bir binary ilk
+  # serviste yakalanir, diger ikisi hic baslatilmaz.
+  $started = @()
+  foreach ($svc in $Services) {
+    if (Start-ServiceVerified -ServiceName $svc) {
+      $started += $svc
+      continue
+    }
+    Write-Step "FAIL-FAST: $svc ayaga kalkmadi - baslatilanlar: $($started -join ', '); kalanlar BASLATILMADI."
+    Invoke-Rollback
+    exit 1
+  }
+}
+catch {
+  Write-Step "HATA: $($_.Exception.Message)"
+  if ($bakReady) {
+    Invoke-Rollback
+  }
+  else {
+    foreach ($svc in $Services) {
+      try { [void](Start-ServiceVerified -ServiceName $svc) }
+      catch { Write-Step "HATA: $svc baslatilamadi: $($_.Exception.Message)" }
+    }
+  }
   exit 1
 }
 
