@@ -36,19 +36,25 @@ export function presetWindow(preset: DatePreset): {
 } {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const day = 24 * 60 * 60 * 1000;
+  // Takvim günü çıkarılır; "son 7 gün" bugün dahil 7 gündür (rapor ekranı gibi).
+  const daysAgo = (n: number): string => {
+    const d = new Date(startOfToday);
+    d.setDate(d.getDate() - n);
+    return d.toISOString();
+  };
   switch (preset) {
     case 'today':
       return { from: startOfToday.toISOString() };
     case 'yesterday':
       return {
-        from: new Date(startOfToday.getTime() - day).toISOString(),
-        to: startOfToday.toISOString(),
+        from: daysAgo(1),
+        // Sunucu üst sınırı dahil eder → bugünün ilk anı dışarıda kalsın.
+        to: new Date(startOfToday.getTime() - 1).toISOString(),
       };
     case 'last7':
-      return { from: new Date(startOfToday.getTime() - 7 * day).toISOString() };
+      return { from: daysAgo(6) };
     case 'last30':
-      return { from: new Date(startOfToday.getTime() - 30 * day).toISOString() };
+      return { from: daysAgo(29) };
     case 'custom':
       return {};
   }

@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import { api } from '../../../lib/api';
 
 /**
@@ -28,5 +29,6 @@ export async function downloadCsv(path: string, filename: string): Promise<void>
 
 /** Local-date YYYY-MM-DD stamp for use as CSV filename suffix. */
 export function todayStamp(): string {
-  return new Date().toISOString().slice(0, 10);
+  // Local calendar day: the UTC date is still yesterday until 03:00 in Türkiye.
+  return format(new Date(), 'yyyy-MM-dd');
 }

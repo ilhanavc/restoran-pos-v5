@@ -4,7 +4,10 @@ import { useAuthStore } from '../store/auth';
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false },
-    mutations: { retry: false },
+    // `always`: çevrimdışıyken basılan bir kayıt HEMEN hata verir. Varsayılan kip
+    // onu sessizce bekletip bağlantı dönünce gönderirdi — kâğıda geçilmiş sipariş
+    // veya ödeme sonradan ikinci kez yazılırdı (denetim N-156; mobil ile aynı).
+    mutations: { retry: false, networkMode: 'always' },
   },
 });
 

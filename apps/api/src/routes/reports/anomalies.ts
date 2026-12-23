@@ -89,11 +89,14 @@ export function anomaliesRoute(deps: {
       tz,
     });
 
+    // Özet ve ayrıntılar tek veritabanı anından okunur (denetim N-163) — yoksa
+    // arada yazılan bir iptal özette var, listede yok görünürdü.
+    // ADR-041 F3a — orders RLS'li → hepsi withTenant context'inde.
+    return withTenant(deps.db, tenantId, async (trx) => {
     // --- SUMMARY ---
     // cancel + void: order-level COUNT + SUM(order_items.total_cents).
     // ADR-041 F3a — orders RLS'li → withTenant context.
-    const cancelVoidSummary = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const cancelVoidSummary = await trx
       .selectFrom('orders as o')
       .leftJoin('order_items as oi', (join) =>
         join
@@ -132,16 +135,14 @@ export function anomaliesRoute(deps: {
       // ADR-015 Amd7 K6 — altı sorgunun ortak pencere kaynağı.
       .where('o.store_date', '>=', storeDateBound(startDate))
       .where('o.store_date', '<=', storeDateBound(endDate))
-      .executeTakeFirstOrThrow(),
-    );
+      .executeTakeFirstOrThrow();
 
     // comp: item-level COUNT (her ikram item = 1 satır) + SUM(total_cents).
     // Amd7 K6 — pencere `oi.updated_at` DEĞİL `o.store_date`: `updated_at`
     // bump-trigger'lıdır (her satır güncellemesinde ilerler) → ikram anının
     // kanıtı değildir; bugün ikram edilip yarın not eklenen kalem yarına kayardı.
     // ADR-041 F3a — orders innerJoin'i RLS'li → withTenant context.
-    const compSummary = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const compSummary = await trx
       .selectFrom('order_items as oi')
       .innerJoin('orders as o', (join) =>
         join
@@ -158,8 +159,7 @@ export function anomaliesRoute(deps: {
       .where('oi.is_comped', '=', true)
       .where('o.store_date', '>=', storeDateBound(startDate))
       .where('o.store_date', '<=', storeDateBound(endDate))
-      .executeTakeFirstOrThrow(),
-    );
+      .executeTakeFirstOrThrow();
 
     const cancelCount = Number(cancelVoidSummary.cancel_count);
     const voidCount = Number(cancelVoidSummary.void_count);
@@ -172,8 +172,7 @@ export function anomaliesRoute(deps: {
     // anında (`al.created_at`) değil, iptal edilen SİPARİŞİN iş-gününde;
     // `orders` join'i bunu sağlar (özetle aynı WHERE).
     // ADR-041 F3a — orders innerJoin'i RLS'li → withTenant context.
-    const cancelRows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const cancelRows = await trx
       .selectFrom('audit_logs as al')
       .innerJoin('orders as o', (join) =>
         join
@@ -210,13 +209,11 @@ export function anomaliesRoute(deps: {
         'al.actor_user_id',
         sql`"al"."payload"->>'reason'`,
       ])
-      .execute(),
-    );
+      .execute();
 
     // void: orders.status='void' DB-direct (future-proof; bugün 0 satır).
     // ADR-041 F3a — orders RLS'li → withTenant context.
-    const voidRows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const voidRows = await trx
       .selectFrom('orders as o')
       .leftJoin('order_items as oi', (join) =>
         join
@@ -239,15 +236,13 @@ export function anomaliesRoute(deps: {
       .where('o.store_date', '>=', storeDateBound(startDate))
       .where('o.store_date', '<=', storeDateBound(endDate))
       .groupBy(['o.id', 'o.updated_at'])
-      .execute(),
-    );
+      .execute();
 
     // comp: order_items.is_comped=true DB-direct (item-level granularity).
     // Amd7 K6 — `compSummary` ile AYNI pencere/join → sayılar zorunlu eşit.
     // K7 — `occurredAt` yine `oi.updated_at` (görüntü gerçeği).
     // ADR-041 F3a — orders innerJoin'i RLS'li → withTenant context.
-    const compRows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const compRows = await trx
       .selectFrom('order_items as oi')
       .innerJoin('orders as o', (join) =>
         join
@@ -263,12 +258,10 @@ export function anomaliesRoute(deps: {
       .where('oi.is_comped', '=', true)
       .where('o.store_date', '>=', storeDateBound(startDate))
       .where('o.store_date', '<=', storeDateBound(endDate))
-      .execute(),
-    );
+      .execute();
 
     // Amd13 — tek kalem iptali: denetim olayı `order_item.voided` (entity = kalem).
-    const itemVoidRows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const itemVoidRows = await trx
         .selectFrom('audit_logs as al')
         .innerJoin('order_items as oi', (join) =>
           join
@@ -293,11 +286,9 @@ export function anomaliesRoute(deps: {
         .where('o.status', 'not in', ['cancelled', 'void'])
         .where('o.store_date', '>=', storeDateBound(startDate))
         .where('o.store_date', '<=', storeDateBound(endDate))
-        .execute(),
-    );
+        .execute();
 
-    const paymentVoidRows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const paymentVoidRows = await trx
         .selectFrom('payments as p')
         .innerJoin('orders as o', (join) =>
           join
@@ -314,8 +305,7 @@ export function anomaliesRoute(deps: {
         .where('p.voided_at', 'is not', null)
         .where('o.store_date', '>=', storeDateBound(startDate))
         .where('o.store_date', '<=', storeDateBound(endDate))
-        .execute(),
-    );
+        .execute();
 
     const itemVoidDetails: AnomalyDetail[] = itemVoidRows.map((r) => ({
       type: 'item_void',
@@ -389,6 +379,7 @@ export function anomaliesRoute(deps: {
       windowStart: startUtc.toISOString(),
       windowEnd: endUtc.toISOString(),
     });
+    }, { consistentRead: true });
   };
 
   const csvSpec: CsvSpec<AnomaliesData> = {

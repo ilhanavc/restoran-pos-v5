@@ -70,9 +70,11 @@ export function ClosedOrderDetailModal({
             <span className="text-sm font-normal text-muted-foreground">
               {order ? formatDateTimeShort(order.paidAt) : ''}
               {order
-                ? ` · ${order.paymentTypeMix
-                    .map((p) => t(`dashboard.paymentType.${p}`))
-                    .join(' + ')}`
+                ? ` · ${
+                    order.paymentTypeMix
+                      .map((p) => t(`dashboard.paymentType.${p}`))
+                      .join(' + ') || t('closedOrdersPage.noPayment')
+                  }`
                 : ''}
             </span>
           </DialogTitle>

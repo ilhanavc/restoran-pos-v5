@@ -159,5 +159,9 @@ export function useConnectionStatus(): { connected: boolean } {
   useSocketEvent('disconnect', () => {
     setConnected(false);
   });
+  // Hiç kurulamayan ilk bağlantı `disconnect` üretmez (denetim N-157).
+  useSocketEvent('connect_error', () => {
+    setConnected(false);
+  });
   return { connected };
 }

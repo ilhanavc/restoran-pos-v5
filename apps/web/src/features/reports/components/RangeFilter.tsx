@@ -71,8 +71,10 @@ export function RangeFilter({ value, onChange }: RangeFilterProps): JSX.Element 
 
   const handleApply = (): void => {
     if (!pickerRange?.from || !pickerRange.to) return;
-    const span = (pickerRange.to.getTime() - pickerRange.from.getTime()) / MS_PER_DAY;
-    if (Number.isNaN(span) || span < 0 || span > MAX_RANGE_DAYS) {
+    // Both ends are included; rounding absorbs a daylight-saving hour.
+    const days =
+      Math.round((pickerRange.to.getTime() - pickerRange.from.getTime()) / MS_PER_DAY) + 1;
+    if (Number.isNaN(days) || days < 1 || days > MAX_RANGE_DAYS) {
       setError(t('reports.range.invalidRange'));
       return;
     }

@@ -1,5 +1,9 @@
 {
   "auth": {
+    "bootstrap": {
+      "unreachable": "Sunucuya ulaşılamıyor. İnternet bağlantısını kontrol edin. Bağlantı gelince ekran kendiliğinden açılacak.",
+      "goToLogin": "Giriş ekranına geç"
+    },
     "login": {
       "title": "Restoran POS",
       "subtitle": "Giriş Yap",
@@ -257,6 +261,7 @@
     "totalCount": "{{count}} kayıt",
     "pageOf": "Sayfa {{page}} / {{total}}",
     "empty": "Bu tarih aralığında kapanan sipariş yok",
+    "noPayment": "Ücretsiz kapatıldı",
     "prev": "Önceki",
     "next": "Sonraki",
     "detail": {

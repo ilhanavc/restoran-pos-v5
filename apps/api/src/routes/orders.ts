@@ -3173,13 +3173,17 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // tz'den bağımsız (kullanıcı gün seçmiş).
         // Amd5 K10 — repo'ya YYYY-MM-DD STRING gider (Date bağlaması süreç-TZ
         // bağımlıydı); K9 paritesi: takvim-dışı tarih (2026-13-99) → 400.
-        let storeDate: string;
+        // Denetim N-160 — açık adisyon istenirken gün süzgeci UYGULANMAZ: gece
+        // yarısından önce açılmış masa hâlâ açıktır (masa tahtası da öyle gösterir).
+        const openOnly =
+          req.user!.role === 'waiter' || parsed.data.status === 'open';
+        let storeDate: string | undefined;
         if (parsed.data.storeDate !== undefined) {
           if (Number.isNaN(parseDateParam(parsed.data.storeDate).getTime())) {
             throw domainError('VALIDATION_ERROR', 400);
           }
           storeDate = parsed.data.storeDate;
-        } else {
+        } else if (!openOnly) {
           const tz = await resolveOrderListTimezone(deps.db, req.user!.tenantId);
           storeDate = todayStoreDateString(tz);
         }
@@ -3188,7 +3192,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           ...(parsed.data.status !== undefined && { status: parsed.data.status }),
           ...(parsed.data.tableId !== undefined && { tableId: parsed.data.tableId }),
           ...(parsed.data.orderType !== undefined && { orderType: parsed.data.orderType }),
-          storeDate,
+          ...(storeDate !== undefined && { storeDate }),
         };
         const filters =
           req.user!.role === 'waiter'

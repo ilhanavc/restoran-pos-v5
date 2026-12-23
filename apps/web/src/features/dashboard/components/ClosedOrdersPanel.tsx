@@ -63,7 +63,7 @@ export function ClosedOrdersPanel() {
                 <span className="block text-[11px] text-muted-foreground">
                   {o.paymentTypeMix
                     .map((p) => t(`dashboard.paymentType.${p}`))
-                    .join(' + ')}
+                    .join(' + ') || t('closedOrdersPage.noPayment')}
                 </span>
               </span>
             </span>
