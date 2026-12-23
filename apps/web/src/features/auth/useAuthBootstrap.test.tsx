@@ -13,10 +13,10 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
-const post = vi.hoisted(() => vi.fn());
+const { post, get } = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
 vi.mock('../../lib/api', async (original) => ({
   ...(await original<typeof import('../../lib/api')>()),
-  api: { post, get: vi.fn() },
+  api: { post, get },
 }));
 vi.mock('../../lib/socket', () => ({ connectSocket: vi.fn(), disconnectSocket: vi.fn() }));
 vi.mock('react-i18next', () => ({
@@ -42,6 +42,8 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   post.mockReset();
+  // The real shape: refresh returns only a token, the profile comes from /auth/me.
+  get.mockReset().mockResolvedValue({ data: { user: { id: 'u1', role: 'cashier' } } });
   useAuthStore.getState().clearAuth();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -55,9 +57,7 @@ afterEach(() => {
 
 it('keeps waiting while the server is unreachable, then restores the session', async () => {
   post.mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
-  post.mockResolvedValue({
-    data: { accessToken: 't', user: { id: 'u1', role: 'cashier' } },
-  });
+  post.mockResolvedValue({ data: { accessToken: 't' } });
   await render();
   expect(container.textContent).toContain('auth.bootstrap.unreachable');
   expect(container.textContent).not.toContain('APP');
@@ -66,6 +66,20 @@ it('keeps waiting while the server is unreachable, then restores the session', a
     await vi.advanceTimersByTimeAsync(3_000);
   });
   expect(container.textContent).toContain('APP');
+  expect(useAuthStore.getState().user?.id).toBe('u1');
+  expect(get).toHaveBeenCalledWith(
+    '/auth/me',
+    expect.objectContaining({ headers: { Authorization: 'Bearer t' } }),
+  );
+});
+
+it('restores the session although the token already reached the store', async () => {
+  // What the 401 interceptor does when it refreshes on its own.
+  post.mockImplementation(async () => {
+    useAuthStore.getState().setAccessToken('t2');
+    return { data: { accessToken: 't' } };
+  });
+  await render();
   expect(useAuthStore.getState().user?.id).toBe('u1');
 });
 
@@ -80,7 +94,7 @@ it('goes on to the login page at once when the session is refused', async () => 
 
 it('lets the user leave the wait; a late success does not sign the previous user in', async () => {
   post.mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
-  post.mockResolvedValue({ data: { accessToken: 't', user: { id: 'u1', role: 'cashier' } } });
+  post.mockResolvedValue({ data: { accessToken: 't' } });
   await render();
   await act(async () => container.querySelector('button')!.click());
   expect(container.textContent).toContain('APP');

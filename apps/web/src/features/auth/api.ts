@@ -76,11 +76,16 @@ export function useAuthBootstrap(): {
         const newToken = refreshRes.data.accessToken;
         let user = refreshRes.data.user;
         if (!user) {
-          const meRes = await api.get<MeResponseDto>('/auth/me');
+          // The token goes along explicitly: the store is still empty here, and
+          // without it this call would be refused and rotate the session again.
+          const meRes = await api.get<MeResponseDto>('/auth/me', {
+            headers: { Authorization: `Bearer ${newToken}` },
+            signal: request.signal,
+          });
           user = meRes.data.user ?? meRes.data.data?.user;
         }
         // Never overwrite a session someone opened in the meantime.
-        const signedInMeanwhile = useAuthStore.getState().accessToken !== null;
+        const signedInMeanwhile = useAuthStore.getState().user !== null;
         if (!cancelled && !skipped.current && !signedInMeanwhile && user) {
           setAuth(newToken, user);
           connectSocket(newToken);
