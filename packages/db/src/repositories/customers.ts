@@ -651,6 +651,7 @@ export function createCustomersRepository(
             .where('customer_id', '=', customerId)
             .where('id', '=', addressId)
             .where('is_deleted', '=', false)
+            .forUpdate()
             .executeTakeFirst();
           if (target === undefined) return null;
           await trx

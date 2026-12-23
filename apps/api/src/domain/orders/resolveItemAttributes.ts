@@ -163,13 +163,6 @@ export function applyAttributeSnapshot(
     return snapshot;
   }
   const newUnit = snapshot.unitPriceCents + resolved.extraPriceCents;
-  // Audit N-85 — a discount option larger than the price. The DB check refuses
-  // it too, but as an unexplained server error.
-  if (newUnit < 0) {
-    throw domainError('INVALID_ATTRIBUTE_SELECTION', 400, {
-      reason: 'NEGATIVE_UNIT_PRICE',
-    });
-  }
   return {
     ...snapshot,
     unitPriceCents: newUnit,

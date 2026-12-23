@@ -150,7 +150,7 @@ export default function ClosedOrdersPage(): JSX.Element {
                       setDetailOrder(o);
                     }
                   }}
-                  className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-400"
+                  className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-stone-50 aria-disabled:cursor-default focus-visible:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-400"
                 >
                   <span className="flex min-w-0 items-center gap-3">
                     <OrderIdentityBadge

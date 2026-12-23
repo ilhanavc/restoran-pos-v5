@@ -353,7 +353,7 @@ export function QuickPaymentModal({
                 onClick={() => {
                   if (pendingConfirm) void doCharge(pendingConfirm);
                 }}
-                disabled={isProcessing || !confirmArmed}
+                disabled={isProcessing || balancePending || !confirmArmed}
                 className="flex h-14 items-center justify-center gap-2 rounded-xl text-[14px] font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 style={{ background: 'var(--v3-purple, #7C5CFA)' }}
               >

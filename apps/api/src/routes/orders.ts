@@ -266,6 +266,14 @@ async function resolveItemSnapshots(
         totalCents: input.unitPriceOverrideCents * input.quantity,
       };
     }
+    // Audit N-85 — a discount option or portion larger than the price, with no
+    // manual price in its place. The DB check refuses it too, but as an
+    // unexplained server error.
+    if (snapshot.unitPriceCents < 0) {
+      throw domainError('INVALID_ATTRIBUTE_SELECTION', 400, {
+        reason: 'NEGATIVE_UNIT_PRICE',
+      });
+    }
     enriched.push(snapshot);
   }
   return { items: enriched, priceOverrides };

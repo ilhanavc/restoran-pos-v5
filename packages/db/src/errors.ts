@@ -126,7 +126,6 @@ export function describePgError(err: unknown): PgErrorLogFields | null {
  * - 23503: foreign_key_violation — detail SANITIZE edilir
  * - 23514: check_violation
  * - 23502: not_null_violation
- * - 22003: numeric_value_out_of_range (tutar INTEGER sınırını aşıyor)
  * - P0001: raise_exception → DB tarafında `RAISE EXCEPTION USING MESSAGE = 'error.<domain>.<camelCase>'`
  *   formatı bekleniyor; mesaj doğrudan `messageKey` olarak taşınır (detail
  *   kendi RAISE kodumuzun kontrolünde — PII koymama sorumluluğu DB-fonksiyonunda).
@@ -166,10 +165,6 @@ export function mapPgError(err: unknown): RepositoryError | null {
     case 'P0001':
       // Alt A: DB RAISE EXCEPTION USING MESSAGE = 'error.<domain>.<camelCase>' taşır
       return new RepositoryError('check', pgErr.message, pgErr.detail);
-    case '22003':
-      // Audit N-85 — an order total past the INTEGER column: a refused input,
-      // not a server fault.
-      return new RepositoryError('check', 'AMOUNT_OUT_OF_RANGE');
     case '23502':
       return new RepositoryError('not_null', undefined, pgErr.column);
     default:

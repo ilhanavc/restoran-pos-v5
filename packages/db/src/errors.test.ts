@@ -17,12 +17,6 @@ const pgErr = (over: Record<string, unknown>) => ({
 });
 
 describe('mapPgError PII sanitize (DB-SEC-01/API-CORE-01)', () => {
-  it('22003: tutar taşması sunucu arızası değil, reddedilen girdi (denetim N-85)', () => {
-    const mapped = mapPgError({ code: '22003', message: 'integer out of range' });
-    expect(mapped?.cause).toBe('check');
-    expect(mapped?.messageKey).toBe('AMOUNT_OUT_OF_RANGE');
-  });
-
   it('23505: detail değeri (e-posta) taşınmaz, yalnız kolon adı kalır', () => {
     const mapped = mapPgError(
       pgErr({
