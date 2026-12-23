@@ -144,7 +144,7 @@ Get-CimInstance Win32_Service -Filter "Name='restoran-pos-caller-bridge'" | Sele
 .\update-bridge.ps1 -Rollback                                   # gerekirse son yedeğe dön
 ```
 
-Kurulu `appsettings.json` (anahtar, cihaz kimliği) ve `cidshow_*` klasörleri korunur; servis 15 sn ayakta kalmazsa eski sürüme kendiliğinden döner. Yedek klasörü (`caller-bridge.yedek-*`) köprü anahtarını içerir → o bilgisayardan dışarı taşınmaz.
+Kurulu `appsettings.json` (anahtar, cihaz kimliği) ve `cidshow_*` klasörleri korunur; servis 15 sn ayakta kalmazsa eski sürüme kendiliğinden döner. Aynı sürüm ikinci kez çalıştırılırsa yeni yedek alınmaz (yoksa `-Rollback` eskiye dönemezdi). "TAMAM" yalnız programın ayakta olduğunu gösterir; cihazın çalıştığı arama ile anlaşılır. Yedek klasörü (`caller-bridge.yedek-*`) köprü anahtarını içerir → o bilgisayardan dışarı taşınmaz.
 
 ## 6. Başarısızsa (fallback)
 

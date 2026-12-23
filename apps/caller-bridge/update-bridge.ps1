@@ -79,11 +79,34 @@ function Start-BridgeVerified {
 }
 
 # Program dosyalari: ayar, gunluk ve cihaz surucusu haric her sey.
+function Get-ProgramItem {
+  param([string]$From)
+  return Get-ChildItem -LiteralPath $From -Force |
+    Where-Object { $_.Name -notlike 'appsettings*' -and $_.Name -ne 'logs' -and $_.Name -notlike 'cidshow_*' }
+}
+
 function Copy-Program {
   param([string]$From)
-  Get-ChildItem -LiteralPath $From -Force |
-    Where-Object { $_.Name -notlike 'appsettings*' -and $_.Name -ne 'logs' -and $_.Name -notlike 'cidshow_*' } |
+  Get-ProgramItem -From $From |
     ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $InstallDir -Recurse -Force }
+}
+
+function Test-SameFile {
+  param([string]$A, [string]$B)
+  if (-not (Test-Path -LiteralPath $A) -or -not (Test-Path -LiteralPath $B)) { return $false }
+  return (Get-FileHash -LiteralPath $A -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $B -Algorithm SHA256).Hash
+}
+
+# Yeni surumun butun dosyalari kurulu mu (yarim kalmis bir kopyalama "ayni" sayilmaz).
+function Test-AlreadyInstalled {
+  $root = (Get-Item -LiteralPath $NewDir).FullName.TrimEnd('\')
+  $files = Get-ProgramItem -From $root | ForEach-Object {
+    if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Force } else { $_ }
+  }
+  foreach ($f in $files) {
+    if (-not (Test-SameFile $f.FullName (Join-Path $InstallDir $f.FullName.Substring($root.Length + 1)))) { return $false }
+  }
+  return $true
 }
 
 # Acilista dusen programi Windows 5 sn sonra kendisi baslatir ve dosyalari yeniden
@@ -130,6 +153,10 @@ if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) {
   throw "[update-bridge] servis bulunamadi: $ServiceName - once install-service.ps1 ile kurun."
 }
 if (-not (Test-Path -LiteralPath $exePath)) { throw "[update-bridge] kurulu program bulunamadi: $exePath" }
+$servicePath = "$((Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").PathName)".Trim().Trim('"')
+if ($servicePath -ne $exePath) {
+  throw "[update-bridge] servis baska bir programi calistiriyor: $servicePath (beklenen $exePath)"
+}
 
 if ($Rollback) {
   $latest = Get-LatestBackup
@@ -153,7 +180,20 @@ if (-not $bridge.DeviceHardwareId) {
 if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'cidshow_x64\cid.dll'))) {
   Write-Step 'UYARI: cidshow_x64\cid.dll yok - cihaz acilamaz.'
 }
+if (Test-AlreadyInstalled) {
+  # Ikinci calistirma: yeni surumun yedegi alinirsa -Rollback eskiye donemezdi.
+  Write-Step 'yeni surum zaten kurulu - kopyalama yapilmayacak.'
+  if ($DryRun) { Write-Step 'DRY-RUN: hicbir sey yapilmadi.'; return }
+  if (Start-BridgeVerified) { Write-Step 'TAMAM - kopru calisiyor.'; return }
+  Write-Step 'HATA: kopru ayakta kalmadi - geri almak icin -Rollback kullanin.'
+  exit 1
+}
 $backup = "$InstallDir.yedek-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+# Onceki calistirma kopyalama sirasinda kesildiyse (elektrik) kurulu dosyalar
+# karisiktir: yedegi alinmaz, eldeki son saglam yedek kullanilir.
+$previous = Get-LatestBackup
+$interrupted = $previous -and (Test-SameFile (Join-Path $NewDir 'CallerBridge.dll') (Join-Path $InstallDir 'CallerBridge.dll'))
+if ($interrupted) { $backup = $previous.FullName }
 Write-Step "kurulu : $InstallDir"
 Write-Step "yeni   : $NewDir"
 Write-Step "yedek  : $backup"
@@ -163,16 +203,20 @@ if ($DryRun) { Write-Step 'DRY-RUN: hicbir sey yapilmadi.'; return }
 $backupReady = $false
 try {
   Stop-Bridge
-  Write-Step 'yedek aliniyor'
-  New-Item -ItemType Directory -Path $backup | Out-Null
-  Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne 'logs' } |
-    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $backup -Recurse -Force }
+  if (-not $interrupted) {
+    Write-Step 'yedek aliniyor'
+    # Yarim kalan yedek -Rollback'e gorunmez: gercek adini ancak tamamlaninca alir.
+    $partial = "$InstallDir.yarim-yedek"
+    if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Recurse -Force }
+    New-Item -ItemType Directory -Path $partial | Out-Null
+    Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne 'logs' } |
+      ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $partial -Recurse -Force }
+    Rename-Item -LiteralPath $partial -NewName (Split-Path $backup -Leaf)
+  }
   $backupReady = $true
   Write-Step 'yeni program kopyalaniyor (ayar ve cihaz surucusu korunur)'
   Copy-ProgramWithRetry -From $NewDir
-  $want = (Get-FileHash -LiteralPath (Join-Path $NewDir 'CallerBridge.dll') -Algorithm SHA256).Hash
-  $got = (Get-FileHash -LiteralPath (Join-Path $InstallDir 'CallerBridge.dll') -Algorithm SHA256).Hash
-  if ($want -ne $got) { throw 'kopyalama dogrulanamadi (SHA256 farkli)' }
+  if (-not (Test-AlreadyInstalled)) { throw 'kopyalama dogrulanamadi (SHA256 farkli)' }
   if (-not (Start-BridgeVerified)) { throw 'yeni surum ayakta kalmadi' }
 }
 catch {
@@ -185,4 +229,4 @@ catch {
   exit 1
 }
 Write-Step 'TAMAM - kopru yeni surumle calisiyor.'
-Write-Step 'KABUL KANITI: dukkani ara, numara kasada gorunmeli.'
+Write-Step 'Program ayakta; cihazin calistigi ancak arama ile anlasilir: dukkani ara, numara kasada gorunmeli.'
