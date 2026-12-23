@@ -328,6 +328,7 @@ export default function OrderScreenPage() {
   // (KDS `useKitchenRealtime` deseni).
   useSocketEvent('connect', () => {
     void queryClient.invalidateQueries({ queryKey: ['orders'] });
+    void queryClient.invalidateQueries({ queryKey: ['payments'] });
     void queryClient.invalidateQueries({ queryKey: ['tables'] });
     void queryClient.invalidateQueries({ queryKey: ['products'] });
     void queryClient.invalidateQueries({ queryKey: ['categories'] });
@@ -335,6 +336,8 @@ export default function OrderScreenPage() {
   useSocketEvent('orders.statusChanged', () => {
     void queryClient.invalidateQueries({ queryKey: ['orders'] });
     void queryClient.invalidateQueries({ queryKey: ['tables'] });
+    // Audit N-82 — keeps the balance in an open payment dialog current.
+    void queryClient.invalidateQueries({ queryKey: ['payments'] });
   });
   useSocketEvent('orders.cancelled', () => {
     void queryClient.invalidateQueries({ queryKey: ['orders'] });

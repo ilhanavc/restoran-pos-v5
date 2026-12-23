@@ -162,6 +162,42 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
     const OK_OPTION_PATCH = { name: 'Orta' };
     const VALID = randomUUID();
 
+    // Audit N-112 — an option may only be changed through its own group's URL.
+    it('seçenek başka grubun adresinden değiştirilemez/silinemez → 404', async () => {
+      const auth = { Authorization: `Bearer ${ctx.adminToken!}` };
+      const makeGroup = async (name: string) =>
+        (
+          await ctx.db!
+            .insertInto('attribute_groups')
+            .values({ id: randomUUID(), tenant_id: TENANT_ID, name, selection_type: 'multiple' })
+            .returning('id')
+            .executeTakeFirstOrThrow()
+        ).id;
+      const own = await makeGroup('N112 Kendi');
+      const other = await makeGroup('N112 Başka');
+      const optionId = randomUUID();
+      await ctx.db!
+        .insertInto('attribute_options')
+        .values({ id: optionId, tenant_id: TENANT_ID, group_id: own, name: 'Kaşar' })
+        .execute();
+
+      const patchOther = await request(ctx.app!)
+        .patch(`/attribute-groups/${other}/options/${optionId}`)
+        .set(auth)
+        .send(OK_OPTION_PATCH);
+      expect(patchOther.status).toBe(404);
+      const delOther = await request(ctx.app!)
+        .delete(`/attribute-groups/${other}/options/${optionId}`)
+        .set(auth);
+      expect(delOther.status).toBe(404);
+
+      const patchOwn = await request(ctx.app!)
+        .patch(`/attribute-groups/${own}/options/${optionId}`)
+        .set(auth)
+        .send(OK_OPTION_PATCH);
+      expect(patchOwn.status).toBe(200);
+    });
+
     const cases: Array<{
       label: string;
       method: 'get' | 'post' | 'patch' | 'delete';

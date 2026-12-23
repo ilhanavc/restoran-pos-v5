@@ -367,6 +367,25 @@ export function toHttpError(err: unknown): {
     };
   }
 
+  // Audit N-85 — an amount past the INTEGER column (PostgreSQL 22003), from any
+  // write that adds up money: nothing was written, and repeating the same input
+  // cannot work. A 5xx would make clients resend it.
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { code?: unknown }).code === '22003'
+  ) {
+    return {
+      status: 400,
+      body: {
+        error: {
+          code: 'AMOUNT_OUT_OF_RANGE',
+          message_key: 'error.validation.failed',
+        },
+      },
+    };
+  }
+
   if (err instanceof RepositoryError) {
     switch (err.cause) {
       case 'unique':

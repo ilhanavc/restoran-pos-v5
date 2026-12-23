@@ -148,7 +148,9 @@ export function DetailedPaymentModal({
   const orderTotal = totals?.order_total_cents ?? 0;
   const paidTotal = totals?.paid_total_cents ?? 0;
   const totalDue = totals?.remaining_total_cents ?? 0;
-  const isFullyPaid = orderTotal > 0 && totalDue <= 2; // 2¢ tolerans (v3 0.02 TL)
+  // Exact kuruş, same rule as the server (paid === total). A zero-total order
+  // has nothing to collect, so it goes straight to the close action too.
+  const isFullyPaid = totals !== undefined && totalDue <= 0;
   // F4 — fazla tahsilat görünürlüğü: ödeme sonrası adisyon toplamı düşünce
   // (kalem iptali) `remaining_total_cents` 0'a clamp'lenir ve fazla ödeme
   // gizlenir. Ham totals'tan türetip AÇIKÇA gösteririz (kasiyer elle iade eder).
@@ -274,7 +276,7 @@ export function DetailedPaymentModal({
       toast.error(t('payment.detailed.amountMustBePositive'));
       return;
     }
-    if (selectedAction.closeOrder && payAmountCents + 2 < totalDue) {
+    if (selectedAction.closeOrder && payAmountCents < totalDue) {
       toast.error(t('payment.detailed.closeRequiresFullPayment'));
       return;
     }

@@ -352,12 +352,16 @@ export function SplitPaymentModal({
    * change to what is being paid starts a new attempt.
    */
   const attemptRef = useRef<{ signature: string; key: string } | null>(null);
+  const committingRef = useRef(false);
 
   const handleCommitPayer = async () => {
+    // One collection at a time: a second one started while the first is still
+    // in flight would share (and clear) the same busy state and attempt key.
+    if (committingRef.current) return;
     if (orderId === null || activePayerTotal <= 0) return;
     if (
       activePayer.paymentType === 'cash' &&
-      cashReceivedCents + 2 < activePayerTotal // 2 cent tolerans (v3: 0.02)
+      cashReceivedCents < activePayerTotal
     ) {
       toast.error(t('payment.split.cashReceivedTooLow'));
       return;
@@ -403,6 +407,7 @@ export function SplitPaymentModal({
     }
     const attempt = attemptRef.current!;
 
+    committingRef.current = true;
     setProcessingPayerId(activePayer.id);
     try {
       const result = await createPayment.mutateAsync({
@@ -452,13 +457,16 @@ export function SplitPaymentModal({
       // The payment may have been written although the response was lost.
       void splitStateQuery.refetch();
     } finally {
+      committingRef.current = false;
       setProcessingPayerId(null);
     }
   };
 
   const isProcessing = processingPayerId !== null;
   const remainingTotal = totals.remaining_total_cents;
-  const remainingTooLow = remainingTotal <= 2; // 2 cent tolerans
+  // Exact kuruş: the server closes only on paid === total, so 1–2 kuruş left
+  // is still a debt the cashier must be able to collect.
+  const remainingTooLow = remainingTotal <= 0;
   // F4 — fazla tahsilat görünürlüğü: `remaining_total_cents` 0'a clamp'lendiği
   // için fazla ödeme (paid > order total, ör. tahsilat sonrası kalem iptali)
   // "Kalan 0" olarak gizlenir. Ham totals'tan türetip AÇIKÇA uyarırız.

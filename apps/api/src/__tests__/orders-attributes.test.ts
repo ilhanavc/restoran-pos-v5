@@ -426,6 +426,71 @@ describe.skipIf(DB_URL === undefined)(
       expect(res.body.error.details.reason).toBe('SINGLE_GROUP_MULTIPLE_OPTIONS');
     });
 
+    // Audit N-85 — both used to surface as an unexplained 500.
+    it('tutar sınırı aşılırsa ve birim fiyat eksiye düşerse 400, sipariş yazılmaz', async () => {
+      await freeTable();
+      const small = [{ groupId: REQ_GROUP_ID, optionId: REQ_OPT_SMALL_ID }];
+      const huge = {
+        productId: PRODUCT_ID,
+        quantity: 99,
+        unitPriceOverrideCents: 21_691_754,
+        selectedAttributes: small,
+      };
+      const post = (items: unknown[]) =>
+        request(ctx.app!)
+          .post('/orders')
+          .set('Authorization', `Bearer ${ctx.token!}`)
+          .send({ tableId: TABLE_ID, orderType: 'dine_in', items });
+
+      const overflow = await post([huge, huge]);
+      expect(overflow.status).toBe(400);
+      expect(overflow.body.error.code).toBe('AMOUNT_OUT_OF_RANGE');
+
+      const setExtra = (cents: number) =>
+        ctx.db!
+          .updateTable('attribute_options')
+          .set({ extra_price_cents: cents })
+          .where('id', '=', REQ_OPT_SMALL_ID)
+          .execute();
+      await setExtra(-(PRODUCT_PRICE + 1));
+      try {
+        const line = { productId: PRODUCT_ID, quantity: 1, selectedAttributes: small };
+        const negative = await post([line]);
+        expect(negative.status).toBe(400);
+        expect(negative.body.error.details.reason).toBe('NEGATIVE_UNIT_PRICE');
+        // Elle yazılan fiyat katalog fiyatının yerine geçer: engellenmez.
+        const manual = await post([{ ...line, unitPriceOverrideCents: 500 }]);
+        expect(manual.status).toBe(201);
+      } finally {
+        await setExtra(0);
+      }
+    });
+
+    // Audit N-86 — the same extra twice used to be charged twice.
+    it('aynı seçenek iki kez → 400 INVALID_ATTRIBUTE_SELECTION (DUPLICATE_OPTION)', async () => {
+      await freeTable();
+      const res = await request(ctx.app!)
+        .post('/orders')
+        .set('Authorization', `Bearer ${ctx.token!}`)
+        .send({
+          tableId: TABLE_ID,
+          orderType: 'dine_in',
+          items: [
+            {
+              productId: PRODUCT_ID,
+              quantity: 1,
+              selectedAttributes: [
+                { groupId: REQ_GROUP_ID, optionId: REQ_OPT_SMALL_ID },
+                { groupId: OPT_GROUP_ID, optionId: OPT_OPT_KASAR_ID },
+                { groupId: OPT_GROUP_ID, optionId: OPT_OPT_KASAR_ID },
+              ],
+            },
+          ],
+        });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details.reason).toBe('DUPLICATE_OPTION');
+    });
+
     it('ürüne atanmamış grup → 400 INVALID_ATTRIBUTE_SELECTION (GROUP_NOT_ASSIGNED)', async () => {
       await freeTable();
       const res = await request(ctx.app!)

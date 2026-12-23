@@ -154,6 +154,11 @@ export function QuickPaymentModal({
   const splitStateQuery = useSplitState(open ? orderId : null);
   const remainingCents =
     splitStateQuery.data?.totals.remaining_total_cents ?? amountCents;
+  // Audit N-82 — until the server's balance arrives the figure above is only the
+  // order total; another terminal may already have taken part of it. Hold the
+  // buttons for that moment. (If the request fails they open again: the server
+  // refuses an over-collection anyway.)
+  const balancePending = splitStateQuery.isFetching;
   const isFullyPaid = remainingCents <= 0;
   // 1000₺ (kuruş) — üstünde tek-tık tahsilat ikinci onay ister (W9-HCI-02).
   const requiresConfirm = remainingCents > 100_000;
@@ -236,7 +241,7 @@ export function QuickPaymentModal({
 
   // Buton tıklama: küçük tutar → doğrudan tahsil; büyük tutar → onay adımını arm et.
   const handlePay = (paymentType: PaymentType) => {
-    if (orderId === null || remainingCents <= 0) return;
+    if (orderId === null || remainingCents <= 0 || balancePending) return;
     if (requiresConfirm) {
       setPendingConfirm(paymentType);
       return;
@@ -348,7 +353,7 @@ export function QuickPaymentModal({
                 onClick={() => {
                   if (pendingConfirm) void doCharge(pendingConfirm);
                 }}
-                disabled={isProcessing || !confirmArmed}
+                disabled={isProcessing || balancePending || !confirmArmed}
                 className="flex h-14 items-center justify-center gap-2 rounded-xl text-[14px] font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-60"
                 style={{ background: 'var(--v3-purple, #7C5CFA)' }}
               >
@@ -429,7 +434,7 @@ export function QuickPaymentModal({
           <button
             type="button"
             onClick={() => handlePay('cash')}
-            disabled={isProcessing || remainingCents <= 0}
+            disabled={isProcessing || balancePending || remainingCents <= 0}
             className="flex h-24 flex-col items-center justify-center gap-2 rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             style={{
               borderColor: 'var(--v3-border-subtle)',
@@ -449,7 +454,7 @@ export function QuickPaymentModal({
           <button
             type="button"
             onClick={() => handlePay('card')}
-            disabled={isProcessing || remainingCents <= 0}
+            disabled={isProcessing || balancePending || remainingCents <= 0}
             className="flex h-24 flex-col items-center justify-center gap-2 rounded-xl border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             style={{
               borderColor: 'var(--v3-border-subtle)',

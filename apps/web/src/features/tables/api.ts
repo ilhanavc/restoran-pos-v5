@@ -121,5 +121,8 @@ export function useTableRealtimeInvalidate() {
     // ADR-010 §11.6 Amendment (2026-07-01) — bölge pill'leri de tazelensin
     // (admin masa/bölge CRUD → tables.changed/areas.changed board sync).
     void qc.invalidateQueries({ queryKey: AREAS_KEY });
+    // Audit N-82 — a payment taken on another terminal changes the balance an
+    // open payment dialog is showing.
+    void qc.invalidateQueries({ queryKey: ['payments'] });
   };
 }

@@ -79,6 +79,8 @@ export function useCreateAttributeGroup() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['attribute-groups'] });
+      // Group/option changes show up in every product that uses them.
+      void qc.invalidateQueries({ queryKey: ['products'] });
     },
   });
 }
@@ -106,6 +108,8 @@ export function useCreateAttributeOption() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['attribute-groups'] });
+      // Group/option changes show up in every product that uses them.
+      void qc.invalidateQueries({ queryKey: ['products'] });
     },
   });
 }
@@ -122,6 +126,8 @@ export function useDeleteAttributeGroup() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['attribute-groups'] });
+      // Group/option changes show up in every product that uses them.
+      void qc.invalidateQueries({ queryKey: ['products'] });
     },
   });
 }
@@ -167,6 +173,8 @@ export function useUpdateAttributeGroup() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['attribute-groups'] });
+      // Group/option changes show up in every product that uses them.
+      void qc.invalidateQueries({ queryKey: ['products'] });
     },
   });
 }
@@ -194,6 +202,8 @@ export function useUpdateAttributeOption() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['attribute-groups'] });
+      // Group/option changes show up in every product that uses them.
+      void qc.invalidateQueries({ queryKey: ['products'] });
     },
   });
 }
@@ -209,6 +219,8 @@ export function useDeleteAttributeOption() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['attribute-groups'] });
+      // Group/option changes show up in every product that uses them.
+      void qc.invalidateQueries({ queryKey: ['products'] });
     },
   });
 }

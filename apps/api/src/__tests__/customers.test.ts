@@ -409,6 +409,44 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(res.body.data.address.addressLine).toBe('Cumhuriyet Mh. No:7');
     });
 
+    // Audit N-91 — the old default was cleared before the target was found.
+    it('PATCH silinmiş adresi varsayılan yapma → 404, mevcut varsayılan korunur', async () => {
+      const auth = { Authorization: `Bearer ${ctx.adminToken!}` };
+      const created = await request(ctx.app!)
+        .post('/customers')
+        .set(auth)
+        .send({
+          fullName: 'Address Default Kept',
+          phones: [{ rawPhone: uniquePhone(), isPrimary: true }],
+          addresses: [
+            { title: 'Ev', addressLine: 'Test sokak No:1', isDefault: true },
+            { title: 'İş', addressLine: 'Test sokak No:2' },
+          ],
+        });
+      expect(created.status).toBe(201);
+      const customerId = created.body.data.id as string;
+      const [home, work] = ['Ev', 'İş'].map(
+        (title) =>
+          (created.body.data.addresses as Array<{ id: string; title: string }>).find(
+            (a) => a.title === title,
+          )!.id,
+      );
+      await request(ctx.app!).delete(`/customers/${customerId}/addresses/${work}`).set(auth);
+
+      const res = await request(ctx.app!)
+        .patch(`/customers/${customerId}/addresses/${work}`)
+        .set(auth)
+        .send({ isDefault: true });
+      expect(res.status).toBe(404);
+
+      const row = await ctx.db!
+        .selectFrom('customer_addresses')
+        .select('is_default')
+        .where('id', '=', home!)
+        .executeTakeFirstOrThrow();
+      expect(row.is_default).toBe(true);
+    });
+
     it('DELETE /customers/:id/addresses/:addressId → soft delete', async () => {
       const phone = uniquePhone();
       const created = await request(ctx.app!)
