@@ -159,6 +159,7 @@ export function useCreatePayment() {
     },
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: [...PAYMENTS_KEY, vars.orderId] });
+      void qc.invalidateQueries({ queryKey: [...PAYMENTS_KEY, 'split-state', vars.orderId] });
       void qc.invalidateQueries({ queryKey: ['orders'] });
       void qc.invalidateQueries({ queryKey: ['tables'] });
     },

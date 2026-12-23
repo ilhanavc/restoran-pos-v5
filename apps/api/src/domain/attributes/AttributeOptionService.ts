@@ -90,17 +90,19 @@ export class AttributeOptionService {
 
   async updateOption(params: {
     tenantId: string;
+    groupId: string;
     optionId: string;
     actorUserId: string;
     req: AttributeOptionUpdateRequest;
   }): Promise<AttributeOptionRow> {
-    const { tenantId, optionId, actorUserId, req } = params;
+    const { tenantId, groupId, optionId, actorUserId, req } = params;
     return await withTenant(this.db, tenantId, async (trx) => {
       const groups = createAttributeGroupsRepository(trx);
       const options = createAttributeOptionsRepository(trx);
 
       const existing = await options.findById(tenantId, optionId);
-      if (existing === null) {
+      // Audit N-112 — the option must belong to the group in the URL.
+      if (existing === null || existing.group_id !== groupId) {
         throw new AuthError(
           'ATTRIBUTE_OPTION_NOT_FOUND',
           AUTH_MESSAGE_KEYS['ATTRIBUTE_OPTION_NOT_FOUND'] ?? 'error.internal',
@@ -158,14 +160,15 @@ export class AttributeOptionService {
 
   async softDeleteOption(params: {
     tenantId: string;
+    groupId: string;
     optionId: string;
     actorUserId: string;
   }): Promise<void> {
-    const { tenantId, optionId, actorUserId } = params;
+    const { tenantId, groupId, optionId, actorUserId } = params;
     await withTenant(this.db, tenantId, async (trx) => {
       const options = createAttributeOptionsRepository(trx);
       const target = await options.findById(tenantId, optionId);
-      if (target === null) {
+      if (target === null || target.group_id !== groupId) {
         throw new AuthError(
           'ATTRIBUTE_OPTION_NOT_FOUND',
           AUTH_MESSAGE_KEYS['ATTRIBUTE_OPTION_NOT_FOUND'] ?? 'error.internal',

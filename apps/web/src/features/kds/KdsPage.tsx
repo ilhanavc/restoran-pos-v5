@@ -60,26 +60,25 @@ export default function KdsPage() {
       updated.add(itemId);
       return updated;
     });
-    updateStatus.mutate(
-      { orderId, itemId, status: next },
-      {
-        onSettled: () => {
-          setPendingItemIds((prev) => {
-            const updated = new Set(prev);
-            updated.delete(itemId);
-            return updated;
-          });
-        },
-        onError: () => {
-          toast.error(t('kds.error.updateFailed'), {
-            action: {
-              label: t('kds.action.retry'),
-              onClick: () => handleStatusChange(orderId, itemId, next),
-            },
-          });
-        },
-      },
-    );
+    // The promise, not `mutate` callbacks: React Query runs those only for the
+    // LAST call, so tapping two rows quickly would leave the first one locked.
+    updateStatus
+      .mutateAsync({ orderId, itemId, status: next })
+      .catch(() => {
+        toast.error(t('kds.error.updateFailed'), {
+          action: {
+            label: t('kds.action.retry'),
+            onClick: () => handleStatusChange(orderId, itemId, next),
+          },
+        });
+      })
+      .finally(() => {
+        setPendingItemIds((prev) => {
+          const updated = new Set(prev);
+          updated.delete(itemId);
+          return updated;
+        });
+      });
   };
 
   return (

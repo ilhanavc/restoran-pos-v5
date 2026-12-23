@@ -21,7 +21,7 @@
  *   kalemler (adet · ad-wrap · fiyat-sağ) + modifiye/not indent alt-satır
  *   ── çizgi ──
  *   TUTAR büyük-bold sağ (₺)
- *   koşullu ödeme dökümü (YALNIZ payments.length > 1)
+ *   koşullu ödeme dökümü (payments.length > 1 ya da tek kısmi ödeme)
  *   ── çizgi ──
  *   ortalı footer "Afiyet olsun / Teşekkür ederiz"
  */
@@ -216,8 +216,14 @@ export function renderBillReceipt(
     bold: true,
   });
 
-  // --- Koşullu ödeme dökümü (YALNIZ parçalı/çok-türlü: payments.length > 1) ---
-  if (params.payments.length > 1) {
+  // --- Koşullu ödeme dökümü (parçalı/çok-türlü, ya da tek KISMİ ödeme) ---
+  // ADR-027 Amd1: hesabı tek seferde kapatan ödemede döküm basılmaz. Tek ama
+  // eksik ödemede ise "Kalan" görünmek zorunda — yoksa fiş, alınmış parayı
+  // yok sayıp tam tutarı ister (denetim N-83).
+  if (
+    params.payments.length > 1 ||
+    (params.payments.length === 1 && params.remainingCents > 0)
+  ) {
     rc.gap(6);
     rc.leftRight('Tahsil Edilen', moneyLira(params.paidTotalCents), {
       size: SIZES.meta,

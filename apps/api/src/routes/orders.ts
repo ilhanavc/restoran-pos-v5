@@ -645,6 +645,46 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         }
         const actorName = actor.username;
 
+        // Aynı key ile ikinci istek → otoriter sipariş gövdesi 200 ile verilir.
+        const respondReplay = async (replayOrderId: string): Promise<void> => {
+          // ADR-041 F3a — orders RLS'li → withTenant context.
+          const replayDetail = await withTenant(deps.db, tenantId, (trx) =>
+            createOrdersRepository(deps.db).findOrderById(trx, tenantId, replayOrderId),
+          );
+          if (replayDetail === null) {
+            return next(domainError('ORDER_NOT_FOUND', 404));
+          }
+          // Savunma katmanı (security-review minor): key uzayı v4 UUID olduğu
+          // için pratikte sömürülemez, ama replay yolu bir istemcinin
+          // GÖNDERDİĞİ değere göre başka bir siparişin gövdesini döndürür.
+          // Aynı tenant'ta bir dine_in adisyonunun key'i tahmin/yeniden
+          // kullanılırsa bu uç onu paket sipariş gibi sunardı. Tür uyuşmuyorsa
+          // replay YOK: istek çakışma olarak reddedilir.
+          if (replayDetail.order.order_type !== 'takeaway') {
+            return next(domainError('ORDER_INVARIANT_VIOLATED', 409));
+          }
+          res.status(200).json({ data: toOrderResponseDto(replayDetail) });
+        };
+
+        // Audit N-87 — a retry whose first attempt was written gets that result
+        // back before the customer/address/product checks: those may have
+        // changed since, the order did not.
+        const createKey = input.idempotencyKey;
+        if (createKey !== undefined) {
+          const written = await withTenant(deps.db, tenantId, (trx) =>
+            trx
+              .selectFrom('orders')
+              .select('id')
+              .where('tenant_id', '=', tenantId)
+              .where('idempotency_key', '=', createKey)
+              .executeTakeFirst(),
+          );
+          if (written !== undefined) {
+            await respondReplay(written.id);
+            return;
+          }
+        }
+
         // 1. Müşteri exists + tenant match.
         // ADR-041 F4c — customers RLS'li → withTenant context ŞART. Sarılmazsa
         // app_tenant altında 0 satır → her paket sipariş CUSTOMER_NOT_FOUND
@@ -770,23 +810,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // tekrarlanırsa kâğıt iki kez basılır. Erken dön: otoriter sipariş
         // gövdesi 200 ile verilir, istemci "gitti mi?" belirsizliğinden çıkar.
         if (replayed) {
-          // ADR-041 F3a — orders RLS'li → withTenant context.
-          const replayDetail = await withTenant(deps.db, tenantId, (trx) =>
-            repo.findOrderById(trx, tenantId, orderId),
-          );
-          if (replayDetail === null) {
-            return next(domainError('ORDER_NOT_FOUND', 404));
-          }
-          // Savunma katmanı (security-review minor): key uzayı v4 UUID olduğu
-          // için pratikte sömürülemez, ama replay yolu bir istemcinin
-          // GÖNDERDİĞİ değere göre başka bir siparişin gövdesini döndürür.
-          // Aynı tenant'ta bir dine_in adisyonunun key'i tahmin/yeniden
-          // kullanılırsa bu uç onu paket sipariş gibi sunardı. Tür uyuşmuyorsa
-          // replay YOK: istek çakışma olarak reddedilir.
-          if (replayDetail.order.order_type !== 'takeaway') {
-            return next(domainError('ORDER_INVARIANT_VIOLATED', 409));
-          }
-          res.status(200).json({ data: toOrderResponseDto(replayDetail) });
+          await respondReplay(orderId);
           return;
         }
 
@@ -1348,6 +1372,19 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           throw domainError('USER_NOT_FOUND', 401);
         }
 
+        // Audit N-87 — a retry whose first attempt was written gets that result
+        // back before anything that may have changed since (product, table).
+        const createKey: string | undefined = req.body.idempotencyKey;
+        if (createKey !== undefined) {
+          const replay = await withTenant(deps.db, tenantId, (trx) =>
+            createOrdersRepository(deps.db).findIdempotentReplay(trx, tenantId, createKey),
+          );
+          if (replay !== null) {
+            res.status(200).json({ data: { ...replay, replayed: true } });
+            return;
+          }
+        }
+
         const inputItems: ReadonlyArray<OrderItemCreateInput> = req.body.items ?? [];
         // ADR-041 F4b — katalog snapshot okuması tenant context altında (RLS).
         const { items: snapshots, priceOverrides } = await withTenant(
@@ -1577,6 +1614,24 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         );
         if (actor === null) {
           throw domainError('USER_NOT_FOUND', 401);
+        }
+
+        // Audit N-87 — see POST /orders: the retry of a written batch is answered
+        // before the products are resolved again.
+        const batchKey: string | undefined = req.body.batchKey;
+        if (batchKey !== undefined) {
+          const replay = await withTenant(deps.db, tenantId, (trx) =>
+            createOrdersRepository(deps.db).findIdempotentReplay(
+              trx,
+              tenantId,
+              batchKey,
+              orderId,
+            ),
+          );
+          if (replay !== null) {
+            res.status(200).json({ data: { ...replay, replayed: true } });
+            return;
+          }
         }
 
         // ADR-041 F4b — katalog snapshot okuması tenant context altında (RLS).

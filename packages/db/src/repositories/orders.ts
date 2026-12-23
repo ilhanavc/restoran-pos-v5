@@ -288,6 +288,19 @@ export interface OrdersRepository {
     items: OrderItemSnapshot[],
   ): Promise<OrderWithItems>;
   /**
+   * Audit N-87 — the already-written result of an idempotency key, or null.
+   * Routes call it BEFORE resolving products: a retry whose first attempt
+   * succeeded must get that success back even if a product was switched off or
+   * the order was closed in between. `orderId` narrows it to an addItems retry
+   * (only a batch written to THAT order counts).
+   */
+  findIdempotentReplay(
+    trx: Transaction<DB>,
+    tenantId: string,
+    key: string,
+    orderId?: string,
+  ): Promise<OrderWithItems | null>;
+  /**
    * ADR-013 Amendment 1 K7 — `addItems` tx-variant + batch-marker idempotency.
    * `batchKey` dolu ise (1) `order_item_batches`'e INSERT `ON CONFLICT
    * (tenant_id, batch_key) DO NOTHING`; (2) 0 satır (retry/yarış) → kalem EKLEME,
@@ -894,49 +907,52 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       return result.order;
     },
 
+    async findIdempotentReplay(trx, tenantId, key, orderId) {
+      let foundOrderId: string | undefined;
+      if (orderId === undefined) {
+        const existing = await trx
+          .selectFrom('orders')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('idempotency_key', '=', key)
+          .executeTakeFirst();
+        foundOrderId = existing?.id;
+      }
+      if (foundOrderId === undefined) {
+        // ADR-013 Amd7 K3 — reverse direction: the same key may already have
+        // written an addItems batch (create attempt fell back to addItems, the
+        // order was closed meanwhile, the retry now sees an empty table). One
+        // key writes items at most once → return that batch's order as replay.
+        let query = trx
+          .selectFrom('order_item_batches')
+          .select('order_id')
+          .where('tenant_id', '=', tenantId)
+          .where('batch_key', '=', key);
+        if (orderId !== undefined) query = query.where('order_id', '=', orderId);
+        foundOrderId = (await query.executeTakeFirst())?.order_id;
+      }
+      if (foundOrderId === undefined) return null;
+      const order = await trx
+        .selectFrom('orders')
+        .selectAll()
+        .where('id', '=', foundOrderId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      const items = await fetchItemsWithAttributes(trx, tenantId, foundOrderId);
+      return { order, items };
+    },
+
     async createTx(trx, tenantId, params, items = []) {
       // ADR-013 Amd1 K7 — idempotency pre-check ÖNCE gelir: başarılı bir create'in
       // retry'ı masa-doluluk 409'una TAKILMADAN 200 replay döner (Bağlam
       // belirsizliği çözülür). Yalnız key dolu iken anlamlı.
       if (params.idempotencyKey != null) {
-        const existing = await trx
-          .selectFrom('orders')
-          .selectAll()
-          .where('tenant_id', '=', tenantId)
-          .where('idempotency_key', '=', params.idempotencyKey)
-          .executeTakeFirst();
-        if (existing !== undefined) {
-          const existingItems = await fetchItemsWithAttributes(
-            trx,
-            tenantId,
-            existing.id,
-          );
-          return { order: existing, items: existingItems, replayed: true };
-        }
-        // ADR-013 Amd7 K3 — reverse direction: the same key may already have
-        // written an addItems batch (create attempt fell back to addItems, the
-        // order was closed meanwhile, the retry now sees an empty table). One
-        // key writes items at most once → return that batch's order as replay.
-        const batch = await trx
-          .selectFrom('order_item_batches')
-          .select(['order_id'])
-          .where('tenant_id', '=', tenantId)
-          .where('batch_key', '=', params.idempotencyKey)
-          .executeTakeFirst();
-        if (batch !== undefined) {
-          const batchOrder = await trx
-            .selectFrom('orders')
-            .selectAll()
-            .where('id', '=', batch.order_id)
-            .where('tenant_id', '=', tenantId)
-            .executeTakeFirstOrThrow();
-          const batchItems = await fetchItemsWithAttributes(
-            trx,
-            tenantId,
-            batchOrder.id,
-          );
-          return { order: batchOrder, items: batchItems, replayed: true };
-        }
+        const replay = await this.findIdempotentReplay(
+          trx,
+          tenantId,
+          params.idempotencyKey,
+        );
+        if (replay !== null) return { ...replay, replayed: true };
       }
 
       // dine_in için masa rezervasyon kontrolü
@@ -1124,6 +1140,18 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
 
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
+      }
+      // Audit N-87 — a retry of a batch this order already has is a success,
+      // even if the order was closed in between: answer it before the status
+      // guard. Under the row lock, so it also covers a retry that raced it here.
+      if (batchKey != null) {
+        const replay = await this.findIdempotentReplay(
+          trx,
+          tenantId,
+          batchKey,
+          orderId,
+        );
+        if (replay !== null) return { ...replay, replayed: true };
       }
       // Closed/cancelled siparişe kalem eklenemez (ADR-013 §6 + v3 paritesi).
       if (TERMINAL_ORDER_STATUSES.includes(order.status)) {

@@ -8,6 +8,15 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — orta öncelikli denetim bulguları, 1. paket: ödeme, sipariş, mutfak ekranı (2026-12-23)
+
+- Yanıtı kaybolan sipariş tekrar gönderildiğinde, arada ürün kapatılmış veya adisyon kapanmış olsa da "kaydedildi" yanıtı döner (N-87, ADR-013 Amd8).
+- Mutfak ekranı iptal, kapanış ve yeni siparişte kendiliğinden yenilenir; yönetici açtığında da canlıdır; peş peşe dokunulan iki satır kilitli kalmaz (N-88, N-126, N-127).
+- Hızlı Öde, gerçek kalan tutar gelmeden ödeme almaz; açık ödeme ekranı başka terminaldeki ödemeyi görür (N-82). 1–2 kuruş kalan artık "ödendi" sayılmaz (N-81). Ayrı ayrı ödemede aynı anda tek tahsilat yürür (N-125).
+- Tek kısmi ödemede kasa fişi "Kalan" tutarı basar (N-83, ADR-027 Amd4).
+- Aynı ekstra iki kez ücretlendirilemez; sınır dışı tutar anlaşılır biçimde reddedilir (N-85, N-86). Seçenek yalnız kendi grubundan değiştirilebilir (N-112). Ekstra fiyatı değişince sipariş ekranı eski fiyatı göstermez (N-124).
+- Silinmiş adresi varsayılan yapma isteği mevcut varsayılanı bozmaz (N-91). Kapanan Siparişler'de yeni sayfa yüklenirken eski satırdan ödeme iptali başlatılamaz (N-132).
+
 ### Eklendi — dükkân ziyareti paketi: ajan 0.0.6 + köprü güncelleme betiği (2026-12-23)
 
 Yazıcı ajanı `0.0.6` oldu (N-17 ve N-44 düzeltmeleri kurulu `0.0.5`'ten ekranda ayırt edilsin). Köprü artık `update-bridge.ps1` ile güncellenir: ayar ve cihaz sürücüsü korunur, yeni sürüm ayakta kalmazsa eskiye kendiliğinden döner.

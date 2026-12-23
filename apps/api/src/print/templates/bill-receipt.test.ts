@@ -149,6 +149,27 @@ describe('renderBillReceipt (raster; ADR-004 Amd9)', () => {
     ).not.toThrow();
   });
 
+  // Audit N-83 — a single PARTIAL payment printed the full total and no balance.
+  it('tek kısmi ödemede döküm basılır; hesabı kapatan tek ödemede basılmaz', () => {
+    const none = renderBillReceipt(baseParams());
+    const partial = renderBillReceipt(
+      baseParams({
+        payments: [{ type: 'cash', amountCents: 8500 }],
+        paidTotalCents: 8500,
+        remainingCents: 30000,
+      }),
+    );
+    const full = renderBillReceipt(
+      baseParams({
+        payments: [{ type: 'cash', amountCents: 38500 }],
+        paidTotalCents: 38500,
+        remainingCents: 0,
+      }),
+    );
+    expect(partial.length).toBeGreaterThan(none.length);
+    expect(full).toEqual(none);
+  });
+
   // ADR-027 Amendment 3 — porsiyon (variant_name_snapshot) kasa fişinde.
   // Raster çıktıda metin assert edilemez; kanıt = bitmap'in DEĞİŞMESİ.
   describe('porsiyon (ADR-027 Amd3)', () => {

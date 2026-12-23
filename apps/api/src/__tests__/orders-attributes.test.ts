@@ -426,6 +426,31 @@ describe.skipIf(DB_URL === undefined)(
       expect(res.body.error.details.reason).toBe('SINGLE_GROUP_MULTIPLE_OPTIONS');
     });
 
+    // Audit N-86 — the same extra twice used to be charged twice.
+    it('aynı seçenek iki kez → 400 INVALID_ATTRIBUTE_SELECTION (DUPLICATE_OPTION)', async () => {
+      await freeTable();
+      const res = await request(ctx.app!)
+        .post('/orders')
+        .set('Authorization', `Bearer ${ctx.token!}`)
+        .send({
+          tableId: TABLE_ID,
+          orderType: 'dine_in',
+          items: [
+            {
+              productId: PRODUCT_ID,
+              quantity: 1,
+              selectedAttributes: [
+                { groupId: REQ_GROUP_ID, optionId: REQ_OPT_SMALL_ID },
+                { groupId: OPT_GROUP_ID, optionId: OPT_OPT_KASAR_ID },
+                { groupId: OPT_GROUP_ID, optionId: OPT_OPT_KASAR_ID },
+              ],
+            },
+          ],
+        });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details.reason).toBe('DUPLICATE_OPTION');
+    });
+
     it('ürüne atanmamış grup → 400 INVALID_ATTRIBUTE_SELECTION (GROUP_NOT_ASSIGNED)', async () => {
       await freeTable();
       const res = await request(ctx.app!)
