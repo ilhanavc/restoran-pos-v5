@@ -11,53 +11,52 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-21 · Session 162 KAPANIŞI (çalışma kuralları otomatiğe bağlandı; denetimden 11 bulgu düzeltildi, web/sunucu canlıda, mobil OTA bekliyor) · Session 161 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-22 · Session 163 KAPANIŞI (ajanlar Opus/Sonnet 5.6'ya göre ayarlandı; 5 değişiklik canlıda; mobil OTA Android denemesini bekliyor) · Session 162 ve öncesi → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Session 162 KAPANDI.** Canlı `20261221T111003Z-4b4e439` (21 Ara 14:10 TR, #931 dahil, ürün sahibi kararı, migration yok, DB head `080`); hata 0, 3 ajan bağlı.
-- ⚠️ **Yeni kaydetme akışı gerçek siparişte GÖRÜLMEDİ:** #930 (12:53) sonrası 14:30'a kadar sipariş girilmedi. Yeni oturumda ilk iş: siparişler ve paket fişleri kayıtlardan kontrol (aynı pakette tek Kaydet = tek `packing` işi, tutar doğru). Sorunda `pos-release rollback`.
-- **#919** `.claude/settings.json` deny: `git … --hard`, `git checkout -- / .`, `git restore`, `git clean`, `git stash drop/clear`, `git push --force/-f`, migration-down komutu, v3 klasörüne Edit/Write. Not: Bash kuralı komut METNİNE bakar → bu kelimeleri içeren commit mesajı da reddedilir. Yerel `settings.local.json`'dan `git push/checkout/reset *` allow'ları silindi (depo dışı; yedek scratchpad'de).
-- **#920** CI artık denetliyor: ESLint `no-console` (warn/error serbest; print-agent, seed, CLI, testler hariç) · TODO/FIXME guard (`TODO(#N)` serbest) · `apps/mobile/ios|android` yasak · PR başlığı Conventional Commits (`ops` dahil).
-- **#921 N-14** (20 Ara 10:50 TR canlı): mutfağa gidecek kalemler tek atomik `UPDATE … WHERE status='new' … RETURNING` ile seçilip işaretleniyor, fiş aynı işlemde kuyruğa (`claimNewKitchenItemsTx`); ADİSYON İPTAL fişi listesi kilitli UPDATE'in RETURNING'inden. Gerçek siparişte mutfak fişi çıktı (ürün sahibi teyidi).
-- **#922 N-15**: teslimattaki paket son ürün silinerek ya da `PATCH /orders/:id` ile iptal edilemiyor — aşama kapısı `cancelOrderTx`'te, 409 `TAKEAWAY_CANCEL_NOT_PREPARING`, web metni "Teslimatta olan paket iptal edilemez; son ürün de silinemez."
-- **#924 N-60** (21 Ara, sunucuda kurulu: `self-install`; kimlik yöntemi gerçek süreçte elle denendi, eşit): `pos-release.sh` geçiş adımları artık açıkça hata döndürüyor (`if`/`||` içinde `set -e` kapanıyordu → başarısız geçiş "canlı" diye yazılabiliyordu); smoke çalışan sürecin `POS_RELEASE_ID`'sini (`/proc/<pid>/environ`) beklenen sürümle karşılaştırıyor.
-- **#925 N-54** (21 Ara canlı): kapanan sipariş listelerinde "Geri al" yalnız sunucunun `paymentVoidAllowed` dediği satırda (geri alma kontrolüyle aynı karşılaştırma); hata metni düzeltildi.
-- **#928 N-131** (canlı): Caller ID numarası sayfa adresinde değil `history.state`'te. Sunucuda nginx `log_format` sorgu metnini yazmıyor (`docs/ops/deploy.md` §17; yedek `/root/nginx.conf.bak-20261221-n131`).
-- **#929 N-123** (canlı): ürün ayrıntı penceresinde özellikler gelmeden Kaydet kapalı + "Tekrar dene"; birim fiyat türetiliyor (ilk ekstranın ücreti yutulabiliyordu — canlıda yaşanmamış: ücretli ekstralı 9 kalemin 9'u doğru).
-- **#930 N-137 + N-83 (fiş) + N-134 + N-136:** ortak `planTakeawaySave` (web + mobil; fişi en son istek basar), mobil "Bugün" gün dönümü, mobil aşama çakışması. **Web canlı; mobil OTA GÖNDERİLMEDİ** (ürün sahibi 21 Ara: "sonra").
-- **#931 N-129** (canlı): paket paneli hatayı boş liste gibi göstermiyor; ürün düzenlemede silinmiş ürün/yükleme hatası ayrı.
+- **Session 163 KAPANDI.** Canlı `20261222T161803Z-51c4ec4` (22 Ara 19:18 TR, #938 dahil, `--servis-icinde` ürün sahibi onayıyla, migration yok, DB head `080`); geçiş 12 sn, hata 0, 3 ajan bağlı. Geri dönüş hedefi: `20261221T111003Z-4b4e439`.
+- ⚠️ **Yeni sürümde henüz gerçek sipariş yok** (yayın kapanışta yapıldı).
+- **#933** Ajan ayarları: `architect`, `db-migration-guard`, `security-reviewer` → `effort: high`; `turkish-ux-reviewer` haiku → sonnet; `kapsam-kilidi-reviewer` diff'i çağırandan alır (Bash'i yok). CLAUDE.md: basit aramada `model: sonnet`, değişen yerin testi bir kez.
+- **#930 canlı doğrulaması:** 21 Ara'daki 5 pakette tek ve doğru fiş, ama hiçbiri sonradan düzenlenmemiş. Düzenleme yerelde web'den denendi: 4 değişiklik + tek Kaydet = 1 paket fişi, tutar doğru.
+- **#934** Ürün penceresindeki fiş ipucu düzeltildi (adet değişince ilave/iptal fişi gider; ADR-013 Amd 3 K6 revizyonu). Mobil metin OTA ile iner.
+- **#935 N-205** `VITE_SUPPORT_PHONE` tanımsızsa giriş ekranında telefon satırı yok (uydurma 0532 000 00 00 canlıdaydı).
+- **#936 N-164 / ADR-015 Amd 12** Üç kategori raporu satış anındaki kategoriyi kullanır (`routes/reports/sold-category.ts`); silinen ürün/kategori satışı düşmez.
+- **#937 N-213** Ücretli hesapta kilit şeridi "Ödediğiniz süre bitti"; deneme e-postası erteleme sınırını yazar (ADR-053 K8.2 Amd).
+- **#938** express 5.3.0, socket.io 4.8.4 ve alt paketleri (osv triyajı: 238 uyarının 142'si yalnız geliştirme aracı).
 
 ### Aktif dal / PR
-- `docs/anchor-s162-final` — bu güncelleme (yalnız belge).
+- `docs/anchor-s163-close` — bu güncelleme (yalnız belge).
 - `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
+- #822 (ADR-048 imza kararı) — Proposed, ürün sahibi kararı bekliyor.
 
 ### Son test / CI
-- `main` = `4b4e439` (#931) — tüm kontroller yeşil. Codex: PR'a yalnız açılışta bakar, sonraki commit'e bakmaz; #931'de kullanım limiti yüzünden bakamadı ("Failed" = inceleme yapılmadı). Yerelde tam API suite asılı kalıyor → değişen dosyalar + bekçiler `pos_test`'te tek tek. `test-pos-release.sh` yalnız Linux/CI'da koşar.
+- `main` = `51c4ec4` (#938) — tüm kontroller yeşil. `ci` ~15–30 dk sürüyor. Yerelde API test dosyaları ayrı süreçlerde paralel koşulur (`npx vitest run <dosya>`, `pos_test`); tek komutta 8 dosya süreyi aşıyor.
 
 ### Onaylanan kararlar
-- 2026-12-20 · N-14 ve N-15 servis saatinde yayın ("şimdi al").
-- 2026-12-20 · Yoldaki paket iptal edilemez kuralı (ADR-017) tüm yollarda; aşama geri alınamadığı için **kapıda geri çevrilen paketi iptal etmenin yolu yok** — bilinen boşluk, ayrı ürün kararı.
-- 2026-12-20 · **Gün dönen adisyonda ödeme geri alma kuralı KALIR** (ADR-033 K2: yalnız adisyonun açıldığı gün; 23:50 açılıp 00:10 kapanan masa geri alınamaz, fark elle izlenir). N-54 yeniden açılmasın.
+- 2026-12-22 · Ana ajan Opus 5.6; ajan–model eşleşmesi #933'teki gibi.
+- 2026-12-22 · Mutfak yazıcısındaki `TCP timeout` kayıpları (22 Kas – 19 Ara, 141 fiş) **güç kablosu temassızlığıydı**, kablo 21 Ara'da değişti. Bundan sonraki kayıp yeni sorundur.
+- 2026-12-20 · Yoldaki paket iptal edilemez (ADR-017); **kapıda geri çevrilen paketi iptal etmenin yolu yok** — bilinen boşluk, ayrı ürün kararı.
+- 2026-12-20 · Gün dönen adisyonda ödeme geri alma kuralı KALIR (ADR-033 K2). N-54 yeniden açılmasın.
 
 ### Bekleyen (sırayla)
-1. **OTA cihaz teyidi:** bir garson telefonunda Ayarlar altı "Sürüm 1.0.0 · güncelleme …" satırı (`29882cba`).
-2. **Orta bulgular (144 başlık tarandı, 51'i okundu).** Bu restoranda acil olmayan, kodda doğrulanan: N-88 (mutfak ekranı iptali anında görmez; ekran Eylül'den beri kullanılmıyor), N-162 (kapanış özetinde ikram sayısı 0; ekranda gösterilmiyor), N-144. Okunup ele alınmayanlar: N-81, N-82, N-87, N-91, N-112, N-124…N-127, N-130, N-132, N-133, N-135, N-138…N-143, N-145…N-148, N-152, N-154…N-156, N-158…N-161, N-163.
-3. **Denetim kalanı:** N-65 yedek tatbikatı + ikinci kopya [USER] · okunmayan 93 Orta + 21 Düşük · teslim ödemesi idempotency anahtarı `orderId` (aynı kiracıda DoS, para kaybı yok). Raporlar `D:\restoran-pos-denetim-raporlari\` (depo DIŞI).
-4. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
-5. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · **osv 225 açık** triyajı.
-6. **Mobil dev-loop:** iPhone Expo Go SDK 58, proje SDK 54 → iPhone'da deneme kapalı. `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87).
-7. Küçük: prod `agents`'ta 17 Eki'den hiç bağlanmamış `bootstrap-…` satırı (zararsız) · `settings.local.json`'da ~1330 eski izin (146 psql, 158 ssh) temizlenebilir. · hci önerisi: gün dönen satırda düğme yerine sönük "geri alınamaz" notu (yeni öğe, ayrı karar).
+1. **Mobil OTA (#930 + #934 metni + socket.io-client 4.8.4) GÖNDERİLMEDİ.** Ürün sahibinin telefonu güncel (18 Ara OTA'sı telefonda `01a28953` görünür; `29882cba` grup kimliğidir, telefonda aranmaz). Android + Expo Go denemesi bekliyor: ürün sahibi "telefon yanımda" deyince ortam açılır. Reçete ve adımlar hafıza notunda (Expo Go dev-loop, 22 Ara).
+2. **Orta denetim bulguları:** başlıkların hepsi tarandı; okunanların listesi hafızada (`project_audit_medium_findings_status`). Restoranda izi görülen kalmadı. 21 Düşük bulgu okunmadı.
+3. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely; mobil ağacı sayılmadı.
+4. **S5 (tahsilat) ADR'sine:** ücretli dönem bitmeden önceden uyarı yok. **S3 (şifre sıfırlama) ADR'sine:** tek yönetici şifresini unutursa yol yok · N-219 yönetici adresi doğrulanmıyor.
+5. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 `app_signup` LOGIN → bayrak [USER].
+6. **ADR-060** (4 Oca'dan AYRI gece) · **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · N-65 yedek tatbikatı + ikinci kopya [USER].
+7. Küçük: `config.ts` `API_BASE_URL_OVERRIDE` .88 bayat (dev makinesi .87) · iPhone Expo Go SDK 58, proje SDK 54 → iPhone'da deneme kapalı · `settings.local.json`'da ~1330 eski izin · bozuk sıkıştırılmış istek 500 dönüyor, 400 olmalı (N-115, zararsız).
 
 ### Açık riskler
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
 - Canlıda Claude komutları hâlâ **root** (ADR-060 bekliyor) · `~/.ssh` anahtarı parolasız.
-- Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod main` ile geçiyor; düz `git push prod main` Permission denied.
+- Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod main` ile geçiyor.
 
 ### TEK sonraki adım
-- Canlıda yeni sürümle geçen ilk siparişleri ve paket fişlerini kayıtlardan doğrula; sonra mobil OTA (#930): garson telefonunda 18 Ara güncellemesi indi mi → Android + Expo Go'da dene → ürün sahibi onayıyla gönder.
+- Canlıda yeni sürümle geçen ilk siparişleri kayıtlardan doğrula (fiş sayısı, tutar, hata); sonra Android denemesi → onayla mobil OTA.
 
 ### [USER] işleri
-- Avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle · OTA cihaz teyidi · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
+- Android telefonla deneme · avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle · yedek tatbikatı (N-65) · Fırat'ın iPhone'u · dükkân PC'de `wave-d-backup` sil.
 
 ## 3. Senin rolün (Claude.ai)
 
