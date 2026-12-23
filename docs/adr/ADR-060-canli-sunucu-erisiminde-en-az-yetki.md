@@ -135,4 +135,6 @@ Canlı uygulama aşağıdaki plana göre yapılır; her PR ve gece penceresi ayr
 - **Sapma (K2.1):** `ops`, `adm` grubuna **eklenmez**. Nginx `error.log` istek satırını sorgu metniyle yazar (müşteri araması); onun yerine yalnız erişim günlüğü `web-log` ile okunur.
 - `backup.env` canlıda herkese okunurdu (0644); kurulum 0600 yapar.
 - `prod-db-guard` root, `postgres`, sır dosyası ve `git push prod` için "kırık cam" gerekçesiyle sorar.
+- **Kurulum 2026-12-23'te canlıda yapıldı** (ürün sahibi onayıyla, servis saatinde; API, PM2 ve PostgreSQL yeniden başlatılmadı). `deploy.md` §18.3 denetimlerinin hepsi beklenen sonucu verdi; telefon, adres, e-posta, not, içerik ve özet taşıyan 30 kolonun hiçbiri okunamıyor.
+- `ops` anahtarı parolasızdır (Claude etkileşimsiz kullanır); koruması rolün dar yetkisidir.
 - K5 adım 5 (eski root anahtarını kapatmak) yapılmadı; ürün sahibinin yeni anahtarı denemesini bekler.

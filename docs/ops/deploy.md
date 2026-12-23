@@ -2279,3 +2279,5 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 
 | Tarih | Amaç | Onaylayan | Yordam |
 |---|---|---|---|
+| 2026-12-23 | Yayın `20261223T122944Z-f3436c3` (mig 082) | ürün sahibi | §11.2, `--servis-icinde` |
+| 2026-12-23 | `ops` + `ops_readonly` kurulumu (yedek dosya eki `.bak-20261223T130405Z`) | ürün sahibi | §18.2, §18.3 |
