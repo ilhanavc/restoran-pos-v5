@@ -119,7 +119,7 @@ const cronPool =
     ? // Her zamanlanmış görev kilidi için bir, sorguları için bir bağlantı ister.
       // Uzayan temizlik ile gözetim çakışınca 2 bağlantı ikisini de sonsuza dek
       // bekletirdi (denetim N-93). Üst sınır 3: iki kilit + bir sorgu. Rolün
-      // sunucudaki sınırı 4'tür (deploy.md §10.1); önceki süreçten kalan bağlantıya
+      // sunucudaki sınırı 4'tür (deploy.md §6.1.1); önceki süreçten kalan bağlantıya
       // yer kalsın, yoksa API açılışta "too many connections" ile düşerdi.
       createPool({ connectionString: cronDatabaseUrlEnv, max: 3 })
     : null;

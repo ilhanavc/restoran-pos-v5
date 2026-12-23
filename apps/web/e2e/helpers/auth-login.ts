@@ -19,8 +19,8 @@ export async function loginViaUI(
   await page.locator('#email').fill(credentials.email);
   await page.locator('#password').fill(credentials.password);
   await page.getByRole('button', { name: /Giriş Yap/ }).click();
-  // LoginPage success → /dashboard.
-  await page.waitForURL(/\/dashboard$/, { timeout: 10_000 });
+  // LoginPage success → rolün ana sayfası (denetim N-128: mutfak /kds, garson /tables).
+  await page.waitForURL(/\/(dashboard|kds|tables)$/, { timeout: 10_000 });
 }
 
 /**
