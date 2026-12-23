@@ -94,6 +94,11 @@ interface AgentSession {
   accessExp: number;
 }
 
+/** Kayıt ve belirteç yenileme isteği için üst süre. */
+const SESSION_FETCH_TIMEOUT_MS = 15_000;
+/** Uzun sorgunun sunucudaki bekleme süresine eklenen ağ payı. */
+const POLL_GRACE_SECONDS = 15;
+
 function loadConfig(): AgentConfig {
   const apiUrl = process.env['PRINT_AGENT_API_URL'] ?? DEFAULT_API_URL;
   const apiKey = process.env['PRINT_AGENT_API_KEY'] ?? '';
@@ -148,6 +153,7 @@ async function register(cfg: AgentConfig): Promise<AgentSession> {
         deviceFingerprint: cfg.deviceFingerprint,
       }),
     ),
+    signal: AbortSignal.timeout(SESSION_FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '<body okunamadı>');
@@ -178,6 +184,7 @@ async function refresh(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken: session.refreshToken }),
+    signal: AbortSignal.timeout(SESSION_FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     console.warn(
@@ -329,6 +336,9 @@ async function pollOnce(
   try {
     response = await fetch(url, {
       headers: { Authorization: `Bearer ${session.accessToken}` },
+      // Yarım kopan bağlantıda (modem yeniden başladı) yanıt hiç gelmez; süre
+      // sınırı olmadan fişler Node'un varsayılanı kadar (5 dk) beklerdi (N-158).
+      signal: AbortSignal.timeout((cfg.longPollSeconds + POLL_GRACE_SECONDS) * 1000),
     });
   } catch (err) {
     console.error(

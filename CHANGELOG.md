@@ -17,6 +17,17 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - Aynı ekstra iki kez ücretlendirilemez; sınır dışı tutar anlaşılır biçimde reddedilir (N-85, N-86). Seçenek yalnız kendi grubundan değiştirilebilir (N-112). Ekstra fiyatı değişince sipariş ekranı eski fiyatı göstermez (N-124).
 - Silinmiş adresi varsayılan yapma isteği mevcut varsayılanı bozmaz (N-91). Kapanan Siparişler'de yeni sayfa yüklenirken eski satırdan ödeme iptali başlatılamaz (N-132).
 
+### Düzeltildi — orta öncelikli denetim bulguları, 4. paket: yazıcı ve arayan numara (2026-12-23, **ajan 0.0.7**)
+
+Sunucuda (yayınla etkili):
+- Uzun yazıcı hatası bildirimi geçersiz kılmaz, 500 karakterde kesilir; başarısız fiş uyarısı kaybolmaz (N-144). Bağlantısı kopan ajan sonradan gelen fişi üstlenmez (N-198).
+- Hat numarası okunamasa da çağrı ekrana düşer (N-153). Kapatılmış satır yeniden kullanılan çağrıda tekrar "çalıyor" olur (N-154).
+- Tür süzgeci olmayan yazıcının kartı ortak kuyruktaki bekleyen işleri gösterir (N-146).
+
+Dükkân bilgisayarında (kurulunca etkili):
+- Yarım kopan bağlantıda ajan 5 dakika yerine en çok 40 saniye bekler (N-158). Aynı modelden iki USB yazıcı seri numarasıyla ayrılır (N-147).
+- Köprü günlüğü, sunucunun kabul etmediği çağrıyı "gönderildi" diye yazmaz (N-101). Güncelleme betiği eski günlük satırını yeni sürümün kanıtı saymaz (N-151).
+
 ### Eklendi — dükkân ziyareti paketi: ajan 0.0.6 + köprü güncelleme betiği (2026-12-23)
 
 Yazıcı ajanı `0.0.6` oldu (N-17 ve N-44 düzeltmeleri kurulu `0.0.5`'ten ekranda ayırt edilsin). Köprü artık `update-bridge.ps1` ile güncellenir: ayar ve cihaz sürücüsü korunur, yeni sürüm ayakta kalmazsa eskiye kendiliğinden döner.

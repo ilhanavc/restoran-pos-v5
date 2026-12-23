@@ -347,7 +347,7 @@ WEB_ORIGIN=https://restoranpos.org
 TENANT_ID=${TENANT}
 SENTRY_DSN=
 CRON_DATABASE_URL=postgresql://cron_purger:${CRON}@127.0.0.1:5432/pos_prod
-PRINT_AGENT_EXPECTED_VERSION=0.0.6
+PRINT_AGENT_EXPECTED_VERSION=0.0.7
 EOF
 cat > /root/pos-secrets.env <<EOF
 JWT_ACCESS_SECRET=${JA}

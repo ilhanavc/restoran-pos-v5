@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
@@ -191,6 +192,44 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       // (CI gürültüsü için 3sn).
       expect(elapsedMs).toBeGreaterThanOrEqual(900);
       expect(elapsedMs).toBeLessThan(3000);
+    });
+
+    // Denetim N-198 — kopan istek işi üstlenirse fiş, geri alma süresi dolana
+    // kadar kimseye verilmez.
+    it('bekleyen istek koparsa sonradan gelen iş kuyrukta kalır', async () => {
+      const server = ctx.app!.listen(0);
+      try {
+        const { port } = server.address() as AddressInfo;
+        const hangUp = new AbortController();
+        const pending = fetch(`http://127.0.0.1:${port}/print/v1/jobs/next?wait=5`, {
+          headers: { Authorization: `Bearer ${ctx.agentToken!}` },
+          signal: hangUp.signal,
+        }).catch(() => undefined);
+        await new Promise((r) => setTimeout(r, 300));
+        hangUp.abort();
+        await pending;
+        await new Promise((r) => setTimeout(r, 100));
+
+        const jobId = randomUUID();
+        await ctx.db!
+          .insertInto('print_jobs')
+          .values({
+            id: jobId,
+            tenant_id: TENANT_ID,
+            status: 'queued',
+            payload: { kind: 'kitchen', orderId: randomUUID() },
+          })
+          .execute();
+        await new Promise((r) => setTimeout(r, 1_200));
+        const row = await ctx.db!
+          .selectFrom('print_jobs')
+          .select('status')
+          .where('id', '=', jobId)
+          .executeTakeFirstOrThrow();
+        expect(row.status).toBe('queued');
+      } finally {
+        server.close();
+      }
     });
   },
 );
