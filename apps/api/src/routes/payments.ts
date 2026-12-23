@@ -106,12 +106,15 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           req.body.operation === 'pay_and_close' ||
           req.body.operation === 'pay_and_print_close';
 
-        let itemAllocations: Array<{ orderItemId: string; quantity: number }> | undefined;
+        let itemAllocations:
+          | Array<{ orderItemId: string; quantity: number | null }>
+          | undefined;
         if (req.body.itemAllocations !== undefined) {
           itemAllocations = req.body.itemAllocations;
         } else if (req.body.orderItemIds !== undefined) {
           itemAllocations = (req.body.orderItemIds as string[]).map(
-            (oid: string) => ({ orderItemId: oid, quantity: 1 }),
+            // null = the whole line; the repository resolves it under the lock.
+            (oid: string) => ({ orderItemId: oid, quantity: null }),
           );
         }
 

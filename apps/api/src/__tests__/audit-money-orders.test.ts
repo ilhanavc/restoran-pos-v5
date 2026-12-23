@@ -245,6 +245,17 @@ describe.skipIf(SKIP)('audit: money and orders', () => {
     });
   });
 
+  it('N-01: the legacy orderItemIds form still pays the whole line', async () => {
+    const o = await open(tableId, [{ productId: PIDE, quantity: 2 }]);
+    const res = await pay({
+      orderId: o.id,
+      paymentScope: 'item',
+      amountCents: 2000,
+      orderItemIds: [o.items[0]!.id],
+    });
+    expect(res.status).toBe(201);
+  });
+
   it('N-02: one key belongs to one payment', async () => {
     const o = await open(tableId, [{ productId: PIDE, quantity: 2 }]);
     const idempotencyKey = randomUUID();
@@ -433,6 +444,27 @@ describe.skipIf(SKIP)('audit: money and orders', () => {
     await db.updateTable('print_jobs').set({ status: 'success' }).where('id', '=', kitchen.id).execute();
     const second = await next();
     expect(second.body.job.payload.meta.variant).toBe('item-cancel');
+  });
+
+  it('N-42: an ordinary slip does NOT wait for an earlier one', async () => {
+    const o = await open(tableId, [{ productId: PIDE, quantity: 1 }]);
+    await db
+      .updateTable('print_jobs')
+      .set({ status: 'retry', retry_at: new Date(Date.now() + 60_000) })
+      .where('tenant_id', '=', TENANT)
+      .execute();
+    await auth(request(app).post(`/orders/${o.id}/items`)).send({
+      items: [{ productId: AYRAN, quantity: 1 }],
+    });
+    const agentToken = jwt.sign({ type: 'agent', tid: TENANT }, AGENT_SECRET, {
+      algorithm: 'HS256',
+      subject: AGENT,
+      expiresIn: 60,
+    });
+    const res = await request(app)
+      .get('/print/v1/jobs/next?wait=0')
+      .set('Authorization', `Bearer ${agentToken}`);
+    expect(res.status).toBe(200);
   });
 
   it('N-55: single item cancels and taken-back payments are in the report', async () => {

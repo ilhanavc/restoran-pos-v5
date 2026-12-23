@@ -470,9 +470,10 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
                 )
                 -- Denetim N-42: iptal fisi, ayni siparisin ayni istasyondaki daha
                 -- eski ve henuz sonuclanmamis fisini bekler. Yoksa hata sonrasi
-                -- yeniden denenen uretim fisi iptalden SONRA basilir.
+                -- yeniden denenen uretim fisi iptalden SONRA basilir. COALESCE sart:
+                -- normal fiste variant yok, NULL kosul onu da bekletirdi.
                 AND NOT (
-                  payload->'meta'->>'variant' IN ('item-cancel', 'order-cancel')
+                  COALESCE(payload->'meta'->>'variant', '') IN ('item-cancel', 'order-cancel')
                   AND EXISTS (
                     SELECT 1 FROM print_jobs earlier
                     WHERE earlier.tenant_id = print_jobs.tenant_id

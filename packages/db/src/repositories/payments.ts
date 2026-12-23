@@ -29,7 +29,8 @@ export type PaymentVoidReasonCode =
 
 export interface PaymentItemAllocation {
   orderItemId: string;
-  quantity: number;
+  /** `null` = the whole line (legacy `orderItemIds` requests). */
+  quantity: number | null;
 }
 
 export interface CreatePaymentParams {
@@ -367,6 +368,10 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           );
         }
         const itemMap = new Map(orderItems.map((it) => [it.id, it]));
+        const allocations = params.itemAllocations.map((x) => ({
+          orderItemId: x.orderItemId,
+          quantity: x.quantity ?? itemMap.get(x.orderItemId)!.quantity,
+        }));
 
         // 4b. Cross-row qty validation: SUM(existing + new) ≤ order_items.quantity
         //
@@ -396,7 +401,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           );
         }
         const newByItem = new Map<string, number>();
-        for (const a of params.itemAllocations) {
+        for (const a of allocations) {
           newByItem.set(
             a.orderItemId,
             (newByItem.get(a.orderItemId) ?? 0) + a.quantity,
@@ -416,7 +421,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
 
         // Denetim N-01 — tutar, seçilen kalemlerin sunucudaki bedeline eşit
         // olmalı (bayat ekran kişiye yanlış tutar yazamaz).
-        const allocatedCents = params.itemAllocations.reduce(
+        const allocatedCents = allocations.reduce(
           (sum, a) =>
             sum + a.quantity * itemMap.get(a.orderItemId)!.unit_price_cents,
           0,
@@ -434,7 +439,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           await trx
             .insertInto('payment_items')
             .values(
-              params.itemAllocations.map((a) => {
+              allocations.map((a) => {
                 const oi = itemMap.get(a.orderItemId)!;
                 return {
                   payment_id: inserted.id,
