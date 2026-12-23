@@ -1,4 +1,4 @@
-import type { Kysely, Selectable, Transaction } from 'kysely';
+import { sql, type Kysely, type Selectable, type Transaction } from 'kysely';
 import type { DB, Users, UserRole } from '../generated.js';
 import { mapPgError, RepositoryError } from '../errors.js';
 
@@ -111,7 +111,9 @@ export function createUsersRepository(db: DbExecutor): UsersRepository {
         .selectFrom('users')
         .selectAll()
         .where('tenant_id', '=', tenantId)
-        .where('email', '=', email)
+        // Tekillik kısıtı da lower(email) üzerinde: "Ali@x.com" ile kaydedilen
+        // personel "ali@x.com" yazarak girebilir (denetim N-102).
+        .where(sql<string>`lower(email)`, '=', email.trim().toLowerCase())
         .executeTakeFirst();
       return row ?? null;
     },

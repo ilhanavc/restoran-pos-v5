@@ -38,6 +38,14 @@ Köprü USB kopmasını algılayınca normal kapanıyordu; Windows bunu arıza s
 
 `ops_readonly` yalnız listelenen kolonları okuyabilir; müşteri adı, telefonu, adresi, personel bilgisi, şifre özetleri ve fiş içeriği görünmez, işletme seçilmeden satır dönmez. Rol giriş yapamaz durumda gelir. API her açılışta rolün yetkisini listeyle karşılaştırır.
 
+### Düzeltildi — orta öncelikli denetim bulguları, 5. paket: oturum, müşteri verisi, zamanlanmış işler (2026-12-23)
+
+- Telefonda oturumun kendiliğinden düşmesine yol açabilen belirteç ayrışması giderildi (N-98, ADR-002). Rolü değişen personelin web menüsü kendiliğinden güncellenir (N-96). Bağlantı yokken yapılan çıkışta uyarı çıkar (N-97). E-posta büyük/küçük harf farkı girişi engellemez (N-102).
+- Garson girişte Masalar'a, mutfak Mutfak ekranına iner; yetkisi olmayan rapor sayfası açılmaz (N-128).
+- Müşteri değişikliği ile denetim kaydı birlikte yazılır ya da birlikte geri alınır (N-92). Düzenlenen müşteri listede hemen yeni hâliyle görünür (N-130).
+- Aynı anda aynı bölgeye atanan iki masa aynı numarayı almaz, tek seçimli grupta iki varsayılan oluşmaz (N-95); eşzamanlı sıralama kilitlenmez (N-90). Ürün listesi sınırı 500 yerine 2000 (N-113). Sayfalama varsayılanları sunucuda gerçekten uygulanır (N-114).
+- Temizlik görevindeki her hata alarm üretir (N-117); temizlik ile gözetim birbirini bekletmez (N-93). Çağrı ekranı bağlantı hatası günlüğe yazılır (N-122). Aşırı büyük istek 413 döner (N-115). Rapor hız sınırı üretimde kapatılamaz (N-121). (N-116, N-238)
+
 ### Düzeltildi — kalan yüksek öncelikli denetim bulguları (N-17, 23, 24, 43, 72, 76, 77; 2026-12-23, **mig 081**)
 
 İptal fişi, menü ayarı sonradan değişse de ürünün gönderildiği istasyondan çıkar (ADR-032). Geç gelen yazıcı sonucu süren baskıya yazılmaz (ADR-004; yeni ajanla). Kilitli işletmede ödenmiş masa kapatılabilir, müşteri telefonu ve adresi düzeltilebilir; aynı dekont iki kez kaydedilemez (ADR-053). Veritabanı bekçisi politika içeriğini de denetler (ADR-054). Mig 081: yedi kişi ilişkisi işletmeyi de denetler (ADR-003). Belge: yedekten dönüşte silmelerin yeniden uygulanması.

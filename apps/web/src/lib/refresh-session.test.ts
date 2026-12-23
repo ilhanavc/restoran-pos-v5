@@ -41,3 +41,16 @@ it('writes nothing after logout, nor into another user’s session', async () =>
   await expect(second.result).rejects.toThrow('session changed');
   expect(useAuthStore.getState().accessToken).toBe('t2');
 });
+
+/** Audit N-96 — the role changed on the server: the next token carries it. */
+it('takes the current role from the new token and keeps the rest of the profile', async () => {
+  useAuthStore.getState().setAuth('t1', user('u1'));
+  const token = `h.${btoa(JSON.stringify({ sub: 'u1', role: 'waiter' }))}.s`;
+  vi.spyOn(axios, 'post').mockResolvedValue({
+    status: 200,
+    data: { accessToken: token, expiresIn: 1800 },
+  } as never);
+  await refreshAccessToken();
+  expect(useAuthStore.getState().user).toEqual({ ...user('u1'), role: 'waiter' });
+  expect(useAuthStore.getState().accessToken).toBe(token);
+});

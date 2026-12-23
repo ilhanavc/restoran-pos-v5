@@ -19,6 +19,7 @@ import { useLogin } from './api';
 import { useAuthStore } from '../../store/auth';
 import { clearSessionEndedFlag, wasSessionRecentlyEnded } from '../../lib/api';
 import { getErrorMessage } from '../../lib/error';
+import { homePathFor } from '../../lib/homePath';
 
 /**
  * ADR-042 K1.7 — hatırlanan işletme kodu.
@@ -116,7 +117,7 @@ export default function LoginPage() {
   const slugPanelOpen = slugOpen || errors.tenantSlug !== undefined || loginFailed;
 
   useEffect(() => {
-    if (user) navigate('/dashboard', { replace: true });
+    if (user) navigate(homePathFor(user.role), { replace: true });
   }, [user, navigate]);
 
   const onSubmit = handleSubmit((values) => {
@@ -128,7 +129,7 @@ export default function LoginPage() {
         // Kod YALNIZ başarılı girişten sonra hatırlanır — yanlış yazılmış bir
         // kodu kalıcılaştırmak, kullanıcıyı her girişte aynı hataya düşürürdü.
         persistTenantSlug(values.tenantSlug);
-        navigate('/dashboard', { replace: true });
+        navigate(homePathFor(useAuthStore.getState().user?.role), { replace: true });
       },
       onError: (err) => {
         setLoginFailed(true);

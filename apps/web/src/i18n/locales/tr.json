@@ -35,6 +35,7 @@
       "closeButton": "Anladım"
     },
     "logout": "Çıkış",
+    "logoutNotConfirmed": "Çıkış yapıldı ama sunucuya ulaşılamadı. Bağlantı gelince sayfayı yenileyin; oturum açılırsa bir kez daha çıkış yapın.",
     "error": {
       "invalidCredentials": "E-posta veya şifre hatalı",
       "rateLimited": "Çok fazla deneme. Lütfen 15 dakika sonra tekrar deneyin.",

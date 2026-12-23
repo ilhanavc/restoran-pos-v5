@@ -169,7 +169,29 @@ async function performRefresh(): Promise<string> {
   }
   const newToken = parsed.data.accessToken;
   useAuthStore.getState().setAccessToken(newToken);
+  syncRole(newToken);
   return newToken;
+}
+
+/**
+ * Audit N-96 — the server puts the CURRENT role into every new token. Without
+ * this a person whose role changed kept the old menus until the next login.
+ * Display only; the server decides on every request.
+ */
+function syncRole(accessToken: string): void {
+  const { user, setAuth } = useAuthStore.getState();
+  if (user === null) return;
+  try {
+    const payload = accessToken.split('.')[1] ?? '';
+    const { role } = JSON.parse(
+      atob(payload.replace(/-/g, '+').replace(/_/g, '/')),
+    ) as { role?: unknown };
+    if (typeof role === 'string' && role !== user.role) {
+      setAuth(accessToken, { ...user, role: role as typeof user.role });
+    }
+  } catch {
+    // Unreadable payload: keep the profile as it is.
+  }
 }
 
 function toRefreshFailure(err: unknown): RefreshFailure {

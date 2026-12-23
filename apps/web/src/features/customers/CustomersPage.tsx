@@ -110,12 +110,11 @@ export default function CustomersPage(): JSX.Element {
     if (searchActive) return;
     if (!listQuery.data) return;
     setAccumulated((prev) => {
-      const existingIds = new Set(prev.map((c) => c.id));
-      const merged = [...prev];
-      for (const c of listQuery.data.customers) {
-        if (!existingIds.has(c.id)) merged.push(c);
-      }
-      return merged;
+      // Known rows are replaced, not skipped: a refetch after an edit must show
+      // the new name and phone (audit N-130).
+      const byId = new Map(prev.map((c) => [c.id, c]));
+      for (const c of listQuery.data.customers) byId.set(c.id, c);
+      return [...byId.values()];
     });
   }, [listQuery.data, searchActive]);
 

@@ -58,7 +58,10 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
   const liveClock = useLiveClock();
 
   const primaryNav: NavItem[] = [
-    { to: '/dashboard', label: t('sidebar.home'), icon: Home },
+    // Ana sayfa raporlardan oluşur; garson ve mutfak göremez (denetim N-128).
+    ...(user?.role === 'admin' || user?.role === 'cashier'
+      ? [{ to: '/dashboard', label: t('sidebar.home'), icon: Home }]
+      : []),
     { to: '/tables', label: t('sidebar.tables'), icon: LayoutGrid },
   ];
 

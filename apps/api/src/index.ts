@@ -116,7 +116,10 @@ if (
 }
 const cronPool =
   cronDatabaseUrlEnv !== undefined && cronDatabaseUrlEnv !== ''
-    ? createPool({ connectionString: cronDatabaseUrlEnv, max: 2 })
+    ? // Her zamanlanmış görev kilidi için bir, sorguları için bir bağlantı ister.
+      // Uzayan temizlik ile gözetim çakışınca 2 bağlantı ikisini de sonsuza dek
+      // bekletirdi (denetim N-93).
+      createPool({ connectionString: cronDatabaseUrlEnv, max: 4 })
     : null;
 const cronDb = cronPool !== null ? createKysely(cronPool) : null;
 

@@ -391,3 +391,25 @@ export async function revokeRefreshToken(
     await repo.revokeByTokenHash(tenantId, hashToken(plainToken), 'logout');
   });
 }
+
+/**
+ * Denetim N-98 — telefonun cihaz çerezi, uygulamanın haberi olmadan isteğe
+ * eklenir. Sunucu çerezi öncelediği için yeni belirteç yalnız çereze yazılıyor,
+ * uygulamanın kayıtlı belirteci eskiyordu; çerez bir gün kaybolursa eski
+ * belirteç "yeniden kullanım" sayılıp oturum düşüyordu. İstemci çerezdekiyle AYNI
+ * aileden bir belirteci gövdede sunuyorsa yenisi ona da verilir. Tarayıcıdaki
+ * kötü niyetli betik bunu sağlayamaz: çerez HttpOnly, belirteci okuyamaz.
+ */
+export async function isSameTokenFamily(
+  db: Kysely<DB>,
+  tenantId: string,
+  tokenA: string,
+  tokenB: string,
+): Promise<boolean> {
+  return withTenant(db, tenantId, async (trx) => {
+    const repo = createRefreshTokensRepository(trx);
+    const a = await repo.findByTokenHash(tenantId, hashToken(tokenA));
+    const b = await repo.findByTokenHash(tenantId, hashToken(tokenB));
+    return a !== null && b !== null && a.family_id === b.family_id;
+  });
+}

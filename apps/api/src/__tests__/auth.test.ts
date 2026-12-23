@@ -330,6 +330,66 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(afterLogout.status).toBe(401);
     });
 
+    // Denetim N-98 — telefonun çerez kabı çerezi de gönderir.
+    it('mobil: çerez + gövde aynı oturumdansa yeni belirteç gövdede de döner; yabancı değerde dönmez', async () => {
+      const app = ctx.app!;
+      const loginRes = await request(app)
+        .post('/auth/login')
+        .set('X-Client', 'mobile')
+        .send({ email: USER_EMAIL, password: USER_PASSWORD });
+      const t1 = loginRes.body.refreshToken as string;
+
+      const same = await request(app)
+        .post('/auth/refresh')
+        .set('X-Refresh-Request', '1')
+        .set('Cookie', `refresh_token=${encodeURIComponent(t1)}`)
+        .send({ refreshToken: t1 });
+      expect(same.status).toBe(200);
+      const t2 = same.body.refreshToken as string;
+      expect(typeof t2).toBe('string');
+      expect(t2).not.toBe(t1);
+
+      // Başka bir oturumun belirteci ya da uydurma değer: gövdede belirteç YOK.
+      const other = await request(app)
+        .post('/auth/login')
+        .set('X-Client', 'mobile')
+        .send({ email: USER_EMAIL, password: USER_PASSWORD });
+      for (const foreign of [other.body.refreshToken as string, 'uydurma-deger']) {
+        const login = await request(app)
+          .post('/auth/login')
+          .set('X-Client', 'mobile')
+          .send({ email: USER_EMAIL, password: USER_PASSWORD });
+        const res = await request(app)
+          .post('/auth/refresh')
+          .set('X-Refresh-Request', '1')
+          .set('Cookie', `refresh_token=${encodeURIComponent(login.body.refreshToken as string)}`)
+          .send({ refreshToken: foreign });
+        expect(res.status).toBe(200);
+        expect(res.body.refreshToken).toBeUndefined();
+      }
+    });
+
+    // Denetim N-102.
+    it('e-posta büyük/küçük harf farkıyla da giriş yapılır', async () => {
+      await ctx.db!
+        .updateTable('users')
+        .set({ email: USER_EMAIL.toUpperCase() })
+        .where('email', '=', USER_EMAIL)
+        .execute();
+      try {
+        const res = await request(ctx.app!)
+          .post('/auth/login')
+          .send({ email: USER_EMAIL, password: USER_PASSWORD });
+        expect(res.status).toBe(200);
+      } finally {
+        await ctx.db!
+          .updateTable('users')
+          .set({ email: USER_EMAIL })
+          .where('email', '=', USER_EMAIL.toUpperCase())
+          .execute();
+      }
+    });
+
     /**
      * ADR-002 Amd6 — GÜVENLİK: `/logout` ZATEN İPTAL EDİLMİŞ bir token'ın
      * `revoked_reason`'ını EZEMEZ.
