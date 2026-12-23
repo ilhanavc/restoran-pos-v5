@@ -54,7 +54,7 @@ const DESTRUCTIVE_PATTERNS = [
   ['pos-release deploy/rollback', /\bpos-release\s+(deploy|rollback)\b/],
 ];
 
-const PUSH_TO_PROD = /\bgit\b[^;|&\n]*\spush\b[^;|&\n]*\sprod(\s|$)/;
+const PUSH_TO_PROD = /\bgit\b[^;|&\n]*\spush\b[^;|&\n]*\sprod(?![\w/-])/;
 
 // ADR-060 K4.2 — the break-glass paths. Reading works through `ops@` + `pos-ops-read` /
 // `ops_readonly`; anything below reaches production with unlimited rights, so it always asks,

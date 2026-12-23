@@ -89,6 +89,7 @@ const BREAK_GLASS = {
   'root login that only reads': `${PROD} pm2 ls`,
   'root with -l': 'ssh -l root 167.233.78.127 uptime',
   'plain push to prod': 'git push prod main',
+  'push to prod followed by a semicolon': 'git push prod; echo ok',
   'push to prod from another folder': 'git -C /d/restoran-pos-v5 push prod main',
   'root by host name': 'ssh root@restoranpos.org uptime',
   'superuser psql': `${OPS} "sudo -u postgres psql -d pos_prod -Atc 'SELECT 1'"`,
