@@ -68,7 +68,7 @@ public sealed class CallerBridgeWorker : BackgroundService
             _logger.LogInformation("CallerBridgeWorker started");
 
             // K2/K3 — run the presence-poll watchdog alongside the queue reader. It self-gates
-            // (no-op when resilience is off or no hardware-id) and stops the host on a detected
+            // (no-op when resilience is off or no hardware-id) and ends the process on a detected
             // break so Windows Service recovery restarts the process (restart-only, K6).
             var watchdogTask = _watchdog?.RunAsync(stoppingToken) ?? Task.CompletedTask;
 

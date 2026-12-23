@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -10,7 +9,7 @@ namespace RestoranPos.CallerBridge.Tests;
 
 /// <summary>
 /// ADR-016 §12 Amd4 (C12-USB-01) watchdog decision + escalation logic. Hardware-free: a fake
-/// presence probe drives present/absent sequences and a mocked lifetime records the restart
+/// presence probe drives present/absent sequences and a mocked restarter records the restart
 /// escalation. The real WMI probe and powercfg P/Invoke stay compile-correct but
 /// Doğrulanmamış: (hardware-only, go/no-go gate).
 /// </summary>
@@ -47,12 +46,12 @@ public class UsbWatchdogTests
             WatchdogIntervalSeconds = 60,
         });
 
-    private static (UsbWatchdog wd, Mock<IHostApplicationLifetime> life) Build(
+    private static (UsbWatchdog wd, Mock<IServiceRestarter> restarter) Build(
         IDevicePresenceProbe probe, IOptions<BridgeOptions> opts)
     {
-        var life = new Mock<IHostApplicationLifetime>();
-        var wd = new UsbWatchdog(probe, life.Object, opts, NullLogger<UsbWatchdog>.Instance);
-        return (wd, life);
+        var restarter = new Mock<IServiceRestarter>();
+        var wd = new UsbWatchdog(probe, restarter.Object, opts, NullLogger<UsbWatchdog>.Instance);
+        return (wd, restarter);
     }
 
     [Fact]
@@ -110,67 +109,76 @@ public class UsbWatchdogTests
     }
 
     [Fact]
-    public async Task Tick_StopsApplication_OnDisconnect()
+    public async Task Tick_RequestsRestart_OnDisconnect()
     {
-        var (wd, life) = Build(new FakeProbe(false, false), Opts());
+        var (wd, restarter) = Build(new FakeProbe(false, false), Opts());
         await wd.TickAsync(CancellationToken.None); // healthy (1 absent)
         await wd.TickAsync(CancellationToken.None); // disconnected → escalate
-        life.Verify(l => l.StopApplication(), Times.Once);
+        restarter.Verify(r => r.RequestRestart(), Times.Once);
     }
 
     [Fact]
     public async Task Tick_EscalatesOnce_AndStopsProbing_AfterDisconnect()
     {
         var probe = new FakeProbe(false, false, false, false);
-        var (wd, life) = Build(probe, Opts());
+        var (wd, restarter) = Build(probe, Opts());
         await wd.TickAsync(CancellationToken.None);
         await wd.TickAsync(CancellationToken.None); // escalates here
         var callsAtEscalation = probe.Calls;
         await wd.TickAsync(CancellationToken.None); // no-op after escalation
         await wd.TickAsync(CancellationToken.None);
 
-        life.Verify(l => l.StopApplication(), Times.Once);
+        restarter.Verify(r => r.RequestRestart(), Times.Once);
         Assert.Equal(callsAtEscalation, probe.Calls); // no further probing once escalated
     }
 
     [Fact]
-    public async Task Tick_DoesNotStopApplication_WhilePresent()
+    public async Task Tick_DoesNotRequestRestart_WhilePresent()
     {
-        var (wd, life) = Build(new FakeProbe(true, true, true), Opts());
+        var (wd, restarter) = Build(new FakeProbe(true, true, true), Opts());
         for (var i = 0; i < 3; i++)
         {
             await wd.TickAsync(CancellationToken.None);
         }
-        life.Verify(l => l.StopApplication(), Times.Never);
+        restarter.Verify(r => r.RequestRestart(), Times.Never);
     }
 
     [Fact]
     public void RecordNativeActivity_DoesNotThrow_AndDoesNotEscalate()
     {
         // K2b — beat is a supporting hint only; it must never trigger a restart on its own.
-        var (wd, life) = Build(new FakeProbe(true), Opts());
+        var (wd, restarter) = Build(new FakeProbe(true), Opts());
         wd.RecordNativeActivity();
         wd.RecordNativeActivity();
-        life.Verify(l => l.StopApplication(), Times.Never);
+        restarter.Verify(r => r.RequestRestart(), Times.Never);
     }
 
     [Fact]
     public async Task Run_ReturnsImmediately_WhenResilienceDisabled()
     {
         var probe = new FakeProbe(false, false);
-        var (wd, life) = Build(probe, Opts(enabled: false));
+        var (wd, restarter) = Build(probe, Opts(enabled: false));
         await wd.RunAsync(CancellationToken.None); // must not loop/probe
         Assert.Equal(0, probe.Calls);
-        life.Verify(l => l.StopApplication(), Times.Never);
+        restarter.Verify(r => r.RequestRestart(), Times.Never);
     }
 
     [Fact]
     public async Task Run_ReturnsImmediately_WhenHardwareIdMissing()
     {
         var probe = new FakeProbe(false, false);
-        var (wd, life) = Build(probe, Opts(hardwareId: null));
+        var (wd, restarter) = Build(probe, Opts(hardwareId: null));
         await wd.RunAsync(CancellationToken.None);
         Assert.Equal(0, probe.Calls);
-        life.Verify(l => l.StopApplication(), Times.Never);
+        restarter.Verify(r => r.RequestRestart(), Times.Never);
+    }
+
+    [Fact]
+    public void RequestRestart_ExitsWithNonZeroCode_SoWindowsRestartsTheService()
+    {
+        // Exit code 0 reads as a normal stop: the recovery actions would not run (Amd5).
+        var codes = new List<int>();
+        new ExitCodeServiceRestarter(codes.Add).RequestRestart();
+        Assert.NotEqual(0, Assert.Single(codes));
     }
 }

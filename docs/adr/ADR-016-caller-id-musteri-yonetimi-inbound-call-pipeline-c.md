@@ -506,7 +506,7 @@ Caller Bridge aralıklı olarak gelen aramayı **sessizce** kaçırıyor (`proje
 
 **K3 — Katman 3: Kurtarma (kademeli).**
 - **Önce in-process re-register:** `NativeLibrary.Free` → `Load` → `GetExport("SetEvents")` → yeni **rooted** delegate'ler → `SetEvents`. **Thread-güvenlik koşulu (zorunlu):** callback'ler native thread'den gelir; re-register bir `SemaphoreSlim`/lock ile serialize edilir, eski `_libHandle` yalnız yeni delegate'ler root'landıktan ve kısa bir quiescence sonrası Free edilir (freed-memory'ye callback = crash riski, Amd3 rooting notu). Re-register kendi içinde try/catch — native'e exception sızmaz.
-- **Kademe:** `MaxReRegisterAttempts` (varsayılan **3**, `ReRegisterCooldownSeconds`=**30** aralıkla) başarısız olursa in-process kurtarma bırakılır → **host-stop** (temiz süreç sonu) → Windows Service recovery (`install-service.ps1` failure=restart/5s×3, Amd2) süreci yeniden başlatır = garantili temiz-durum yolu, yeni altyapı gerektirmez. Süreç-restart'ta bekleyen kuyruk kaybı zaten kabul edilmişti (A2.5, paket-servis).
+- **Kademe:** `MaxReRegisterAttempts` (varsayılan **3**, `ReRegisterCooldownSeconds`=**30** aralıkla) başarısız olursa in-process kurtarma bırakılır → **host-stop** (~~temiz süreç sonu~~ hata koduyla süreç sonu, Amd5) → Windows Service recovery (`install-service.ps1` failure=restart/5s×3, Amd2) süreci yeniden başlatır = garantili temiz-durum yolu, yeni altyapı gerektirmez. Süreç-restart'ta bekleyen kuyruk kaybı zaten kabul edilmişti (A2.5, paket-servis).
 
 **K4 — Konfig (`BridgeOptions` — yeni alanlar, hepsi güvenli-varsayılan):**
 - `UsbResilienceEnabled` (bool, default **true**) — tüm katmanları tek anahtarla kapatma (mock/dev + acil geri-alma).
@@ -579,6 +579,14 @@ Kod restoran PC'sine (`C:\restoran-pos\caller-bridge`) 3 cutover ile indirildi (
 - **[x] KVKK** — yeni loglarda ham numara yok (security-reviewer + canlı log teyidi).
 - **Yeni donanım bulgusu:** C812A `OnSignal`'ı ~16/sn PUSH ediyor → INFO log taşması (fix #580: →DEBUG, beat korundu). Bu yüksek-frekanslı sinyal aynı zamanda güvenilir kalp-atışı → gelecekte "sinyal-kesildi" watchdog'u present-ama-uyuyor (soru 5) için ayrı ADR amendment adayı.
 - **[ ] KALAN [USER]:** gerçek-dünya testi (makine boşta → ara → kaçmıyor mu) + restart-storm gözlemi.
+
+#### §12 — Amendment 5 (2026-12-23) — Kopmada süreç hata koduyla biter
+
+- **Durum**: Accepted (hata düzeltmesi; K3/K6 kararı aynı: kopmada servis yeniden başlar).
+- **Sorun**: Amd4 K3 kopmada `StopApplication()` ile kapanıyordu. Bu, Windows'a "normal durdum" (çıkış kodu 0) der; `sc failure` kurtarması yalnız süreç durdu bildirmeden bittiğinde çalışır. Sonuç: kablo bir kez oynarsa köprü, bilgisayar yeniden başlayana ya da servis elle başlatılana kadar kapalı kalırdı. Yerel denemede çıkış kodu 0 görüldü. Canlıda iz yok (29 Kas – 23 Ara arası her gün çağrı kaydı var).
+- **Karar**: kopmada süreç günlüğü yazıp **çıkış kodu 1** ile biter (`ExitCodeServiceRestarter`, `Environment.Exit(1)`; Microsoft'un servis kurtarması için belgelediği yol). Elle durdurma ve bilgisayar kapanışı değişmez (kod 0). Kurulu servis ayarı yeterlidir; yalnız yeni exe gerekir.
+- **Sonuç**: Windows üç denemeden sonra vazgeçmez, son eylemi (5 sn sonra başlat) yineler; Amd4 "SCM pes eder" ifadesi yanlıştı. Cihaz takılı değilken servis kabaca iki dakikada bir yeniden başlar ve cihaz takılınca kendiliğinden bağlanır. Bu sırada kuyruktaki çağrı kaybolabilir (A2.5 kabulü).
+- **Doğrulanmamış:** gerçek Windows servisinde çıkar-tak denemesi dükkânda yapılacak (`caller-bridge-kurulum-smoke.md` §5.1 d).
 
 ---
 

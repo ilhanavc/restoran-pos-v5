@@ -57,6 +57,7 @@ try
         builder.Services.AddSingleton<IDevicePresenceProbe, WmiDevicePresenceProbe>();
     }
 
+    builder.Services.AddSingleton<IServiceRestarter>(_ => new ExitCodeServiceRestarter());
     builder.Services.AddSingleton<UsbWatchdog>();
     builder.Services.AddHostedService<CallerBridgeWorker>();
 

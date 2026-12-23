@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — arayan numara köprüsü kablo kopunca kapalı kalıyordu (ADR-016 §12 Amd5; 2026-12-23)
+
+Köprü USB kopmasını algılayınca normal kapanıyordu; Windows bunu arıza saymadığı için servisi yeniden açmıyordu. Artık hata koduyla kapanır ve Windows 5 saniye sonra başlatır. Yalnız dükkân bilgisayarına yeni köprü kurulunca etkili; çıkar-tak denemesi orada yapılacak (`caller-bridge-kurulum-smoke.md` §5.1 d).
+
 ### Eklendi — canlı teşhis için salt-okur veritabanı rolü (ADR-060 PR-1; 2026-12-23, **mig 082**)
 
 `ops_readonly` yalnız listelenen kolonları okuyabilir; müşteri adı, telefonu, adresi, personel bilgisi, şifre özetleri ve fiş içeriği görünmez, işletme seçilmeden satır dönmez. Rol giriş yapamaz durumda gelir. API her açılışta rolün yetkisini listeyle karşılaştırır.
