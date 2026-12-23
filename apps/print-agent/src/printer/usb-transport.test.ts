@@ -34,7 +34,7 @@ interface MockInterface {
 }
 
 interface MockDevice {
-  deviceDescriptor: { iSerialNumber: number };
+  deviceDescriptor: { iSerialNumber: number; idVendor: number; idProduct: number };
   open: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
   interface: ReturnType<typeof vi.fn>;
@@ -43,17 +43,19 @@ interface MockDevice {
 
 // vi.mock factory hoisted — top-level değişkenlere erişim için vi.hoisted()
 // içine sarmal: findByIdsMock + LIBUSB sabiti factory'den önce yaratılır.
-const { findByIdsMock, LIBUSB_TRANSFER_TYPE_BULK_MOCK } = vi.hoisted(() => {
+const { findByIdsMock, getDeviceListMock, LIBUSB_TRANSFER_TYPE_BULK_MOCK } = vi.hoisted(() => {
   return {
     findByIdsMock: vi.fn<
       (vid: number, pid: number) => MockDevice | undefined
     >(),
+    getDeviceListMock: vi.fn<() => MockDevice[]>(() => []),
     LIBUSB_TRANSFER_TYPE_BULK_MOCK: 2,
   };
 });
 
 vi.mock('usb', () => ({
   findByIds: (vid: number, pid: number) => findByIdsMock(vid, pid),
+  getDeviceList: () => getDeviceListMock(),
   LIBUSB_TRANSFER_TYPE_BULK: LIBUSB_TRANSFER_TYPE_BULK_MOCK,
   // usb namespace export — usb-transport.ts `import { usb } from 'usb'` ile kullanır
   usb: {
@@ -101,6 +103,7 @@ function makeDevice(opts?: {
   claimError?: Error;
   serialNumber?: string;
   iSerialNumber?: number;
+  idProduct?: number;
 }): MockDevice {
   const endpoints = opts?.endpoints ?? [makeInEndpoint(), makeOutEndpoint()];
   const iface: MockInterface = {
@@ -115,7 +118,11 @@ function makeDevice(opts?: {
     ),
   };
   return {
-    deviceDescriptor: { iSerialNumber: opts?.iSerialNumber ?? 0 },
+    deviceDescriptor: {
+      iSerialNumber: opts?.iSerialNumber ?? 0,
+      idVendor: 0x0416,
+      idProduct: opts?.idProduct ?? 0x5011,
+    },
     open: vi.fn(),
     close: vi.fn(),
     interface: vi.fn(() => iface),
@@ -203,7 +210,7 @@ describe('sendToUsbPrinter', () => {
       iSerialNumber: 3,
       serialNumber: 'DEVICE-A',
     });
-    findByIdsMock.mockReturnValueOnce(device);
+    getDeviceListMock.mockReturnValueOnce([device]);
     const cfg: UsbPrinterConfig = {
       ...baseConfig,
       serialNumber: 'DEVICE-B',
@@ -212,6 +219,20 @@ describe('sendToUsbPrinter', () => {
       sendToUsbPrinter(new Uint8Array([0x01]), cfg),
     ).rejects.toThrow(/serialNumber eşleşmedi/);
     expect(device.close).toHaveBeenCalledTimes(1);
+  });
+
+  // Denetim N-147 — ilk bulunan aranan yazıcı olmayabilir.
+  it('aynı modelden iki yazıcıda seri numarası tutanı kullanır, diğerini kapatır', async () => {
+    const other = makeDevice({ iSerialNumber: 3, serialNumber: 'DEVICE-A' });
+    const wanted = makeDevice({ iSerialNumber: 3, serialNumber: 'DEVICE-B' });
+    const otherModel = makeDevice({ iSerialNumber: 3, serialNumber: 'DEVICE-B', idProduct: 1 });
+    getDeviceListMock.mockReturnValueOnce([otherModel, other, wanted]);
+    await sendToUsbPrinter(new Uint8Array([0x01]), { ...baseConfig, serialNumber: 'DEVICE-B' });
+    expect(otherModel.open).not.toHaveBeenCalled();
+    expect(other.close).toHaveBeenCalledTimes(1);
+    expect(other.interface).not.toHaveBeenCalled();
+    expect(wanted.interface).toHaveBeenCalledWith(0);
+    expect(wanted.close).toHaveBeenCalledTimes(1);
   });
 
   it('byte stream içeriği endpoint.transfer\'a aynen iletilir', async () => {

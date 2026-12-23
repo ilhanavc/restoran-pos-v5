@@ -435,11 +435,18 @@ export function printersRouter(deps: PrintersRouterDeps): ExpressRouter {
             const [agentId, kind] = key.split('::');
             if (agentId === a.id && kind !== undefined) targetedKinds.add(kind);
           }
+          // Filtresiz çeken ajan ortak kuyruktaki HER türü alır (denetim N-146):
+          // işleri onun kartında görünmezse tıkanan kuyruk hiçbir yerde görünmez.
+          const pullsEverything =
+            declaredKinds === null && a.last_seen_at !== null && a.revoked_at === null;
           const depthKinds = [
-            ...new Set([...(declaredKinds ?? []), ...targetedKinds]),
+            ...new Set([
+              ...(pullsEverything ? queueByKind.keys() : (declaredKinds ?? [])),
+              ...targetedKinds,
+            ]),
           ];
           const queueDepths: PrinterQueueDepth[] = depthKinds.map((k) => {
-            const shared = declaredKinds?.includes(k) ?? false;
+            const shared = pullsEverything || (declaredKinds?.includes(k) ?? false);
             const base = shared
               ? (queueByKind.get(k) ?? { queued: 0, failed: 0 })
               : { queued: 0, failed: 0 };

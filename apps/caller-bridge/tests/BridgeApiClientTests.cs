@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RestoranPos.CallerBridge.Configuration;
@@ -20,12 +21,13 @@ public class BridgeApiClientTests
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public HttpRequestMessage? LastRequest { get; private set; }
+        public string Reply { get; init; } = string.Empty;
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequest = request;
-            return Task.FromResult(new HttpResponseMessage());
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(Reply) });
         }
     }
 
@@ -62,6 +64,39 @@ public class BridgeApiClientTests
         Assert.Equal(
             "https://restoranpos.org/api/bridge/caller-id/incoming",
             handler.LastRequest.RequestUri!.ToString());
+    }
+
+    private sealed class ListLogger : ILogger<BridgeApiClient>
+    {
+        public List<(LogLevel Level, string Text)> Lines { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add((logLevel, formatter(state, exception)));
+    }
+
+    // Audit N-101 — 200 with accepted=false used to be logged as a delivered call.
+    [Theory]
+    [InlineData("{\"accepted\":true,\"reason\":\"ok\"}", LogLevel.Information, "posted")]
+    [InlineData("{\"accepted\":false,\"reason\":\"subscription_locked\"}", LogLevel.Warning, "subscription_locked")]
+    [InlineData("{\"accepted\":false,\"reason\":\"duplicate\"}", LogLevel.Information, "posted")]
+    [InlineData("not json", LogLevel.Information, "posted")]
+    public async Task PostIncoming_LogsWhetherTheCallWasAccepted(
+        string reply, LogLevel level, string text)
+    {
+        var logger = new ListLogger();
+        var client = new BridgeApiClient(
+            new HttpClient(new RecordingHandler { Reply = reply }), logger, Options.Create(ValidOptions()));
+
+        var ok = await client.PostIncomingAsync(
+            new IncomingCallEvent("05551234567", 1, DateTimeOffset.UtcNow), CancellationToken.None);
+
+        Assert.True(ok);
+        var line = Assert.Single(logger.Lines);
+        Assert.Equal(level, line.Level);
+        Assert.Contains(text, line.Text);
+        Assert.DoesNotContain("05551234567", line.Text);
     }
 
     [Fact]

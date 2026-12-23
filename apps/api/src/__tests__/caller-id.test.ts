@@ -317,6 +317,39 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(rows.map((r) => r.id)).toContain(res.body.callLogId as string);
     });
 
+    // Denetim N-154 + N-153.
+    it('kapatılmış satır yeniden kullanılınca tekrar "ringing" olur; okunamayan hat çağrıyı düşürmez', async () => {
+      const phone = uniquePhone();
+      for (const secondsAgo of [30, 20]) {
+        await ctx.db!
+          .insertInto('call_logs')
+          .values({
+            id: randomUUID(),
+            tenant_id: TENANT_ID,
+            raw_phone: phone,
+            normalized_phone: phone,
+            customer_id: null,
+            status: 'dismissed',
+            station_user_id: null,
+            received_at: sql<Date>`now() - (${secondsAgo}::int * interval '1 second')`,
+          })
+          .execute();
+      }
+      const res = await request(ctx.app!)
+        .post('/bridge/caller-id/incoming')
+        .set('X-Bridge-Token', BRIDGE_TOKEN)
+        .set('X-Tenant-Id', TENANT_ID)
+        .send({ rawPhone: phone, lineNumber: null, receivedAt: new Date().toISOString() });
+      expect(res.status).toBe(200);
+      expect(res.body.accepted).toBe(true);
+      const row = await ctx.db!
+        .selectFrom('call_logs')
+        .select('status')
+        .where('id', '=', res.body.callLogId as string)
+        .executeTakeFirstOrThrow();
+      expect(row.status).toBe('ringing');
+    });
+
     it('POST /bridge/caller-id/incoming masked (0850) → 200 accepted:false reason:masked_bypass, call_log YOK', async () => {
       const masked = `0850${Math.floor(1000000 + Math.random() * 8999999)}`;
       const before = await ctx.db!

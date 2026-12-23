@@ -222,12 +222,14 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const res = await request(ctx.app!)
         .post(`/print/v1/jobs/${jobId}/result`)
         .set('Authorization', `Bearer ${ctx.agentToken!}`)
-        .send({ status: 'failed', errorText: 'Out of paper' });
+        // Denetim N-144 — uzun sürücü mesajı bildirimi geçersiz kılmaz, kesilir.
+        .send({ status: 'failed', errorText: 'Out of paper'.padEnd(900, '.') });
 
       expect(res.status).toBe(200);
       expect(res.body.job.status).toBe('cancelled');
       expect(res.body.job.attempts).toBe(3);
-      expect(res.body.job.lastError).toBe('Out of paper');
+      const stored = 'Out of paper'.padEnd(500, '.');
+      expect(res.body.job.lastError).toBe(stored);
 
       const row = await ctx.db!
         .selectFrom('print_jobs')
@@ -236,7 +238,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         .executeTakeFirst();
       expect(row?.status).toBe('cancelled');
       expect(row?.attempts).toBe(3);
-      expect(row?.last_error).toBe('Out of paper');
+      expect(row?.last_error).toBe(stored);
     });
 
     it('printing + failed sonra retry + success → last_error KORUNUR (silinmez, ADR-004 Amd13 K2)', async () => {
