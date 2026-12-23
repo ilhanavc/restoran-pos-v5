@@ -109,7 +109,8 @@ export const ReportRangeQuerySchema = z
       if (v.from === undefined || v.to === undefined) return true;
       const start = new Date(`${v.from}T00:00:00Z`).getTime();
       const end = new Date(`${v.to}T00:00:00Z`).getTime();
-      const days = (end - start) / 86_400_000;
+      // İki uç da rapora dahildir: 1 Ocak–31 Mart = 90 gün.
+      const days = (end - start) / 86_400_000 + 1;
       return days <= 90;
     },
     { message: 'custom range en fazla 90 gün olabilir', path: ['to'] },

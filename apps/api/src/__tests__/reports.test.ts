@@ -641,9 +641,14 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('Reports endpoints 
 
   it('GET /reports/kpi/today-revenue?range=custom (91 gün) → 400 (max 90 gün)', async () => {
     const res = await request(ctx.appA!)
-      .get('/reports/kpi/today-revenue?range=custom&from=2026-01-01&to=2026-04-02')
+      .get('/reports/kpi/today-revenue?range=custom&from=2026-01-01&to=2026-04-01')
       .set('Authorization', `Bearer ${ctx.adminToken}`);
     expect(res.status).toBe(400);
+    // İki uç dahil tam 90 gün geçerli (denetim N-232).
+    const ok = await request(ctx.appA!)
+      .get('/reports/kpi/today-revenue?range=custom&from=2026-01-01&to=2026-03-31')
+      .set('Authorization', `Bearer ${ctx.adminToken}`);
+    expect(ok.status).toBe(200);
   });
 
   it('GET /reports/kpi/today-revenue?range=today&from=... → 400 (preset+from yasak)', async () => {
@@ -3140,6 +3145,52 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(data.anomalySummary.voidCount).toBe(0);
       expect(data.anomalySummary.compCount).toBe(0);
       expect(data.anomalySummary.totalLossCents).toBe(DC_PRODUCT_A1_PRICE);
+
+      await dcCleanupOrders(ctx.db!, [orderId]);
+    });
+
+    // Denetim N-161 + N-162 — tamamı ikram edilip ödemesiz kapanan masa.
+    it('3b. Ödemesiz kapanan ikram masa: compCount sayar, kapanan listesinde görünür', async () => {
+      const auth = { Authorization: `Bearer ${ctx.adminTokenA}` };
+      const orderRes = await request(ctx.appA!)
+        .post('/orders')
+        .set(auth)
+        .send({
+          tableId: DC_TABLE_A_ID,
+          orderType: 'dine_in',
+          items: [{ productId: DC_PRODUCT_A1_ID, quantity: 1 }],
+        });
+      const orderId = orderRes.body.data.order.id as string;
+      await ctx.db!
+        .updateTable('order_items')
+        .set({ is_comped: true })
+        .where('order_id', '=', orderId)
+        .execute();
+      await ctx.db!
+        .updateTable('orders')
+        .set({ total_cents: 0 })
+        .where('id', '=', orderId)
+        .execute();
+      const close = await request(ctx.appA!)
+        .patch(`/orders/${orderId}`)
+        .set(auth)
+        .send({ status: 'paid' });
+      expect(close.status).toBe(200);
+
+      const day = await request(ctx.appA!).get('/reports/daily-close').set(auth);
+      expect(day.body.data.anomalySummary.compCount).toBe(1);
+
+      const closed = await request(ctx.appA!).get('/reports/closed-orders').set(auth);
+      expect(closed.status).toBe(200);
+      const row = (
+        closed.body.data.orders as Array<{
+          orderId: string;
+          paymentTypeMix: string[];
+          paymentVoidAllowed: boolean;
+        }>
+      ).find((o) => o.orderId === orderId);
+      expect(row).toMatchObject({ paymentTypeMix: [], paymentVoidAllowed: false });
+      expect(closed.body.data.totalClosedCount).toBe(closed.body.data.orders.length);
 
       await dcCleanupOrders(ctx.db!, [orderId]);
     });

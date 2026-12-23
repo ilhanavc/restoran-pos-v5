@@ -7,12 +7,13 @@ import { soldCategoryId } from './sold-category';
  * aggregate hesaplayıcısı. İki endpoint aynı response schema'yı (DailyClose)
  * paylaşır; window dışındaki tüm aggregation logic burada.
  *
- * 5 bağımsız query, hepsi `Promise.all` ile parallel:
+ * 6 bağımsız query, tek veritabanı görüntüsünde:
  *   1. revenue/orderCount/avgBill — orders.status='paid' SUM(total_cents)
  *   2. paymentBreakdown — payments JOIN orders.status='paid'
  *   3. topCategories (top 5) — categories LEFT JOIN order_items (paid orders)
  *   4. anomalySummary (cancel-only) — orders.status='cancelled'
  *   5. hourlyBuckets (24 entry, hour 0-23 local TZ) — payments JOIN orders.paid
+ *   6. compCount — ikram edilen kalem sayısı
  *
  * Pencere — ADR-015 Amendment 5 (R7-TZ-12) iki mod:
  *   - `businessDay` (Z-raporu): tüm sorgular `orders.store_date = date`.
@@ -23,7 +24,8 @@ import { soldCategoryId } from './sold-category';
  *     gün-içi "şu ana kadar" semantiği, Amd5 K2 ile bilinçli DEĞİŞMEDİ.
  * Para birimi her zaman kuruş integer (float yok, ADR-015).
  *
- * void/comp ayrı PR'da emit edilecek; şimdilik 0 sabit (PR-2b paritesi).
+ * `voidCount` 0 sabittir (o durumu yazan yol yok); `totalLossCents` yalnız iptal
+ * edilen adisyonları taşır, ikramın tutarı anomalies raporundadır.
  */
 
 /**
@@ -81,12 +83,12 @@ export async function computeDailyCloseAggregate(
   const { db, tenantId, tz, window } = input;
   const isDay = window.kind === 'businessDay';
 
-  // ─── 5 query parallel ─────────────────────────────────────────────────────
-  // ADR-041 F3a — 5 sorgunun HEPSİ orders'a dokunur (Q1/Q4 doğrudan orders;
+  // ─── 6 query ──────────────────────────────────────────────────────────────
+  // ADR-041 F3a — sorguların HEPSİ orders'a dokunur (Q1/Q4 doğrudan orders;
   // Q2/Q3/Q5 orders JOIN'i) → orders RLS altında hepsi withTenant context'i
   // gerektirir. Tek withTenant transaction'ında koşar; Promise.all sorguları
   // tek bağlantıda sıralar (pg query-queue) — sonuç birebir aynı.
-  const [revenueRow, paymentRows, categoryRows, anomalyRow, hourlyRows] =
+  const [revenueRow, paymentRows, categoryRows, anomalyRow, hourlyRows, compRow] =
     await withTenant(db, tenantId, (trx) =>
       Promise.all([
       // 1. revenue + orderCount (paid only) — today-revenue paritesi.
@@ -246,7 +248,30 @@ export async function computeDailyCloseAggregate(
         .where('p.voided_at', 'is', null)
         .groupBy('hr')
         .execute(),
+
+      // 6. ikram edilen kalemler — anomalies raporunun `compSummary`siyle aynı
+      //    tanım (denetim N-162: eskiden sabit 0).
+      trx
+        .selectFrom('order_items as oi')
+        .innerJoin('orders as o', (join) =>
+          join
+            .onRef('o.id', '=', 'oi.order_id')
+            .onRef('o.tenant_id', '=', 'oi.tenant_id'),
+        )
+        .select((eb) => eb.fn.count<number>('oi.id').as('comp_count'))
+        .where('oi.tenant_id', '=', tenantId)
+        .where('oi.is_comped', '=', true)
+        .$call((qb) =>
+          isDay
+            ? qb.where('o.store_date', '=', sql<Date>`${(window as { date: string }).date}::date`)
+            : qb
+                .where('o.created_at', '>=', (window as { startUtc: Date }).startUtc)
+                .where('o.created_at', '<', (window as { endUtc: Date }).endUtc),
+        )
+        .executeTakeFirstOrThrow(),
       ]),
+      // Ciro ile ödeme dağılımı aynı anı görsün (denetim N-163).
+      { consistentRead: true },
     );
 
   // ─── 1. Revenue / orderCount / avgBill ──────────────────────────────────
@@ -282,8 +307,9 @@ export async function computeDailyCloseAggregate(
   // ─── 4. Anomaly summary (cancel-only) ───────────────────────────────────
   const anomalySummary = {
     cancelCount: Number(anomalyRow.cancel_count),
+    // Siparişte ayrı bir `void` durumu yazan yol yok; iptal `cancelCount`'ta.
     voidCount: 0,
-    compCount: 0,
+    compCount: Number(compRow.comp_count),
     totalLossCents: Number(anomalyRow.total_loss),
   };
 

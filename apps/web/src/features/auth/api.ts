@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, isSessionEnded } from '../../lib/api';
 import { useAuthStore, type AuthUser } from '../../store/auth';
 import { connectSocket, disconnectSocket } from '../../lib/socket';
 import type { LoginRequest } from '@restoran-pos/shared-types';
@@ -36,13 +36,22 @@ export function useLogin() {
   });
 }
 
+const BOOTSTRAP_RETRY_MS = 3_000;
+
 /**
  * Mount-time auth bootstrap (ADR-011 §3): cookie ile sessiz refresh + /me.
  * Sayfa yenilemede memory store sıfırlanır — refresh httpOnly cookie hâlâ
  * geçerliyse oturum kesintisiz devam eder, değilse /login'e bırak.
  */
-export function useAuthBootstrap(): { isReady: boolean } {
+export function useAuthBootstrap(): {
+  isReady: boolean;
+  /** The server cannot be reached; the check keeps retrying by itself. */
+  isUnreachable: boolean;
+  /** Stop waiting and show the app without a session (login page). */
+  skip: () => void;
+} {
   const [isReady, setIsReady] = useState(false);
+  const [isUnreachable, setIsUnreachable] = useState(false);
   const setAuth = useAuthStore((s) => s.setAuth);
   const accessToken = useAuthStore((s) => s.accessToken);
 
@@ -54,7 +63,8 @@ export function useAuthBootstrap(): { isReady: boolean } {
         cancelled = true;
       };
     }
-    void (async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = async (): Promise<void> => {
       try {
         const refreshRes = await api.post<RefreshResponseDto>('/auth/refresh');
         const newToken = refreshRes.data.accessToken;
@@ -67,17 +77,25 @@ export function useAuthBootstrap(): { isReady: boolean } {
           setAuth(newToken, user);
           connectSocket(newToken);
         }
-      } catch {
-        // 401 / network — kullanıcı zaten unauth, /login'e düşer.
-      } finally {
-        if (!cancelled) setIsReady(true);
+      } catch (err) {
+        // Audit N-159 — only a refused session goes to the login page. While the
+        // server cannot be reached the session may still be valid: a cashier who
+        // reloads during an outage must not be asked for a password.
+        if (!cancelled && !isSessionEnded(err)) {
+          setIsUnreachable(true);
+          retryTimer = setTimeout(() => void attempt(), BOOTSTRAP_RETRY_MS);
+          return;
+        }
       }
-    })();
+      if (!cancelled) setIsReady(true);
+    };
+    void attempt();
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
     };
     // Bootstrap tek seferlik — accessToken değişiminde re-run gereksiz.
   }, []);
 
-  return { isReady };
+  return { isReady, isUnreachable, skip: () => setIsReady(true) };
 }

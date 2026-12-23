@@ -1,0 +1,86 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * Audit N-159 — reloading the till during an outage dropped to the login page
+ * although the session was still valid.
+ */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { AxiosError, type AxiosResponse } from 'axios';
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+
+const post = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/api', async (original) => ({
+  ...(await original<typeof import('../../lib/api')>()),
+  api: { post, get: vi.fn() },
+}));
+vi.mock('../../lib/socket', () => ({ connectSocket: vi.fn(), disconnectSocket: vi.fn() }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: '3rdParty', init: () => undefined },
+}));
+
+const { AuthBootstrapGate } = await import('../../components/AuthBootstrapGate');
+const { useAuthStore } = await import('../../store/auth');
+
+let root: Root;
+let container: HTMLDivElement;
+const render = () =>
+  act(async () => {
+    root.render(
+      <AuthBootstrapGate>
+        <p>APP</p>
+      </AuthBootstrapGate>,
+    );
+  });
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  vi.useFakeTimers();
+  post.mockReset();
+  useAuthStore.getState().clearAuth();
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
+
+it('keeps waiting while the server is unreachable, then restores the session', async () => {
+  post.mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+  post.mockResolvedValue({
+    data: { accessToken: 't', user: { id: 'u1', role: 'cashier' } },
+  });
+  await render();
+  expect(container.textContent).toContain('auth.bootstrap.unreachable');
+  expect(container.textContent).not.toContain('APP');
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3_000);
+  });
+  expect(container.textContent).toContain('APP');
+  expect(useAuthStore.getState().user?.id).toBe('u1');
+});
+
+it('goes on to the login page at once when the session is refused', async () => {
+  post.mockRejectedValue(
+    new AxiosError('401', 'ERR_BAD_REQUEST', undefined, undefined, { status: 401 } as AxiosResponse),
+  );
+  await render();
+  expect(container.textContent).toContain('APP');
+  expect(useAuthStore.getState().user).toBeNull();
+});
+
+it('lets the user leave the wait', async () => {
+  post.mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
+  await render();
+  await act(async () => container.querySelector('button')!.click());
+  expect(container.textContent).toContain('APP');
+});

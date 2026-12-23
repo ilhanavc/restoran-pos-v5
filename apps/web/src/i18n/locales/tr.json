@@ -1,5 +1,9 @@
 {
   "auth": {
+    "bootstrap": {
+      "unreachable": "Sunucuya ulaşılamıyor. Bağlantı gelince oturumunuz kendiliğinden açılacak.",
+      "goToLogin": "Giriş ekranına geç"
+    },
     "login": {
       "title": "Restoran POS",
       "subtitle": "Giriş Yap",
@@ -256,6 +260,7 @@
     "totalCount": "{{count}} kayıt",
     "pageOf": "Sayfa {{page}} / {{total}}",
     "empty": "Bu tarih aralığında kapanan sipariş yok",
+    "noPayment": "Ödeme yok",
     "prev": "Önceki",
     "next": "Sonraki",
     "detail": {

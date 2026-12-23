@@ -428,6 +428,31 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(res.body.error.code).toBe('AUTH_TOKEN_INVALID');
     });
 
+    // Denetim N-160 — dünden devreden açık adisyon "açık" listesinde kalır.
+    it('GET ?status=open gün süzgeci uygulamaz; durum istenmezse bugün', async () => {
+      const id = randomUUID();
+      const openedAt = new Date('2026-04-26T12:00:00Z');
+      await ctx.db!
+        .insertInto('orders')
+        .values({
+          id,
+          tenant_id: TENANT_ID,
+          order_no: 9001,
+          order_type: 'dine_in',
+          created_at: openedAt,
+          store_date: openedAt, // trigger created_at'ten hesaplar; kolon NOT NULL
+        })
+        .execute();
+      const ids = async (path: string, token: string) =>
+        (
+          (await request(ctx.app!).get(path).set('Authorization', `Bearer ${token}`)).body.data
+            .orders as Array<{ id: string }>
+        ).map((o) => o.id);
+      expect(await ids('/orders?status=open', ctx.adminToken!)).toContain(id);
+      expect(await ids('/orders', ctx.waiterToken!)).toContain(id);
+      expect(await ids('/orders', ctx.adminToken!)).not.toContain(id);
+    });
+
     it('GET ?storeDate=YYYY-MM-DD (geçmiş tarih) → 200, array', async () => {
       const res = await request(ctx.app!)
         .get('/orders?storeDate=2026-04-26')
