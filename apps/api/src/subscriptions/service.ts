@@ -421,8 +421,10 @@ export async function recordPayment(
     );
   }
   // Audit N-76 — one bank receipt pays for one period of one business. The ops
-  // role sees every tenant's audit rows; the row lock above serialises one tenant.
+  // role sees every tenant's audit rows.
+  // The advisory lock makes the check atomic across tenants too (two commands at once).
   const reference = input.reference.trim();
+  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payment-reference:${reference.toUpperCase()}`}, 0))`.execute(trx);
   const used = await trx
     .selectFrom('audit_logs')
     .select(['tenant_id', 'created_at'])
