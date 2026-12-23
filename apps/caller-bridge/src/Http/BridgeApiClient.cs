@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using RestoranPos.CallerBridge.Configuration;
 using RestoranPos.CallerBridge.Devices;
@@ -43,6 +44,28 @@ public sealed class BridgeApiClient : IBridgeApiClient
         _http.Timeout = TimeSpan.FromSeconds(10);
     }
 
+    private static bool IsRejected(string reply, out string? reason)
+    {
+        reason = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(reply);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("accepted", out var accepted) ||
+                accepted.ValueKind != JsonValueKind.False)
+                return false;
+            if (root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String)
+                reason = r.GetString();
+            // A repeat of the same ring is normal, not a refusal.
+            return reason != "duplicate";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     public async Task<bool> PostIncomingAsync(IncomingCallEvent evt, CancellationToken ct)
     {
         // API contract: { rawPhone, lineNumber, receivedAt } — body keys are camelCase.
@@ -59,7 +82,15 @@ public sealed class BridgeApiClient : IBridgeApiClient
             using var resp = await _http.PostAsJsonAsync("bridge/caller-id/incoming", body, ct);
             if (resp.IsSuccessStatusCode)
             {
-                _logger.LogInformation("Incoming call posted (phone={Masked} line={Line})", masked, evt.LineNumber);
+                // 200 only means "received": a locked subscription or a masked number
+                // comes back as accepted=false, and the log must not read as shown.
+                var reply = await resp.Content.ReadAsStringAsync(ct);
+                if (IsRejected(reply, out var reason))
+                    _logger.LogWarning(
+                        "Incoming call not accepted (reason={Reason} phone={Masked})", reason, masked);
+                else
+                    _logger.LogInformation(
+                        "Incoming call posted (phone={Masked} line={Line})", masked, evt.LineNumber);
                 return true;
             }
 

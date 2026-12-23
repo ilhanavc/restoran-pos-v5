@@ -120,8 +120,8 @@ Yordam artık script'te (ADR-044 K5) — sırası ve doğrulaması operatörün 
 
 ```powershell
 cd "C:\Program Files\Restoran POS\Print Agent"
-.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.6 -DryRun   # önce plan
-.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.6           # sonra uygula
+.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.7 -DryRun   # önce plan
+.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.7           # sonra uygula
 .\update-agents.ps1 -Rollback                                                           # gerekirse geri al
 ```
 

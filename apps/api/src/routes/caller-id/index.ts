@@ -338,8 +338,17 @@ export function bridgeCallerIdRouter(deps: CallerIdRouterDeps): ExpressRouter {
               60,
             );
             const rowLimitReached = recentCount >= 2;
-            const created = rowLimitReached
+            const reused = rowLimitReached
               ? await callLogsRepo.findRecentDuplicate(tenantId, normalized, 60)
+              : null;
+            // Denetim N-154 — kapatılmış satır yeniden kullanılıyorsa telefon şu
+            // an yine çalıyor demektir: `dismissed` kalırsa ekran yenilenince
+            // çağrı geri gelmez. `opened_order` geçmişi korunur.
+            if (reused?.status === 'dismissed') {
+              await callLogsRepo.updateCallLogStatus(tenantId, reused.id, 'ringing');
+            }
+            const created = rowLimitReached
+              ? reused
               : await callLogsRepo.createCallLog(tenantId, {
                   id: randomUUID(),
                   rawPhone: req.body.rawPhone,

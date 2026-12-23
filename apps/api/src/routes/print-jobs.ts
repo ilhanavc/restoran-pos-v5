@@ -410,6 +410,13 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
         const waitSeconds = parseWaitSeconds(req.query['wait']);
         const deadline = Date.now() + waitSeconds * 1000;
 
+        // Audit N-198 — an agent that hung up must not claim a job: nobody would
+        // print it until the stale reclaim minutes later.
+        let agentGone = false;
+        res.on('close', () => {
+          agentGone = true;
+        });
+
         // İlk sorgu deadline kontrolünden önce — wait=0 verilse bile en az
         // 1 deneme yapılır (non-blocking check semantiği).
         for (;;) {
@@ -505,6 +512,7 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
           await new Promise<void>((resolve) =>
             setTimeout(resolve, POLL_INTERVAL_MS),
           );
+          if (agentGone) return;
         }
       } catch (err) {
         next(err);
