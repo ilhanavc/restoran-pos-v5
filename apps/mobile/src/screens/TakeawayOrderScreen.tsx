@@ -19,11 +19,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { createTakeawayOrder } from '../api/client';
 import { genIdempotencyKey } from '../api/uuid';
-import { useCart, type CartLine } from '../features/orders/cart';
+import { hasQuickAddLine, useCart, type CartLine } from '../features/orders/cart';
 import {
   isAmbiguousSaveFailure,
   linesChangedAfterSave,
   linesLeftAfterSave,
+  isMissingRequiredOption,
   resolveSaveAttempt,
   type SaveAttempt,
 } from '../features/orders/saveAttempt';
@@ -215,7 +216,13 @@ export function TakeawayOrderScreen({
       if (!isAmbiguousSaveFailure(error)) pendingSaveRef.current = null;
       // Satır-içi hata (sheet AÇIK kalır — modal üstünde toast görünmez).
       // Sepet korunur; garson aynı key ile tekrar deneyebilir.
-      setSaveError(t('takeaway.save.error'));
+      setSaveError(
+        t(
+          isMissingRequiredOption(error)
+            ? 'takeaway.save.requiredOption'
+            : 'takeaway.save.error',
+        ),
+      );
     } finally {
       setSaving(false);
     }
@@ -366,7 +373,11 @@ export function TakeawayOrderScreen({
               width={cardWidth}
               onAdd={() => cart.addProduct(item)}
               onIncrement={() => cart.incrementProduct(item)}
-              onDecrement={() => cart.decrementProduct(item)}
+              onDecrement={() => {
+                // Denetim N-140 — bkz. OrderScreen.
+                if (hasQuickAddLine(cart.lines, item)) cart.decrementProduct(item);
+                else setSheetVisible(true);
+              }}
             />
           )}
           ListEmptyComponent={

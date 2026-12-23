@@ -65,3 +65,11 @@ export function isAmbiguousSaveFailure(error: unknown): boolean {
     /^HTTP_5\d\d$/.test(error.code)
   );
 }
+
+/**
+ * The server refused the save because a line lacks a required choice (audit
+ * N-135). A plain retry would be refused again: the waiter has to open the line.
+ */
+export function isMissingRequiredOption(error: unknown): boolean {
+  return isApiError(error) && error.code === 'MISSING_REQUIRED_ATTRIBUTE';
+}

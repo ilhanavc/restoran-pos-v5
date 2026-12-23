@@ -26,6 +26,7 @@ import {
 import { TableCard } from '../features/tables/TableCard';
 import { useAreas, useTables } from '../features/tables/queries';
 import type { MainTabScreenProps } from '../navigation/types';
+import { useCanUseTableActions } from '../store/permissions';
 import { colors, minTouchTarget, radius, spacing } from '../theme';
 
 type Props = MainTabScreenProps<'Tables'>;
@@ -73,6 +74,7 @@ export function TablesScreen({ navigation }: Props): React.JSX.Element {
 
   const [activeAreaId, setActiveAreaId] = useState<string | null>(null);
   // Dolu masa 3-nokta menüsü hedefi (ADR-027 K4); null = kapalı.
+  const canUseTableActions = useCanUseTableActions();
   const [actionTarget, setActionTarget] = useState<TableActionTarget | null>(
     null,
   );
@@ -146,7 +148,7 @@ export function TablesScreen({ navigation }: Props): React.JSX.Element {
         // Kebab yalnız aktif siparişi olan (dolu) masada; ödenecek/bastırılacak
         // sipariş yoksa 3-nokta yok (ADR-027 K4 + actions.visibleTableActions).
         onActionPress={
-          item.active_order_id !== null
+          item.active_order_id !== null && canUseTableActions
             ? () =>
                 setActionTarget({
                   orderId: item.active_order_id as string,

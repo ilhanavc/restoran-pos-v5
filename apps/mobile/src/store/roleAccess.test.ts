@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { canCreateTakeaway, type SessionRole } from './roleAccess';
+import {
+  canCreateTakeaway,
+  canUseTableActions,
+  type SessionRole,
+} from './roleAccess';
 
 /**
  * ADR-039 DoD 23a — "Paket Sipariş" FAB'ının rol görünürlüğü.
@@ -30,5 +34,16 @@ describe('canCreateTakeaway (ADR-039 K10.2/K10.4)', () => {
 
   it('rol undefined (profil hiç yüklenmedi) → FAB GİZLİ', () => {
     expect(canCreateTakeaway(undefined)).toBe(false);
+  });
+});
+
+describe('canUseTableActions (denetim N-138)', () => {
+  it('mutfakta ve rol bilinmezken kapalı, diğer rollerde açık', () => {
+    expect(canUseTableActions('kitchen')).toBe(false);
+    expect(canUseTableActions(null)).toBe(false);
+    expect(canUseTableActions(undefined)).toBe(false);
+    for (const role of ['admin', 'cashier', 'waiter'] as const) {
+      expect(canUseTableActions(role)).toBe(true);
+    }
   });
 });

@@ -363,6 +363,9 @@ export function KitchenScreen(): React.JSX.Element {
                     ? line.productName
                     : `${line.productName} · ${line.variantNameSnapshot}`}
                 </Text>
+                {line.options.length > 0 ? (
+                  <Text style={styles.itemOptions}>{line.options.join(', ')}</Text>
+                ) : null}
                 {line.note !== null && line.note.length > 0 ? (
                   <Text style={styles.itemNote}>{line.note}</Text>
                 ) : null}
@@ -756,6 +759,11 @@ const styles = StyleSheet.create({
   },
   itemName: {
     fontSize: typography.fontSize.md,
+    color: colors.textPrimary,
+  },
+  itemOptions: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.weight.semibold,
     color: colors.textPrimary,
   },
   itemNote: {

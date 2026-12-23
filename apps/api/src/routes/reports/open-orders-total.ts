@@ -83,6 +83,9 @@ export function openOrdersTotalRoute(deps: {
               sql<number>`COALESCE(SUM(GREATEST(orders.total_cents - COALESCE(order_payments.paid_total_cents, 0), 0)), 0)::int`.as(
                 'open_total',
               ),
+              sql<number>`COALESCE(SUM(order_payments.paid_total_cents), 0)::int`.as(
+                'open_paid',
+              ),
               eb.fn.countAll<number>().as('open_orders'),
             ])
             .where('orders.tenant_id', '=', tenantId)
@@ -92,6 +95,7 @@ export function openOrdersTotalRoute(deps: {
 
         const data = OpenOrdersTotalResponseSchema.parse({
           openTotalCents: Number(row.open_total),
+          openPaidCents: Number(row.open_paid),
           openOrderCount: Number(row.open_orders),
           asOf: new Date().toISOString(),
         });

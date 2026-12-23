@@ -23,6 +23,8 @@ export interface KdsItem {
   status: KdsItemStatus;
   note: string | null;
   variantNameSnapshot: string | null;
+  /** Seçilen ekstralar; geçiş sırasında eski sunucu göndermeyebilir. */
+  options?: string[];
   createdAt: string;
 }
 

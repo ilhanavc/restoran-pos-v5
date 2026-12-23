@@ -1,7 +1,7 @@
 import type { UserPublic } from '@restoran-pos/shared-types';
 
 import { useAuthStore } from './auth';
-import { canCreateTakeaway } from './roleAccess';
+import { canCreateTakeaway, canUseTableActions } from './roleAccess';
 
 /**
  * Rol-tabanlı UI görünürlüğü — TEK KAYNAK (ADR-026 K6 + Amendment 5 K1).
@@ -83,6 +83,11 @@ export function useCanMoveItem(): boolean {
  */
 export function useCanCreateTakeaway(): boolean {
   return useAuthStore((state) => canCreateTakeaway(state.user?.role));
+}
+
+/** {@link canUseTableActions}'in REAKTİF hali (rol sonradan dolabilir). */
+export function useCanUseTableActions(): boolean {
+  return useAuthStore((state) => canUseTableActions(state.user?.role));
 }
 
 /**
