@@ -70,6 +70,11 @@ export function CustomerStep({
   const [searchError, setSearchError] = useState<string | null>(null);
   /** Arama hiç yapılmadıysa "sonuç yok" yerine yönlendirici ipucu gösterilir. */
   const [searched, setSearched] = useState(false);
+  /** Ekrandaki sonuçların ait olduğu arama metni. */
+  const [resultsTerm, setResultsTerm] = useState('');
+  // Denetim N-132 — yeni metin yazılırken listede hâlâ ESKİ aramanın müşterileri
+  // var; o an basılırsa paket yanlış kişiye açılırdı.
+  const resultsStale = query.trim() !== resultsTerm;
 
   // Yeni müşteri formu (satır-içi, modal DEĞİL — tek ekranda kalır).
   const [creating, setCreating] = useState(false);
@@ -82,7 +87,9 @@ export function CustomerStep({
     const term = query.trim();
     if (term.length === 0) {
       setResults([]);
+      setResultsTerm('');
       setSearched(false);
+      setSearching(false);
       setSearchError(null);
       return;
     }
@@ -94,6 +101,7 @@ export function CustomerStep({
         .then((rows) => {
           if (cancelled) return;
           setResults(rows);
+          setResultsTerm(term);
           setSearched(true);
         })
         .catch(() => {
@@ -142,9 +150,15 @@ export function CustomerStep({
     const phone = primaryPhoneOf(item.phones);
     return (
       <Pressable
-        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        style={({ pressed }) => [
+          styles.row,
+          pressed && styles.rowPressed,
+          resultsStale && styles.buttonDisabled,
+        ]}
         onPress={() => onSelect({ id: item.id, fullName: item.fullName })}
+        disabled={resultsStale}
         accessibilityRole="button"
+        accessibilityState={{ disabled: resultsStale }}
         accessibilityLabel={t('takeaway.customer.selectLabel', {
           name: item.fullName,
         })}
@@ -265,6 +279,7 @@ export function CustomerStep({
         data={results}
         keyExtractor={(item) => item.id}
         renderItem={renderRow}
+        extraData={resultsStale}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.list}
         ListEmptyComponent={

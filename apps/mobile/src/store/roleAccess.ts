@@ -44,3 +44,20 @@ export function canCreateTakeaway(
 ): boolean {
   return role !== null && role !== undefined && TAKEAWAY_CREATE_ROLES.has(role);
 }
+
+const TABLE_ACTION_ROLES: ReadonlySet<SessionRole> = new Set<SessionRole>([
+  'admin',
+  'cashier',
+  'waiter',
+]);
+
+/**
+ * Masanın 3-nokta menüsü (Hızlı Öde, Yazdır, Taşı, Aktar, İptal) bu role açık mı?
+ * Sunucu bu uçların hepsinde `kitchen` rolünü reddeder (denetim N-138): menü
+ * mutfakta hiç açılmaz. Profil yüklenmemişken güvenli yön: `false`.
+ */
+export function canUseTableActions(
+  role: SessionRole | null | undefined,
+): boolean {
+  return role !== null && role !== undefined && TABLE_ACTION_ROLES.has(role);
+}

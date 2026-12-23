@@ -134,6 +134,17 @@ function isQuickAddLine(line: CartLine, product: ProductWithVariants): boolean {
   );
 }
 
+/**
+ * Sepette kartın "−" düğmesinin azaltabileceği bir satır var mı? Yoksa düğme
+ * hiçbir şey yapmazdı (denetim N-140) — ekran bunun yerine adisyonu açar.
+ */
+export function hasQuickAddLine(
+  lines: readonly CartLine[],
+  product: ProductWithVariants,
+): boolean {
+  return lines.some((line) => isQuickAddLine(line, product));
+}
+
 export function useCart(): UseCartReturn {
   const [lines, setLines] = useState<CartLine[]>([]);
   // Opak satır kimliği sayacı: render'lar arası kalıcı, remount'ta sıfırlanır

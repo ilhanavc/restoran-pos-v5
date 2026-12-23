@@ -10,6 +10,7 @@ function item(id: string, createdAt: string): KdsItem {
     quantity: 1,
     note: null,
     variantNameSnapshot: null,
+    options: [],
     createdAt,
   };
 }

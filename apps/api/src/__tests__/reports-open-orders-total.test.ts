@@ -189,6 +189,7 @@ async function payAndClose(orderId: string, amountCents: number): Promise<void> 
 async function fetchTotal(token: string): Promise<{
   status: number;
   openTotalCents: number;
+  openPaidCents: number;
   openOrderCount: number;
   asOf: string;
 }> {
@@ -198,6 +199,7 @@ async function fetchTotal(token: string): Promise<{
   return {
     status: res.status,
     openTotalCents: res.body?.data?.openTotalCents as number,
+    openPaidCents: res.body?.data?.openPaidCents as number,
     openOrderCount: res.body?.data?.openOrderCount as number,
     asOf: res.body?.data?.asOf as string,
   };
@@ -447,6 +449,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const res = await fetchTotal(ctx.adminToken!);
       expect(res.status).toBe(200);
       expect(res.openTotalCents).toBe(5000 + 5000 + 7000);
+      // Denetim N-133 — kapanmış siparişin ödemesi (PRICE) burada YOK.
+      expect(res.openPaidCents).toBe(3000);
       expect(res.openOrderCount).toBe(3);
     });
 
@@ -459,6 +463,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const afterPay = await fetchTotal(ctx.adminToken!);
       expect(afterPay.openTotalCents).toBe(before.openTotalCents + 3000);
       expect(afterPay.openOrderCount).toBe(before.openOrderCount + 1);
+      expect(afterPay.openPaidCents).toBe(before.openPaidCents + 2000);
 
       const voidRes = await request(ctx.appA!)
         .post(`/payments/${paymentId}/void`)

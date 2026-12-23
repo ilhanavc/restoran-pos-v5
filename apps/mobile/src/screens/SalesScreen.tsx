@@ -39,7 +39,8 @@ function formatDateLabel(date: Date): string {
  * edilen / açık adisyonlar) rakamın ne olduğunu yanıltmadan söyler.
  *
  *   Ciro(D) = A(D) + B(D)
- *   A(D) = tahsil edilen (paid siparişler, pencere sunucuda tenant TZ'sinde)
+ *   A(D) = tahsil edilen (paid siparişler, pencere sunucuda tenant TZ'sinde;
+ *          D = bugün iken açık adisyonlardan alınmış ödemeler dahil)
  *   B(D) = açık adisyonların KALANI — yalnız D = bugün iken; geçmiş günde
  *          "şu an açık" kavramı yoktur, satır gizlenir ve istek atılmaz.
  *
@@ -89,7 +90,14 @@ export function SalesScreen(): React.JSX.Element {
     }
   };
 
-  const collectedCents = revenueQuery.data?.totalRevenueCents ?? null;
+  // Denetim N-133 — açık masadan alınmış kısmi ödeme de tahsil edilmiştir:
+  // kapanmış adisyonlarda henüz yok, "açık adisyonlar"dan ise düşülmüş; eskiden
+  // iki satırda da görünmüyordu. Böylece adisyon kapanınca ciro değişmez.
+  const openPaidCents = isToday ? (openQuery.data?.openPaidCents ?? 0) : 0;
+  const collectedCents =
+    revenueQuery.data === undefined
+      ? null
+      : revenueQuery.data.totalRevenueCents + openPaidCents;
   // Geçmiş günde açık adisyon kavramı yok → B = 0 (K5).
   const openCents = isToday ? (openQuery.data?.openTotalCents ?? null) : 0;
   const totalCents =

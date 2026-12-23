@@ -174,9 +174,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       refreshToken: null,
       isAuthenticated: false,
     });
-    await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY);
-    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
-    await SecureStore.deleteItemAsync(USER_KEY);
+    // Biri silinemese de diğerleri silinir ve çağıran (`logoutAndRevoke`)
+    // sunucudaki iptale devam eder (denetim N-139): cihazda kalan belirteç
+    // sunucuda ölü olur, oturum geri gelmez.
+    await Promise.allSettled(
+      [ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY].map((key) =>
+        SecureStore.deleteItemAsync(key),
+      ),
+    );
   },
 
   setUser: async (user) => {

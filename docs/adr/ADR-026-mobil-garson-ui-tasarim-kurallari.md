@@ -600,3 +600,15 @@ Gates: security-reviewer APPROVE (2 turlu — ilk turda kesin/belirsiz ayrımı 
 
 ---
 
+## ADR-026 Amendment 7 — Satış ekranında kısmi ödeme + Mutfak kartında ekstralar (2026-12-23)
+
+**Durum:** Accepted · **Kaynak:** bağımsız denetim N-133, N-138, N-141, N-142
+
+- **K1 (Amd5 K5'i düzeltir).** `Ciro(bugün) = A + B` kalır, ama açık adisyondan alınmış ödeme artık A'ya ("Tahsil edilen") girer. Eskiden B'den düşülüyor, A'da görünmüyordu: 100 ₺'lik masadan 40 ₺ alınınca toplam 60 ₺ yazıyordu. Sonuç: bir adisyonun kapanması günün cirosunu değiştirmez. Uç `openPaidCents` alanını ekler; alanı göndermeyen eski sunucuda 0 sayılır.
+- **K2.** Mutfak kartı (mobil + web) kalemin seçilen ekstralarını gösterir; bilgi kâğıt fişte zaten vardı. Amd5 K7 sürer: mobil ekran kalem durumu göstermez ve değiştirmez.
+- **K3.** Masanın 3-nokta menüsü mutfak rolünde açılmaz; sunucu bu uçları zaten reddediyordu.
+- **K4.** Kategori ızgarası ekranın %45'ini aşarsa kendi içinde kayar. Az kategoride görünüm değişmez (Amd4 ölçülerine dokunulmaz).
+
+**Sıra.** Önce API yayını, sonra OTA. Ters sırada yalnız K1 ve K2'nin yeni bilgisi eksik kalır, ekran bozulmaz.
+
+---

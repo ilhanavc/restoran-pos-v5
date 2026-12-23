@@ -271,6 +271,8 @@ export const TodayRevenueResponseSchema = z.object({
 export const OpenOrdersTotalResponseSchema = z.object({
   data: z.object({
     openTotalCents: z.number(),
+    /** Açık adisyonlardan alınmış ödemeler (denetim N-133); eski sunucuda 0. */
+    openPaidCents: z.number().default(0),
     openOrderCount: z.number(),
   }),
 });
@@ -291,6 +293,8 @@ const KdsItemSchema = z.object({
   quantity: z.number(),
   note: z.string().nullable(),
   variantNameSnapshot: z.string().nullable(),
+  /** Seçilen ekstralar (denetim N-141); bunu göndermeyen eski sunucuda boş. */
+  options: z.array(z.string()).default([]),
   // ADR-026 Amd6 K7 — kalemin GÖNDERİM damgası. Sunucu bunu zaten yolluyordu
   // (`apps/api/src/routes/kds.ts:181`), mobil parse'ta düşüyordu. Tek
   // transaction = tek `now()` → aynı gönderimdeki kalemler bit-birebir aynı

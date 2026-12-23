@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/errors';
 import {
   isAmbiguousSaveFailure,
+  isMissingRequiredOption,
   linesChangedAfterSave,
   linesLeftAfterSave,
   resolveSaveAttempt,
@@ -78,4 +79,11 @@ describe('linesChangedAfterSave (ADR-013 Amd7 K5)', () => {
   it('an edited line and a removed line were not saved as the user sees them', () => {
     expect(linesChangedAfterSave([{ ...a, quantity: 2 }], attempt)).toEqual([a, b]);
   });
+});
+
+/** Audit N-135 — shown as a connection problem before. */
+it('recognises the refusal for a missing required choice', () => {
+  expect(isMissingRequiredOption(new ApiError('MISSING_REQUIRED_ATTRIBUTE'))).toBe(true);
+  expect(isMissingRequiredOption(new ApiError('HTTP_500'))).toBe(false);
+  expect(isMissingRequiredOption(new Error('x'))).toBe(false);
 });
