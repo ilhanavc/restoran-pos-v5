@@ -29,6 +29,8 @@ import type { DB } from './generated.js';
  * @param db        Top-level Kysely<DB> instance (per-request değil).
  * @param tenantId  Geçerli UUID; kaynağı yalnız `req.tenantId`.
  * @param fn        Transaction (`trx`) ile koşacak iş; dönüş değeri geçirilir.
+ * @param options   `consistentRead`: işteki TÜM sorgular tek veritabanı anını görür
+ *                  (repeatable read) — birden çok sorgudan toplanan raporlar için.
  * @throws {TypeError} tenantId boş veya geçerli bir UUID değilse (transaction
  *                     hiç açılmaz — context kirlenmez).
  */
@@ -36,6 +38,7 @@ export async function withTenant<T>(
   db: Kysely<DB>,
   tenantId: string,
   fn: (trx: Transaction<DB>) => Promise<T>,
+  options: { consistentRead?: boolean } = {},
 ): Promise<T> {
   if (!isValidUuid(tenantId)) {
     // Fail-closed: geçersiz context'le transaction AÇMA. set_config'e
@@ -43,7 +46,11 @@ export async function withTenant<T>(
     throw new TypeError('withTenant: tenantId geçerli bir UUID olmalı');
   }
 
-  return db.transaction().execute(async (trx) => {
+  const transaction =
+    options.consistentRead === true
+      ? db.transaction().setIsolationLevel('repeatable read')
+      : db.transaction();
+  return transaction.execute(async (trx) => {
     // İlk statement — is_local=true (üçüncü arg): COMMIT/ROLLBACK'te sıfırlanır.
     await sql`select set_config('app.current_tenant_id', ${tenantId}, true)`.execute(trx);
     return fn(trx);

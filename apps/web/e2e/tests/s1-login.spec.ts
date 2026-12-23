@@ -32,6 +32,20 @@ test.describe('S1 — Login', () => {
     // /dashboard'a yönlenmeli (LoginPage navigate replace).
     await page.waitForURL(/\/dashboard$/);
     await expect(page).toHaveURL(/\/dashboard$/);
+
+    // Sayfa yenilenince oturum sürer.
+    await page.reload();
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    // Denetim N-159 — kesinti sırasında yenilenirse giriş ekranına düşmez,
+    // bağlantı gelince kendiliğinden açılır.
+    await page.route('**/auth/refresh', (route) => route.abort());
+    await page.reload();
+    await expect(page.getByText(/Sunucuya ulaşılamıyor/)).toBeVisible();
+    await page.unroute('**/auth/refresh');
+    await expect(page.getByRole('main')).toBeVisible({ timeout: 15_000 });
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 
   test('hatalı şifre → 401 → toast hata mesajı', async ({ page }) => {

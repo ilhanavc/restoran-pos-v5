@@ -61,74 +61,90 @@ export function closedOrdersRoute(deps: {
       tz,
     });
 
-    // ADR-041 F3a — orders RLS'li → withTenant context.
-    const rows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
-      .selectFrom('orders as o')
-      .innerJoin(
-        (eb) =>
-          eb
-            .selectFrom('payments')
-            .select((eb2) => [
-              'order_id',
-              sql<Date>`MAX(created_at)`.as('paid_at'),
-            ])
-            .where('tenant_id', '=', tenantId)
-            // ADR-033 SUM fan-out — paid_at = son AKTİF ödeme; void'lenmiş satır
-            // penceresi/gösterimi bozmasın.
-            .where('voided_at', 'is', null)
-            .groupBy('order_id')
-            .as('p'),
-        (jb) => jb.onRef('p.order_id', '=', 'o.id'),
-      )
-      .leftJoin('tables as t', 't.id', 'o.table_id')
-      // ADR-015 Amd11 — paket satırı müşteri adı gösterir (takeaway'de
-      // customer_id ZORUNLU, ADR-017 §2); dine_in → customer_id NULL → null.
-      .leftJoin('customers as c', 'c.id', 'o.customer_id')
-      .select([
-        'o.id as order_id',
-        't.code as table_code',
-        't.display_no as table_display_no',
-        'c.full_name as customer_name',
-        'o.total_cents',
-        'p.paid_at as paid_at',
-        // Audit N-54 — mirrors the ADR-033 K2 void guard in
-        // payments.voidTx (`o.store_date < store_date(now(), 0, tz)` → refuse)
-        // plus K5 (dine-in only), so the list and the guard cannot disagree.
-        sql<boolean>`(o.order_type = 'dine_in' AND o.store_date >= store_date(now(), 0::smallint, ${tz}::text))`.as(
-          'payment_void_allowed',
-        ),
-      ])
-      .where('o.tenant_id', '=', tenantId)
-      .where('o.status', '=', 'paid')
-      // ADR-015 Amd7 K8 — pencere iş-gününde, sıralama kapanış anında.
-      .where('o.store_date', '>=', storeDateBound(startDate))
-      .where('o.store_date', '<=', storeDateBound(endDate))
-      .orderBy('p.paid_at', 'desc')
-      // ADR-015 Amd10 — ikincil sıra anahtarı: aynı ms'de kapanan iki adisyon
-      // varsa offset sayfalaması deterministik olsun (aksi halde sayfa sınırında
-      // satır tekrar/atlama riski). order_id kararlı tie-break.
-      .orderBy('o.id', 'desc')
-      .limit(limit)
-      .offset(offset)
-      .execute(),
-    );
+    // ADR-041 F3a — orders RLS'li → withTenant context. Üç okuma tek anlık
+    // görüntüde (denetim N-163): satırlar, ödeme türleri ve toplam ayrışmaz.
+    const { rows, typeRows, totalRow } = await withTenant(
+      deps.db,
+      tenantId,
+      async (trx) => {
+        const rows = await trx
+          .selectFrom('orders as o')
+          // Sipariş başına son AKTİF ödeme (ADR-033: void'lenmiş satır sayılmaz).
+          // Lateral: yalnız penceredeki adisyonların ödemelerine bakar. LEFT:
+          // tamamı ikram edilip ödemesiz kapanan adisyon da listede kalır
+          // (denetim N-161) — ciro ve adet sayaçları onu zaten sayıyordu.
+          .leftJoinLateral(
+            (eb) =>
+              eb
+                .selectFrom('payments')
+                .select(sql<Date | null>`MAX(created_at)`.as('paid_at'))
+                .where('payments.tenant_id', '=', tenantId)
+                .whereRef('payments.order_id', '=', 'o.id')
+                .where('payments.voided_at', 'is', null)
+                .as('p'),
+            (jb) => jb.onTrue(),
+          )
+          .leftJoin('tables as t', 't.id', 'o.table_id')
+          // ADR-015 Amd11 — paket satırı müşteri adı gösterir (takeaway'de
+          // customer_id ZORUNLU, ADR-017 §2); dine_in → customer_id NULL → null.
+          .leftJoin('customers as c', 'c.id', 'o.customer_id')
+          .select([
+            'o.id as order_id',
+            't.code as table_code',
+            't.display_no as table_display_no',
+            'c.full_name as customer_name',
+            'o.total_cents',
+            // Ödemesiz kapanışta an = siparişin son güncellemesi (kapanış yazımı).
+            sql<Date>`COALESCE(p.paid_at, o.updated_at)`.as('paid_at'),
+            // Audit N-54 — mirrors the ADR-033 K2 void guard in
+            // payments.voidTx (`o.store_date < store_date(now(), 0, tz)` → refuse)
+            // plus K5 (dine-in only), so the list and the guard cannot disagree.
+            // No payment → nothing to void.
+            sql<boolean>`(p.paid_at IS NOT NULL AND o.order_type = 'dine_in' AND o.store_date >= store_date(now(), 0::smallint, ${tz}::text))`.as(
+              'payment_void_allowed',
+            ),
+          ])
+          .where('o.tenant_id', '=', tenantId)
+          .where('o.status', '=', 'paid')
+          // ADR-015 Amd7 K8 — pencere iş-gününde, sıralama kapanış anında.
+          .where('o.store_date', '>=', storeDateBound(startDate))
+          .where('o.store_date', '<=', storeDateBound(endDate))
+          .orderBy(sql`COALESCE(p.paid_at, o.updated_at)`, 'desc')
+          // ADR-015 Amd10 — ikincil sıra anahtarı: aynı ms'de kapanan iki adisyon
+          // varsa offset sayfalaması deterministik olsun (aksi halde sayfa sınırında
+          // satır tekrar/atlama riski). order_id kararlı tie-break.
+          .orderBy('o.id', 'desc')
+          .limit(limit)
+          .offset(offset)
+          .execute();
 
-    const orderIds = rows.map((r) => r.order_id);
-    // ADR-041 F3c — payments RLS'li → withTenant context.
-    const typeRows = orderIds.length === 0
-      ? []
-      : await withTenant(deps.db, tenantId, (trx) =>
-          trx
-            .selectFrom('payments')
-            .select(['order_id', 'payment_type'])
-            .where('tenant_id', '=', tenantId)
-            .where('order_id', 'in', orderIds)
-            // ADR-033 SUM fan-out — void'lenmiş ödeme tipi mix'te GÖRÜNMEZ.
-            .where('voided_at', 'is', null)
-            .groupBy(['order_id', 'payment_type'])
-            .execute(),
-        );
+        const orderIds = rows.map((r) => r.order_id);
+        const typeRows =
+          orderIds.length === 0
+            ? []
+            : await trx
+                .selectFrom('payments')
+                .select(['order_id', 'payment_type'])
+                .where('tenant_id', '=', tenantId)
+                .where('order_id', 'in', orderIds)
+                // ADR-033 SUM fan-out — void'lenmiş ödeme tipi mix'te GÖRÜNMEZ.
+                .where('voided_at', 'is', null)
+                .groupBy(['order_id', 'payment_type'])
+                .execute();
+
+        const totalRow = await trx
+          .selectFrom('orders as o')
+          .select((eb) => eb.fn.countAll<number>().as('cnt'))
+          .where('o.tenant_id', '=', tenantId)
+          .where('o.status', '=', 'paid')
+          .where('o.store_date', '>=', storeDateBound(startDate))
+          .where('o.store_date', '<=', storeDateBound(endDate))
+          .executeTakeFirstOrThrow();
+
+        return { rows, typeRows, totalRow };
+      },
+      { consistentRead: true },
+    );
 
     const typesByOrder = new Map<string, PaymentType[]>();
     for (const tr of typeRows) {
@@ -136,34 +152,6 @@ export function closedOrdersRoute(deps: {
       if (!list.includes(tr.payment_type)) list.push(tr.payment_type);
       typesByOrder.set(tr.order_id, list);
     }
-
-    // ADR-041 F3a — orders RLS'li → withTenant context.
-    const totalRow = await withTenant(deps.db, tenantId, (trx) =>
-      trx
-      .selectFrom('orders as o')
-      .innerJoin(
-        (eb) =>
-          eb
-            .selectFrom('payments')
-            .select((eb2) => [
-              'order_id',
-              sql<Date>`MAX(created_at)`.as('paid_at'),
-            ])
-            .where('tenant_id', '=', tenantId)
-            // ADR-033 SUM fan-out — paid_at = son AKTİF ödeme; void'lenmiş satır
-            // penceresi/gösterimi bozmasın.
-            .where('voided_at', 'is', null)
-            .groupBy('order_id')
-            .as('p'),
-        (jb) => jb.onRef('p.order_id', '=', 'o.id'),
-      )
-      .select((eb) => eb.fn.countAll<number>().as('cnt'))
-      .where('o.tenant_id', '=', tenantId)
-      .where('o.status', '=', 'paid')
-      .where('o.store_date', '>=', storeDateBound(startDate))
-      .where('o.store_date', '<=', storeDateBound(endDate))
-      .executeTakeFirstOrThrow(),
-    );
 
     const orders = rows.map((r) => ({
       orderId: r.order_id,
