@@ -436,14 +436,12 @@ artar → aynı fiş ikinci kez basılır). Yazıcı ekranı `0 bekliyor / 0 ba�
     FROM refresh_tokens
    WHERE expires_at < now() - interval '7 days'
      AND (ip_address IS NOT NULL OR user_agent IS NOT NULL OR device_label IS NOT NULL);
-> ⚠️ **Mig 081'den (2026-12-23) sonra geçersiz:** bu yabancı anahtarın adı değişti (`refresh_tokens_parent_id_tenant_id_fkey`); aşağıdaki komut "does not exist" verir.
-
   ```
   Ertesi gün `audit.purge` izindeki `deleted_count` bu sayıya EŞİT olmalı.
 - **Acil rollback (mig 067):** `REVOKE UPDATE (ip_address, user_agent, device_label) ON
   public.refresh_tokens FROM cron_purger;` → retention tekrar kırılır (sessiz DEĞİL: watchdog
   alarm çalar). ⚠️ Geriye dönük veri KURTARMAZ.
-- **Acil rollback (mig 066):** `ALTER TABLE public.refresh_tokens DROP CONSTRAINT
+- **Acil rollback (mig 066):** ⚠️ mig 081'den (2026-12-23) sonra geçersiz (yeni ad `refresh_tokens_parent_id_tenant_id_fkey`). `ALTER TABLE public.refresh_tokens DROP CONSTRAINT
   refresh_tokens_parent_id_fkey; ALTER TABLE public.refresh_tokens ADD CONSTRAINT
   refresh_tokens_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES refresh_tokens(id);`
   → bugün gözlenebilir etkisi YOK (yukarıdaki ampirik ölçüm).
