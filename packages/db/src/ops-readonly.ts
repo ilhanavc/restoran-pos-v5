@@ -8,7 +8,8 @@ import { sql, type QueryExecutorProvider } from 'kysely';
  *
  * Left out on purpose: customer names/phones/addresses and every free-text field
  * that can hold them, staff names and e-mails, password/key/token hashes, HMACs,
- * slip contents (`print_jobs.payload` carries the printed address).
+ * slip contents (`print_jobs.payload` carries the printed address) and audit
+ * details (`audit_logs.payload` keeps raw report queries and receipt texts).
  */
 export const OPS_READONLY_ROLE = 'ops_readonly';
 export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> = {
@@ -64,7 +65,6 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'event_type',
     'entity_type',
     'entity_id',
-    'payload',
     'created_at',
   ],
   call_logs: [
@@ -117,7 +117,6 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'is_blacklisted',
     'total_orders',
     'last_order_at',
-    'legacy_v3_no',
   ],
   email_deliveries: [
     'id',
@@ -311,7 +310,7 @@ export interface OpsReadonlyFacts {
   readonly role: { readonly elevated: boolean; readonly memberships: number } | null;
   /** `table.column` pairs the role can SELECT, over every non-system relation. */
   readonly readable: readonly string[];
-  /** `relation: PRIVILEGE` for anything beyond SELECT. */
+  /** `object: PRIVILEGE` for anything beyond SELECT on a relation. */
   readonly writable: readonly string[];
   /** SECURITY DEFINER functions the role can execute. */
   readonly functions: readonly string[];
@@ -330,7 +329,7 @@ export async function readOpsReadonlyFacts(db: QueryExecutorProvider): Promise<O
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
        AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_(toast|temp_)'`;
-  const [readable, writable, functions] = await Promise.all([
+  const [readable, writable, functions, creatable] = await Promise.all([
     sql<{ x: string }>`
       SELECT CASE WHEN rel.nspname = 'public' THEN '' ELSE rel.nspname || '.' END
              || rel.relname || '.' || a.attname AS x
@@ -352,12 +351,23 @@ export async function readOpsReadonlyFacts(db: QueryExecutorProvider): Promise<O
        WHERE p.prosecdef AND n.nspname <> 'pg_catalog'
          AND has_function_privilege(${OPS_READONLY_ROLE}, p.oid, 'EXECUTE')
        ORDER BY 1`.execute(db),
+    sql<{ x: string }>`
+      SELECT 'schema ' || n.nspname || ': CREATE' AS x FROM pg_namespace n
+       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+         AND has_schema_privilege(${OPS_READONLY_ROLE}, n.oid, 'CREATE')
+       UNION ALL
+      SELECT 'sequence ' || c.relname || ': ' || p
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       CROSS JOIN unnest(ARRAY['USAGE','SELECT','UPDATE']) AS p
+       WHERE c.relkind = 'S' AND n.nspname !~ '^pg_'
+         AND has_sequence_privilege(${OPS_READONLY_ROLE}, c.oid, p)
+       ORDER BY 1`.execute(db),
   ]);
   const values = (r: { rows: { x: string }[] }): string[] => r.rows.map((row) => row.x);
   return {
     role,
     readable: values(readable),
-    writable: values(writable),
+    writable: [...values(writable), ...values(creatable)],
     functions: values(functions),
   };
 }

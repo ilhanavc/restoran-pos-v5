@@ -271,8 +271,9 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 > #   (mevcut `postgres` rolü için "already exists" hatası beklenir ve zararsızdır —
 > #    ON_ERROR_STOP=0 gerçek hataları da yutar, bu yüzden hemen DOĞRULA:)
 > sudo -u postgres psql -At -c "SELECT rolname, rolcanlogin, rolbypassrls, rolconnlimit FROM pg_roles
->   WHERE rolname IN ('app_tenant','migrator','cron_purger','postgres') ORDER BY 1"
+>   WHERE rolname IN ('app_tenant','migrator','cron_purger','ops_readonly','postgres') ORDER BY 1"
 > #   beklenen (prod'dan okundu 2026-11-26):  app_tenant t f -1 · cron_purger t t 4 · migrator t t -1 · postgres t t -1
+> #   ops_readonly (mig 082'den sonraki yedekte): f f 2 — deploy.md §18 kurulduysa t f 2. Daha eski yedekte satır yoktur, yayın kurar.
 > #   (rolname rolcanlogin rolbypassrls rolconnlimit). Eşleşmiyorsa pg_restore'a GEÇME.
 > createdb -O postgres pos_prod
 > pg_restore --exit-on-error --dbname=pos_prod /tmp/pos_prod.dump     # --no-owner / --no-acl / -x YOK: tablolar migrator'da kalır,

@@ -72,6 +72,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ops_readonly', () 
     'select delivery_address_snapshot from orders',
     'select raw_phone from call_logs',
     'select payload from print_jobs',
+    'select payload from audit_logs',
     'select password_hash from users',
     'select email from users',
     'select token_hash from refresh_tokens',
@@ -88,6 +89,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ops_readonly', () 
   it.each([
     ['GRANT SELECT (full_name) ON customers TO ops_readonly', 'izinsiz okuma: customers.full_name'],
     ['GRANT INSERT ON orders TO ops_readonly', 'yazma yetkisi: orders: INSERT'],
+    ['GRANT CREATE ON SCHEMA public TO ops_readonly', 'yazma yetkisi: schema public: CREATE'],
+    ['GRANT UPDATE ON SEQUENCE pgmigrations_id_seq TO ops_readonly', 'yazma yetkisi: sequence pgmigrations_id_seq: UPDATE'],
     ['GRANT EXECUTE ON FUNCTION lock_subscription(uuid) TO ops_readonly', 'fonksiyon yetkisi: lock_subscription(uuid)'],
     ['GRANT app_admin TO ops_readonly', 'ops_readonly başka bir rolün üyesi'],
     ['ALTER ROLE ops_readonly BYPASSRLS', 'ops_readonly yükseltilmiş yetki taşıyor (SUPERUSER/BYPASSRLS/CREATE…)'],
