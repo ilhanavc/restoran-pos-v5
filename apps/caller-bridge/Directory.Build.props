@@ -1,0 +1,7 @@
+<Project>
+  <!-- Audit N-187: packages.lock.json pins every package, transitive ones too;
+       CI restores in locked mode and refuses a silent change. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>

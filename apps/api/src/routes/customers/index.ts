@@ -438,6 +438,9 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
           createdAt: Date.now(),
           rows: willCreateRows,
         });
+        // Denetim N-245 — önizleme ad, telefon ve adres taşır: kimse tamamlamasa da
+        // süresi dolunca bellekten silinir.
+        setTimeout(() => importPreviewCache.delete(previewToken), IMPORT_PREVIEW_TTL_MS).unref();
 
         // Lazy GC eski entries
         for (const [tk, entry] of importPreviewCache.entries()) {

@@ -39,27 +39,28 @@ Hazır olduğunu doğrula:
 docker compose logs postgres | grep "ready to accept connections"
 ```
 
-`.env` veya shell ortamında bağlantı stringleri:
-
-- `DATABASE_URL` — `app_tenant` rolü (uygulama bağlantısı, DDL yetkisi yok)
-- `MIGRATOR_DATABASE_URL` — `migrator` rolü (DDL yetkisi var)
-
-Tam değişken listesi için repo kökündeki `.env.example` ve `apps/api/.env.example` dosyalarına bak. Buraya kopyalanmaz; tek kaynak `.env.example`'dır.
+Ortam değişkenleri `apps/api/.env` dosyasından okunur (`apps/api/.env.example` örneğinden kopyala). İki JWT değeri **ayrı** ve en az 32 karakter olmalı.
 
 ## 3. Migration'ları çalıştır
 
+`migrate` komutu bağlantıyı **yalnız `DATABASE_URL`'den** alır (`MIGRATOR_DATABASE_URL`'e bakmaz). İlk koşum docker'ın `postgres` kullanıcısıyla yapılır; rolleri 000 numaralı migration girişsiz (`NOLOGIN`) oluşturur:
+
 ```bash
-pnpm --filter @restoran-pos/db migrate
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/pos_dev pnpm --filter @restoran-pos/db migrate
 ```
 
-Bu komut `node-pg-migrate` ile `packages/db/migrations/` altındaki SQL dosyalarını sırayla uygular (`MIGRATOR_DATABASE_URL` üzerinden).
+Uygulamanın canlıdaki gibi kısıtlı rolle çalışması için role **yalnız yerelde** giriş izni ver ve `apps/api/.env`'deki `DATABASE_URL`'i ona yönelt (N-202):
+
+```bash
+docker compose exec postgres psql -U postgres -d pos_dev -c "ALTER ROLE app_tenant LOGIN PASSWORD 'yerel'"
+```
 
 ## 4. Seed (dev fixture)
 
-Migration'lar bittikten sonra:
+Migration'lar bittikten sonra (ayrıcalıklı bağlantıyla):
 
 ```bash
-pnpm --filter @restoran-pos/db seed
+MIGRATOR_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/pos_dev pnpm --filter @restoran-pos/db seed
 ```
 
 Seed idempotent: aynı sabit UUID'ler `ON CONFLICT DO NOTHING` ile korunur, ikinci çalıştırma "0 inserted" çıktısı verir.
@@ -74,10 +75,14 @@ Seed içeriği:
 
 Guard: `NODE_ENV=production` iken seed sadece `ALLOW_SEED=true` env'i de set edilirse çalışır. Aksi hâlde `[seed] blocked` mesajıyla `exit 1`.
 
-## 5. API'yi başlat
+## 5. API ve web'i başlat
+
+Ortak paket önce derlenir; temiz ağaçta `dist` yoktur ve API açılmaz:
 
 ```bash
-pnpm --filter @restoran-pos/api dev
+pnpm --filter @restoran-pos/shared-types build
+pnpm --filter @restoran-pos/api dev     # 3001
+pnpm --filter @restoran-pos/web dev     # ayrı terminal; ekranda yazan adres
 ```
 
 Health endpoint:
@@ -90,11 +95,13 @@ curl -i http://localhost:3001/health
 
 ## 6. Manuel smoke senaryosu — auth akışı
 
+İstekler **web sunucusu üzerinden** (`/api/...`) gider: yenileme çerezinin yolu `/api/auth`'tur, doğrudan 3001'e giden istekte curl onu göndermez (N-203). Port farklıysa `BASE`'i değiştir: `BASE=http://localhost:5173/api`.
+
 `cookies.txt` aynı klasörde oluşturulup adımlar arası taşınır. Beklenen sonuçlar her adımda yazılı; bir adım kırmızıysa Phase 1 exit edilmemiş demektir.
 
 ```bash
-# 1) Login — 200 + accessToken + Set-Cookie: rt=...
-curl -i -X POST http://localhost:3001/auth/login \
+# 1) Login — 200 + accessToken + Set-Cookie: refresh_token=...
+curl -i -X POST "$BASE"/auth/login \
   -H "Content-Type: application/json" \
   -c cookies.txt \
   -d '{"email":"admin@local.test","password":"admin1234"}'
@@ -104,13 +111,13 @@ curl -i -X POST http://localhost:3001/auth/login \
 
 ```bash
 # 2) Me — 200, user.email = admin@local.test
-curl -i http://localhost:3001/auth/me \
+curl -i "$BASE"/auth/me \
   -H "Authorization: Bearer $ACCESS"
 ```
 
 ```bash
 # 3) Refresh — 200 + yeni accessToken (rotated)
-curl -i -X POST http://localhost:3001/auth/refresh \
+curl -i -X POST "$BASE"/auth/refresh \
   -b cookies.txt -c cookies.txt \
   -H "X-Refresh-Request: 1"
 ```
@@ -119,19 +126,19 @@ Yeni token'ı `ACCESS` olarak güncelle.
 
 ```bash
 # 4) Me yeni token ile — 200
-curl -i http://localhost:3001/auth/me \
+curl -i "$BASE"/auth/me \
   -H "Authorization: Bearer $ACCESS"
 ```
 
 ```bash
 # 5) Logout — 200 + cookie clear
-curl -i -X POST http://localhost:3001/auth/logout \
+curl -i -X POST "$BASE"/auth/logout \
   -b cookies.txt -c cookies.txt
 ```
 
 ```bash
 # 6) Refresh tekrar denenirse 401 (cookie temizlendi)
-curl -i -X POST http://localhost:3001/auth/refresh \
+curl -i -X POST "$BASE"/auth/refresh \
   -b cookies.txt \
   -H "X-Refresh-Request: 1"
 ```

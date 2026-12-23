@@ -133,6 +133,8 @@
     }
   },
   "dashboard": {
+    "takeaway": "Paket",
+    "moreOpenCount": "{{count}} açık sipariş daha var",
     "hourlyRevenue": {
       "axisMax": "₺0K"
     },

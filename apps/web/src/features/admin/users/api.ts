@@ -9,7 +9,7 @@ import { api } from '../../../lib/api';
  * UI sadece admin tarafından çağırır).
  *
  * Kapsam (MVP):
- *   - Liste, oluştur, güncelle (email/role/name), soft-delete, şifre sıfırla
+ *   - Liste, oluştur, güncelle (email/role/name), kalıcı silme, şifre sıfırla
  *
  * v5.1+:
  *   - Pagination (max 500 hard-cap MVP'de yeterli)

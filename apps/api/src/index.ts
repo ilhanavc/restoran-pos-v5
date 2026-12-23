@@ -73,7 +73,8 @@ if (
     'TENANT_ID is required in production — placeholder tenant fallback reddedildi (MIM-7)',
   );
 }
-const tenantId = tenantIdEnv ?? '00000000-0000-0000-0000-000000000001';
+// Geliştirme varsayılanı = seed'in işletmesi (packages/db/src/seed.ts), denetim N-227.
+const tenantId = tenantIdEnv ?? '00000000-0000-7000-8000-000000000001';
 
 // GUV-2 (DD triyajı A) — prod'da DATABASE_URL fail-fast. Env unutulursa
 // sessizce lokal dev DB'ye düşmek prod'da veri tutarsızlığı/yanlış-DB felaketi

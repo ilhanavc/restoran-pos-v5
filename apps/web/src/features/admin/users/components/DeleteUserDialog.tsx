@@ -18,7 +18,7 @@ interface DeleteUserDialogProps {
 }
 
 /**
- * Kullanıcı silme onayı (soft delete). Backend rate-limit 10/dakika/IP.
+ * Kullanıcı silme onayı (KALICI: satır kaldırılır, geçmiş kayıtlardaki ad kalır). Backend rate-limit 10/dakika/IP.
  * Kendi kullanıcısı + son admin korumaları backend tarafında.
  */
 export function DeleteUserDialog({

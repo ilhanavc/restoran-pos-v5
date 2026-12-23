@@ -356,7 +356,12 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 CREATE TEMP TABLE restore_col (id uuid PRIMARY KEY, val text) ON COMMIT DROP;  -- tipleri tabloya göre ayarla
 \copy restore_col FROM '/var/lib/postgresql/parca/col.csv' CSV
-UPDATE <tablo> t SET <sütun> = r.val FROM restore_col r WHERE r.id = t.id;
+-- Yalnız hâlâ BOŞ olan satırlar: geri alma sonrasında elle ya da uygulamadan yazılmış yeni
+-- değerlerin üstüne eski yedek yazılmaz (denetim N-190). Sütunun varsayılanı boş değilse
+-- koşulu o değere göre yaz (ör. t.<sütun> = 0).
+UPDATE <tablo> t SET <sütun> = r.val FROM restore_col r WHERE r.id = t.id AND t.<sütun> IS NULL;
+SELECT count(*) AS atlanan FROM <tablo> t JOIN restore_col r ON r.id = t.id
+ WHERE t.<sütun> IS DISTINCT FROM r.val;   -- 0 beklenir; değilse satırları incele, sonra COMMIT
 COMMIT;
 SQL
 

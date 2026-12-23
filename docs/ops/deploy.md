@@ -257,6 +257,7 @@ PostgreSQL varsayılanları yeterli (prod'da elle değiştirilmiş ayar yok; `pg
 
 ```bash
 # Storage Box anahtarı (0. adımdaki tabloya bak) → rclone remote 'storagebox' (backup-strategy.md §4.1)
+umask 077; install -d -m 700 /root/restore   # çözülmüş döküm müşteri verisi taşır
 rclone lsf storagebox:restoran-pos-backups --include 'pos_prod-*' | sort | tail -4   # en yeni ÇİFT: .dump.age + .globals.sql.age, aynı zaman damgası
 rclone copy storagebox:restoran-pos-backups/pos_prod-<TS>.dump.age /root/restore/
 rclone copy storagebox:restoran-pos-backups/pos_prod-<TS>.globals.sql.age /root/restore/
@@ -265,7 +266,7 @@ age -d -i /root/age-key.txt /root/restore/pos_prod-<TS>.globals.sql.age | sudo -
 #   → backup-strategy.md §7'deki rol doğrulama sorgusu; eşleşmiyorsa DUR
 sudo -u postgres createdb -O postgres pos_prod
 age -d -i /root/age-key.txt /root/restore/pos_prod-<TS>.dump.age > /root/restore/pos_prod.dump
-sudo -u postgres pg_restore --dbname=pos_prod /root/restore/pos_prod.dump        # --no-owner / --no-acl / -x YOK (aşağıdaki uyarı)
+sudo -u postgres pg_restore --dbname=pos_prod < /root/restore/pos_prod.dump      # '<' şart: postgres /root'u okuyamaz (N-194) · --no-owner / --no-acl / -x YOK (aşağıdaki uyarı)
 sudo -u postgres psql -d pos_prod -At -c "SELECT max(name) FROM pgmigrations; SELECT max(created_at) FROM orders;"
 #   son migration = kodun beklediği · son sipariş = yedek saati (kayıp aralık bu; ürün sahibine söylenir)
 ```

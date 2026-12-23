@@ -40,7 +40,7 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Restore
-        run: dotnet restore CallerBridge.sln
+        run: dotnet restore CallerBridge.sln --locked-mode
 
       - name: Build (Release, no-restore)
         run: dotnet build CallerBridge.sln --configuration Release --no-restore

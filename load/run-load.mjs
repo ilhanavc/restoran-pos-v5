@@ -10,7 +10,9 @@
  * Kullanım:
  *   node load/run-load.mjs <senaryo> [concurrency] [total]
  *   node load/run-load.mjs all           # tüm senaryolar, JSON özet
- * Senaryolar: login · read · reports · order-create · void-race · print-flood · pool
+ * Senaryolar: login · read · reports · pool (hepsi OKUMA ya da giriş; sipariş, ödeme
+ * ve baskı yazan bir senaryo YOKTUR — bu sonuçlar satış yükünü ölçmez).
+ * Çıkış kodu: 0 = beklenmeyen hata yok · 1 = hata var, bilinmeyen senaryo ya da örnek yok.
  *
  * Rapor: docs/audit/13-load.md
  */
@@ -41,19 +43,22 @@ function quantile(sorted, q) {
     : sorted[base];
 }
 
-function summarize(name, latencies, errors, elapsedMs, extra = {}) {
+function summarize(name, { latencies, errors, elapsedMs, conflicts, rateLimited }, more = {}) {
+  const extra = { conflicts, rateLimited, ...more };
   const s = [...latencies].sort((a, b) => a - b);
-  const total = latencies.length + errors;
+  const rejected = extra.conflicts + extra.rateLimited;
+  const total = latencies.length + errors + rejected;
   return {
     scenario: name,
     requests: total,
     ok: latencies.length,
     errors,
     rps: +((total / elapsedMs) * 1000).toFixed(1),
-    p50: +quantile(s, 0.5).toFixed(1),
-    p95: +quantile(s, 0.95).toFixed(1),
-    p99: +quantile(s, 0.99).toFixed(1),
-    max: +(s[s.length - 1] ?? 0).toFixed(1),
+    // Yalnız başarılı yanıtlar; hiç yoksa ölçüm YOKTUR (0 ms değil).
+    p50: s.length === 0 ? null : +quantile(s, 0.5).toFixed(1),
+    p95: s.length === 0 ? null : +quantile(s, 0.95).toFixed(1),
+    p99: s.length === 0 ? null : +quantile(s, 0.99).toFixed(1),
+    max: s.length === 0 ? null : +s[s.length - 1].toFixed(1),
     ...extra,
   };
 }
@@ -81,6 +86,8 @@ async function getToken() {
 async function runPool(total, conc, makeReq) {
   const latencies = [];
   let errors = 0;
+  let conflicts = 0; // 409
+  let rateLimited = 0; // 429
   let issued = 0;
   const t0 = performance.now();
   async function worker() {
@@ -89,18 +96,19 @@ async function runPool(total, conc, makeReq) {
       const start = performance.now();
       try {
         const res = await makeReq();
+        await res.text(); // süre gövde dahil; yarım kalan yanıt hatadır
         const dur = performance.now() - start;
-        if (res.ok || res.status === 429 || res.status === 409) latencies.push(dur);
+        if (res.ok) latencies.push(dur);
+        else if (res.status === 409) conflicts++;
+        else if (res.status === 429) rateLimited++;
         else errors++;
-        // body'yi tüket (soket serbest).
-        await res.text().catch(() => {});
       } catch {
         errors++;
       }
     }
   }
   await Promise.all(Array.from({ length: conc }, () => worker()));
-  return { latencies, errors, elapsedMs: performance.now() - t0 };
+  return { latencies, errors, conflicts, rateLimited, elapsedMs: performance.now() - t0 };
 }
 
 const scenarios = {
@@ -113,13 +121,7 @@ const scenarios = {
         body: JSON.stringify(CREDS),
       }),
     );
-    // 429 sayısı = rate-limit tetiklenmesi.
-    let rateLimited = 0;
-    await Promise.all([]);
-    return summarize('login', r.latencies, r.errors, r.elapsedMs, {
-      note: 'loginLimiter 5/15dk; 429 beklenir',
-      rateLimited,
-    });
+    return summarize('login', r, { note: 'loginLimiter 5/15dk; 429 beklenir' });
   },
 
   // 2. Read hot-path — tables/products/orders (token'lı).
@@ -129,10 +131,10 @@ const scenarios = {
     const paths = ['/tables', '/products', '/orders?type=takeaway&status=open', '/menu/categories'];
     let i = 0;
     const r = await runPool(total, conc, () => fetch(`${BASE_URL}${paths[i++ % paths.length]}`, { headers: h }));
-    return summarize('read', r.latencies, r.errors, r.elapsedMs);
+    return summarize('read', r);
   },
 
-  // 4. Reports ağır agregasyon — geniş tarih.
+  // 4. Reports ağır agregasyon.
   async reports(conc = 12, total = 240) {
     const token = await getToken();
     const h = { Authorization: `Bearer ${token}` };
@@ -144,9 +146,7 @@ const scenarios = {
     ];
     let i = 0;
     const r = await runPool(total, conc, () => fetch(`${BASE_URL}${paths[i++ % paths.length]}`, { headers: h }));
-    return summarize('reports', r.latencies, r.errors, r.elapsedMs, {
-      note: 'geniş tarih aralığı (2020-2030) agregasyon',
-    });
+    return summarize('reports', r, { note: 'varsayılan aralık (bugün)' });
   },
 
   // 7. DB pool tükenme — yüksek concurrency, hata modu.
@@ -156,7 +156,7 @@ const scenarios = {
     const r = await runPool(total, conc, () =>
       fetch(`${BASE_URL}/reports/snapshot`, { headers: h }),
     );
-    return summarize('pool', r.latencies, r.errors, r.elapsedMs, {
+    return summarize('pool', r, {
       note: `concurrency=${conc} > tipik pool(10) — kuyruk/timeout hata modu`,
     });
   },
@@ -172,16 +172,16 @@ async function main() {
   const results = [];
   for (const name of list) {
     if (!scenarios[name]) {
-      console.error(`bilinmeyen senaryo: ${name}`);
-      continue;
+      throw new Error(`bilinmeyen senaryo: ${name}`);
     }
     process.stderr.write(`[load] ${name} çalışıyor...\n`);
     // eslint-disable-next-line no-await-in-loop
     const res = await (conc !== undefined ? scenarios[name](conc, total) : scenarios[name]());
     results.push(res);
-    process.stderr.write(`[load] ${name}: p50=${res.p50}ms p95=${res.p95}ms p99=${res.p99}ms rps=${res.rps} err=${res.errors}\n`);
+    process.stderr.write(`[load] ${name}: p50=${res.p50}ms p95=${res.p95}ms p99=${res.p99}ms rps=${res.rps} err=${res.errors} 409=${res.conflicts} 429=${res.rateLimited}\n`);
   }
   console.log(JSON.stringify(results, null, 2));
+  if (results.some((r) => r.errors > 0 || r.ok === 0)) process.exitCode = 1;
 }
 
 main().catch((e) => {
