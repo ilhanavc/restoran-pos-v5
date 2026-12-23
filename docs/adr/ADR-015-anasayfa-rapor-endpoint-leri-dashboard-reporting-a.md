@@ -1119,3 +1119,5 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 - **K1 — İkram 0 sayılır:** ürün ve kategori ciroları (`top-selling`, `category-sales`, `daily-close`/`snapshot`, `trend/product-mix`) ikram kalemi 0 ₺ ile toplar; adet değişmez. Adisyon fişinde ikram satırı "(İKRAM)" ve 0 ₺ basılır (paket fişi kuralı).
 - **K2 — Birleşen (`merged`) adisyon** "açık adisyon" sayılmaz; kalemleri hedef adisyonda yaşar.
 - **K3 — İptal ve Düzeltmeler** iki yeni tür içerir: `item_void` (kapanmamış/iptal edilmemiş siparişte tek kalem iptali; `reason` = ürün adı) ve `payment_void` (geri alınan ödeme). Geri alınan ödeme kayıp toplamına girmez.
+
+**K4 (denetim N-52):** `GET /reports/snapshot?at=` geçmiş bir saat kabul etmez (400): hesap siparişlerin şu anki durumundan yapılır, sonradan ödenen masa eski saate yazılırdı. Web bu parametreyi göndermiyor.

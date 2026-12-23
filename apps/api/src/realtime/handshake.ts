@@ -177,7 +177,7 @@ export interface AttachConnectionHandlersDeps {
  * - Connection counters increment (handshake limit kontrolü için).
  * - 3 oda join: `tenant:{id}`, `tenant:{id}:role:{role}`, `user:{id}`.
  * - ADR-016 §11 — eğer user.id === settings.caller_id_station_user_id ise
- *   ek olarak `tenant:{id}:caller-station:{userId}` room'a join.
+ *   ve rol admin/cashier ise `tenant:{id}:caller-station:{userId}` room'a join.
  * - `system.hello` event emit (handshake sonrası tek atışlık greeting).
  * - `system.ping` ack pattern (explicit ack test'leri için).
  * - `disconnect` counter decrement.
@@ -203,7 +203,9 @@ export function attachConnectionHandlers(
     // ADR-016 §11 — caller-station room. Lookup başarısızlığı bağlantıyı
     // bozmamalı (caller-id opsiyonel feature); hata logger'a gider, socket
     // çalışmaya devam eder.
-    if (deps.callerStationLookup !== undefined) {
+    // Yalnız yönetici/kasiyer: istasyon kullanıcısının rolü sonradan mutfağa
+    // çevrilirse müşteri telefonu oraya gitmez (`/caller-id/logs` ile aynı kural).
+    if (deps.callerStationLookup !== undefined && (role === 'admin' || role === 'cashier')) {
       const lookup = deps.callerStationLookup;
       void lookup(tenantId)
         .then(async (stationUserId) => {

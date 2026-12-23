@@ -48,6 +48,12 @@ export const TenantSettingsSchema = z.object({
 export type TenantSettings = z.infer<typeof TenantSettingsSchema>;
 
 /**
+ * Only "number starts with …" (`^0850`, `^0850\d+`). A free regular expression
+ * written by one tenant could stall the single API process for everyone.
+ */
+const CALLER_BYPASS_PATTERN = /^\^\d{1,15}(?:\\d\+)?$/;
+
+/**
  * PATCH /settings request body — admin only.
  *
  * Partial update: en az bir alan dolu olmalı (`refine`). Boş body 400
@@ -65,7 +71,10 @@ export const TenantSettingsUpdateSchema = z
     /** ADR-016 §11 Karar 11.3 — null = istasyon ataması temizle. */
     callerIdStationUserId: z.string().uuid().nullable().optional(),
     /** ADR-016 §11 — bypass regex listesi tam değiştirme (PATCH semantik). */
-    callerIdBypassPatterns: z.array(z.string().min(1).max(200)).max(50).optional(),
+    callerIdBypassPatterns: z
+      .array(z.string().regex(CALLER_BYPASS_PATTERN, 'invalid pattern'))
+      .max(50)
+      .optional(),
   })
   .refine(
     (data) =>

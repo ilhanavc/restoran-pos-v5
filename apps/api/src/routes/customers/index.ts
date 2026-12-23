@@ -391,6 +391,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
 
         // Satır satır validate
         const previewRows: ImportPreviewRow[] = [];
+        const willCreateRows: ImportPreviewCacheEntry['rows'] = [];
         let willCreate = 0;
         let willSkip = 0;
 
@@ -417,23 +418,21 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
           // index'i ne de dosya-içi görülen-küme tutulur — ikisi de
           // duplicate-atlama kuralıyla birlikte kalkmıştı, okumaları boşta
           // kalmıştı (S129 temizliği).
-          previewRows.push({
+          const preview = {
             rowNumber: row.rowNumber,
             fullName,
-            status: 'create',
+            status: 'create' as const,
             normalizedPhone: normalized || undefined,
-          });
+          };
+          previewRows.push(preview);
+          // N-28 — kaynak satır doğrudan saklanır; satır numarasıyla aramak
+          // yinelenen numarada yanlış satıra bağlanırdı.
+          willCreateRows.push({ preview, source: row });
           willCreate++;
         }
 
         // 3) Token cache
         const previewToken = randomUUID();
-        const willCreateRows = previewRows
-          .filter((p) => p.status === 'create')
-          .map((p) => {
-            const src = rows.find((r) => r.rowNumber === p.rowNumber)!;
-            return { preview: p, source: src };
-          });
         importPreviewCache.set(previewToken, {
           tenantId,
           createdAt: Date.now(),
@@ -495,7 +494,6 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         // Tek transaction içinde inline INSERT — repo'nun nested tx'i yerine
         // hızlı toplu işlem (1394 satır × tek connection). Phone UNIQUE
         // collision'da o satırın phone'u atlanır, customer kaydı yine atılır.
-        const seenPhones = new Set<string>();
         // ADR-041 F4c — customers/customer_phones/customer_addresses RLS'li →
         // toplu INSERT withTenant context'i altında koşar (WITH CHECK).
         await withTenant(deps.db, tenantId, async (trx) => {
@@ -509,6 +507,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
             const normalized = rawPhone ? normalizePhoneTr(rawPhone) : '';
             const addressLine = (src.address ?? '').trim();
             const customerId = randomUUID();
+            await sql`SAVEPOINT import_row`.execute(trx);
             try {
               await trx
                 .insertInto('customers')
@@ -520,27 +519,26 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
                 })
                 .execute();
 
-              if (normalized !== '' && !seenPhones.has(normalized)) {
-                try {
-                  await trx
-                    .insertInto('customer_phones')
-                    .values({
-                      id: randomUUID(),
-                      tenant_id: tenantId,
-                      customer_id: customerId,
-                      raw_phone: rawPhone,
-                      normalized_phone: normalized,
-                      is_primary: true,
-                      is_mobile: isTurkishMobile(normalized),
-                    })
-                    .execute();
-                  seenPhones.add(normalized);
-                } catch (phoneErr) {
-                  // UNIQUE conflict — phone başka müşteriye ait. Customer kaydı
-                  // duruyor; bu satır telefonsuz oluşur (kullanıcı kuralı).
-                  const mapped = mapPgError(phoneErr);
-                  if (mapped?.cause !== 'unique') throw phoneErr;
-                }
+              if (normalized !== '') {
+                // UNIQUE conflict — phone başka müşteriye ait: customer kaydı
+                // durur, satır telefonsuz oluşur (kullanıcı kuralı). Denetim
+                // N-26: çakışma HATA olarak yakalanamaz, PostgreSQL ilk hatada
+                // bütün işlemi geçersiz sayar ve aktarımın tamamı geri alınırdı.
+                await trx
+                  .insertInto('customer_phones')
+                  .values({
+                    id: randomUUID(),
+                    tenant_id: tenantId,
+                    customer_id: customerId,
+                    raw_phone: rawPhone,
+                    normalized_phone: normalized,
+                    is_primary: true,
+                    is_mobile: isTurkishMobile(normalized),
+                  })
+                  .onConflict((oc) =>
+                    oc.columns(['tenant_id', 'normalized_phone']).doNothing(),
+                  )
+                  .execute();
               }
 
               if (addressLine.length >= 5) {
@@ -559,11 +557,12 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
                   })
                   .execute();
               }
+              await sql`RELEASE SAVEPOINT import_row`.execute(trx);
               created++;
-            } catch (err) {
+            } catch {
+              // Yalnız BU satır geri alınır; kalanlar etkilenmez (N-26).
+              await sql`ROLLBACK TO SAVEPOINT import_row`.execute(trx);
               errors++;
-              // Hata sayılır ama transaction abort olmaz — bireysel satır
-              // başarısızlığı kalanları engellemesin.
             }
           }
           await writeAudit(trx, {

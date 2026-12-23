@@ -18,6 +18,7 @@ import {
   ReceiptSettingsUpdateSchema,
   ReceiptTestPrintSchema,
   TenantSettingsUpdateSchema,
+  type TenantSettingsUpdate,
   type ReceiptSettings,
   type ReceiptSettingsUpdate,
   type ReceiptTestPrint,
@@ -43,6 +44,8 @@ function toResponse(row: TenantSettingsRow): {
   tenantId: string;
   tenantName: string;
   timezone: string;
+  callerIdStationUserId: string | null;
+  callerIdBypassPatterns: string[];
   createdAt: string;
   updatedAt: string;
 } {
@@ -50,6 +53,8 @@ function toResponse(row: TenantSettingsRow): {
     tenantId: row.tenant_id,
     tenantName: row.tenant_name,
     timezone: row.timezone,
+    callerIdStationUserId: row.caller_id_station_user_id,
+    callerIdBypassPatterns: row.caller_id_bypass_patterns,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -176,8 +181,30 @@ export function settingsRouter(deps: SettingsRouterDeps): ExpressRouter {
             throw domainError('SETTINGS_NOT_FOUND', 404);
           }
 
-          const patch: { timezone?: string } = {};
-          if (req.body.timezone !== undefined) patch.timezone = req.body.timezone;
+          // Denetim N-27 — şemanın kabul ettiği her alan yazılır (iki Caller ID
+          // alanı sessizce atlanıyor, denetim kaydı "değişti" diyordu).
+          const body = req.body as TenantSettingsUpdate;
+          const patch: Parameters<typeof repo.update>[1] = {
+            ...(body.timezone !== undefined && { timezone: body.timezone }),
+            ...(body.callerIdStationUserId !== undefined && {
+              callerIdStationUserId: body.callerIdStationUserId,
+            }),
+            ...(body.callerIdBypassPatterns !== undefined && {
+              callerIdBypassPatterns: body.callerIdBypassPatterns,
+            }),
+          };
+          // `users(id)` FK'sı işletmeyi denetlemez → başka işletmenin kullanıcısı
+          // istasyon yapılamaz. Mutfak ve garson müşteri telefonunu almaz.
+          if (typeof body.callerIdStationUserId === 'string') {
+            const station = await trx
+              .selectFrom('users')
+              .select('id')
+              .where('tenant_id', '=', tenantId)
+              .where('id', '=', body.callerIdStationUserId)
+              .where('role', 'in', ['admin', 'cashier'])
+              .executeTakeFirst();
+            if (station === undefined) throw domainError('USER_NOT_FOUND', 404);
+          }
 
           let after: TenantSettingsRow | null;
           try {

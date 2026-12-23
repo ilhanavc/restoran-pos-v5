@@ -102,7 +102,7 @@ const ALLOWED_FORMATS: ReadonlySet<string> = new Set(['csv']);
  * Express query parser değeri `string | string[] | ParsedQs | ParsedQs[] | undefined` döner;
  * dizi/object değerleri yasakla — yalnız tek string kabul.
  */
-function readFormatParam(req: Request): string | undefined {
+export function readFormatParam(req: Request): string | undefined {
   const raw = req.query['format'];
   if (raw === undefined) return undefined;
   if (typeof raw !== 'string') return '__invalid__';

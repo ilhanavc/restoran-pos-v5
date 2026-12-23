@@ -24,6 +24,8 @@ import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import { AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
 import {
+  readFormatParam,
+
   withCsvFormat,
   CSV_ROW_HARD_CAP,
   type CsvSpec,
@@ -271,7 +273,9 @@ export function auditLogsRouter(deps: AuditLogsRouterDeps): ExpressRouter {
   const compute = async (req: Request): Promise<AuditLogListPage> => {
     const { filters, limit } = parseQuery(req);
     const tenantId = req.user!.tenantId;
-    const isCsv = req.query['format'] === 'csv';
+    // Same parser as the CSV wrapper: `?format=CSV` used to export only the
+    // first page (audit N-30).
+    const isCsv = readFormatParam(req) === 'csv';
 
     if (isCsv) {
       const { cursor: _ignoredCursor, ...csvFilters } = filters;

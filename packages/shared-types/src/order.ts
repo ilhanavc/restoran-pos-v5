@@ -394,9 +394,10 @@ export const TakeawayStageSchema = z.enum([
 export type TakeawayStage = z.infer<typeof TakeawayStageSchema>;
 
 /** ADR-017 takeaway için planlanan ödeme tipi.
- *  payment_type DB enum'unu re-use eder (cash/card/transfer); UI MVP'de
- *  cash/card sunar. Ek kısıt route katmanında uygulanır. */
-export const PlannedPaymentTypeSchema = PaymentTypeSchema;
+ *  Yalnız nakit/kart: DB enum'undaki `transfer` paket için sunulmaz ve mobil
+ *  liste şeması onu tanımaz — tek bir satır bütün kuyruğu okunamaz kılardı
+ *  (denetim N-40). */
+export const PlannedPaymentTypeSchema = PaymentTypeSchema.extract(['cash', 'card']);
 export type PlannedPaymentType = z.infer<typeof PlannedPaymentTypeSchema>;
 
 /** ADR-017 §3 — takeaway sipariş oluşturma input'u (POST /orders).
@@ -452,12 +453,14 @@ export type UpdateTakeawayStageInput = z.infer<
 >;
 
 /** Takeaway listeleme query — açık paket servis kuyruğu için. */
-export const TakeawayListQuerySchema = z.object({
-  type: z.enum(['takeaway']).optional(),
-  status: z.enum(['open', 'paid', 'cancelled']).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
-});
+export const TakeawayListQuerySchema = z
+  .object({
+    type: z.literal('takeaway'),
+    // The queue lists open orders only; filters it cannot honour are refused
+    // instead of being silently ignored (audit N-29).
+    status: z.literal('open').optional(),
+  })
+  .strict();
 export type TakeawayListQuery = z.infer<typeof TakeawayListQuerySchema>;
 
 /** ADR-017 §4 — order detail response item shape (read model). */

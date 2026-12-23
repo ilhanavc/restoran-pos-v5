@@ -735,7 +735,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             deliveryAddressSnapshot,
             deliveryNote: input.deliveryNote ?? null,
             note: input.note ?? null,
-            plannedPaymentType: input.plannedPaymentType as 'cash' | 'card',
+            plannedPaymentType: input.plannedPaymentType,
             items: itemsResolved,
             subtotalCents: totalCents,
             taxCents: 0,
@@ -896,12 +896,14 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
     // Eğer authorize burada kitchen'i 403 atarsa Express zincirde sonraki
     // legacy handler'a hiç düşmez — kullanım hatası.
     authorize(['admin', 'cashier', 'waiter', 'kitchen']),
+    // Eski davranış: type filtresi yoksa legacy handler. Doğrulamadan ÖNCE
+    // (denetim N-29): paket şeması genel listenin geçerli durumlarını reddediyordu.
+    (req: Request, _res: Response, next: NextFunction) => {
+      if (req.query['type'] !== 'takeaway') return next('route');
+      return next();
+    },
     validateQuery(TakeawayListQuerySchema),
     async (req: Request, res: Response, next: NextFunction) => {
-      // Eski davranış: type filtresi yoksa legacy handler.
-      if (req.query['type'] !== 'takeaway') {
-        return next('route');
-      }
       try {
         const tenantId = req.user!.tenantId;
         const repo = createOrdersRepository(deps.db);
