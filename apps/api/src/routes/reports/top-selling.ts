@@ -12,6 +12,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.6 (Session 53c Amendment 2026-05-05; Amendment 2 — 2026-05-12) —
@@ -91,7 +92,7 @@ export function topSellingRoute(deps: {
         totalRevenueCents: Number(r.rev),
       }));
 
-    return TopSellingResponseSchema.parse({
+    return parseResponse(TopSellingResponseSchema, {
       items,
       asOf: new Date().toISOString(),
       windowStart: startUtc.toISOString(),

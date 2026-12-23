@@ -17,6 +17,7 @@ import { domainError } from '../../errors.js';
 import { computeDailyCloseAggregate } from './daily-close-aggregate';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 1 (Karar 5, 2026-05-11) — GET /reports/snapshot (X-Report).
@@ -59,7 +60,7 @@ export function snapshotRoute(deps: {
       sqlRef: sql,
     });
 
-    return DailyCloseResponseSchema.parse({
+    return parseResponse(DailyCloseResponseSchema, {
       windowStart: startUtc.toISOString(),
       windowEnd: endUtc.toISOString(),
       ...aggregate,

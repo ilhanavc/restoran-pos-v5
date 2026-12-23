@@ -8,6 +8,13 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — denetim düzeltmelerinin yayın öncesi yeniden kontrolü (2026-12-23)
+
+- **Yazıcı ajanı 0.0.8:** bilgisayar internetten önce açılırsa ajan kapanmaz, sunucuya ulaşana kadar en çok 15 saniyede bir yeniden dener (N-158). Yanlış anahtar gibi bir ret yine hemen bildirilir.
+- Masa taşınınca veya birleşince mutfak ekranındaki kart yeni masa adını hemen gösterir (N-88).
+- Sunucunun kendi bozuk rapor yanıtı artık 400 değil 500'dür ve hata izlemeye düşer (N-115). "Son siparişler" raporunda satırlar ve toplam aynı andan okunur (N-163). Düz metin hata mesajlarındaki e-posta ve telefon günlükte maskelenir (N-120).
+- Kurtarma tarifinde `umask 077` sonraki adımlara taşmaz; `auth-429-watch` ayar eksikse (çıkış 3) başarısız görünür.
+
 ### Düzeltildi — orta öncelikli denetim bulguları, 1. paket: ödeme, sipariş, mutfak ekranı (2026-12-23)
 
 - Yanıtı kaybolan sipariş tekrar gönderildiğinde, arada ürün kapatılmış veya adisyon kapanmış olsa da "kaydedildi" yanıtı döner (N-87, ADR-013 Amd8).

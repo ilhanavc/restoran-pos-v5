@@ -4,6 +4,8 @@ import request from 'supertest';
 import { safeErrSerializer } from '../logger.js';
 import { errorHandler } from './errorHandler.js';
 import { mount } from './mount.js';
+import { z } from 'zod';
+import { parseResponse } from '../utils/parse-response.js';
 
 /**
  * docs/audit/23514-teshis-2026-09-27.md §3 F1 — 5xx log satırı teşhis edilebilir
@@ -283,4 +285,44 @@ describe('errorHandler — route alanı mount önekini taşır', () => {
     expect(res.status).toBe(500);
     expect(loggedPayload()['route']).toBeUndefined();
   });
+});
+
+// Denetim N-115 — sunucunun kendi yanıtı sözleşmesini bozarsa bu istemcinin
+// hatası değildir: 400 değil 500 döner ve hata günlüğüne düşer.
+describe('yanıt sözleşmesi hatası', () => {
+  function thrownBy(run: () => unknown): unknown {
+    try {
+      run();
+    } catch (err) {
+      return err;
+    }
+    throw new Error('hata bekleniyordu');
+  }
+
+  it('bozuk yanıt 500 döner, değer sızdırmaz ve günlüğe düşer', async () => {
+    errorSpy.mockClear();
+    const err = thrownBy(() =>
+      parseResponse(z.object({ totalCents: z.number() }), { totalCents: '0532 111 22 33' }),
+    );
+    const res = await request(buildApp(err)).post(ORDER_PATH);
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain('0532');
+    expect((err as Error).message).toContain('totalCents');
+    expect((err as Error).message).not.toContain('0532');
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('bozuk istek 400 kalır', async () => {
+    const err = thrownBy(() => z.object({ limit: z.number() }).parse({ limit: 'x' }));
+    const res = await request(buildApp(err)).post(ORDER_PATH);
+    expect(res.status).toBe(400);
+  });
+});
+
+// Denetim N-120 — `{ err: e.message }` düz metin olarak günlüğe gider.
+it('düz hata metnindeki e-posta ve telefon maskelenir', () => {
+  const out = JSON.stringify(safeErrSerializer('gönderilemedi: ali@ornek.com 05321112233'));
+  expect(out).toContain('gönderilemedi');
+  expect(out).not.toContain('ali@ornek.com');
+  expect(out).not.toContain('05321112233');
 });

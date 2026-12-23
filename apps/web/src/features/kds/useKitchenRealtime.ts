@@ -45,4 +45,6 @@ export function useKitchenRealtime(): void {
   useSocketEvent('orders.created', refresh);
   useSocketEvent('orders.statusChanged', refresh);
   useSocketEvent('orders.cancelled', refresh);
+  // A moved or merged order keeps its items but shows under another table.
+  useSocketEvent('tables.changed', refresh);
 }

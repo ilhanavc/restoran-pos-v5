@@ -12,6 +12,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.4 (Amendment 2 — 2026-05-12) —
@@ -104,7 +105,7 @@ export function hourlyRevenueRoute(deps: {
       };
     });
 
-    return HourlyRevenueResponseSchema.parse({
+    return parseResponse(HourlyRevenueResponseSchema, {
       buckets,
       asOf: new Date().toISOString(),
       timezone: tz,

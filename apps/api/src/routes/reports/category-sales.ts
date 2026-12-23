@@ -17,6 +17,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 1 (Karar 1, 2026-05-11) — GET /reports/category-sales
@@ -136,7 +137,7 @@ export function categorySalesRoute(deps: {
       };
     });
 
-    return CategorySalesResponseSchema.parse({
+    return parseResponse(CategorySalesResponseSchema, {
       categories,
       windowStart: startUtc.toISOString(),
       windowEnd: endUtc.toISOString(),

@@ -17,6 +17,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 8 K9/K10 (2026-08-11) — GET /reports/tips — **ADMIN-ONLY**.
@@ -106,7 +107,7 @@ export function tipsRoute(deps: {
       };
     });
 
-    return TipsReportResponseSchema.parse({
+    return parseResponse(TipsReportResponseSchema, {
       totalTipCents: byDay.reduce((s, d) => s + d.tipCents, 0),
       tipPaymentCount: byDay.reduce((s, d) => s + d.paymentCount, 0),
       byDay,

@@ -86,7 +86,7 @@ if [ -z "${RESTAURANT_IPS// /}" ]; then
   echo "!! RESTAURANT_IPS tanımsız — ölçüt hesaplanamaz." >&2
   echo "   /etc/restoran-pos/auth-429-watch.env içine RESTAURANT_IPS=\"<ip>\" yaz" >&2
   echo "   ya da --only-ip <ip> ile geç. (Adres repo'da TUTULMAZ — §GÜVENLİK)" >&2
-  exit 2
+  exit 3 # ölçüm sonucu değil, ayar eksik: systemd birimi bunu başarısız saymalı
 fi
 
 # --- Pencere başlangıcı: YYYYMMDDHHMMSS olarak BİR KEZ hesaplanır -------------

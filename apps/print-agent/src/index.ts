@@ -16,6 +16,8 @@ import { sendToTcpPrinter } from './printer/tcp-transport.js';
 import { sendToUsbPrinter } from './printer/usb-transport.js';
 import { sendToSpoolerPrinter } from './printer/spooler-transport.js';
 import {
+  HttpStatusError,
+  retryWhileUnreachable,
   computeBackoff,
   registerLifecycleHandlers,
   sleep,
@@ -157,8 +159,9 @@ async function register(cfg: AgentConfig): Promise<AgentSession> {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '<body okunamadı>');
-    throw new Error(
+    throw new HttpStatusError(
       `[print-agent] register failed HTTP ${res.status.toString()}: ${text}`,
+      res.status,
     );
   }
   const parsed = AgentRegisterResponseSchema.parse(await res.json());
@@ -496,7 +499,15 @@ async function main(): Promise<void> {
 
   let session: AgentSession;
   try {
-    session = await register(cfg);
+    session = await retryWhileUnreachable(
+      () => register(cfg),
+      (err, waitMs) =>
+        console.warn(
+          `[print-agent] sunucuya ulaşılamadı, ${(waitMs / 1000).toString()}s sonra yeniden denenecek (api=${cfg.apiUrl}): ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        ),
+    );
   } catch (err) {
     console.error(
       `[print-agent] Başlatılamadı — register hatası (api=${cfg.apiUrl}): ${

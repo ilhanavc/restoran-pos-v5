@@ -16,6 +16,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.7 (Session 53c Amendment 2026-05-05; Amendment 2 — 2026-05-12) —
@@ -55,8 +56,10 @@ export function recentOrdersRoute(deps: {
     });
 
     // ADR-041 F3a — orders RLS'li → withTenant context.
-    const rows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    // ADR-041 F3a — orders RLS'li → withTenant context. Satırlar ile toplam tek
+    // veritabanı anından okunur (denetim N-163).
+    const { rows, totalRow } = await withTenant(deps.db, tenantId, async (trx) => {
+      const rows = await trx
         .selectFrom('orders as o')
         .leftJoin('tables as t', 't.id', 'o.table_id')
         .leftJoin('users as u', 'u.id', 'o.waiter_user_id')
@@ -88,20 +91,19 @@ export function recentOrdersRoute(deps: {
         .where('o.store_date', '<=', storeDateBound(endDate))
         .orderBy('o.created_at', 'desc')
         .limit(limit)
-        .execute(),
-    );
+        .execute();
 
-    // ADR-041 F3a — orders RLS'li → withTenant context.
-    const totalRow = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+      const totalRow = await trx
         .selectFrom('orders')
         .select((eb) => eb.fn.countAll<number>().as('cnt'))
         .where('tenant_id', '=', tenantId)
         .where('status', '=', 'paid')
         .where('store_date', '>=', storeDateBound(startDate))
         .where('store_date', '<=', storeDateBound(endDate))
-        .executeTakeFirstOrThrow(),
-    );
+        .executeTakeFirstOrThrow();
+
+      return { rows, totalRow };
+    }, { consistentRead: true });
 
     const orders = rows.map((r) => ({
       orderId: r.order_id,
@@ -115,7 +117,7 @@ export function recentOrdersRoute(deps: {
       waiterName: r.waiter_username,
     }));
 
-    return RecentOrdersResponseSchema.parse({
+    return parseResponse(RecentOrdersResponseSchema, {
       orders,
       totalOpenCount: Number(totalRow.cnt),
       asOf: new Date().toISOString(),

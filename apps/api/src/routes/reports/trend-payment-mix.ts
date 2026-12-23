@@ -18,6 +18,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 Amendment 8 K2 (2026-08-11) — GET /reports/trend/payment-mix
@@ -108,7 +109,7 @@ export function trendPaymentMixRoute(deps: {
       };
     });
 
-    return TrendPaymentMixResponseSchema.parse({
+    return parseResponse(TrendPaymentMixResponseSchema, {
       points,
       totalCents: points.reduce((s, p) => s + p.totalCents, 0),
       asOf: new Date().toISOString(),

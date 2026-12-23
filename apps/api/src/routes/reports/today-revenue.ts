@@ -12,6 +12,7 @@ import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
 import { getTenantInfo } from '../../utils/tenant-info';
+import { parseResponse } from '../../utils/parse-response.js';
 
 /**
  * ADR-015 §3.1 (Amendment 3 — 2026-05-03; Amendment 2 — 2026-05-12) —
@@ -69,7 +70,7 @@ export function todayRevenueRoute(deps: {
         .executeTakeFirstOrThrow(),
     );
 
-    return TodayRevenueResponseSchema.parse({
+    return parseResponse(TodayRevenueResponseSchema, {
       totalRevenueCents: Number(row.total),
       paidOrderCount: Number(row.paid_orders),
       asOf: new Date().toISOString(),
