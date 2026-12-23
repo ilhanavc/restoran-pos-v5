@@ -134,6 +134,18 @@ Get-CimInstance Win32_Service -Filter "Name='restoran-pos-caller-bridge'" | Sele
 
 ---
 
+## 5.2 Güncelleme (kurulu köprüyü yeni sürüme geçirme) — `update-bridge.ps1`
+
+`install-service.ps1` yalnız ilk kurulum içindir. Güncellemede yeni publish klasörü (§1) dükkân PC'sine kopyalanır, sonra **Yönetici PowerShell**:
+
+```powershell
+.\update-bridge.ps1 -NewDir C:\Kurulum\caller-bridge -DryRun   # önce plan
+.\update-bridge.ps1 -NewDir C:\Kurulum\caller-bridge           # uygula
+.\update-bridge.ps1 -Rollback                                   # gerekirse son yedeğe dön
+```
+
+Kurulu `appsettings.json` (anahtar, cihaz kimliği) ve `cidshow_*` klasörleri korunur; servis 15 sn ayakta kalmazsa eski sürüme kendiliğinden döner. Yedek klasörü (`caller-bridge.yedek-*`) köprü anahtarını içerir → o bilgisayardan dışarı taşınmaz.
+
 ## 6. Başarısızsa (fallback)
 
 `EntryPointNotFoundException` **veya** cihaz doğru takılı + kendini arıyorsun ama **çağrı yakalanmıyor** (log'da `Ring detected` yok):
