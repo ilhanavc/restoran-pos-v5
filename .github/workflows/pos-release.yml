@@ -8,11 +8,13 @@ on:
     paths:
       - 'apps/api/scripts/deploy/**'
       - 'apps/api/scripts/backup/**'
+      - 'apps/api/scripts/ops/**'
       - '.github/workflows/pos-release.yml'
   pull_request:
     paths:
       - 'apps/api/scripts/deploy/**'
       - 'apps/api/scripts/backup/**'
+      - 'apps/api/scripts/ops/**'
       - '.github/workflows/pos-release.yml'
 
 jobs:
@@ -27,10 +29,13 @@ jobs:
           node-version-file: .nvmrc
 
       - name: shellcheck
-        run: shellcheck -x apps/api/scripts/deploy/*.sh
+        run: shellcheck -x apps/api/scripts/deploy/*.sh apps/api/scripts/ops/*.sh
 
       - name: End-to-end test (fake root, stub binaries)
         run: bash apps/api/scripts/deploy/test-pos-release.sh
 
       - name: Backup script test (stub binaries)
         run: bash apps/api/scripts/backup/test-pg-backup.sh
+
+      - name: Restricted read command test (ADR-060)
+        run: bash apps/api/scripts/ops/test-pos-ops-read.sh

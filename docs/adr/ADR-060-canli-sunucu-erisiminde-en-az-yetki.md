@@ -129,3 +129,11 @@ Canlı uygulama aşağıdaki plana göre yapılır; her PR ve gece penceresi ayr
 - **Sapma (K1.7):** rol `CATALOG_GUARD_ROLES`'a eklenmedi. O bekçi tablo düzeyinde küme sabitler; kolon listesini ifade edemezdi. Ayrı denetleyici RLS'li tabloları da kapsadığı için daha sıkıdır.
 - **K1.3'e ek olarak görünmeyenler:** personel adı ve e-postası, sipariş/kalem/ödeme notları ve ödeyen etiketi, işletmenin fiş metinleri ve **fiş içeriği** (`print_jobs.payload` basılan adresi taşır). Bedeli: fişin hangi istasyona gittiği de bu kolonda olduğu için teşhiste görünmez; gerekirse kırık cam ya da ayrı bir özet görünüm (K1.6).
 - Rol canlıda NOLOGIN durur; bağlantı K5 adımlarıyla açılır.
+
+**Uygulama notu — PR-2/PR-3 (2026-12-23)**
+
+- `pos-ops-read` (`apps/api/scripts/ops/`) beş alt komut taşır; bütün argümanlar sabit listeyle doğrulanır, sınaması CI'da koşar.
+- **Sapma (K2.1):** `ops`, `adm` grubuna **eklenmez**. Nginx `error.log` istek satırını sorgu metniyle yazar (müşteri araması); onun yerine yalnız erişim günlüğü `web-log` ile okunur.
+- `backup.env` canlıda herkese okunurdu (0644); kurulum 0600 yapar.
+- `prod-db-guard` root, `postgres`, sır dosyası ve `git push prod` için "kırık cam" gerekçesiyle sorar.
+- K5 adım 5 (eski root anahtarını kapatmak) yapılmadı; ürün sahibinin yeni anahtarı denemesini bekler.

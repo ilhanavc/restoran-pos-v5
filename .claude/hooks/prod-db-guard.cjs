@@ -22,6 +22,7 @@ const PROD_MARKERS = [
   '/etc/restoran-pos',
   '/opt/restoran-pos',
   'pos-secrets.env',
+  'restoran_pos_ops',
 ];
 
 // [label, pattern] — label is shown to the user in the confirmation reason.
@@ -51,6 +52,16 @@ const DESTRUCTIVE_PATTERNS = [
   ['reboot/shutdown', /(^|[;&|(\n]\s*|["']\s*|\bsudo\s+|@[\w.-]+\s+)(reboot|shutdown)\b/],
   ['ufw disable', /\bufw\s+disable\b/],
   ['pos-release deploy/rollback', /\bpos-release\s+(deploy|rollback)\b/],
+];
+
+// ADR-060 K4.2 — the break-glass paths. Reading works through `ops@` + `pos-ops-read` /
+// `ops_readonly`; anything below reaches production with unlimited rights, so it always asks,
+// even when the command itself only reads.
+const BREAK_GLASS_PATTERNS = [
+  ['root girişi', /\broot@/],
+  ['postgres süper kullanıcısı', /\bsudo\s+(-\S+\s+)*-?u\s*postgres\b|\bsu\s+(-\s+)?postgres\b|\bpsql\b[^;|&]*\s-U\s*postgres\b/],
+  ['sır dosyası', /pos-secrets\.env|\/etc\/restoran-pos\/\S*\.env/],
+  ['canlıya kod gönderme', /\bgit\s+(-\S+\s+)*push\s+(-\S+\s+)*prod\b/],
 ];
 
 // \S+ keeps shell-escaped identifiers such as \"orders\" matching.
@@ -96,15 +107,27 @@ function evaluate(text) {
   const hasUnboundedUpdate = variants.some((v) =>
     v.split(';').some((s) => UNBOUNDED_UPDATE.test(s) && !/\bWHERE\b/i.test(s)));
   if (hasUnboundedUpdate) hits.push('WHEREsiz UPDATE');
-  if (hits.length === 0) return null;
+  const breakGlass = BREAK_GLASS_PATTERNS.filter(([, p]) => p.test(original)).map(([label]) => label);
+  if (hits.length === 0 && breakGlass.length === 0) return null;
+  if (hits.length === 0) {
+    return ask(
+      `Kırık cam: bu komut canlıya sınırsız yetkiyle bağlanıyor (${breakGlass.join(', ')}). ` +
+        'Yalnız okuma gerekiyorsa `ops` kullanıcısı yeterli (deploy.md §18, ADR-060). Yayın ya da bakım ise onaylayın.',
+    );
+  }
 
+  return ask(
+    `Bu komut canlı sisteme yıkıcı bir işlem gönderiyor gibi görünüyor (${hits.join(', ')}). ` +
+      'CLAUDE.md: "Asla kullanıcı verisini prod DB\'de test amaçlı silmek". Devam etmeden önce kullanıcıya onaylat.',
+  );
+}
+
+function ask(reason) {
   return {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'ask',
-      permissionDecisionReason:
-        `Bu komut canlı sisteme yıkıcı bir işlem gönderiyor gibi görünüyor (${hits.join(', ')}). ` +
-        'CLAUDE.md: "Asla kullanıcı verisini prod DB\'de test amaçlı silmek". Devam etmeden önce kullanıcıya onaylat.',
+      permissionDecisionReason: reason,
     },
   };
 }
