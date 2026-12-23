@@ -96,6 +96,14 @@ export async function resolveItemAttributes(
     }
   }
 
+  // Audit N-86 — the same option twice would be charged twice. There is no
+  // "quantity of an extra" in the product; a repeat is a client fault.
+  if (new Set(selected.map((s) => s.optionId)).size !== selected.length) {
+    throw domainError('INVALID_ATTRIBUTE_SELECTION', 400, {
+      reason: 'DUPLICATE_OPTION',
+    });
+  }
+
   // §10.5.3 — option fetch (bulk). Soft-deleted opsiyonlar düşürülür;
   // group_id ↔ option_id bütünlüğü WHERE içinde IN ile sağlanır + post-check.
   const optionIds = selected.map((s) => s.optionId);

@@ -153,6 +153,32 @@ describe('ClosedOrdersPage — ADR-015 Amd10', () => {
     expect(urls.some((u) => u.includes('offset=25'))).toBe(true);
   });
 
+  // Audit N-132 — while the next page loads the old rows stay on screen; the
+  // void button on them would open the PREVIOUS page's bill.
+  it('yeni sayfa yüklenirken eski satırların iptal düğmesi kapalıdır', async () => {
+    resolveWith(makeOrders(25), 60);
+    render();
+    await flush();
+    const voidButtons = () =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>('li button'));
+    expect(voidButtons().length).toBeGreaterThan(0);
+    expect(voidButtons().every((b) => !b.disabled)).toBe(true);
+
+    let finish: (v: unknown) => void = () => undefined;
+    apiGet.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const nextBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes(t('closedOrdersPage.next')),
+    );
+    act(() => nextBtn!.click());
+    await flush();
+    expect(voidButtons().length).toBeGreaterThan(0);
+    expect(voidButtons().every((b) => b.disabled)).toBe(true);
+
+    finish({ data: { data: { orders: makeOrders(25, 25), totalClosedCount: 60 } } });
+    await flush();
+    expect(voidButtons().every((b) => !b.disabled)).toBe(true);
+  });
+
   it('boş pencerede dürüst boş-durum metni basar (satır yok)', async () => {
     resolveWith([], 0);
     render();

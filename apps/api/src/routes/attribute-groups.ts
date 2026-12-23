@@ -218,6 +218,7 @@ export function attributeGroupsRouter(deps: AttributeRouterDeps): ExpressRouter 
       try {
         const option = await optionService.updateOption({
           tenantId: req.user!.tenantId,
+          groupId: req.params['id'] as string,
           optionId: req.params['optId'] as string,
           actorUserId: req.user!.userId,
           req: req.body as AttributeOptionUpdateRequest,
@@ -238,6 +239,7 @@ export function attributeGroupsRouter(deps: AttributeRouterDeps): ExpressRouter 
       try {
         await optionService.softDeleteOption({
           tenantId: req.user!.tenantId,
+          groupId: req.params['id'] as string,
           optionId: req.params['optId'] as string,
           actorUserId: req.user!.userId,
         });

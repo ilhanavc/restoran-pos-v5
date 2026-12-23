@@ -220,7 +220,9 @@ export function useLinkProductAttributeGroup() {
       await api.post(`/products/${vars.productId}/attribute-groups/${vars.groupId}`);
     },
     onSuccess: (_data, vars) => {
-      void qc.invalidateQueries({ queryKey: ['products', vars.productId, 'attribute-groups'] });
+      // Whole product: the order screen caches the effective groups under its
+      // own key ('effective-attribute-groups').
+      void qc.invalidateQueries({ queryKey: ['products', vars.productId] });
     },
   });
 }
@@ -232,7 +234,9 @@ export function useUnlinkProductAttributeGroup() {
       await api.delete(`/products/${vars.productId}/attribute-groups/${vars.groupId}`);
     },
     onSuccess: (_data, vars) => {
-      void qc.invalidateQueries({ queryKey: ['products', vars.productId, 'attribute-groups'] });
+      // Whole product: the order screen caches the effective groups under its
+      // own key ('effective-attribute-groups').
+      void qc.invalidateQueries({ queryKey: ['products', vars.productId] });
     },
   });
 }

@@ -137,14 +137,20 @@ export default function ClosedOrdersPage(): JSX.Element {
                   key={o.orderId}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setDetailOrder(o)}
+                  // Rows still on screen belong to the PREVIOUS range/page while
+                  // the new one loads: showing them is fine, acting on them is not.
+                  aria-disabled={isPlaceholderData}
+                  onClick={() => {
+                    if (!isPlaceholderData) setDetailOrder(o);
+                  }}
                   onKeyDown={(e) => {
+                    if (isPlaceholderData) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       setDetailOrder(o);
                     }
                   }}
-                  className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-stone-50 focus-visible:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-400"
+                  className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-stone-50 aria-disabled:cursor-default focus-visible:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-400"
                 >
                   <span className="flex min-w-0 items-center gap-3">
                     <OrderIdentityBadge
@@ -171,6 +177,7 @@ export default function ClosedOrdersPage(): JSX.Element {
                     {canVoid && o.paymentVoidAllowed && o.tableCode !== null && (
                       <button
                         type="button"
+                        disabled={isPlaceholderData}
                         onClick={(e) => {
                           // Satır tıklaması (detay modalı) tetiklenmesin.
                           e.stopPropagation();
@@ -179,7 +186,7 @@ export default function ClosedOrdersPage(): JSX.Element {
                             tableCode: o.tableCode!,
                           });
                         }}
-                        className="inline-flex h-9 items-center gap-1 rounded-md border border-stone-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                        className="inline-flex h-9 items-center gap-1 rounded-md border border-stone-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed"
                       >
                         <Ban className="h-3.5 w-3.5" />
                         {t('payment.void.action')}

@@ -47,6 +47,8 @@ const TABLE_1 = randomUUID(); // create → addItems
 const TABLE_2 = randomUUID(); // reverse direction
 const TABLE_3 = randomUUID(); // parallel create
 const TABLE_5 = randomUUID(); // keyless legacy
+const TABLE_6 = randomUUID(); // N-87: closed before the retry
+const TABLE_7 = randomUUID(); // N-87: product switched off before the retry
 
 interface TestCtx {
   pool: Pool;
@@ -206,7 +208,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await db
         .insertInto('tables')
         .values(
-          [TABLE_1, TABLE_2, TABLE_3, TABLE_5].map((id, i) => ({
+          [TABLE_1, TABLE_2, TABLE_3, TABLE_5, TABLE_6, TABLE_7].map((id, i) => ({
             id,
             tenant_id: TENANT_ID,
             code: `X-${i}-${id.slice(0, 4)}`,
@@ -367,6 +369,83 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         .where('order_id', '=', orderId)
         .executeTakeFirstOrThrow();
       expect(Number(row.c)).toBe(0);
+    });
+
+    // Audit N-87 — the first attempt was written, its response was lost, and
+    // the world changed before the retry. The retry must still say "done".
+    it('6. addItems(K) → order closed → addItems(K): 200 replayed; a NEW key is still refused', async () => {
+      const base = await postCreate({ tableId: TABLE_6, orderType: 'dine_in', items: oneItem() });
+      const orderId = base.body.data.order.id as string;
+      const key = randomUUID();
+      const add = await postAddItems(orderId, { items: oneItem(), batchKey: key });
+      expect(add.status).toBe(200);
+      const itemsBefore = await countItems(orderId);
+      const cancel = await request(ctx.app!)
+        .post(`/orders/${orderId}/cancel`)
+        .set('Authorization', `Bearer ${ctx.adminToken}`)
+        .send({});
+      expect(cancel.status).toBe(200);
+      const jobsBefore = await countAllPrintJobs();
+
+      const retry = await postAddItems(orderId, { items: oneItem(), batchKey: key });
+      expect(retry.status).toBe(200);
+      expect(retry.body.data.replayed).toBe(true);
+      expect(await countItems(orderId)).toBe(itemsBefore);
+      expect(await countAllPrintJobs()).toBe(jobsBefore);
+
+      const fresh = await postAddItems(orderId, { items: oneItem(), batchKey: randomUUID() });
+      expect(fresh.status).toBe(409);
+    });
+
+    it('7. product switched off before the retry: create, addItems and takeaway replay', async () => {
+      const createKey = randomUUID();
+      const addKey = randomUUID();
+      const takeawayKey = randomUUID();
+      const createBody = {
+        tableId: TABLE_7,
+        orderType: 'dine_in',
+        items: oneItem(),
+        idempotencyKey: createKey,
+      };
+      const takeawayBody = {
+        type: 'takeaway',
+        customerId: CUSTOMER_ID,
+        plannedPaymentType: 'cash',
+        items: oneItem(),
+        idempotencyKey: takeawayKey,
+      };
+      const created = await postCreate(createBody);
+      const orderId = created.body.data.order.id as string;
+      await postAddItems(orderId, { items: oneItem(), batchKey: addKey });
+      const takeaway = await postCreate(takeawayBody);
+      expect(takeaway.status).toBe(201);
+      const itemsBefore = await countItems(orderId);
+      const jobsBefore = await countAllPrintJobs();
+
+      const setActive = (is_active: boolean) =>
+        ctx.db!.updateTable('products').set({ is_active }).where('id', '=', PRODUCT_ID).execute();
+      await setActive(false);
+      try {
+        const retryCreate = await postCreate(createBody);
+        expect(retryCreate.status).toBe(200);
+        expect(retryCreate.body.data.order.id).toBe(orderId);
+
+        const retryAdd = await postAddItems(orderId, { items: oneItem(), batchKey: addKey });
+        expect(retryAdd.status).toBe(200);
+        expect(retryAdd.body.data.replayed).toBe(true);
+
+        const retryTakeaway = await postCreate(takeawayBody);
+        expect(retryTakeaway.status).toBe(200);
+        expect(retryTakeaway.body.data.id).toBe(takeaway.body.data.id);
+
+        // A new attempt with that product is still refused.
+        const fresh = await postAddItems(orderId, { items: oneItem(), batchKey: randomUUID() });
+        expect(fresh.status).toBeGreaterThanOrEqual(400);
+      } finally {
+        await setActive(true);
+      }
+      expect(await countItems(orderId)).toBe(itemsBefore);
+      expect(await countAllPrintJobs()).toBe(jobsBefore);
     });
   },
 );

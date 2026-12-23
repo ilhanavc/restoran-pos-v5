@@ -434,3 +434,10 @@ Mutfak fişi (ADR-004 Amd5 K4) ve kasa paket fişi (ADR-032 Amd3) ile **birebir 
 
 ---
 
+## Amendment 4 — Tek kısmi ödemede de "Kalan" basılır (2026-12-23)
+
+**Durum:** Accepted · **Kaynak:** bağımsız denetim N-83 · **Değiştirdiği:** Amd1 "döküm yalnız `payments.length > 1`"
+
+Amd1 dökümü tek ödemede bilinçle kaldırmıştı, çünkü hesabı kapatan tek ödemede gürültüydü. Tek ama **eksik** ödeme o gün düşünülmemişti: fiş alınmış parayı göstermeden tam tutarı yazıyordu. Döküm artık birden fazla ödemede **veya** tek ödeme varken kalan sıfırdan büyükse basılır. Hesabı kapatan tek ödemede fiş değişmez.
+
+---

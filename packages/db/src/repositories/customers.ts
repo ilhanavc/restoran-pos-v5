@@ -634,6 +634,26 @@ export function createCustomersRepository(
           patch.is_default = payload.isDefault;
 
         if (payload.isDefault === true) {
+          // Audit N-91 — lock the customer (same lock as addAddress, so two
+          // "make default" requests queue up), then make sure the target still
+          // exists: a 404 must not leave the customer without a default.
+          await trx
+            .selectFrom('customers')
+            .select('id')
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', customerId)
+            .forUpdate()
+            .executeTakeFirst();
+          const target = await trx
+            .selectFrom('customer_addresses')
+            .select('id')
+            .where('tenant_id', '=', tenantId)
+            .where('customer_id', '=', customerId)
+            .where('id', '=', addressId)
+            .where('is_deleted', '=', false)
+            .forUpdate()
+            .executeTakeFirst();
+          if (target === undefined) return null;
           await trx
             .updateTable('customer_addresses')
             .set({ is_default: false })

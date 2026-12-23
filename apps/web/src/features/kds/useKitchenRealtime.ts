@@ -22,6 +22,9 @@ import { KDS_ORDERS_KEY } from './api';
  */
 export function useKitchenRealtime(): void {
   const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: KDS_ORDERS_KEY });
+  };
 
   useSocketEvent('connect', () => {
     void qc.invalidateQueries({ queryKey: KDS_ORDERS_KEY });
@@ -34,4 +37,12 @@ export function useKitchenRealtime(): void {
   useSocketEvent('kitchen.itemStatusChanged', () => {
     void qc.invalidateQueries({ queryKey: KDS_ORDERS_KEY });
   });
+
+  // The kitchen list holds only OPEN orders, so anything that opens, changes or
+  // closes an order changes it too — a cancelled item must leave the screen
+  // before it is cooked. These go to the whole tenant, which also covers an
+  // admin watching this screen (`kitchen.orderSent` reaches the kitchen role only).
+  useSocketEvent('orders.created', refresh);
+  useSocketEvent('orders.statusChanged', refresh);
+  useSocketEvent('orders.cancelled', refresh);
 }

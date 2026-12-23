@@ -800,3 +800,17 @@ Migration yok → tek PR revert + API yeniden yükleme + web build. Yeni kodun y
 
 ---
 
+## Amendment 8 — Tekrar edilen istek, sonradan değişen koşullara takılmaz (2026-12-23)
+
+**Durum:** Accepted · **Kaynak:** bağımsız denetim N-87
+
+**Bağlam.** Sipariş yazılır, yanıt yolda kaybolur; araya ürünün satışa kapatılması ya da adisyonun kapanması girer. İstemci aynı anahtarla tekrar dener ve ret alır: sunucu önce ürünü ve adisyon durumunu denetliyor, "bunu zaten yazmıştım" kontrolüne sonra geliyordu. İkinci kayıt oluşmuyordu ama kasiyer yazılmış siparişi yazılmadı sanıyordu.
+
+**Karar.**
+- **K1.** Anahtarlı üç uçta (`POST /orders` masa ve paket, `POST /orders/:id/items`) anahtarın sonucu ürün, müşteri, adres ve durum denetimlerinden **önce** aranır; varsa 200 ile döner, yan etki üretilmez.
+- **K2.** `addItemsTx` içinde aynı arama sipariş satırı kilidi altında, durum denetiminden önce bir kez daha yapılır (yarış). Yalnız **bu siparişe** yazılmış parti sayılır.
+- **K3.** Yetki denetimi önce kalır. Yeni anahtar için hiçbir kural değişmez: kapalı adisyona ekleme yine 409.
+
+**Geri alma.** Tek PR revert; şema ve veri değişmez.
+
+---
