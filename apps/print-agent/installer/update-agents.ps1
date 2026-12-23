@@ -131,6 +131,12 @@ function Stop-AllServices {
   }
 }
 
+# Yalniz bu guncelleme basladiktan SONRA yazilan gunluk okunur: eski bir calismanin
+# surum satiri yeni exe icin kanit sayilmaz. Uc servis tek exe'yi paylasir ve -LogPath
+# birinin gunlugudur; bu yuzden baslangic servis basina degil guncelleme basinadir.
+$script:LogStart = 0
+if ($LogPath -and (Test-Path $LogPath)) { $script:LogStart = (Get-Item $LogPath).Length }
+
 function Read-LogFrom {
   param([string]$Path, [long]$Offset)
   try {
@@ -147,14 +153,9 @@ function Read-LogFrom {
 }
 
 function Start-ServiceVerified {
-  param([string]$ServiceName, [switch]$SkipVersionCheck)
+  param([string]$ServiceName)
   Write-Step "baslatiliyor: $ServiceName"
   if ($DryRun) { return $true }
-
-  # Yalniz bu baslatmadan SONRA yazilan gunluk okunur: eski bir calismanin surum
-  # satiri yeni surec icin kanit sayilmaz.
-  $logStart = 0
-  if ($LogPath -and (Test-Path $LogPath)) { $logStart = (Get-Item $LogPath).Length }
 
   Start-Service -Name $ServiceName -ErrorAction Stop
   $deadline = (Get-Date).AddSeconds($StartupTimeoutSec)
@@ -168,23 +169,27 @@ function Start-ServiceVerified {
     return $false
   }
 
-  if ($ExpectedVersion -and $LogPath -and -not $SkipVersionCheck) {
-    if (-not (Test-Path $LogPath)) {
-      Write-Step "UYARI: log dosyasi yok ($LogPath) - surum dogrulamasi ATLANDI"
+  return $true
+}
+
+function Test-LoggedVersion {
+  # Uc servis tek exe'yi paylasir, -LogPath birinin gunlugudur: surum, HEPSI
+  # baslatildiktan sonra bir kez aranir (hangisinin gunlugu oldugu fark etmez).
+  if (-not ($ExpectedVersion -and $LogPath) -or $DryRun) { return $true }
+  if (-not (Test-Path $LogPath)) {
+    Write-Step "UYARI: log dosyasi yok ($LogPath) - surum dogrulamasi ATLANDI"
+    return $true
+  }
+  $deadline = (Get-Date).AddSeconds($StartupTimeoutSec)
+  while ((Get-Date) -lt $deadline) {
+    if ((Read-LogFrom -Path $LogPath -Offset $script:LogStart) -match [regex]::Escape($ExpectedVersion)) {
+      Write-Step "surum dogrulandi ($ExpectedVersion)"
       return $true
     }
-    $deadline = (Get-Date).AddSeconds($StartupTimeoutSec)
-    while ((Get-Date) -lt $deadline) {
-      if ((Read-LogFrom -Path $LogPath -Offset $logStart) -match [regex]::Escape($ExpectedVersion)) {
-        Write-Step "surum dogrulandi ($ExpectedVersion): $ServiceName"
-        return $true
-      }
-      Start-Sleep -Milliseconds 500
-    }
-    Write-Step "HATA: $ServiceName boot log'unda $ExpectedVersion gorulmedi"
-    return $false
+    Start-Sleep -Milliseconds 500
   }
-  return $true
+  Write-Step "HATA: boot log'unda $ExpectedVersion gorulmedi"
+  return $false
 }
 
 function Invoke-Rollback {
@@ -197,8 +202,8 @@ function Invoke-Rollback {
   $ok = $true
   foreach ($svc in $Services) {
     # Bir servisin hatasi digerlerinin baslatilmasini engellemez.
-    # Eski exe yeni surum numarasini yazmaz: burada yalniz calistigina bakilir.
-    try { if (-not (Start-ServiceVerified -ServiceName $svc -SkipVersionCheck)) { $ok = $false } }
+    # Surum burada ARANMAZ: eski exe yeni surum numarasini yazmaz.
+    try { if (-not (Start-ServiceVerified -ServiceName $svc)) { $ok = $false } }
     catch { Write-Step "HATA: $svc baslatilamadi: $($_.Exception.Message)"; $ok = $false }
   }
   if ($ok) {
@@ -281,6 +286,10 @@ try {
       continue
     }
     Write-Step "FAIL-FAST: $svc ayaga kalkmadi - baslatilanlar: $($started -join ', '); kalanlar BASLATILMADI."
+    Invoke-Rollback
+    exit 1
+  }
+  if (-not (Test-LoggedVersion)) {
     Invoke-Rollback
     exit 1
   }

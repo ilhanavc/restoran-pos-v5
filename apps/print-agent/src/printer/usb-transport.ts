@@ -37,6 +37,7 @@ async function openPrinter(config: UsbPrinterConfig): Promise<Device> {
       config.vendorId,
     )}, productId=0x${toHex4(config.productId)}) — LIBUSB_ERROR_NOT_FOUND`,
   );
+  let openFailed = false;
   for (const device of candidates) {
     // device.open() libusb seviyesinde handle açar; iface.claim() sonrası
     // her transfer aynı handle üzerinden gider.
@@ -48,6 +49,7 @@ async function openPrinter(config: UsbPrinterConfig): Promise<Device> {
           err,
         )} (driver çakışması olabilir — Zadig ile WinUSB sürücüsü kurulmalı)`,
       );
+      openFailed = true;
       continue;
     }
     if (wantedSerial === '') return device;
@@ -55,9 +57,12 @@ async function openPrinter(config: UsbPrinterConfig): Promise<Device> {
     try {
       const actualSerial = await readSerialNumber(device);
       if (actualSerial === wantedSerial) return device;
-      failure = new Error(
-        `[print-agent] USB serialNumber eşleşmedi (config=${wantedSerial}, device=${actualSerial})`,
-      );
+      // Açılamayan bir aday varsa aranan yazıcı büyük olasılıkla odur: o hata kalır.
+      if (!openFailed) {
+        failure = new Error(
+          `[print-agent] USB serialNumber eşleşmedi (config=${wantedSerial}, device=${actualSerial})`,
+        );
+      }
     } catch (err) {
       failure = new Error(
         `[print-agent] USB serialNumber okunamadı: ${describeError(err)}`,

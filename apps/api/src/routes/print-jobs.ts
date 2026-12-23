@@ -412,14 +412,12 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
 
         // Audit N-198 — an agent that hung up must not claim a job: nobody would
         // print it until the stale reclaim minutes later.
-        let agentGone = false;
-        res.on('close', () => {
-          agentGone = true;
-        });
+        // `res.closed` also covers a hang-up during the auth step above.
 
         // İlk sorgu deadline kontrolünden önce — wait=0 verilse bile en az
         // 1 deneme yapılır (non-blocking check semantiği).
         for (;;) {
+          if (res.closed) return;
           // ADR-004 §Amendment 3 — claim sorgusu 3 kaynaktan job alır:
           //   (1) queued — normal yeni job.
           //   (2) retry  — backoff penceresi geçmiş (retry_at <= now). Lazy
@@ -512,7 +510,6 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
           await new Promise<void>((resolve) =>
             setTimeout(resolve, POLL_INTERVAL_MS),
           );
-          if (agentGone) return;
         }
       } catch (err) {
         next(err);
