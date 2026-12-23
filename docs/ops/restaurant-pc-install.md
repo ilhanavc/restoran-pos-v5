@@ -120,8 +120,8 @@ Yordam artık script'te (ADR-044 K5) — sırası ve doğrulaması operatörün 
 
 ```powershell
 cd "C:\Program Files\Restoran POS\Print Agent"
-.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.5 -DryRun   # önce plan
-.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.5           # sonra uygula
+.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.6 -DryRun   # önce plan
+.\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.6           # sonra uygula
 .\update-agents.ps1 -Rollback                                                           # gerekirse geri al
 ```
 
@@ -129,7 +129,7 @@ Script ne yapar: SHA256 + boyut ön kontrolü → **üç servisi durdurur** → 
 
 ⚠️ **Üç servis tek exe paylaşır** (`install-second-agent.ps1` üçünü de aynı binary'ye bağlar) ve Windows çalışan exe'yi kilitler → dosyayı değiştirmek için **üçünün de durması şart**. Kesinti saniyeler sürer, kuyruk kalıcıdır (`print_jobs`) ve o pencerede düşen fiş kaybolmaz. Sıralamanın kazancı kesintisizlik **değil**, **fail-fast**: bozuk binary ilk serviste yakalanır, dükkan topluca bozuk sürüme geçmez.
 
-✅ **Kabul kanıtı servisin "Running" olması DEĞİL**, yazıcı yönetim ekranındaki **sürüm satırıdır** (ADR-044 K4). Beklenen sürümden farklıysa kartta "Güncelleme bekliyor" rozeti yanar.
+✅ **Kabul kanıtı servisin "Running" olması DEĞİL**, yazıcı yönetim ekranındaki **sürüm satırıdır** (ADR-044 K4). Beklenen sürümden farklıysa kartta "Güncelleme bekliyor" rozeti yanar. Güncelleme bitince sunucuda `PRINT_AGENT_EXPECTED_VERSION` yeni sürüme çevrilir (`/etc/restoran-pos/api.env` + API yeniden başlatma, ürün sahibinin onayıyla); yoksa rozet yeni sürümde yanar.
 
 ---
 

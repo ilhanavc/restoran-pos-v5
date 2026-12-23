@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — dükkân ziyareti paketi: ajan 0.0.6 + köprü güncelleme betiği (2026-12-23)
+
+Yazıcı ajanı `0.0.6` oldu (N-17 ve N-44 düzeltmeleri kurulu `0.0.5`'ten ekranda ayırt edilsin). Köprü artık `update-bridge.ps1` ile güncellenir: ayar ve cihaz sürücüsü korunur, yeni sürüm ayakta kalmazsa eskiye kendiliğinden döner.
+
 ### Düzeltildi — arayan numara köprüsü kablo kopunca kapalı kalıyordu (ADR-016 §12 Amd5; 2026-12-23)
 
 Köprü USB kopmasını algılayınca normal kapanıyordu; Windows bunu arıza saymadığı için servisi yeniden açmıyordu. Artık hata koduyla kapanır ve Windows 5 saniye sonra başlatır. Yalnız dükkân bilgisayarına yeni köprü kurulunca etkili; çıkar-tak denemesi orada yapılacak (`caller-bridge-kurulum-smoke.md` §5.1 d).
