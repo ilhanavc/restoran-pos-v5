@@ -70,7 +70,9 @@ test.describe('S9 — Refresh başarısızlığı', () => {
     await loginViaUI(page, { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
 
     // Refresh isteği ağ seviyesinde başarısız olsun (fetch reject taklidi).
+    let refreshHits = 0;
     await routeApi(page, async (route) => {
+      refreshHits += 1;
       await route.abort('failed');
     });
 
@@ -78,6 +80,8 @@ test.describe('S9 — Refresh başarısızlığı', () => {
     // kurduğu oturumu kaybeder (feedback_playwright_spa_navigation).
     await spaNavigate(page, '/tables');
 
+    // Yenileme gerçekten denendi; denenmeseydi aşağıdakiler boşuna geçerdi (N-170).
+    await expect.poll(() => refreshHits, { timeout: 10_000 }).toBeGreaterThan(0);
     // Yönlendirme olacaksa olması için makul bir pencere bırak.
     await page.waitForTimeout(2000);
 

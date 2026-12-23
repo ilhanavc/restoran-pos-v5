@@ -241,7 +241,7 @@ export async function bootstrapProd(
 
       // 4) ilk agents satırı — doğal anahtar: (tenant_id, BOOTSTRAP_FINGERPRINT).
       //    Var ise API key YENİDEN ÜRETİLMEZ (plaintext geri getirilemez;
-      //    kayıpsa satır revoke edilip script yeniden koşulur).
+      //    kayıpsa scripts/rotate-agent-key.ts, deploy.md).
       const existingAgent = await trx
         .selectFrom('agents')
         .select(['id'])
@@ -394,7 +394,11 @@ async function main(): Promise<void> {
       console.log('=== PRINT AGENT API KEY — YALNIZ BU KOŞUMDA GÖSTERİLİR ===');
       console.log(result.agentApiKey);
       console.log('  → Print Agent config (%PROGRAMDATA%\\restoran-pos\\print-agent.json) apiKey alanına gir.');
-      console.log('  → Kaybedersen: agents satırını revoke et + script\'i yeniden koş (yeni key üretilir).');
+      // Denetim N-200/N-201 — iptal edip yeniden koşmak aynı cihaz kaydını ikinci kez
+      // eklemeye çalışır ve düşer; bu eski biçimli anahtar yalnız sunucunun
+      // varsayılan işletmesinde geçerlidir.
+      console.log('  → Yalnız sunucunun varsayılan işletmesinde (TENANT_ID) geçerlidir.');
+      console.log('  → Kaybedersen ya da ikinci bir işletme için: scripts/rotate-agent-key.ts ile yeni anahtar üret.');
     }
   } finally {
     // Kysely.destroy() pool'u kapatır; ayrıca pool.end() çağırma (seed.ts notu).

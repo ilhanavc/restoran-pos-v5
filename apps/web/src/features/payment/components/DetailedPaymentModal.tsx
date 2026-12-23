@@ -30,7 +30,7 @@ import { useOrderById } from '../../orders/api';
 import { PrintTargetDialog } from '../../orders/components/PrintTargetDialog';
 import { SplitPaymentModal } from './SplitPaymentModal';
 import { VoidPaymentDialog } from './VoidPaymentDialog';
-import { centsToAmountInput } from '../lib/amount-input';
+import { amountInputToCents, centsToAmountInput } from '../lib/amount-input';
 
 /**
  * DetailedPaymentModal — v3 `client/src/components/payments/PaymentScreen.jsx`
@@ -174,21 +174,13 @@ export function DetailedPaymentModal({
 
   // ADR-014 §11 Karar 11.6 — payAmount clamp [0, totalDue]
   const requestedAmountCents = useMemo(() => {
-    const raw = amountInput.trim().replace(',', '.');
-    if (raw === '') return totalDue;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed < 0) return 0;
-    return Math.round(parsed * 100);
+    return amountInputToCents(amountInput) ?? totalDue;
   }, [amountInput, totalDue]);
   const payAmountCents = Math.min(Math.max(0, requestedAmountCents), totalDue);
 
   // ADR-014 §11 Karar 11.4 — tipAmount + cashReceived = payAmount + tip
   const tipAmountCents = useMemo(() => {
-    const raw = tipInput.trim().replace(',', '.');
-    if (raw === '') return 0;
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed < 0) return 0;
-    return Math.round(parsed * 100);
+    return amountInputToCents(tipInput) ?? 0;
   }, [tipInput]);
 
   const totalCollectionCents = payAmountCents + tipAmountCents;

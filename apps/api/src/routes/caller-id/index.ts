@@ -6,7 +6,7 @@ import {
   type Response,
   type Router as ExpressRouter,
 } from 'express';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { Server as IoServer } from 'socket.io';
 import {
   createCallLogsRepository,
@@ -308,6 +308,11 @@ export function bridgeCallerIdRouter(deps: CallerIdRouterDeps): ExpressRouter {
             }
 
             const callLogsRepo = createCallLogsRepository(trx);
+            // Denetim N-226 — aynı çağrının aynı anda gelen iki bildirimi sıraya girer:
+            // yoksa ikisi de "tekrar yok" görüp iki satır ve iki popup açardı.
+            await sql`select pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${normalized}`}, 0))`.execute(
+              trx,
+            );
             // Telefon çalarken cihaz aynı çağrıyı birkaç kez bildirir; 5 sn'lik
             // pencere bunları eler (tek çağrı = tek satır = tek popup).
             const duplicate = await callLogsRepo.findRecentDuplicate(

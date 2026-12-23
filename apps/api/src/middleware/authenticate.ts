@@ -81,6 +81,9 @@ export function authenticate(
       res.status(401).json({ error: { code: 'AUTH_TOKEN_INVALID' } });
       return;
     }
+    // `POST /orders` has two route branches and each runs this middleware: the
+    // same request must not use up two units of the trial quota (audit N-100).
+    const firstPass = req.user === undefined;
     req.user = user;
     if (
       !READ_METHODS.has(req.method) &&
@@ -92,7 +95,7 @@ export function authenticate(
     }
     // ADR-053 K9.1 — trial tenants get a per-minute write quota (memory only;
     // `active`/`complimentary`/live tenant never counted).
-    if (!READ_METHODS.has(req.method) && subscriptionCache.isTrial(user.tenantId)) {
+    if (firstPass && !READ_METHODS.has(req.method) && subscriptionCache.isTrial(user.tenantId)) {
       const decision = trialWriteLimiter.take(user.tenantId);
       if (decision !== 'allowed') {
         if (decision === 'limited_first') {

@@ -22,7 +22,7 @@
 import { randomUUID } from 'node:crypto';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
-import type { DB } from '@restoran-pos/db';
+import { withTenant, type DB } from '@restoran-pos/db';
 import { renderKitchenReceipt } from '../../src/print/templates/kitchen-receipt.js';
 
 const STATIONS = [
@@ -78,7 +78,9 @@ for (const { kind, label } of STATIONS) {
 
   const id = randomUUID();
   jobIds.set(kind, id);
-  await db
+  // `print_jobs` RLS'li (mig 062): işletme bağlamı olmadan yazma reddedilir,
+  // okuma sessizce 0 satır döner (denetim N-183).
+  await withTenant(db, tenantId, (trx) => trx
     .insertInto('print_jobs')
     .values({
       id,
@@ -90,7 +92,7 @@ for (const { kind, label } of STATIONS) {
         meta: { smoke: true, station: label, renderedAt: new Date().toISOString() },
       },
     })
-    .execute();
+    .execute());
   console.log(`kuyruga yazildi  ${kind.padEnd(8)} -> ${label.padEnd(7)} job=${id.slice(0, 8)}`);
 }
 
@@ -98,24 +100,24 @@ console.log('\nAgent yoklamasi izleniyor (en fazla 60 sn)...');
 const allIds = [...jobIds.values()];
 for (let tick = 0; tick < 20; tick++) {
   await new Promise((r) => setTimeout(r, 3000));
-  const rows = await db
+  const rows = await withTenant(db, tenantId, (trx) => trx
     .selectFrom('print_jobs')
     .select(['id', 'status'])
     .where('id', 'in', allIds)
-    .execute();
+    .execute());
   const byKind = [...jobIds.entries()]
     .map(([kind, id]) => `${kind}=${rows.find((r) => r.id === id)?.status ?? '?'}`)
     .join('  ');
   console.log(`  ${byKind}`);
-  if (rows.every((r) => r.status === 'success' || r.status === 'failed')) break;
+  if (rows.length === allIds.length && rows.every((r) => r.status === 'success' || r.status === 'failed')) break;
 }
 
 console.log('\n=== SONUC ===');
-const final = await db
+const final = await withTenant(db, tenantId, (trx) => trx
   .selectFrom('print_jobs')
   .select(['id', 'status', 'attempts'])
   .where('id', 'in', allIds)
-  .execute();
+  .execute());
 let allOk = true;
 for (const { kind, label } of STATIONS) {
   const row = final.find((r) => r.id === jobIds.get(kind));
@@ -129,3 +131,4 @@ console.log(
     : '\nEN AZ BIR IS BASILAMADI - yukaridaki durumlari inceleyin.',
 );
 await db.destroy();
+if (!allOk) process.exitCode = 1;

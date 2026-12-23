@@ -51,7 +51,9 @@
  *     ile UI'ya net "too_short" reason döner (ADR-002 §8 min 10).
  *   - canManageUsers: user CRUD endpoint'lerinde authorize middleware
  *     sonrası ek role check — admin dışı default-deny.
- *   - canHardDeleteUser: DELETE /users/:id endpoint'inde repository
+ *   - canHardDeleteUser: ⚠️ ÜRETİMDE KULLANILMIYOR (denetim N-206). Canlı uç
+ *     (`DELETE /users/:id`) kullanıcıyı kalıcı siler; geçmiş kayıtlar ad kopyasını
+ *     taşır. Aşağıdaki eski kuralın tarifi: DELETE /users/:id endpoint'inde repository
  *     hasReferencingRecords boolean'ını DB sorgusuyla hesaplar:
  *       SELECT EXISTS (
  *         SELECT 1 FROM orders WHERE created_by = $1 OR assigned_waiter_id = $1

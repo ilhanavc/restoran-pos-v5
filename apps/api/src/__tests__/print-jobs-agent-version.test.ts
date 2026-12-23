@@ -8,6 +8,7 @@ import type { Kysely } from 'kysely';
 import type { Pool } from 'pg';
 import type { Express } from 'express';
 import { buildApp } from '../app';
+import { createAppTenantPool } from './helpers/appTenantPool';
 
 /**
  * ADR-044 K4 — ajan sürüm görünürlüğünün YAZIM tarafı.
@@ -43,6 +44,8 @@ interface TestCtx {
 
 const ctx: Partial<TestCtx> = {};
 
+let appDb: Kysely<DB> | undefined;
+
 describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
   'ADR-044 K4 — agents.agent_version yazımı',
   () => {
@@ -51,9 +54,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const db = createKysely(pool);
       ctx.pool = pool;
       ctx.db = db;
+      // Denetim N-168 — uygulama üretimdeki gibi app_tenant (NOBYPASSRLS) altında;
+      // hazırlık verisi ayrıcalıklı bağlantıyla yazılır.
+      const appTenantPool = createAppTenantPool(DB_URL ?? '');
+      appDb = createKysely(appTenantPool);
       ctx.app = buildApp({
-        pool,
-        db,
+        pool: appTenantPool,
+        db: appDb,
         accessSecret: ACCESS_SECRET,
         agentSecret: AGENT_SECRET,
         tenantId: TENANT_ID,
@@ -84,6 +91,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await db.deleteFrom('agents').where('tenant_id', '=', TENANT_ID).execute();
       await db.deleteFrom('tenants').where('id', '=', TENANT_ID).execute();
       await db.destroy();
+      await appDb?.destroy();
     });
 
     async function insertAgent(fingerprint: string): Promise<string> {

@@ -8,6 +8,7 @@ import type { Kysely } from 'kysely';
 import type { Pool } from 'pg';
 import type { Express } from 'express';
 import { buildApp } from '../app';
+import { createAppTenantPool } from './helpers/appTenantPool';
 
 /**
  * ADR-004 §Amendment 3 — print job retry requeue + stuck reclaim (Session 70).
@@ -44,6 +45,8 @@ interface TestCtx {
 
 const ctx: Partial<TestCtx> = {};
 
+let appDb: Kysely<DB> | undefined;
+
 describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
   'print job resilience — retry requeue + stuck reclaim (ADR-004 §Amendment 3)',
   () => {
@@ -52,9 +55,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const db = createKysely(pool);
       ctx.pool = pool;
       ctx.db = db;
+      // Denetim N-168 — uygulama üretimdeki gibi app_tenant (NOBYPASSRLS) altında;
+      // hazırlık verisi ayrıcalıklı bağlantıyla yazılır.
+      const appTenantPool = createAppTenantPool(DB_URL ?? '');
+      appDb = createKysely(appTenantPool);
       ctx.app = buildApp({
-        pool,
-        db,
+        pool: appTenantPool,
+        db: appDb,
         accessSecret: ACCESS_SECRET,
         agentSecret: AGENT_SECRET,
         tenantId: TENANT_ID,
@@ -106,6 +113,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         await ctx.db.deleteFrom('agents').where('tenant_id', '=', TENANT_ID).execute();
         await ctx.db.deleteFrom('tenants').where('id', '=', TENANT_ID).execute();
         await ctx.db.destroy();
+        await appDb?.destroy();
       }
     });
 

@@ -24,22 +24,19 @@ $pkgJson = Get-Content (Join-Path $agentRoot 'package.json') -Raw | ConvertFrom-
 $version = $pkgJson.version
 Write-Host "[build-msi] version=$version"
 
-# 2. nssm.exe vendor klasörüne indir (yoksa) — CC0 lisans, offline kurulum
+# 2. Depodaki hazir ikililerin icerigini dogrula (denetim N-149). Ag'dan INDIRILMEZ:
+# dosyalar depoda durur, eksik ya da degismisse derleme durur.
 $vendorDir = Join-Path $here 'vendor'
-$nssmExe = Join-Path $vendorDir 'nssm.exe'
-if (-not (Test-Path $nssmExe)) {
-  Write-Host "[build-msi] nssm.exe yok, indiriliyor..."
-  New-Item -ItemType Directory -Path $vendorDir -Force | Out-Null
-  $nssmZip = Join-Path $env:TEMP 'nssm-2.24.zip'
-  Invoke-WebRequest -Uri 'https://nssm.cc/release/nssm-2.24.zip' -OutFile $nssmZip
-  $extractDir = Join-Path $env:TEMP 'nssm-extract'
-  if (Test-Path $extractDir) { Remove-Item $extractDir -Recurse -Force }
-  Expand-Archive -Path $nssmZip -DestinationPath $extractDir -Force
-  Copy-Item -Path (Join-Path $extractDir 'nssm-2.24\win64\nssm.exe') -Destination $nssmExe
-  Write-Host "[build-msi] nssm.exe OK"
-} else {
-  Write-Host "[build-msi] nssm.exe mevcut, atlandi"
+foreach ($name in 'nssm.exe', 'spooler-raw.exe') {
+  $file = Join-Path $vendorDir $name
+  if (-not (Test-Path $file)) { throw "[build-msi] vendor dosyasi yok: $file" }
+  $expected = ((Get-Content "$file.sha256" -TotalCount 1) -split '\s+')[0]
+  $actual = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -ne $expected) {
+    throw "[build-msi] $name SHA256 uyusmuyor (beklenen $expected, bulunan $actual)"
+  }
 }
+Write-Host '[build-msi] vendor ikilileri dogrulandi (SHA256)'
 
 # 3. TypeScript -> JS derle, sonra pkg ile tek exe
 Push-Location $repoRoot

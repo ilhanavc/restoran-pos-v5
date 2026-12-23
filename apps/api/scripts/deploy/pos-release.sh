@@ -165,6 +165,19 @@ migration_compat() {
   fi
 }
 
+# Audit N-181: migrations are tracked by NAME only, so an applied file edited afterwards would never
+# reach the DB and nobody would notice. Prints applied migrations whose content differs between the
+# live release and the candidate.
+changed_migrations() {
+  local dir="$1/$MIGRATIONS_REL" live="$CURRENT/$MIGRATIONS_REL" applied name
+  [[ -d "$live" ]] || return 0
+  applied=$(db_applied) || return 1
+  while read -r name; do
+    [[ -n "$name" && -f "$live/$name.sql" && -f "$dir/$name.sql" ]] || continue
+    cmp -s "$live/$name.sql" "$dir/$name.sql" || echo "$name"
+  done <<<"$applied"
+}
+
 # Find a migration file in any kept release (newest first).
 find_migration_file() {
   local name="$1" d
@@ -319,6 +332,18 @@ smoke() {
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$POS_BASE_URL/" || true)
   if [[ "$code" == "200" ]]; then ok "/ → 200"; else warn "/ → $code"; fail=1; fi
 
+  # Audit N-182: the page is an empty shell without its script. A missing file is answered with
+  # index.html (SPA fallback, 200) → the content type decides, not the status (white screen, S133).
+  local script type
+  script=$(curl -s --max-time 10 "$POS_BASE_URL/" | grep -oE '/assets/[A-Za-z0-9_.-]+\.js' | head -n1 || true)
+  type=$(curl -s -o /dev/null -w '%{content_type}' --max-time 10 "$POS_BASE_URL$script" || true)
+  if [[ -n "$script" && "$type" == *javascript* ]]; then
+    ok "web programı yükleniyor ($script)"
+  else
+    warn "web programı yüklenmiyor: '${script:-script yok}' → '${type:-yanıt yok}' (beyaz ekran)"
+    fail=1
+  fi
+
   body=$(curl -s --max-time 10 "$POS_BASE_URL/socket.io/?EIO=4&transport=polling" || true)
   if [[ "$body" == 0\{* ]]; then ok "socket.io el sıkışması"; else warn "socket.io: ${body:0:40}"; fail=1; fi
 
@@ -367,7 +392,9 @@ cmd_activate() {
   require_release "$id"
   require_outside_service "$allow"
   [[ "$id" != "$(current_id)" ]] || die "Bu sürüm zaten canlı: $id"
-  local pending
+  local pending edited
+  edited=$(changed_migrations "$(release_dir "$id")") || die "Veritabanı okunamadı — uygulanmış migration'lar karşılaştırılamıyor."
+  [[ -z "$edited" ]] || die "Uygulanmış migration dosyası bu sürümde farklı: ${edited//$'\n'/, }. activate REDDEDİLDİ."
   pending=$(pending_migrations "$(release_dir "$id")") || die "Veritabanı okunamadı — bekleyen migration'lar belirlenemiyor."
   [[ -z "$pending" ]] || die "Bu sürümün uygulanmamış migration'ları var ($(echo "$pending" | tr '\n' ' ')). activate değil deploy kullanın."
   # Activating an older release is a rollback in disguise → same K5 schema check.
@@ -575,12 +602,15 @@ require_green_ci() {
 }
 
 cmd_deploy() {
-  local rev="$1" allow="$2" breaking_ok="$3" ci_skip="$4" prev new pending name file v breaking=0
+  local rev="$1" allow="$2" breaking_ok="$3" ci_skip="$4" prev new pending name file v breaking=0 edited
   require_outside_service "$allow"
   require_green_ci "$rev" "$ci_skip"
   prev=$(current_id)
   cmd_build "$rev"
   new="$BUILT_ID"
+
+  edited=$(changed_migrations "$(release_dir "$new")") || die "Veritabanı okunamadı — uygulanmış migration'lar karşılaştırılamıyor."
+  [[ -z "$edited" ]] || die "Uygulanmış migration dosyası sonradan DEĞİŞMİŞ: ${edited//$'\n'/, } — değişiklik veritabanına hiç ulaşmaz (yorum satırı bile olsa durur). Eski dosyayı aynen geri getirin, değişikliği YENİ bir migration'a yazın. (Hazırlanan sürüm duruyor: $new)"
 
   pending=$(pending_migrations "$(release_dir "$new")") || die "Veritabanı okunamadı — bekleyen migration'lar belirlenemiyor."
   if [[ -n "$pending" ]]; then

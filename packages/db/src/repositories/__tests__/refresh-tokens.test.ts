@@ -125,7 +125,7 @@ describe.skipIf(!DB_URL)('RefreshTokensRepository (integration)', () => {
 
     const found = await repo.findByTokenHash(TENANT_ID, hash);
     expect(found).not.toBeNull();         // satır hâlâ var (audit trail)
-    expect(found?.revoked_at).not.toBeNull();  // ama revoked
+    expect(found?.revoked_at).toBeInstanceOf(Date);  // ama revoked
     expect(found?.revoked_reason).toBe('rotated');
   });
 

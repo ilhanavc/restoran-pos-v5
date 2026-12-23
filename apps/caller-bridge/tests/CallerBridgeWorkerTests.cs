@@ -65,8 +65,11 @@ public class CallerBridgeWorkerTests
         await Task.Delay(150);
         await worker.StopAsync(CancellationToken.None);
 
-        api.Verify(a => a.PostIncomingAsync(It.IsAny<IncomingCallEvent>(), It.IsAny<CancellationToken>()),
-            Times.AtLeast(2));
+        // Audit N-175 — each call once, not "at least two posts of anything".
+        foreach (var phone in new[] { "05551234567", "05559876543" })
+            api.Verify(a => a.PostIncomingAsync(
+                    It.Is<IncomingCallEvent>(e => e.RawPhone == phone), It.IsAny<CancellationToken>()),
+                Times.Once);
     }
 
     [Fact]

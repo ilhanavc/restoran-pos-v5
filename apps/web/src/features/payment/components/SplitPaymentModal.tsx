@@ -31,7 +31,7 @@ import {
   type SplitStateItem,
 } from '../api';
 import { VoidPaymentDialog } from './VoidPaymentDialog';
-import { centsToAmountInput } from '../lib/amount-input';
+import { amountInputToCents, centsToAmountInput } from '../lib/amount-input';
 
 /**
  * SplitPaymentModal — v3 `client/src/components/payments/SplitPaymentModal.jsx`
@@ -333,11 +333,8 @@ export function SplitPaymentModal({
 
   // Cash received & change calc (v3 paritesi)
   const cashReceivedCents = useMemo(() => {
-    const raw = activePayer.cashReceivedInput.trim().replace(',', '.');
-    if (raw === '') return activePayerTotal; // boşsa = total (varsayılan)
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed < 0) return 0;
-    return Math.round(parsed * 100);
+    // boşsa = total (varsayılan)
+    return amountInputToCents(activePayer.cashReceivedInput) ?? activePayerTotal;
   }, [activePayer.cashReceivedInput, activePayerTotal]);
 
   const changeCents =

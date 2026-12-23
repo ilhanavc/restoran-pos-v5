@@ -18,9 +18,11 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { Pool } from 'pg';
 import {
   ADMIN_EMAIL,
   ADMIN_PASSWORD,
+  TEST_TENANT_ID,
 } from '../helpers/test-data';
 import { loginViaUI, spaNavigate } from '../helpers/auth-login';
 
@@ -81,5 +83,19 @@ test.describe('S5 — Ayarlar timezone update', () => {
 
     // Select hala London (mutation onSuccess invalidate → refetch → isDirty=false)
     await expect(tzSelect).toHaveValue('Europe/London');
+  });
+
+  // Denetim N-178 — ortak veri: sonraki senaryolar İstanbul saatini bekler. Test
+  // yarıda kalsa da geri alınır.
+  test.afterEach(async () => {
+    const pool = new Pool({ connectionString: process.env['DATABASE_URL'] });
+    try {
+      await pool.query('UPDATE tenant_settings SET timezone = $1 WHERE tenant_id = $2', [
+        'Europe/Istanbul',
+        TEST_TENANT_ID,
+      ]);
+    } finally {
+      await pool.end();
+    }
   });
 });

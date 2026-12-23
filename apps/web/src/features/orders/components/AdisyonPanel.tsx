@@ -566,7 +566,7 @@ function PersistedRow({
                 color: 'var(--warning, #D48806)',
               }}
             >
-              İkram
+              {t('payment.compedTag')}
             </span>
           )}
         </div>

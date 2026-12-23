@@ -120,7 +120,12 @@ EOF
 cat >"$STUBS/curl" <<'EOF'
 #!/usr/bin/env bash
 url=""; code=0
-for a in "$@"; do [[ "$a" == http* ]] && url="$a"; [[ "$a" == "%{http_code}" ]] && code=1; done
+type=0
+for a in "$@"; do
+  [[ "$a" == http* ]] && url="$a"
+  [[ "$a" == "%{http_code}" ]] && code=1
+  [[ "$a" == "%{content_type}" ]] && type=1
+done
 if [[ "$url" == https://api.github.com/* ]]; then
   [[ -n "${STUB_CI_DOWN:-}" ]] && exit 22
   [[ -n "${STUB_CI_NONE:-}" ]] && { echo '{"check_runs":[]}'; exit 0; }
@@ -132,7 +137,12 @@ if [[ -n "${STUB_SMOKE_FAIL_SHA:-}" && "$live" == *"$STUB_SMOKE_FAIL_SHA" ]]; th
   (( code )) && echo 500 || echo "Bad Gateway"; exit 0
 fi
 if (( code )); then [[ "$url" == */api/* ]] && echo 401 || echo 200; exit 0; fi
-case "$url" in *health*) echo '{"status":"ok"}' ;; *socket.io*) echo '0{"sid":"x"}' ;; *) echo '<html>' ;; esac
+if (( type )); then
+  # A missing asset is answered with index.html (SPA fallback).
+  [[ "$url" == */assets/* && -z "${STUB_NO_ASSET:-}" ]] && echo text/javascript || echo text/html
+  exit 0
+fi
+case "$url" in *health*) echo '{"status":"ok"}' ;; *socket.io*) echo '0{"sid":"x"}' ;; *) echo '<html><script type="module" src="/assets/index-Ab_12.js"></script>' ;; esac
 EOF
 # `date +%H` answers STUB_HOUR when set (service-window cases); everything else is the real date.
 cat >"$STUBS/date" <<EOF
@@ -242,6 +252,15 @@ check "auto rollback announced" out_has "otomatik olarak önceki sürüme"
 run status || { cat "$T/out"; exit 1; }
 check "broken c4 never becomes 'previous'" bash -c "! grep 'Önceki sürüm' '$T/out' | grep -q '${C4:0:7}'"
 
+# N-182: the shell page answers 200 while its script is missing (white screen).
+echo "== web program missing → smoke fails"
+sleep 1
+export STUB_NO_ASSET=1
+if run deploy "$C4"; then echo "  FAIL missing web script should fail deploy"; exit 1; fi
+unset STUB_NO_ASSET
+check "white screen reported" out_has "beyaz ekran"
+check "still c3 after a missing script" [ "$(current)" = "$R3" ]
+
 echo "== failed build leaves nothing behind"
 before=$(count_files "$POS_ROOT/releases")
 export STUB_BUILD_FAIL=1
@@ -292,6 +311,14 @@ if STUB_BACKUP_NOOP=1 run deploy "$C5"; then echo "  FAIL deploy should stop whe
 check "an old backup result does not count (audit N-61)" out_has "Yedek ŞİMDİ çalışmadı"
 check "075 not applied" bash -c "! grep -qx 075_x '$STUB_DB'"
 check "live unchanged" [ "$(current)" = "$R3" ]
+
+# N-181: the DB remembers names only; an edited applied file would silently never run.
+echo "== edited applied migration is refused"
+cd "$W" && git checkout -q -b edited && echo '-- edited later' >>packages/db/migrations/073_add_c.sql && git add -A && git commit -qm edited && CE=$(git rev-parse HEAD) && git push -q "$POS_GIT_DIR" edited && git checkout -q main && cd "$T"
+sleep 1
+if run deploy "$CE"; then echo "  FAIL deploy with an edited migration should fail"; exit 1; fi
+check "edited migration named" out_has "073_add_c"
+check "edited migration: live unchanged" [ "$(current)" = "$R3" ]
 
 echo "== secrets file with loose permissions stops migrations"
 chmod 644 "$POS_SECRETS_FILE"

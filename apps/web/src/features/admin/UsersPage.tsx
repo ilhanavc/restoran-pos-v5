@@ -33,7 +33,7 @@ import { ResetPasswordDialog } from './users/components/ResetPasswordDialog';
  * V3 paritesi: V3'te yok — sıfırdan v5 ekran.
  *
  * Kapsam (MVP):
- *   - Liste, oluştur, güncelle (email/name/role), soft-delete, şifre sıfırla
+ *   - Liste, oluştur, güncelle (email/name/role), kalıcı silme, şifre sıfırla
  * v5.1+:
  *   - Pagination, arama backend'i, profil ekranı (self-password change)
  */
