@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import {
   findByIds,
+  getDeviceList,
   usb,
   type Device,
   type Endpoint,
@@ -11,6 +12,66 @@ import type { UsbPrinterConfig } from './config.js';
 
 /** libusb bulk transfer type constant (2). Module namespace export. */
 const LIBUSB_TRANSFER_TYPE_BULK = usb.LIBUSB_TRANSFER_TYPE_BULK;
+
+/**
+ * Yazıcıyı bulur ve AÇIK döner. Seri numarası verilmişse aynı modelden bütün
+ * takılı cihazlara bakılır (denetim N-147): işletim sistemi iki özdeş yazıcıyı
+ * istediği sırayla sıralar, ilki aranan olmayabilir. Eşleşmeyen cihaz kapatılır.
+ */
+async function openPrinter(config: UsbPrinterConfig): Promise<Device> {
+  const wantedSerial = config.serialNumber ?? '';
+  const first = wantedSerial === '' ? findByIds(config.vendorId, config.productId) : undefined;
+  const candidates =
+    wantedSerial === ''
+      ? first === undefined
+        ? []
+        : [first]
+      : getDeviceList().filter(
+          (d) =>
+            d.deviceDescriptor.idVendor === config.vendorId &&
+            d.deviceDescriptor.idProduct === config.productId,
+        );
+
+  let failure = new Error(
+    `[print-agent] USB cihaz bulunamadı (vendorId=0x${toHex4(
+      config.vendorId,
+    )}, productId=0x${toHex4(config.productId)}) — LIBUSB_ERROR_NOT_FOUND`,
+  );
+  let openFailed = false;
+  for (const device of candidates) {
+    // device.open() libusb seviyesinde handle açar; iface.claim() sonrası
+    // her transfer aynı handle üzerinden gider.
+    try {
+      device.open();
+    } catch (err) {
+      failure = new Error(
+        `[print-agent] USB device.open() başarısız: ${describeError(
+          err,
+        )} (driver çakışması olabilir — Zadig ile WinUSB sürücüsü kurulmalı)`,
+      );
+      openFailed = true;
+      continue;
+    }
+    if (wantedSerial === '') return device;
+
+    try {
+      const actualSerial = await readSerialNumber(device);
+      if (actualSerial === wantedSerial) return device;
+      // Açılamayan bir aday varsa aranan yazıcı büyük olasılıkla odur: o hata kalır.
+      if (!openFailed) {
+        failure = new Error(
+          `[print-agent] USB serialNumber eşleşmedi (config=${wantedSerial}, device=${actualSerial})`,
+        );
+      }
+    } catch (err) {
+      failure = new Error(
+        `[print-agent] USB serialNumber okunamadı: ${describeError(err)}`,
+      );
+    }
+    safeClose(device);
+  }
+  throw failure;
+}
 
 /**
  * ESC/POS byte stream'i USB bulk-out endpoint üzerinden printer'a yollar.
@@ -27,8 +88,8 @@ const LIBUSB_TRANSFER_TYPE_BULK = usb.LIBUSB_TRANSFER_TYPE_BULK;
  * Davranış:
  *   - `findByIds(vendorId, productId)` ile cihaz bulunur (`undefined` →
  *     `LIBUSB_ERROR_NOT_FOUND` türü hata).
- *   - `serialNumber` config'te varsa string descriptor okunup eşleştirilir;
- *     eşleşmezse hata.
+ *   - `serialNumber` config'te varsa aynı model TÜM cihazların seri numarası
+ *     okunur, eşleşen kullanılır; hiçbiri eşleşmezse hata.
  *   - `device.open()` + `interface(0).claim()` + bulk-out endpoint discovery
  *     + `endpoint.transfer(buffer, callback)` Promise wrap.
  *   - Timeout: `config.timeoutMs` (default 10sn) tek bütçe; aşılırsa
@@ -53,46 +114,7 @@ export async function sendToUsbPrinter(
   bytes: Uint8Array,
   config: UsbPrinterConfig,
 ): Promise<void> {
-  const device = findByIds(config.vendorId, config.productId);
-  if (device === undefined) {
-    throw new Error(
-      `[print-agent] USB cihaz bulunamadı (vendorId=0x${toHex4(
-        config.vendorId,
-      )}, productId=0x${toHex4(config.productId)}) — LIBUSB_ERROR_NOT_FOUND`,
-    );
-  }
-
-  // device.open() libusb seviyesinde handle açar; iface.claim() sonrası
-  // her transfer aynı handle üzerinden gider.
-  try {
-    device.open();
-  } catch (err) {
-    throw new Error(
-      `[print-agent] USB device.open() başarısız: ${describeError(
-        err,
-      )} (driver çakışması olabilir — Zadig ile WinUSB sürücüsü kurulmalı)`,
-    );
-  }
-
-  // serialNumber config'te varsa string descriptor karşılaştırılır.
-  // `getStringDescriptor` async — Promise wrap.
-  if (config.serialNumber !== undefined && config.serialNumber !== '') {
-    let actualSerial: string;
-    try {
-      actualSerial = await readSerialNumber(device);
-    } catch (err) {
-      safeClose(device);
-      throw new Error(
-        `[print-agent] USB serialNumber okunamadı: ${describeError(err)}`,
-      );
-    }
-    if (actualSerial !== config.serialNumber) {
-      safeClose(device);
-      throw new Error(
-        `[print-agent] USB serialNumber eşleşmedi (config=${config.serialNumber}, device=${actualSerial})`,
-      );
-    }
-  }
+  const device = await openPrinter(config);
 
   let iface: Interface;
   try {

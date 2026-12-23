@@ -57,7 +57,7 @@
   RestoranPosPrintAgentBill (KASA).
 
 .PARAMETER ExpectedVersion
-  Beklenen surum (or. 0.0.6). -LogPath ile birlikte boot log'unda aranir.
+  Beklenen surum (or. 0.0.7). -LogPath ile birlikte boot log'unda aranir.
 
 .PARAMETER LogPath
   Ajanin stdout log dosyasi (nssm AppStdout). Verilirse surum dogrulamasi
@@ -71,10 +71,10 @@
   baslatir. Kopyalama sonrasi bir sorun gorulurse elle cagrilir.
 
 .EXAMPLE
-  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.6 -DryRun
+  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.7 -DryRun
 
 .EXAMPLE
-  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.6
+  .\update-agents.ps1 -NewExe C:\Kurulum\print-agent.exe -ExpectedVersion 0.0.7
 
 .EXAMPLE
   .\update-agents.ps1 -Rollback
@@ -131,6 +131,27 @@ function Stop-AllServices {
   }
 }
 
+# Yalniz bu guncelleme basladiktan SONRA yazilan gunluk okunur: eski bir calismanin
+# surum satiri yeni exe icin kanit sayilmaz. Uc servis tek exe'yi paylasir ve -LogPath
+# birinin gunlugudur; bu yuzden baslangic servis basina degil guncelleme basinadir.
+$script:LogStart = 0
+if ($LogPath -and (Test-Path $LogPath)) { $script:LogStart = (Get-Item $LogPath).Length }
+
+function Read-LogFrom {
+  param([string]$Path, [long]$Offset)
+  try {
+    $stream = [System.IO.File]::Open($Path, 'Open', 'Read', 'ReadWrite, Delete')
+    try {
+      # Gunluk bu arada dondurulduyse (kuculduyse) bastan okunur.
+      if ($Offset -gt $stream.Length) { $Offset = 0 }
+      [void]$stream.Seek($Offset, 'Begin')
+      return (New-Object System.IO.StreamReader($stream)).ReadToEnd()
+    }
+    finally { $stream.Dispose() }
+  }
+  catch { return '' }
+}
+
 function Start-ServiceVerified {
   param([string]$ServiceName)
   Write-Step "baslatiliyor: $ServiceName"
@@ -148,24 +169,27 @@ function Start-ServiceVerified {
     return $false
   }
 
-  if ($ExpectedVersion -and $LogPath) {
-    if (-not (Test-Path $LogPath)) {
-      Write-Step "UYARI: log dosyasi yok ($LogPath) - surum dogrulamasi ATLANDI"
+  return $true
+}
+
+function Test-LoggedVersion {
+  # Uc servis tek exe'yi paylasir, -LogPath birinin gunlugudur: surum, HEPSI
+  # baslatildiktan sonra bir kez aranir (hangisinin gunlugu oldugu fark etmez).
+  if (-not ($ExpectedVersion -and $LogPath) -or $DryRun) { return $true }
+  if (-not (Test-Path $LogPath)) {
+    Write-Step "UYARI: log dosyasi yok ($LogPath) - surum dogrulamasi ATLANDI"
+    return $true
+  }
+  $deadline = (Get-Date).AddSeconds($StartupTimeoutSec)
+  while ((Get-Date) -lt $deadline) {
+    if ((Read-LogFrom -Path $LogPath -Offset $script:LogStart) -match [regex]::Escape($ExpectedVersion)) {
+      Write-Step "surum dogrulandi ($ExpectedVersion)"
       return $true
     }
-    $deadline = (Get-Date).AddSeconds($StartupTimeoutSec)
-    while ((Get-Date) -lt $deadline) {
-      $tail = Get-Content -Path $LogPath -Tail 80 -ErrorAction SilentlyContinue
-      if ($tail -and (($tail -join "`n") -match [regex]::Escape($ExpectedVersion))) {
-        Write-Step "surum dogrulandi ($ExpectedVersion): $ServiceName"
-        return $true
-      }
-      Start-Sleep -Milliseconds 500
-    }
-    Write-Step "HATA: $ServiceName boot log'unda $ExpectedVersion gorulmedi"
-    return $false
+    Start-Sleep -Milliseconds 500
   }
-  return $true
+  Write-Step "HATA: boot log'unda $ExpectedVersion gorulmedi"
+  return $false
 }
 
 function Invoke-Rollback {
@@ -178,6 +202,7 @@ function Invoke-Rollback {
   $ok = $true
   foreach ($svc in $Services) {
     # Bir servisin hatasi digerlerinin baslatilmasini engellemez.
+    # Surum burada ARANMAZ: eski exe yeni surum numarasini yazmaz.
     try { if (-not (Start-ServiceVerified -ServiceName $svc)) { $ok = $false } }
     catch { Write-Step "HATA: $svc baslatilamadi: $($_.Exception.Message)"; $ok = $false }
   }
@@ -261,6 +286,10 @@ try {
       continue
     }
     Write-Step "FAIL-FAST: $svc ayaga kalkmadi - baslatilanlar: $($started -join ', '); kalanlar BASLATILMADI."
+    Invoke-Rollback
+    exit 1
+  }
+  if (-not (Test-LoggedVersion)) {
     Invoke-Rollback
     exit 1
   }

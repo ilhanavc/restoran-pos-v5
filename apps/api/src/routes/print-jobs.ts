@@ -410,9 +410,14 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
         const waitSeconds = parseWaitSeconds(req.query['wait']);
         const deadline = Date.now() + waitSeconds * 1000;
 
+        // Audit N-198 — an agent that hung up must not claim a job: nobody would
+        // print it until the stale reclaim minutes later.
+        // `res.closed` also covers a hang-up during the auth step above.
+
         // İlk sorgu deadline kontrolünden önce — wait=0 verilse bile en az
         // 1 deneme yapılır (non-blocking check semantiği).
         for (;;) {
+          if (res.closed) return;
           // ADR-004 §Amendment 3 — claim sorgusu 3 kaynaktan job alır:
           //   (1) queued — normal yeni job.
           //   (2) retry  — backoff penceresi geçmiş (retry_at <= now). Lazy

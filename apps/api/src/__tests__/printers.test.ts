@@ -348,6 +348,23 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(byId.get(pendingId)).toBe(false);
     });
 
+    // Denetim N-146 — ortak kuyruk filtresiz yazıcının kartında görünür.
+    it('filtresiz çeken yazıcı ortak kuyruktaki işleri kendi derinliğinde gösterir', async () => {
+      const seenId = await insertAgent({ declaredKinds: null, lastSeenAt: new Date() });
+      const pendingId = await insertAgent({ declaredKinds: null, lastSeenAt: null });
+      await insertJob('bill', 'queued');
+      const res = await getPrinters(ctx.adminToken!);
+      const depths = (id: string) =>
+        (
+          res.body.data.printers as Array<{
+            id: string;
+            queueDepths: Array<{ kind: string; queued: number }>;
+          }>
+        ).find((p) => p.id === id)!.queueDepths;
+      expect(depths(seenId).find((d) => d.kind === 'bill')?.queued).toBeGreaterThanOrEqual(1);
+      expect(depths(pendingId)).toEqual([]);
+    });
+
     // ─── GET /printers — kuyruk derinliği + atanmış kategori ──────────────────
 
     it('queueDepths + assignedCategoryCount: grill yazıcısı', async () => {

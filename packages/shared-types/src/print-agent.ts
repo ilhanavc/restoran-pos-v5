@@ -247,7 +247,12 @@ export type AgentRefreshResponse = z.infer<typeof AgentRefreshResponseSchema>;
  */
 export const JobResultRequestSchema = z.object({
   status: z.enum(['success', 'failed']),
-  errorText: z.string().max(500).optional(),
+  // Audit N-144 — cut, not refused: a printer driver's long message used to turn
+  // the whole failure report into a 400, so the job never counted as failed.
+  errorText: z
+    .string()
+    .transform((text) => text.slice(0, 500))
+    .optional(),
   /**
    * The job's `updatedAt` as received when it was claimed (audit N-17). Lets the
    * server ignore a late answer for a job another agent has taken over since.
