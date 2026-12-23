@@ -17,8 +17,8 @@ public enum WatchdogDecision
 /// K2/K3 (ADR-016 §12 Amd4) — presence-poll watchdog + restart escalation.
 ///
 /// Pilot strategy is RESTART-ONLY (K6): on a detected break the watchdog logs and calls
-/// <see cref="Microsoft.Extensions.Hosting.IHostApplicationLifetime.StopApplication"/> for a
-/// clean host stop; the Windows Service recovery policy (Amd2: failure=restart/5s×3) then
+/// <see cref="IServiceRestarter.RequestRestart"/>, which ends the process with a non-zero exit
+/// code (Amd5); the Windows Service recovery policy (Amd2: failure=restart/5s×3) then
 /// restarts the process, which re-registers the device from scratch. In-process re-register
 /// (Free+reload) is deliberately NOT wired here — the reserved <see cref="BridgeOptions"/>
 /// fields let it be added later once the DLL's Free+reload behaviour is confirmed on hardware.
@@ -36,7 +36,7 @@ public sealed class UsbWatchdog
     private const int AbsentThreshold = 2;
 
     private readonly IDevicePresenceProbe _probe;
-    private readonly IHostApplicationLifetime _lifetime;
+    private readonly IServiceRestarter _restarter;
     private readonly BridgeOptions _options;
     private readonly ILogger<UsbWatchdog> _logger;
 
@@ -48,12 +48,12 @@ public sealed class UsbWatchdog
 
     public UsbWatchdog(
         IDevicePresenceProbe probe,
-        IHostApplicationLifetime lifetime,
+        IServiceRestarter restarter,
         IOptions<BridgeOptions> options,
         ILogger<UsbWatchdog> logger)
     {
         _probe = probe;
-        _lifetime = lifetime;
+        _restarter = restarter;
         _options = options.Value;
         _logger = logger;
     }
@@ -180,6 +180,6 @@ public sealed class UsbWatchdog
         _logger.LogWarning(
             "USB kopması tespit edildi — servis yeniden başlatmaya yükseltiliyor (reason={Reason})",
             reason);
-        _lifetime.StopApplication();
+        _restarter.RequestRestart();
     }
 }

@@ -87,7 +87,7 @@ cd C:\restoran-pos\caller-bridge
 
 ## 5.1 Servis dayanıklılık smoke (restart · reboot · çökme kurtarma)
 
-> `install-service.ps1` servisi **`start= auto`** (reboot'ta otomatik başlar) + çökme aksiyonu **`restart/5000`** (beklenmedik ölümde 5 sn'de bir, 3 kez yeniden başlat) ile kurar. Bu üç senaryoyu doğrula ki dükkan PC'si her koşulda köprüyü ayakta tutsun. Tümü **Yönetici PowerShell**.
+> `install-service.ps1` servisi **`start= auto`** (reboot'ta otomatik başlar) + çökme aksiyonu **`restart/5000`** (beklenmedik ölümde 5 sn'de bir, 3 kez yeniden başlat) ile kurar. Bu dört senaryoyu doğrula ki dükkan PC'si her koşulda köprüyü ayakta tutsun. Tümü **Yönetici PowerShell**.
 
 **(a) Elle restart**
 
@@ -118,7 +118,19 @@ Get-Service restoran-pos-caller-bridge      # Status = Running (SCM restart/5000
 ```
 - [ ] ~5-8 sn sonra servis kendiliğinden `Running`.
 
-**✅ Üçü de geçti → servis dükkan PC yeniden başlatmalarına ve çökmelere dayanıklı.**
+**(d) USB çıkar-tak** — cihaz koparsa servis kendiliğinden geri gelmeli (ADR-016 §12 Amd5). `DeviceHardwareId` dolu olmalı (açılış logunda `USB watchdog başladı`):
+
+```powershell
+(Get-CimInstance Win32_Service -Filter "Name='restoran-pos-caller-bridge'").ProcessId   # kablo çıkarılmadan önce not al
+# Cihazın USB kablosunu çıkar, 3 dakika bekle, tak, 3 dakika daha bekle.
+Get-CimInstance Win32_Service -Filter "Name='restoran-pos-caller-bridge'" | Select-Object State, ProcessId
+```
+- [ ] Log'da `USB kopması tespit edildi — servis yeniden başlatmaya yükseltiliyor` satırı var.
+- [ ] Servis `Running` ve ProcessId **değişmiş** (kendiliğinden yeniden başladı).
+- [ ] Kendini ara → popup geliyor.
+- [ ] Servis `Stopped` ise: `Start-Service restoran-pos-caller-bridge` ile aç ve ADR-016 Amd5 "Doğrulanmamış" satırına sonucu yaz.
+
+**✅ Dördü de geçti → servis dükkan PC yeniden başlatmalarına, çökmelere ve kablo kopmasına dayanıklı.**
 
 ---
 
