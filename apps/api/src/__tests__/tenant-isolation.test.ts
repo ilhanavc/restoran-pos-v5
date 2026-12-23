@@ -93,6 +93,28 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       }
     });
 
+    it('iç içe çağrı dış işleme katılır (birlikte geri alınır); farklı işletme reddedilir', async () => {
+      const db = ctx.db!;
+      const areaId = randomUUID();
+      await expect(
+        withTenant(db, TENANT_A, async (outer) => {
+          await withTenant(outer, TENANT_A, (inner) =>
+            inner
+              .insertInto('areas')
+              .values({ id: areaId, tenant_id: TENANT_A, name: `iç-${areaId.slice(0, 6)}` })
+              .execute(),
+          );
+          throw new Error('geri al');
+        }),
+      ).rejects.toThrow('geri al');
+      const rows = await db.selectFrom('areas').select('id').where('id', '=', areaId).execute();
+      expect(rows).toEqual([]);
+
+      await expect(
+        withTenant(db, TENANT_A, (outer) => withTenant(outer, randomUUID(), async () => 1)),
+      ).rejects.toThrow(TypeError);
+    });
+
     it('geçersiz tenantId fail-fast (transaction açılmaz)', async () => {
       const db = ctx.db!;
       await expect(withTenant(db, 'not-a-uuid', async () => 1)).rejects.toThrow(

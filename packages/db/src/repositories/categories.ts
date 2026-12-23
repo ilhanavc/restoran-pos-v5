@@ -178,12 +178,15 @@ export function createCategoriesRepository(db: DbExecutor): CategoriesRepository
       // transaction içinde çağrılmalı (route handler garanti eder). Tenant-scoped
       // + deleted_at IS NULL; cross-tenant id sessizce skip (UPDATE 0 row).
       // ProductsRepository.reorder paritesi — category scope YOK (kategori top-level).
-      for (let i = 0; i < categoryIds.length; i += 1) {
+      // Satırlar daima aynı (kimlik) sırasıyla kilitlenir: iki eşzamanlı sıralama
+      // birbirini bekleyip kilitlenmesin (denetim N-90).
+      const byId = [...categoryIds.entries()].sort(([, a], [, b]) => (a < b ? -1 : 1));
+      for (const [i, id] of byId) {
         await db
           .updateTable('categories')
           .set({ sort_order: i })
           .where('tenant_id', '=', tenantId)
-          .where('id', '=', categoryIds[i]!)
+          .where('id', '=', id)
           .where('deleted_at', 'is', null)
           .execute();
       }

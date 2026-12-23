@@ -468,6 +468,23 @@ export function toHttpError(err: unknown): {
     };
   }
 
+  // Denetim N-115 — sınırı aşan gövde istemci hatasıdır, sunucu arızası değil.
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { type?: unknown }).type === 'entity.too.large'
+  ) {
+    return {
+      status: 413,
+      body: {
+        error: {
+          code: 'REQUEST_TOO_LARGE',
+          message_key: 'error.request.tooLarge',
+        },
+      },
+    };
+  }
+
   if (isMalformedBodyError(err)) {
     return {
       status: 400,

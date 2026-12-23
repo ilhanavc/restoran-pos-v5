@@ -43,7 +43,9 @@ export function validateParams<S extends ZodTypeAny>(
 
 /**
  * Query string doğrulayıcı — `validateBody` simetriği. Zod parse sonucu
- * `req.query`'ye geri yazılır (coerce edilmiş tipler için). Hata
+ * `req.query`'nin YERİNE konur (varsayılanlar + coerce edilmiş tipler).
+ * Express 5'te `req.query` her okumada yeniden ayrıştıran bir getter'dır:
+ * nesneye `Object.assign` ile yazmak sessizce kaybolurdu (denetim N-114). Hata
  * `errorHandler` üzerinden 400 VALIDATION_ERROR'a map edilir.
  */
 export function validateQuery<S extends ZodTypeAny>(
@@ -54,7 +56,12 @@ export function validateQuery<S extends ZodTypeAny>(
     if (!result.success) {
       return void next(result.error);
     }
-    Object.assign(req.query, result.data);
+    Object.defineProperty(req, 'query', {
+      value: { ...req.query, ...result.data },
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
     next();
   };
 }

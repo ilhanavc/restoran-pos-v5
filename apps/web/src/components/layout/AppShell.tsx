@@ -1,6 +1,8 @@
 import { type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import { Menu, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../store/auth';
 import { useSidebarStore } from '../../store/sidebar';
@@ -34,8 +36,13 @@ export function AppShell({ children }: AppShellProps) {
   const handleLogout = async (): Promise<void> => {
     try {
       await api.post('/auth/logout');
-    } catch {
-      // Network/expired refresh — local session yine sonlandırılır.
+    } catch (err) {
+      // Yerel oturum yine sonlandırılır. Ama sunucu çıkışı onaylamadıysa çerez
+      // duruyor: ortak kasada sayfa yenilenirse oturum geri gelir — söylenir
+      // (denetim N-97). Süresi dolmuş oturumda (401) söylenecek bir şey yok.
+      if (!isAxiosError(err) || err.response?.status !== 401) {
+        toast.warning(t('auth.logoutNotConfirmed'), { duration: 15_000 });
+      }
     } finally {
       disconnectSocket();
       clearAuth();

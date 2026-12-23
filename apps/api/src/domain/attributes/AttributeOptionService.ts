@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import type { Kysely, Transaction } from 'kysely';
 import { randomUUID } from 'node:crypto';
 import {
   createAttributeGroupsRepository,
@@ -50,6 +50,7 @@ export class AttributeOptionService {
       }
 
       if (group.selection_type === 'single' && req.isDefault === true) {
+        await lockGroup(trx, tenantId, groupId);
         const count = await options.countDefaultsInGroup(tenantId, groupId);
         if (count > 0) {
           throw new AuthError(
@@ -113,6 +114,7 @@ export class AttributeOptionService {
       if (req.isDefault === true) {
         const group = await groups.findById(tenantId, existing.group_id);
         if (group !== null && group.selection_type === 'single') {
+          await lockGroup(trx, tenantId, existing.group_id);
           const count = await options.countDefaultsInGroup(
             tenantId,
             existing.group_id,
@@ -186,4 +188,22 @@ export class AttributeOptionService {
       });
     });
   }
+}
+
+/**
+ * Denetim N-95 — "tek varsayılan" sayımı grup kilidi altında yapılır; yoksa iki
+ * eşzamanlı istek de sıfır görüp iki varsayılan bırakırdı.
+ */
+async function lockGroup(
+  trx: Transaction<DB>,
+  tenantId: string,
+  groupId: string,
+): Promise<void> {
+  await trx
+    .selectFrom('attribute_groups')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', groupId)
+    .forUpdate()
+    .execute();
 }

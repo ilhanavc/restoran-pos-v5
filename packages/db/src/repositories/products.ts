@@ -157,7 +157,8 @@ export function createProductsRepository(db: DbExecutor): ProductsRepository {
     },
 
     async findMany(tenantId) {
-      // Hard-cap 500 — admin menü listesi MVP, pagination v5.1.
+      // Üst sınır 2000 (denetim N-113): sınırı aşan ürün sipariş ekranında SESSİZCE
+      // görünmez olur; 500, varyantlı büyük bir menü için dardı. Sayfalama v5.1.
       // Sıralama: sort_order asc → name asc (tie-break).
       return db
         .selectFrom('products')
@@ -166,7 +167,7 @@ export function createProductsRepository(db: DbExecutor): ProductsRepository {
         .where('deleted_at', 'is', null)
         .orderBy('sort_order', 'asc')
         .orderBy('name', 'asc')
-        .limit(500)
+        .limit(2000)
         .execute();
     },
 
@@ -177,13 +178,16 @@ export function createProductsRepository(db: DbExecutor): ProductsRepository {
      * sessizce skip (UPDATE 0 row).
      */
     async reorder(tenantId, categoryId, productIds) {
-      for (let i = 0; i < productIds.length; i += 1) {
+      // Satırlar daima aynı (kimlik) sırasıyla kilitlenir: iki eşzamanlı sıralama
+      // birbirini bekleyip kilitlenmesin (denetim N-90).
+      const byId = [...productIds.entries()].sort(([, a], [, b]) => (a < b ? -1 : 1));
+      for (const [i, id] of byId) {
         await db
           .updateTable('products')
           .set({ sort_order: i })
           .where('tenant_id', '=', tenantId)
           .where('category_id', '=', categoryId)
-          .where('id', '=', productIds[i]!)
+          .where('id', '=', id)
           .where('deleted_at', 'is', null)
           .execute();
       }

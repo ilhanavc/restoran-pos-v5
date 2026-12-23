@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z, ZodError } from 'zod';
 import type { NextFunction, Request, Response } from 'express';
-import { validateBody, validateParams, idParamSchema } from './validate';
+import express from 'express';
+import request from 'supertest';
+import { validateBody, validateParams, validateQuery, idParamSchema } from './validate';
 
 function makeReq(overrides: Partial<Request> = {}): Request {
   return { body: {}, params: {}, query: {}, ...overrides } as Request;
@@ -122,5 +124,26 @@ describe('idParamSchema', () => {
   it('rejects undefined id', () => {
     const result = idParamSchema.safeParse({});
     expect(result.success).toBe(false);
+  });
+});
+
+/** Audit N-114 — through a real Express app: `req.query` is a getter there. */
+describe('validateQuery', () => {
+  const app = express();
+  app.get(
+    '/',
+    validateQuery(z.object({ page: z.coerce.number().default(1), limit: z.coerce.number().default(50) })),
+    (req, res) => {
+      res.json({ ...req.query });
+    },
+  );
+
+  it('hands defaults and converted numbers to the handler', async () => {
+    expect((await request(app).get('/')).body).toEqual({ page: 1, limit: 50 });
+    expect((await request(app).get('/?page=3&other=x')).body).toEqual({
+      page: 3,
+      limit: 50,
+      other: 'x',
+    });
   });
 });

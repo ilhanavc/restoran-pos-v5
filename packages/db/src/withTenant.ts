@@ -46,6 +46,19 @@ export async function withTenant<T>(
     throw new TypeError('withTenant: tenantId geçerli bir UUID olmalı');
   }
 
+  // Zaten bir işlemin içindeysek ona katılırız: depo metodu ile denetim kaydı
+  // birlikte kesinleşir ya da birlikte geri alınır. İşletme ayarı
+  // DEĞİŞTİRİLMEZ — farklıysa dıştaki işlem yanlış işletmeyle sürerdi.
+  if (db.isTransaction) {
+    const { rows } = await sql<{ tenant: string | null }>`
+      select current_setting('app.current_tenant_id', true) as tenant
+    `.execute(db);
+    if (rows[0]?.tenant !== tenantId) {
+      throw new TypeError('withTenant: iç içe çağrı dış işlemle aynı işletmeyi kullanmalı');
+    }
+    return fn(db as Transaction<DB>);
+  }
+
   const transaction =
     options.consistentRead === true
       ? db.transaction().setIsolationLevel('repeatable read')

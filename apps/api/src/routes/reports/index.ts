@@ -56,9 +56,11 @@ export function reportsRouter(deps: ReportsRouterDeps): ExpressRouter {
   // ucuz. Per-app in-memory store (buildApp başına izole → test suite'leri
   // birbirini etkilemez). E2E_BYPASS: rapor-MANTIĞI test suite'i (reports.test)
   // tek app'e 120+ istek atar → bypass'la; 429 davranışı reports-rate-limit.test.
+  // Üretimde istisna YOK (denetim N-121; auth ve müşteri sınırlarıyla aynı kural).
   const bypassLimit =
-    process.env['E2E_BYPASS_REPORTS_LIMIT'] === '1' ||
-    process.env['E2E_BYPASS_REPORTS_LIMIT'] === 'true';
+    process.env['NODE_ENV'] !== 'production' &&
+    (process.env['E2E_BYPASS_REPORTS_LIMIT'] === '1' ||
+      process.env['E2E_BYPASS_REPORTS_LIMIT'] === 'true');
   const reportsLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 120,

@@ -129,7 +129,7 @@ export const routes: RouteObject[] = [
   {
     path: '/dashboard',
     element: (
-      <ProtectedRoute>
+      <ProtectedRoute requiredRoles={['admin', 'cashier']}>
         <Suspense fallback={<LoadingSkeleton />}>
           <DashboardPage />
         </Suspense>

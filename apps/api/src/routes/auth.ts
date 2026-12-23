@@ -29,6 +29,7 @@ import {
   REFRESH_COOKIE_NAME,
 } from '../auth/cookie';
 import {
+  isSameTokenFamily,
   issueRefreshToken,
   rotateRefreshToken,
   revokeRefreshToken,
@@ -404,6 +405,12 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
           if (refreshTenantId === null) {
             return next(authError('AUTH_REFRESH_INVALID', 401));
           }
+          // Denetim N-98 — bkz. isSameTokenFamily. Rotasyondan ÖNCE sorulur.
+          const echoToBody =
+            !isBodySourced &&
+            bodyTok !== undefined &&
+            bodyTok.length > 0 &&
+            (await isSameTokenFamily(deps.db, refreshTenantId, token, bodyTok));
           const result = await rotateRefreshToken({
             db: deps.db,
             tenantId: refreshTenantId,
@@ -419,11 +426,13 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
             };
             res.status(200).json(body);
           } else {
-            // Web: yeni refresh HttpOnly cookie'de; body'de YOK (davranış birebir).
+            // Web: yeni refresh HttpOnly cookie'de; body'de YOK (yalnız aynı aileden
+            // belirteci zaten elinde tutan istemciye verilir).
             setRefreshCookie(res, result.newPlainToken);
             const body: RefreshResponse = {
               accessToken: result.accessToken,
               expiresIn: ACCESS_TTL_SECONDS,
+              ...(echoToBody && { refreshToken: result.newPlainToken }),
             };
             res.status(200).json(body);
           }

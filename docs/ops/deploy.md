@@ -590,8 +590,9 @@ ALTER ROLE migrator BYPASSRLS;
 ```sql
 ALTER ROLE cron_purger LOGIN PASSWORD '<vault>' CONNECTION LIMIT 4;
 ```
-⚠️ **Limit 4, pool `max` 2** (güvenlik denetimi CONCERN-3): her purge task'ı advisory lock için
-ayrı bir client tutar + sorgu için bir tane = tam 2/2, yani limit 2'de **sıfır headroom** kalır.
+⚠️ **Limit 4, pool `max` 3** (güvenlik denetimi CONCERN-3 + N-93): temizlik ile gözetim çakışırsa
+her biri advisory lock için bir client tutar + sorgu için bir tane gerekir = 3. Limit 3 olsaydı
+**sıfır headroom** kalırdı.
 `pm2 reload` çakışması veya başarısız restart'tan artakalan idle client →
 `too many connections for role cron_purger` → M5 `catch`'ine düşerse **API hiç açılmaz**.
 Ayrıca: bu servis için `pm2 restart` kullanılır, **`reload` değil** (reload iki instance'ı

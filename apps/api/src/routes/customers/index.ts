@@ -770,12 +770,11 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         const actorUserId = req.user!.userId;
         const customerIds = req.body.customerIds as string[];
 
-        const repo = createCustomersRepository(deps.db);
-        const deleted = await repo.bulkDelete(tenantId, customerIds);
-
-        // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
-        await withTenant(deps.db, tenantId, (trx) =>
-          writeAudit(trx, {
+        // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
+        // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
+        const deleted = await withTenant(deps.db, tenantId, async (trx) => {
+          const deleted = await createCustomersRepository(trx).bulkDelete(tenantId, customerIds);
+        await writeAudit(trx, {
             tenantId,
             eventType: 'customer.bulk_deleted',
             actorUserId,
@@ -784,8 +783,9 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               ids_count: deleted,
               requested_count: customerIds.length,
             },
-          }),
-        );
+          });
+          return deleted;
+        });
 
         res.status(200).json({ data: { deleted } });
         return;
@@ -829,9 +829,10 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
           (a: Record<string, unknown>) => ({ id: randomUUID(), ...a }),
         );
 
-        // Repo createCustomer kendi içinde transaction açar — dış tx ile
-        // sarmak nested transaction hatası verir. Audit ayrı çağrı.
-        const repo = createCustomersRepository(deps.db);
+        // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
+        // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
+        const aggregate = await withTenant(deps.db, tenantId, async (trx) => {
+        const repo = createCustomersRepository(trx);
         const aggregate = await repo.createCustomer(tenantId, {
           id: customerId,
           fullName: req.body.fullName,
@@ -844,9 +845,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
           // ADR-055 K7 — checked in the repo's own tenant transaction.
           beforeInsert: (trx) => assertTrialQuota(trx, tenantId, 'customers'),
         });
-        // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
-        await withTenant(deps.db, tenantId, (trx) =>
-          writeAudit(trx, {
+        await writeAudit(trx, {
             tenantId,
             eventType: 'customer.created',
             actorUserId,
@@ -857,8 +856,9 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               phones_count: aggregate.phones.length,
               addresses_count: aggregate.addresses.length,
             },
-          }),
-        );
+          });
+          return aggregate;
+        });
 
         res
           .status(201)
@@ -1228,20 +1228,19 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         const customerId = params.data.id;
         const phoneId = randomUUID();
         // ADR-041 F4c — customer_phones RLS'li → withTenant context ŞART.
-        const row = await withTenant(deps.db, tenantId, (trx) =>
-          createCustomersRepository(trx).addPhone(
+        // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
+        // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
+        const row = await withTenant(deps.db, tenantId, async (trx) => {
+          const row = await createCustomersRepository(trx).addPhone(
             tenantId,
             customerId,
             phoneId,
             req.body.rawPhone,
             req.body.isPrimary === true,
-          ),
-        );
+          );
         // ADR-039 (security-review MAJOR) — KVKK m.12 hesap verebilirlik.
         // Numaranın KENDİSİ yazılmaz; "hangi kayıt" cevabı `phone_id`'dir.
-        // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
-        await withTenant(deps.db, tenantId, (trx) =>
-          writeAudit(trx, {
+        await writeAudit(trx, {
             tenantId,
             eventType: 'customer.phone_added',
             actorUserId: req.user!.userId,
@@ -1252,8 +1251,9 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               phone_id: row.id,
               is_primary: row.is_primary,
             },
-          }),
-        );
+          });
+          return row;
+        });
         res.status(201).json({
           data: {
             phone: {
@@ -1286,24 +1286,26 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         if (!params.success) return next(params.error);
 
         const tenantId = req.user!.tenantId;
-        const repo = createCustomersRepository(deps.db);
-        await repo.removePhone(tenantId, params.data.id, params.data.phoneId);
+        // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
+        // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
+        await withTenant(deps.db, tenantId, async (trx) => {
+        await createCustomersRepository(trx).removePhone(
+          tenantId,
+          params.data.id,
+          params.data.phoneId,
+        );
         // ADR-039 (security-review MAJOR) — SİLME izi, eklemeden AYRI olay
         // tipiyle. `remaining_count` silme SONRASI okunur: "müşterinin tüm
         // numaraları tek tek silinmiş" örüntüsü ancak bu sayının düşüşünden
         // görülür (tek tek silmeler `customer.deleted` üretmez).
         // ADR-041 F4c — customer_phones RLS'li → withTenant context ŞART.
-        const remainingPhones = await withTenant(deps.db, tenantId, (trx) =>
-          trx
-            .selectFrom('customer_phones')
-            .select(({ fn }) => fn.countAll<string>().as('count'))
-            .where('tenant_id', '=', tenantId)
-            .where('customer_id', '=', params.data.id)
-            .executeTakeFirst(),
-        );
-        // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
-        await withTenant(deps.db, tenantId, (trx) =>
-          writeAudit(trx, {
+        const remainingPhones = await trx
+          .selectFrom('customer_phones')
+          .select(({ fn }) => fn.countAll<string>().as('count'))
+          .where('tenant_id', '=', tenantId)
+          .where('customer_id', '=', params.data.id)
+          .executeTakeFirst();
+        await writeAudit(trx, {
             tenantId,
             eventType: 'customer.phone_removed',
             actorUserId: req.user!.userId,
@@ -1314,8 +1316,8 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               phone_id: params.data.phoneId,
               remaining_count: Number(remainingPhones?.count ?? 0),
             },
-          }),
-        );
+          });
+        });
         res.status(204).end();
         return;
       } catch (err) {
@@ -1338,8 +1340,10 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         const params = idParamSchema.safeParse(req.params);
         if (!params.success) return next(params.error);
 
-        const repo = createCustomersRepository(deps.db);
-        const row = await repo.addAddress(req.user!.tenantId, params.data.id, {
+        // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
+        // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
+        const row = await withTenant(deps.db, req.user!.tenantId, async (trx) => {
+        const row = await createCustomersRepository(trx).addAddress(req.user!.tenantId, params.data.id, {
           id: randomUUID(),
           title: req.body.title,
           addressLine: req.body.addressLine,
@@ -1350,9 +1354,7 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         });
         // ADR-039 (security-review MAJOR). Adres METNİ yazılmaz (DENY_LIST
         // 'address' zaten bloklar); iz `address_id` üzerinden sürülür.
-        // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
-        await withTenant(deps.db, req.user!.tenantId, (trx) =>
-          writeAudit(trx, {
+        await writeAudit(trx, {
             tenantId: req.user!.tenantId,
             eventType: 'customer.address_added',
             actorUserId: req.user!.userId,
@@ -1363,8 +1365,9 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               address_id: row.id,
               is_default: row.is_default,
             },
-          }),
-        );
+          });
+          return row;
+        });
         res.status(201).json({
           data: {
             address: {
@@ -1399,8 +1402,10 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
         const params = addressIdParamSchema.safeParse(req.params);
         if (!params.success) return next(params.error);
 
-        const repo = createCustomersRepository(deps.db);
-        const row = await repo.updateAddress(
+        // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
+        // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
+        const row = await withTenant(deps.db, req.user!.tenantId, async (trx) => {
+        const row = await createCustomersRepository(trx).updateAddress(
           req.user!.tenantId,
           params.data.id,
           params.data.addressId,
@@ -1423,15 +1428,11 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               : {}),
           },
         );
-        if (row === null) {
-          return next(domainError('CUSTOMER_ADDRESS_NOT_FOUND', 404));
-        }
+        if (row === null) return null;
         // ADR-039 (security-review MAJOR). `changed_fields` yalnız ALAN
         // ADLARIDIR — değerleri (adres metni, tarif notu) YAZILMAZ;
         // `customer.updated`'ın bugünkü deseniyle birebir.
-        // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
-        await withTenant(deps.db, req.user!.tenantId, (trx) =>
-          writeAudit(trx, {
+        await writeAudit(trx, {
             tenantId: req.user!.tenantId,
             eventType: 'customer.address_updated',
             actorUserId: req.user!.userId,
@@ -1442,8 +1443,12 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               address_id: params.data.addressId,
               changed_fields: Object.keys(req.body as Record<string, unknown>),
             },
-          }),
-        );
+          });
+          return row;
+        });
+        if (row === null) {
+          return next(domainError('CUSTOMER_ADDRESS_NOT_FOUND', 404));
+        }
         res.status(200).json({
           data: {
             address: {
@@ -1479,30 +1484,29 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
 
         const tenantId = req.user!.tenantId;
         // ADR-041 F4c — customer_addresses RLS'li → withTenant context ŞART.
-        await withTenant(deps.db, tenantId, (trx) =>
-          createCustomersRepository(trx).softDeleteAddress(
-            tenantId,
-            params.data.id,
-            params.data.addressId,
-          ),
+        // Denetim N-92 — değişiklik ile denetim kaydı TEK işlemde: iz yazılamazsa
+        // değişiklik de geri alınır (KVKK m.12 hesap verebilirliği).
+        await withTenant(deps.db, tenantId, async (trx) => {
+        const removed = await createCustomersRepository(trx).softDeleteAddress(
+          tenantId,
+          params.data.id,
+          params.data.addressId,
         );
+        // Zaten silinmiş adres: yanıt yine 204, ama olmayan bir silme için iz yazılmaz.
+        if (!removed) return;
         // ADR-039 (security-review MAJOR). Adres SOFT-delete'tir; sayım
         // yalnız CANLI (`is_deleted = false`) satırları kapsar — denetimi
         // okuyan kişi "müşterinin kaç adresi kaldı" sorusuna doğru cevabı
         // alsın.
         // ADR-041 F4c — customer_addresses RLS'li → withTenant context ŞART.
-        const remainingAddresses = await withTenant(deps.db, tenantId, (trx) =>
-          trx
-            .selectFrom('customer_addresses')
-            .select(({ fn }) => fn.countAll<string>().as('count'))
-            .where('tenant_id', '=', tenantId)
-            .where('customer_id', '=', params.data.id)
-            .where('is_deleted', '=', false)
-            .executeTakeFirst(),
-        );
-        // ADR-041 Amd5 — a.g.y. (audit_logs RLS, ayrı tx'te sarım).
-        await withTenant(deps.db, tenantId, (trx) =>
-          writeAudit(trx, {
+        const remainingAddresses = await trx
+          .selectFrom('customer_addresses')
+          .select(({ fn }) => fn.countAll<string>().as('count'))
+          .where('tenant_id', '=', tenantId)
+          .where('customer_id', '=', params.data.id)
+          .where('is_deleted', '=', false)
+          .executeTakeFirst();
+        await writeAudit(trx, {
             tenantId,
             eventType: 'customer.address_removed',
             actorUserId: req.user!.userId,
@@ -1513,8 +1517,8 @@ export function customersRouter(deps: CustomersRouterDeps): ExpressRouter {
               address_id: params.data.addressId,
               remaining_count: Number(remainingAddresses?.count ?? 0),
             },
-          }),
-        );
+          });
+        });
         res.status(204).end();
         return;
       } catch (err) {

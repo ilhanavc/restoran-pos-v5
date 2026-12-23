@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import {
   createPool,
@@ -12,6 +12,18 @@ import type { Express } from 'express';
 import { buildApp } from '../app';
 import { createAppTenantPool } from './helpers/appTenantPool';
 import { hashPassword } from '../auth/password';
+
+const auditWrite = vi.hoisted(() => ({ fail: false }));
+vi.mock('../audit/writeAudit', async (original) => {
+  const actual = await original<typeof import('../audit/writeAudit')>();
+  return {
+    ...actual,
+    writeAudit: (...args: Parameters<typeof actual.writeAudit>) => {
+      if (auditWrite.fail) throw new Error('audit unavailable');
+      return actual.writeAudit(...args);
+    },
+  };
+});
 
 const DB_URL = process.env['DATABASE_URL'];
 const ACCESS_SECRET = 'test-secret-min-32-chars-please-be-long-enough';
@@ -445,6 +457,43 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         .where('id', '=', home!)
         .executeTakeFirstOrThrow();
       expect(row.is_default).toBe(true);
+    });
+
+    // Denetim N-92 — denetim kaydı yazılamazsa müşteri değişikliği de geri alınır.
+    it('denetim kaydı yazılamazsa telefon ekleme geri alınır', async () => {
+      const auth = { Authorization: `Bearer ${ctx.adminToken!}` };
+      const created = await request(ctx.app!)
+        .post('/customers')
+        .set(auth)
+        .send({ fullName: 'Audit Atomik', phones: [{ rawPhone: uniquePhone(), isPrimary: true }] });
+      const customerId = created.body.data.id as string;
+      const phoneCount = async () =>
+        (
+          await ctx.db!
+            .selectFrom('customer_phones')
+            .select('id')
+            .where('customer_id', '=', customerId)
+            .execute()
+        ).length;
+
+      auditWrite.fail = true;
+      try {
+        const res = await request(ctx.app!)
+          .post(`/customers/${customerId}/phones`)
+          .set(auth)
+          .send({ rawPhone: uniquePhone(), isPrimary: false });
+        expect(res.status).toBe(500);
+      } finally {
+        auditWrite.fail = false;
+      }
+      expect(await phoneCount()).toBe(1);
+
+      const ok = await request(ctx.app!)
+        .post(`/customers/${customerId}/phones`)
+        .set(auth)
+        .send({ rawPhone: uniquePhone(), isPrimary: false });
+      expect(ok.status).toBe(201);
+      expect(await phoneCount()).toBe(2);
     });
 
     it('DELETE /customers/:id/addresses/:addressId → soft delete', async () => {
