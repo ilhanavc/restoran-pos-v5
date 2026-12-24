@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — garson uygulamasında "Şifremi unuttum" (ADR-061 PR-3, 2026-12-24)
+
+- Giriş ekranındaki "yöneticine başvur" satırı, web'deki şifre yenileme sayfasını telefonun tarayıcısında açan bağlantı oldu. İşletme kodu taşınır, e-posta taşınmaz. OTA ile, web ekranları canlıya çıktıktan sonra gönderilir.
+
 ### Düzeltildi — denetim düzeltmelerinin yayın öncesi yeniden kontrolü (2026-12-23)
 
 - **Yazıcı ajanı 0.0.8:** bilgisayar internetten önce açılırsa ajan kapanmaz, sunucuya ulaşana kadar en çok 15 saniyede bir yeniden dener (N-158). Yanlış anahtar gibi bir ret yine hemen bildirilir. Sunucunun kendi arızası kayıt hız sınırına sayılmaz. `build:exe` artık önce kaynağı derler (eski kodla yeni sürüm numaralı exe üretilebiliyordu).

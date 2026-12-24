@@ -86,5 +86,14 @@ function resolveSocketBaseUrl(): string {
   return __DEV__ ? resolveDevHostBase() : PROD_SOCKET_BASE_URL;
 }
 
+/**
+ * Origin of the web app, for pages opened in the phone's browser (ADR-061
+ * `/sifremi-unuttum`). Dev: same host PC, Vite's port.
+ */
+function resolveWebOrigin(): string {
+  return __DEV__ ? resolveDevHostBase().replace(/:\d+$/, ':5173') : PROD_SOCKET_BASE_URL;
+}
+
 export const API_BASE_URL = resolveApiBaseUrl();
+export const WEB_ORIGIN = resolveWebOrigin();
 export const SOCKET_BASE_URL = resolveSocketBaseUrl();

@@ -47,7 +47,9 @@
       },
       "submit": "Giriş yap",
       "submitting": "Giriş yapılıyor…",
-      "forgotHint": "Şifreni unuttuysan yöneticine başvur"
+      "forgot": "Şifremi unuttum",
+      "forgotA11yHint": "Şifre yenileme sayfasını tarayıcıda açar",
+      "forgotOpenFailed": "Sayfa açılamadı. Yöneticinizden yeni şifre isteyin."
     },
     "logout": "Çıkış",
     "error": {
