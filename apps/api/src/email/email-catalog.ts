@@ -102,7 +102,7 @@ export const EMAIL_CATALOG = {
   "email.email.changeConfirm.subject": "Yeni e-posta adresinizi onaylayın",
   "email.email.changeConfirm.heading": "Yeni e-posta adresinizi onaylayın",
   "email.email.changeConfirm.intro":
-    "{{tenantName}} işletmesindeki Restoran POS hesabınızın e-posta adresini bu adresle değiştirmek istediniz. Değişikliği tamamlamak için aşağıdaki bağlantıya tıklayın.",
+    "{{tenantName}} işletmesindeki Restoran POS hesabınızın e-posta adresini bu adresle değiştirme isteği aldık. Değişikliği tamamlamak için aşağıdaki bağlantıya tıklayın.",
   "email.email.changeConfirm.effect":
     "Bağlantı 24 saat geçerlidir. Onayladığınızda açık oturumlarınız kapanır ve bundan sonra bu adresle giriş yaparsınız. Onaylayana kadar eski adresiniz geçerlidir.",
   "email.email.changeConfirm.button": "Adresi onayla",

@@ -180,6 +180,8 @@ describe.skipIf(DB_URL === undefined)('ADR-061 account links', () => {
         // Somebody else's attempts do not lock the owner out.
         expect((await post('/auth/password-reset/request', { email, tenantSlug: SLUG_A }, limitedApp)).status).toBe(202);
       }
+      // Mails go out after the answer: let them land here, not in the next test.
+      await waitForMail(4);
     });
 
     it('a refused mail leaves the previous link alive', async () => {
