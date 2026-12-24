@@ -25,7 +25,7 @@ export interface TwoStepRepository {
   countSent(tenantId: string, userId: string): Promise<{ lastHour: number; lastDay: number }>;
   createChallenge(params: ChallengeKey & { userId: string; codeHash: string }): Promise<void>;
   deleteChallenge(key: ChallengeKey): Promise<void>;
-  /** The user of a live challenge that may still get another code. */
+  /** The user of a live challenge that may still get another code (never after five wrong tries, K2.4). */
   findResendable(key: ChallengeKey): Promise<{ userId: string } | null>;
   /** New code, fresh 10 minutes and tries; `false` = no longer resendable. */
   replaceCode(key: ChallengeKey, codeHash: string): Promise<boolean>;
@@ -99,6 +99,7 @@ export function createTwoStepRepository(db: DbExecutor): TwoStepRepository {
         .where('consumed_at', 'is', null)
         .where('expires_at', '>', now)
         .where('resends', '<', LOGIN_CODE_MAX_RESENDS)
+        .where('attempts', '<', LOGIN_CODE_MAX_ATTEMPTS)
         .executeTakeFirst();
       return row === undefined ? null : { userId: row.user_id };
     },
@@ -118,6 +119,7 @@ export function createTwoStepRepository(db: DbExecutor): TwoStepRepository {
         .where('consumed_at', 'is', null)
         .where('expires_at', '>', now)
         .where('resends', '<', LOGIN_CODE_MAX_RESENDS)
+        .where('attempts', '<', LOGIN_CODE_MAX_ATTEMPTS)
         .returning('id')
         .executeTakeFirst();
       return row !== undefined;

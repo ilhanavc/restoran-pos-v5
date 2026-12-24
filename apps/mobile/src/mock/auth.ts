@@ -47,6 +47,7 @@ export async function mockLogin(request: LoginRequest): Promise<LoginResponse> {
       role: 'waiter',
       name: 'Ahmet Garson',
       createdAt: '2026-06-28T00:00:00.000Z',
+      twoStepEnabled: false,
     },
   };
 }

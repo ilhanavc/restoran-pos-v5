@@ -191,6 +191,9 @@ describe.skipIf(DB_URL === undefined)('ADR-062 two-step sign-in', () => {
       expect(codes.filter((c) => c === 'LOGIN_CODE_INVALID')).toHaveLength(5);
       expect(codes.filter((c) => c === 'LOGIN_CHALLENGE_EXPIRED')).toHaveLength(3);
       expect((await post('/auth/login/code', { challenge, code })).status).toBe(400);
+      // A new code would revive it with five fresh tries.
+      const resend = await post('/auth/login/code/resend', { challenge });
+      expect([resend.status, resend.body.error?.code]).toEqual([400, 'LOGIN_CHALLENGE_EXPIRED']);
     });
 
     it('two simultaneous right codes open one session', async () => {
@@ -424,6 +427,19 @@ describe.skipIf(DB_URL === undefined)('ADR-062 two-step sign-in', () => {
         expect(outcome(res)).toEqual([403, 'AUTH_FORBIDDEN']);
         expect((await userRow(id))?.role).toBe('waiter');
       }
+    });
+
+    it('a user promoted while the new password is being hashed is protected as well', async () => {
+      const admin = await session();
+      const target = await addUser('waiter');
+      const pending = as(admin.token, 'patch', `/users/${target.id}/password`, { newPassword: OTHER }).then((res) => res);
+      // Hold the row so that the handler's update has to wait for the promotion.
+      await db.transaction().execute(async (trx) => {
+        await trx.updateTable('users').set({ role: 'admin' }).where('id', '=', target.id).execute();
+        await new Promise((r) => setTimeout(r, 1500));
+      });
+      expect(outcome(await pending)).toEqual(REQUIRED);
+      expect((await userRow(target.id))?.password_hash).toBe(ownHash);
     });
 
     it('guesses through the password endpoint count too, whatever IP they come from', async () => {

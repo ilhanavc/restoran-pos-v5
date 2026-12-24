@@ -732,6 +732,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           return next(domainError('USER_NOT_FOUND', 404));
         }
 
+        let passwordConfirmed = false;
         if (isSelf) {
           // currentPassword zorunlu (öz-değişim akışı).
           if (
@@ -749,7 +750,8 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
             return next(domainError('AUTH_INVALID_CREDENTIALS', 401));
           }
         } else if (target.role === 'admin') {
-          requireOwnPassword(await confirmOwnPassword(req, res)); // ADR-062 K5
+          passwordConfirmed = await confirmOwnPassword(req, res); // ADR-062 K5
+          requireOwnPassword(passwordConfirmed);
         }
 
         const newHash = await hashPassword(req.body.newPassword);
@@ -772,6 +774,11 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
         await withTenant(deps.db, tenantId, async (trx) => {
           const repo = createUsersRepository(trx);
           await repo.updatePassword(tenantId, targetId, newHash);
+          // ADR-062 K5 — the role read above is older than bcrypt: somebody made an admin
+          // meanwhile is protected too. The update holds the row, so this read is final.
+          if (!isSelf && (await repo.findById(tenantId, targetId))?.role === 'admin') {
+            requireOwnPassword(passwordConfirmed);
+          }
 
           const refreshTokensRepo = createRefreshTokensRepository(trx);
           await refreshTokensRepo.deleteAllForUser(tenantId, targetId);
