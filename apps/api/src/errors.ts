@@ -344,6 +344,19 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   SIGNUP_LINK_INVALID: 'error.signup.linkInvalid',
   // 413 — signup body over the route's own 8 KB limit (K5.1).
   SIGNUP_BODY_TOO_LARGE: 'error.signup.bodyTooLarge',
+  // ADR-061 — emailed account links. The web texts arrive with its PR-2.
+  // 400 — link unknown, expired, used, voided or for another purpose (one code for all).
+  ACCOUNT_LINK_INVALID: 'error.accountLink.invalid',
+  // 429 — any hourly/daily bucket of the reset / email-change endpoints.
+  ACCOUNT_LINK_RATE_LIMITED: 'error.accountLink.rateLimited',
+  // 409 — the address already belongs to another user of the same business.
+  USER_EMAIL_ALREADY_EXISTS: 'error.user.emailAlreadyExists',
+  // 503 — email sending is off or refused: nobody is told "we sent it".
+  EMAIL_UNAVAILABLE: 'error.email.unavailable',
+  // 409 — an admin's address changes only through the link mailed to the new one.
+  USER_EMAIL_CHANGE_REQUIRES_CONFIRMATION: 'error.user.emailChangeRequiresConfirmation',
+  // 403 — wrong own password while changing the address (the session itself is valid).
+  USER_CURRENT_PASSWORD_INVALID: 'error.user.currentPasswordInvalid',
 };
 
 /**

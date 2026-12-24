@@ -184,6 +184,7 @@ const ENUMERATED: readonly EnumeratedFamily[] = [
       { method: 'GET', path: '/', roles: ['admin'], action: 'users.manage' },
       { method: 'GET', path: '/:id', roles: ['admin'], action: 'users.manage' },
       { method: 'PATCH', path: '/:id', roles: ['admin'], action: 'users.manage' },
+      { method: 'POST', path: '/me/email-change', roles: ['admin'], action: 'users.manage', note: 'ADR-061 K3.2 — own address only' },
       { method: 'DELETE', path: '/:id', roles: ['admin'], action: 'users.manage' },
       // NOT: PATCH /:id/password authorize() KULLANMAZ (authenticate + inline ABAC
       // self/admin-reset guard) → çokkümede yer almaz; users.password.change eylemi
@@ -303,6 +304,7 @@ const EXEMPT_FILES: readonly string[] = [
   'areas.ts',
   'attribute-groups.ts', // authorize([...READ_ROLES]) spread — literal-parse edilmez
   'auth.ts', // rol-dışı: login/refresh (authenticate, authorize yok)
+  'account-links.ts', // ADR-061 — oturumsuz şifre yenileme / e-posta onayı; kapı limiter + tek kullanımlık belirteç
   'signup.ts', // ADR-055 K1 — kimliksiz self-servis kayıt (henüz kullanıcı yok); kapı bayrak + limiter + app_signup havuzu
   'print-jobs.ts', // Print Agent JWT (requireAgentJwt, authorize yok)
   'subscription.ts', // ADR-053 K8.1 — admin-only read of the platform subscription state; no matrix action

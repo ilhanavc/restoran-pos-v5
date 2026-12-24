@@ -141,6 +141,8 @@ const WATCHED_TASKS = [
   { table: 'signup_requests', zeroIsSuspicious: false },
   { table: 'signup_invites', zeroIsSuspicious: false },
   { table: 'signup_fingerprints', zeroIsSuspicious: false },
+  // ADR-061 — expired emailed account links; most nights there are none.
+  { table: 'account_link_tokens', zeroIsSuspicious: false },
 ] as const;
 
 export interface RetentionWatchdogDeps {

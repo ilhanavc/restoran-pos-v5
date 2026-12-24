@@ -17,3 +17,5 @@ export * from './call-logs.js';
 export * from './caller-bridge-keys.js';
 // ADR-037 — denetim günlüğü SALT-OKUMA repository'si (yazma yolu writeAudit'te).
 export * from './audit-logs.js';
+// ADR-061 K4 — emailed single-use account links (password reset, admin email change).
+export * from './account-link-tokens.js';

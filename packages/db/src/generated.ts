@@ -41,6 +41,20 @@ export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export type UserRole = "admin" | "cashier" | "kitchen" | "waiter";
 
+export interface AccountLinkTokens {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  new_email: string | null;
+  purpose: string;
+  tenant_id: string;
+  /**
+   * SHA-256 hex — sunulan dizgenin TAMAMI (`pr1_`/`ec1_` + tenant + sır). Düz belirteç hiçbir yerde saklanmaz, log'a yazılmaz.
+   */
+  token_hash: string;
+  user_id: string;
+}
+
 export interface AgentRegistrationKeys {
   created_at: Generated<Timestamp>;
   /**
@@ -682,6 +696,7 @@ export interface Users {
 }
 
 export interface DB {
+  account_link_tokens: AccountLinkTokens;
   agent_registration_keys: AgentRegistrationKeys;
   agents: Agents;
   areas: Areas;

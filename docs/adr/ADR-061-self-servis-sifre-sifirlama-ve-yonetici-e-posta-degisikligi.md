@@ -38,7 +38,7 @@ Rol ayrımı yok. Yöneticinin personele şifre vermesi (bulgu b) aynen kalır: 
 ### K3 — Yönetici e-postası yalnız yeni adres onaylanınca değişir (ADR-056 K9)
 
 1. `PATCH /users/:id`, hedef **admin** iken **farklı** bir e-posta taşıyorsa `409 USER_EMAIL_CHANGE_REQUIRES_CONFIRMATION`. Aynı adres (harf farkı dahil) ve personel hedefi bugünkü gibi geçer.
-2. **İstek** `POST /users/:id/email-change` `{ newEmail, currentPassword }` — yalnız admin; `currentPassword` **işlemi yapanın** şifresidir → açık kalmış bir oturum tek başına yetmez. Yeni adres işletmede kullanılıyorsa 409.
+2. **İstek** `POST /users/me/email-change` `{ newEmail, currentPassword }` — yönetici **yalnız kendi** adresini değiştirir (denetim izinde kim olduğu hep bellidir; kutusuna ulaşamayan yöneticiye diğer yönetici yeni şifre verir). Kendi şifresi sorulur → açık kalmış bir oturum tek başına yetmez. Yeni adres işletmede kullanılıyorsa 409.
 3. Yeni adrese `email.changeConfirm` gider: `/e-posta-onayla#<belirteç>`, ömür 24 saat, tek kullanımlık. **Tıklanana dek `users.email` eski adrestir** → giriş de sıfırlama bağlantısı da eski adreste kalır (K9.2 kendiliğinden sağlanır).
 4. **Tamamlama** `POST /auth/email-change/confirm` `{ token }`, sayfadaki düğmeyle: adres değişir, kullanıcının tüm oturumları ve diğer bağlantıları silinir, denetim izi yazılır, **eski adrese** `email.changedNotice` gider ("siz yapmadıysanız bu e-postayı yanıtlayın").
 5. Bir kullanıcının şifresi ya da e-postası hangi yoldan değişirse değişsin bekleyen bağlantıları silinir.
@@ -47,12 +47,14 @@ Rol ayrımı yok. Yöneticinin personele şifre vermesi (bulgu b) aynen kalır: 
 
 - Biçim `<amaç>1_<32 hex tenant>_<43 karakter base64url>` (256 bit `randomBytes`); amaç `pr` | `ec`. Önek yalnız **nereye bakılacağını** seçer; yetki, dizgenin tamamının SHA-256 özetinin o işletmede bulunmasıdır (ADR-042 K2).
 - Tablo `account_link_tokens`: `id`, `tenant_id`, `user_id`, `purpose` (CHECK), `token_hash` (UNIQUE), `new_email` (yalnız `ec`; CHECK), `expires_at`, `created_at`. Kullanıcı + amaç başına **tek** satır (UNIQUE). `(user_id, tenant_id)` → `users` `ON DELETE CASCADE`.
-- **force-RLS** (komut başına politika); `app_tenant` SELECT/INSERT/DELETE; `cron_purger` SELECT/DELETE; `app_signup` ve `app_admin` hiç; `ops_readonly` `token_hash` ile `new_email`'i göremez. Süresi dolan satırı gece temizliği siler.
+- **force-RLS**; `app_tenant` SELECT/INSERT/UPDATE/DELETE (yeni istek eskisinin üstüne yazar); `cron_purger` SELECT/DELETE; `app_signup` ve `app_admin` hiç; `ops_readonly` `token_hash` ile `new_email`'i göremez. Süresi dolan satırı gece temizliği siler.
 - Yeni rol, `SECURITY DEFINER` fonksiyon, sır ya da ortam değişkeni **yok**.
 
 ### K5 — Kötüye kullanım ve gözlem
 
-- Taban `/auth` kovasına ek: istek IP başına **5/sa, 20/gün**; işletme + kanonik e-posta başına **3/sa** (hesap var mı bakılmaksızın sayılır); her iki tamamlama ucu IP başına **20/sa**; e-posta değişikliği isteği kullanıcı başına **5/sa**. Anahtar uzunlukları kırpılır (S139 C-1).
+- Taban `/auth` kovasına ek: istek IP başına **5/sa, 20/gün**; IP + işletme + kanonik e-posta başına **3/sa, 8/gün** (hesap var mı bakılmaksızın sayılır; IP anahtarda olduğu için adresi bilen biri gerçek kullanıcıyı kilitleyemez); her iki tamamlama ucu IP başına **20/sa**; e-posta değişikliği isteği kullanıcı başına **5/sa**, işletme başına **10/gün** (küresel günlük 200 e-postayı tek işletme tüketemesin). Anahtar uzunlukları kırpılır (S139 C-1).
+- **Önce gönderim, sonra kayıt:** e-posta kuyruğa kabul edilmezse (günlük sınırlar) eski bağlantı geçerli kalır. Kayıt anında kullanıcı satırı kilitlenir ve şifre/e-posta/rol bu arada değiştiyse bağlantı yazılmaz. Rol değişince de bekleyen bağlantılar silinir.
+- `email.changedNotice` alıcı başına 10/gün sınırından **muaftır** (ADR-056 K6.5'e ikinci istisna): saldırgan önce kotayı doldurup uyarıyı susturamasın.
 - E-posta gönderimi kapalıysa istek uçları **herkese aynı** `503 EMAIL_UNAVAILABLE`; ekran destek iletişimini gösterir. Bağlantı gelmeyecekken "gönderdik" denmez.
 - Denetim izi: mevcut `user.updated` (`changed_fields: ['password']` / `['email']`) + izinli yeni alan `via: 'email_link'`. Adres ve belirteç ne ize ne log'a yazılır.
 
@@ -61,13 +63,14 @@ Rol ayrımı yok. Yöneticinin personele şifre vermesi (bulgu b) aynen kalır: 
 - Yeni açık sayfa `/sifremi-unuttum` (bilgi penceresinin yerine geçer): işletme kodu ve e-posta, giriş formunda yazılandan dolu gelir → "Bağlantı gönder" → "Bu bilgilerle bir hesap varsa bağlantıyı gönderdik. Gelmediyse işletme kodunu ve adresi kontrol edin **ya da yöneticinizden yeni şifre isteyin.**"
 - Mobil giriş ekranındaki "yöneticine başvur" satırı bu sayfayı telefonun tarayıcısında açan bir bağlantı olur; e-posta adresi adrese **yazılmaz**.
 - `/sifre-yenile` ve `/e-posta-onayla`: `/kayit/dogrula` emsali; belirteç adres çubuğundan hemen temizlenir; sayfanın açılması belirteci **tüketmez**.
-- Kullanıcılar ekranı: K1'deki ipucu metni; yönetici satırında e-posta alanı salt okunur + "E-postayı değiştir" penceresi (yeni adres + kendi şifreniz).
+- Kullanıcılar ekranı: K1'deki ipucu metni; yönetici satırlarında e-posta alanı salt okunur; kendi satırında "E-postayı değiştir" penceresi (yeni adres + kendi şifreniz).
 
 ### Kabul edilen artık riskler
 
 - Erişim belirteci (access) sıfırlamadan sonra en çok **30 dakika** daha geçerlidir (ADR-002 §10.8, bugünkü davranış).
 - Ele geçirilmiş bir yönetici oturumu bugün olduğu gibi **yeni bir yönetici hesabı açabilir** ya da başka yöneticinin şifresini değiştirebilir. Bu ADR bunu büyütmez ama kapatmaz da → **S9 (2FA) ADR'sine bağlayıcı girdi**.
 - Kayıtlı adresler **doğrulanmadan** kurtarma kanalı olur; `email_verified_at` kolonu eklenmedi. Uydurma bir adresin alan adı gerçekten başkasına aitse, o kullanıcı "şifremi unuttum" dediğinde bağlantı yabancıya gider. Azaltanlar: isteyen kayıtlı adresi kendisi yazmalı, süre 1 saat, yayından önce kendi işletmemizdeki adresler gözden geçirilir (PR sırası 4).
+- Farklı IP'lerden gelen istekler bir adresin günlük 10 e-posta hakkını doldurabilir; o gün yeni bağlantı gitmez (ekran bunu söylemez). Son gelen bağlantı 1 saat geçerlidir, yönetici ya da destek yolu açık kalır.
 
 ### Alternatifler
 
