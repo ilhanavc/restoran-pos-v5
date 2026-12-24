@@ -128,7 +128,7 @@ export const EMAIL_CATALOG = {
   "email.login.code.warning":
     "Bu kodu kimseyle paylaşmayın. Kodu siz istemediyseniz şifrenizi bilen biri hesabınıza girmeye çalışıyor olabilir; şifrenizi hemen değiştirin.",
   "email.login.code.footer":
-    "Bu e-postayı, hesabınızda iki adımlı giriş kullanıldığı için aldınız.",
+    "Bu e-postayı, hesabınız için iki adımlı giriş kodu istendiği için aldınız.",
 
   // account.twoStepOff — ADR-062 K6 (another admin or support switched it off).
   "email.account.twoStepOff.subject": "İki adımlı giriş kapatıldı",

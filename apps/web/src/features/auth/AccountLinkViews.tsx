@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/button';
+import { env } from '../../lib/env';
 import { useAuthStore } from '../../store/auth';
 
 export const AUTH_LINK_CLASS =
@@ -55,5 +56,20 @@ export function GoToLoginButton({ tenantSlug }: { tenantSlug: string }): JSX.Ele
     >
       {t('auth.login.submit')}
     </Button>
+  );
+}
+
+/** Only when a number is configured (audit N-205: never a made-up one). */
+export function SupportPhone(): JSX.Element | null {
+  const { t } = useTranslation();
+  const phone = env.VITE_SUPPORT_PHONE.trim();
+  if (phone === '') return null;
+  return (
+    <p className="text-sm">
+      <span className="text-muted-foreground">{t('auth.forgotPassword.phoneLabel')}: </span>
+      <a href={`tel:${phone.replace(/\s+/g, '')}`} className={AUTH_LINK_CLASS}>
+        {phone}
+      </a>
+    </p>
   );
 }

@@ -102,4 +102,4 @@ Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin �
 
 - [x] ADR-055 K9 satır 10 · ADR-061 "artık riskler" notu · PUSULA satır 129
 - [x] ADR-056 K1 şablon listesi (PR-1)
-- [ ] `docs/ops/deploy.md` destek yordamı (PR-4) · `docs/domain/glossary.md`: "iki adımlı giriş", "güvenilir cihaz" (PR-2)
+- [ ] `docs/ops/deploy.md` destek yordamı (PR-4) · `docs/domain/glossary.md` ✅ (PR-2)

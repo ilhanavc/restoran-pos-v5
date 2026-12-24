@@ -220,7 +220,7 @@ describe('UserDrawer email field (K3.1)', () => {
       open
       onOpenChange={() => undefined}
       mode="edit"
-      initialUser={{ id: 'u', tenantId: 't', email: 'a@b.co', role, name: 'Ali', createdAt: '' }}
+      initialUser={{ id: 'u', tenantId: 't', email: 'a@b.co', role, name: 'Ali', createdAt: '', twoStepEnabled: false }}
       isSelf={isSelf}
       isSubmitting={false}
       onSubmit={() => undefined}

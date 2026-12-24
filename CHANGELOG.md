@@ -8,9 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Eklendi — isteğe bağlı iki adımlı giriş, sunucu tarafı (ADR-062 PR-1, 2026-12-24)
+### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 
-- Yönetici isterse açar: girişte şifreden sonra e-postasına gelen 6 haneli kod (10 dakika, 5 yanlış) sorulur; "bu cihazda 30 gün sorma" seçilebilir. Açık oturumlar etkilenmez. Ekranlar PR-2'de.
+- Yönetici isterse açar: girişte şifreden sonra e-postasına gelen 6 haneli kod (10 dakika, 5 yanlış) sorulur; "bu cihazda 30 gün sorma" seçilebilir. Açık oturumlar etkilenmez.
+- **Ekranlar (PR-2):** giriş sayfasında kod adımı; Kullanıcılar'da yönetici satırında "İki adımlı giriş" aç/kapat; yönetici hesabını ilgilendiren pencerelerde "Kendi şifreniz" alanı (tarayıcı kendiliğinden doldurmaz).
 - **Herkeste:** yönetici hesabı açmak, birini yönetici yapmak ve başka bir yöneticinin şifresini, rolünü ya da hesabını değiştirmek artık işlemi yapanın kendi şifresini ister (`403 USER_CURRENT_PASSWORD_REQUIRED`). Bu yüzden web ile **birlikte** yayınlanır.
 - Migration `084` (additive): `users.two_step_enabled_at`, `login_challenges`, `trusted_devices`.
 
