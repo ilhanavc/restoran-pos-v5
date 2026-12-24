@@ -14,42 +14,12 @@ import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Button } from '../../components/ui/button';
-import { ForgotPasswordModal } from './ForgotPasswordModal';
 import { useLogin } from './api';
+import { persistTenantSlug, readStoredTenantSlug } from './tenantSlugStorage';
 import { useAuthStore } from '../../store/auth';
 import { clearSessionEndedFlag, wasSessionRecentlyEnded } from '../../lib/api';
 import { getErrorMessage } from '../../lib/error';
 import { homePathFor } from '../../lib/homePath';
-
-/**
- * ADR-042 K1.7 — hatırlanan işletme kodu.
- *
- * Kod `tenants.slug`'tır ve **kişisel veri değildir** (işletme kodu, KVKK
- * envanterinde böyle kayıtlı) → `localStorage`'da tutulması sakıncasızdır.
- * Erişilemezse (gizli pencere, storage engelli) sessizce boşa düşer; boş
- * bırakmak zaten **geçerli** bir giriştir (varsayılan işletmeye düşer).
- */
-const TENANT_SLUG_STORAGE_KEY = 'pos.login.tenantSlug';
-
-function readStoredTenantSlug(): string {
-  try {
-    return localStorage.getItem(TENANT_SLUG_STORAGE_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function persistTenantSlug(slug: string | undefined): void {
-  try {
-    if (slug === undefined || slug === '') {
-      localStorage.removeItem(TENANT_SLUG_STORAGE_KEY);
-    } else {
-      localStorage.setItem(TENANT_SLUG_STORAGE_KEY, slug);
-    }
-  } catch {
-    // kalıcılık best-effort — hata yut
-  }
-}
 
 /**
  * ADR-055 K1.2 — the signup success screen opens this page with the new
@@ -70,7 +40,6 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const login = useLogin();
-  const [forgotOpen, setForgotOpen] = useState(false);
 
   /**
    * ADR-002 §13.5 (Amd7) — oturum sunucu tarafından sonlandırıldıysa sebebi
@@ -95,6 +64,7 @@ export default function LoginPage() {
 
   const {
     register,
+    getValues,
     handleSubmit,
     formState: { errors },
   } = useForm<LoginRequest>({
@@ -314,7 +284,10 @@ export default function LoginPage() {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setForgotOpen(true)}
+              onClick={() => {
+                const { email, tenantSlug } = getValues();
+                navigate('/sifremi-unuttum', { state: { email, tenantSlug } });
+              }}
               className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-orange-700 underline-offset-4 transition-colors hover:text-orange-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40 rounded-sm"
             >
               {t('auth.forgotPassword.link')}
@@ -341,7 +314,6 @@ export default function LoginPage() {
         </form>
       </div>
 
-      <ForgotPasswordModal open={forgotOpen} onOpenChange={setForgotOpen} />
     </AuthLayout>
   );
 }

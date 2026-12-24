@@ -32,11 +32,19 @@
       "rememberMe": "Beni hatırla"
     },
     "forgotPassword": {
-      "link": "Şifremi unuttum?",
+      "link": "Şifremi unuttum",
       "title": "Şifrenizi mi unuttunuz?",
-      "body": "Lütfen restoran yöneticinize başvurun. Yönetici, kullanıcı yönetimi ekranından şifrenizi sıfırlayabilir.",
+      "body": "İşletme kodunuzu ve e-posta adresinizi yazın; şifrenizi yenilemeniz için size bir bağlantı gönderelim.",
+      "slugHint": "Giriş yaparken kod yazmıyorsanız boş bırakın.",
+      "submit": "Bağlantı gönder",
+      "backToLogin": "Giriş sayfasına dön",
       "phoneLabel": "Yardım için",
-      "closeButton": "Anladım"
+      "sent": {
+        "title": "E-postanızı kontrol edin",
+        "body": "Bu bilgilerle bir hesap varsa şifre yenileme bağlantısını gönderdik. Bağlantı 1 saat geçerlidir.",
+        "notArrived": "E-posta gelmediyse istenmeyen posta klasörüne bakın, işletme kodunu ve adresi kontrol edin ya da yöneticinizden yeni şifre isteyin. Tek yönetici sizseniz destekle iletişime geçin.",
+        "edit": "Bilgileri düzelt ve yeniden gönder"
+      }
     },
     "logout": "Çıkış",
     "logoutNotConfirmed": "Çıkış tamamlanamadı: sunucuya ulaşılamadı. Bağlantı gelince sayfayı yenileyin; hesabınız kendiliğinden açılırsa tekrar çıkış yapın.",
@@ -45,6 +53,32 @@
       "rateLimited": "Çok fazla deneme. Lütfen 15 dakika sonra tekrar deneyin.",
       "tokenInvalid": "Oturumunuz sona erdi. Yeniden giriş yapın.",
       "networkError": "Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edin."
+    },
+    "accountLink": {
+      "invalidTitle": "Bağlantı geçersiz ya da süresi dolmuş"
+    },
+    "resetPassword": {
+      "title": "Yeni şifrenizi belirleyin",
+      "newPassword": "Yeni şifre",
+      "repeat": "Yeni şifre (tekrar)",
+      "mismatch": "İki şifre aynı değil.",
+      "submit": "Şifreyi kaydet",
+      "success": {
+        "title": "Şifreniz yenilendi",
+        "body": "Bütün cihazlardaki oturumlarınız kapatıldı. Yeni şifrenizle giriş yapın."
+      },
+      "invalidBody": "Bağlantı 1 saat geçerlidir ve bir kez kullanılır. Sayfayı yenilediyseniz e-postadaki bağlantıya yeniden tıklayın. Birden fazla istediyseniz yalnız en son gelen çalışır; gerekirse yeni bağlantı isteyin.",
+      "requestNew": "Yeni bağlantı iste"
+    },
+    "confirmEmail": {
+      "title": "Yeni e-posta adresinizi onaylayın",
+      "body": "Onayladığınızda hesabınızın e-posta adresi değişir ve bütün cihazlardaki oturumlarınız kapanır. Bundan sonra yeni adresinizle giriş yaparsınız.",
+      "submit": "Adresi onayla",
+      "success": {
+        "title": "E-posta adresiniz değişti",
+        "body": "Yeni e-posta adresinizle giriş yapın. Şifreniz aynı kaldı."
+      },
+      "invalidBody": "Bağlantı 24 saat geçerlidir ve bir kez kullanılır. Sayfayı yenilediyseniz e-postadaki bağlantıya yeniden tıklayın; gerekirse Kullanıcılar ekranından yeniden isteyin."
     }
   },
   "signup": {
@@ -739,7 +773,9 @@
         "role": "Rol",
         "password": "Şifre",
         "newPassword": "Yeni şifre",
-        "passwordHelp": "En az 10 karakter."
+        "passwordHelp": "En az 10 karakter.",
+        "emailHelp": "Kişinin kendi kullandığı gerçek bir adres yazın; şifre yenileme bağlantısı buraya gider.",
+        "adminEmailHelp": "Yöneticiler e-posta adreslerini yalnız kendi hesaplarından değiştirebilir."
       },
       "roles": {
         "admin": "Yönetici",
@@ -752,7 +788,8 @@
         "resetPassword": "Şifre sıfırla",
         "delete": "Sil",
         "selfDeleteDisabled": "Kendi hesabınızı silemezsiniz",
-        "selfResetDisabled": "Kendi şifrenizi bu ekrandan sıfırlayamazsınız"
+        "selfResetDisabled": "Kendi şifrenizi bu ekrandan sıfırlayamazsınız",
+        "changeEmail": "E-postayı değiştir"
       },
       "drawer": {
         "createTitle": "Yeni kullanıcı",
@@ -787,8 +824,23 @@
         "USER_DELETE_RATE_LIMITED": "Kullanıcı silme çok sık. 1 dakika sonra tekrar deneyin.",
         "AUTH_FORBIDDEN": "Bu işlem için yetkiniz yok",
         "AUTH_BAD_REQUEST": "Geçersiz istek",
-        "VALIDATION_ERROR": "Lütfen formdaki hataları düzeltin"
-      }
+        "VALIDATION_ERROR": "Lütfen formdaki hataları düzeltin",
+        "emailChangeFailed": "E-posta değişikliği başlatılamadı",
+        "passwordRequired": "Şifrenizi yazın",
+        "USER_EMAIL_ALREADY_EXISTS": "Bu e-posta zaten kullanılıyor",
+        "USER_EMAIL_CHANGE_REQUIRES_CONFIRMATION": "Yöneticinin e-postası buradan değiştirilemez; yönetici kendi hesabından değiştirmelidir",
+        "USER_CURRENT_PASSWORD_INVALID": "Şifreniz hatalı",
+        "EMAIL_UNAVAILABLE": "Şu anda e-posta gönderemiyoruz. Biraz sonra tekrar deneyin.",
+        "ACCOUNT_LINK_RATE_LIMITED": "Çok fazla deneme yapıldı. Bir saat sonra tekrar deneyin."
+      },
+      "emailChangeDialog": {
+        "title": "E-postayı değiştir",
+        "body": "Yeni adresinize bir onay bağlantısı göndereceğiz. Bağlantıya tıklayana kadar eski adresiniz geçerli kalır.",
+        "newEmail": "Yeni e-posta",
+        "currentPassword": "Şifreniz",
+        "confirm": "Onay bağlantısı gönder"
+      },
+      "emailChangeSent": "Onay bağlantısı {{email}} adresine gönderildi. Onaylayana kadar eski adresiniz geçerli."
     },
     "settings": {
       "title": "Ayarlar",
@@ -1579,7 +1631,11 @@
     "SIGNUP_EMAIL_DISPOSABLE": "Geçici e-posta adresleri kabul edilmiyor. Kalıcı bir adres yazın.",
     "SIGNUP_RATE_LIMITED": "Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.",
     "SIGNUP_BODY_TOO_LARGE": "Form gönderilemedi. Alanları kısaltıp yeniden deneyin.",
-    "SIGNUP_LINK_INVALID": "Bağlantı geçersiz ya da süresi dolmuş. Kayıt formunu yeniden doldurun."
+    "SIGNUP_LINK_INVALID": "Bağlantı geçersiz ya da süresi dolmuş. Kayıt formunu yeniden doldurun.",
+    "ACCOUNT_LINK_INVALID": "Bağlantı geçersiz ya da süresi dolmuş.",
+    "ACCOUNT_LINK_RATE_LIMITED": "Çok fazla deneme yapıldı. Bir saat sonra tekrar deneyin.",
+    "EMAIL_UNAVAILABLE": "Şu anda e-posta gönderemiyoruz. Yöneticinizden yeni şifre isteyin ya da biraz sonra tekrar deneyin.",
+    "USER_EMAIL_ALREADY_EXISTS": "Bu e-posta zaten kullanılıyor"
   },
   "caller": {
     "incomingCall": "Gelen Arama",

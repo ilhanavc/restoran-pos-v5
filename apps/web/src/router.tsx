@@ -10,6 +10,9 @@ import { LoadingSkeleton } from './components/LoadingSkeleton';
 import { LEGAL_TEXT_PATHS } from './features/legal/legalPaths';
 
 const LoginPage = lazy(() => import('./features/auth/LoginPage'));
+const ForgotPasswordPage = lazy(() => import('./features/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./features/auth/ResetPasswordPage'));
+const ConfirmEmailPage = lazy(() => import('./features/auth/ConfirmEmailPage'));
 const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage'));
 const TablesListPage = lazy(() => import('./features/tables/TablesListPage'));
 const MenuDefinitionsPage = lazy(() => import('./features/admin/MenuDefinitionsPage'));
@@ -87,6 +90,31 @@ export const routes: RouteObject[] = [
     element: (
       <Suspense fallback={<LoadingSkeleton />}>
         <PrivacyPolicyPage />
+      </Suspense>
+    ),
+  },
+  // ADR-061 K6 — PUBLIC: the person has no session (forgotten password / emailed link).
+  {
+    path: '/sifremi-unuttum',
+    element: (
+      <Suspense fallback={<LoadingSkeleton />}>
+        <ForgotPasswordPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/sifre-yenile',
+    element: (
+      <Suspense fallback={<LoadingSkeleton />}>
+        <ResetPasswordPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/e-posta-onayla',
+    element: (
+      <Suspense fallback={<LoadingSkeleton />}>
+        <ConfirmEmailPage />
       </Suspense>
     ),
   },

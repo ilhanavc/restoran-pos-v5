@@ -5,6 +5,7 @@ import { ArrowRight, Copy, Loader2 } from 'lucide-react';
 import { SignupVerifyRequestSchema } from '@restoran-pos/shared-types';
 import { Button } from '../../components/ui/button';
 import { getErrorMessage } from '../../lib/error';
+import { clearHash, readTokenFromHash } from '../../lib/linkFragment';
 import { errorCodeOf, isSignupClosed, postSignupVerify } from './api';
 import { SignupClosedView, SignupScreen } from './SignupLayout';
 
@@ -14,18 +15,6 @@ type VerifyState =
   | { kind: 'invalid' }
   | { kind: 'closed' }
   | { kind: 'error'; message: string };
-
-/** ADR-055 K4.2: the token travels in the URL fragment (`/kayit/dogrula#<token>`), never the query. */
-function readTokenFromHash(): string {
-  return window.location.hash.replace(/^#/, '');
-}
-
-/** Drop the token from the address bar so a copied/bookmarked URL does not carry it. */
-function clearHash(): void {
-  if (window.location.hash !== '') {
-    window.history.replaceState(window.history.state, '', window.location.pathname);
-  }
-}
 
 /**
  * ADR-055 K1.2 — `/kayit/dogrula`: completes the signup with the emailed link.
