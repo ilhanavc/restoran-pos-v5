@@ -68,6 +68,8 @@ export const AuditEventTypeSchema = z.enum([
   'payment.created', 'payment.refunded', 'payment.voided',
   'order.reopened',
   'user.created', 'user.updated', 'user.deleted',
+  // ADR-062 K6 — optional two-step sign-in switched on / off.
+  'user.two_step_enabled', 'user.two_step_disabled',
   // ADR-003 §8.6 product lifecycle (Görev 18)
   'product.created', 'product.updated', 'product.deleted',
   // Sprint 4 Görev 19 — table lifecycle (admin CRUD)

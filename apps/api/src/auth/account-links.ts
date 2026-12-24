@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import {
   createAccountLinkTokensRepository,
@@ -12,53 +12,27 @@ import {
 import { writeAudit } from '../audit/writeAudit.js';
 import type { EmailSender } from '../email/email-sender.js';
 import { hashPassword } from './password.js';
+import {
+  createTenantToken,
+  findActiveTenant,
+  sha256Hex,
+  tenantIdOfToken,
+  type ActiveTenant,
+} from './tenant-token.js';
+import { voidSignInProofs } from './two-step.js';
 
 /**
  * ADR-061 — emailed single-use account links: password reset (every user with an
  * email address) and the confirmed change of an admin's own email address.
  *
- * The token names its tenant (`pr1_<32 hex tenant>_<43 base64url>`), so an
- * unauthenticated request is looked up inside ONE tenant under force-RLS. The
- * prefix only selects where to look; the right comes from the SHA-256 of the
- * whole string being stored there (ADR-042 K2). Nothing here logs an address or
- * a token.
+ * Tokens: `tenant-token.ts`. Nothing here logs an address or a token.
  */
 
 /** Owner decision S2 (reset) / ADR-061 K3.3 (email change). */
 export const PASSWORD_RESET_TTL_MINUTES = 60;
 export const EMAIL_CHANGE_TTL_MINUTES = 24 * 60;
 
-const TOKEN_PREFIX: Record<AccountLinkPurpose, string> = {
-  password_reset: 'pr1',
-  email_change: 'ec1',
-};
-const TOKEN_RE = /^(pr1|ec1)_([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})_[A-Za-z0-9_-]{43}$/;
-
-function sha256Hex(value: string): string {
-  return createHash('sha256').update(value, 'utf8').digest('hex');
-}
-
-function createToken(purpose: AccountLinkPurpose, tenantId: string): { token: string; tokenHash: string } {
-  const secret = randomBytes(32).toString('base64url');
-  const token = `${TOKEN_PREFIX[purpose]}_${tenantId.replaceAll('-', '').toLowerCase()}_${secret}`;
-  return { token, tokenHash: sha256Hex(token) };
-}
-
-interface ActiveTenant {
-  readonly id: string;
-  readonly name: string;
-  readonly slug: string;
-}
-
-async function findActiveTenant(db: Kysely<DB>, tenantId: string): Promise<ActiveTenant | null> {
-  const row = await db
-    .selectFrom('tenants')
-    .select(['id', 'name', 'slug'])
-    .where('id', '=', tenantId)
-    .where('deleted_at', 'is', null)
-    .executeTakeFirst();
-  return row ?? null;
-}
+const TOKEN_PREFIX = { password_reset: 'pr1', email_change: 'ec1' } as const satisfies Record<AccountLinkPurpose, string>;
 
 /** Shape + purpose check, then the tenant the token names. `null` = invalid link. */
 async function resolveToken(
@@ -66,9 +40,9 @@ async function resolveToken(
   purpose: AccountLinkPurpose,
   token: string,
 ): Promise<{ tenant: ActiveTenant; tokenHash: string } | null> {
-  const match = TOKEN_RE.exec(token);
-  if (match === null || match[1] !== TOKEN_PREFIX[purpose]) return null;
-  const tenant = await findActiveTenant(db, match.slice(2, 7).join('-'));
+  const tenantId = tenantIdOfToken(TOKEN_PREFIX[purpose], token);
+  if (tenantId === null) return null;
+  const tenant = await findActiveTenant(db, tenantId);
   return tenant === null ? null : { tenant, tokenHash: sha256Hex(token) };
 }
 
@@ -122,7 +96,7 @@ export async function sendPasswordResetLink(
 ): Promise<void> {
   const tenant = await findActiveTenant(deps.db, input.tenantId);
   if (tenant === null) return;
-  const { token, tokenHash } = createToken('password_reset', tenant.id);
+  const { token, tokenHash } = createTenantToken('pr1', tenant.id);
   const user = await withTenant(deps.db, tenant.id, (trx) =>
     createUsersRepository(trx).findByEmail(tenant.id, input.email),
   );
@@ -154,7 +128,7 @@ export async function sendEmailChangeLink(
 ): Promise<'sent' | 'not_sent' | 'stale'> {
   const tenant = await findActiveTenant(deps.db, user.tenant_id);
   if (tenant === null) throw new Error('email change: tenant of an authenticated user not found');
-  const { token, tokenHash } = createToken('email_change', tenant.id);
+  const { token, tokenHash } = createTenantToken('ec1', tenant.id);
   const status = await deps.sender.send({
     template: 'email.changeConfirm',
     to: newEmail,
@@ -211,6 +185,7 @@ export async function completePasswordReset(
       if ((await links.consume(tenant.id, 'password_reset', tokenHash)) === null) throw new LinkGoneError();
       await links.deleteAllForUser(tenant.id, userId);
       await createRefreshTokensRepository(trx).deleteAllForUser(tenant.id, userId);
+      await voidSignInProofs(trx, tenant.id, userId);
       await writeAudit(trx, {
         tenantId: tenant.id,
         eventType: 'user.updated',
@@ -252,6 +227,7 @@ export async function completeEmailChange(db: Kysely<DB>, token: string): Promis
       if ((await links.consume(tenant.id, 'email_change', tokenHash)) === null) throw new LinkGoneError();
       await links.deleteAllForUser(tenant.id, userId);
       await createRefreshTokensRepository(trx).deleteAllForUser(tenant.id, userId);
+      await voidSignInProofs(trx, tenant.id, userId);
       await writeAudit(trx, {
         tenantId: tenant.id,
         eventType: 'user.updated',

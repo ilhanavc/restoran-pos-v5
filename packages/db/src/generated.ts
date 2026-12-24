@@ -347,6 +347,20 @@ export interface LegalDocumentVersions {
   superseded_at: Timestamp | null;
 }
 
+export interface LoginChallenges {
+  attempts: Generated<number>;
+  challenge_hash: string;
+  code_hash: string;
+  consumed_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  purpose: string;
+  resends: Generated<number>;
+  tenant_id: string;
+  user_id: string;
+}
+
 export interface OrderItemAttributes {
   attribute_group_id: string;
   attribute_option_id: string;
@@ -684,6 +698,15 @@ export interface TenantSubscriptions {
   updated_at: Generated<Timestamp>;
 }
 
+export interface TrustedDevices {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  tenant_id: string;
+  token_hash: string;
+  user_id: string;
+}
+
 export interface Users {
   created_at: Generated<Timestamp>;
   email: string | null;
@@ -691,6 +714,10 @@ export interface Users {
   password_hash: string;
   role: UserRole;
   tenant_id: string;
+  /**
+   * ADR-062: iki adımlı giriş açıksa açıldığı an, kapalıysa NULL. Yalnız yönetici kendi hesabı için açar.
+   */
+  two_step_enabled_at: Timestamp | null;
   updated_at: Generated<Timestamp>;
   username: string;
 }
@@ -713,6 +740,7 @@ export interface DB {
   email_deliveries: EmailDeliveries;
   legal_acceptances: LegalAcceptances;
   legal_document_versions: LegalDocumentVersions;
+  login_challenges: LoginChallenges;
   order_item_attributes: OrderItemAttributes;
   order_item_batches: OrderItemBatches;
   order_items: OrderItems;
@@ -733,5 +761,6 @@ export interface DB {
   tenant_settings: TenantSettings;
   tenant_subscriptions: TenantSubscriptions;
   tenants: Tenants;
+  trusted_devices: TrustedDevices;
   users: Users;
 }

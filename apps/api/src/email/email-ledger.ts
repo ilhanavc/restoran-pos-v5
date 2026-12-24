@@ -87,9 +87,17 @@ export const NOT_COUNTED_ERROR_CODE: EmailErrorCode = 'queue_full';
 /**
  * K6.5: exempt from the per-recipient limit. The owner notification (many a day to
  * one inbox) and ADR-061's "your address was changed" warning: a thief must not be
- * able to silence it by using up the victim's daily quota first.
+ * able to silence it by using up the victim's daily quota first. ADR-062 K6: sign-in
+ * codes have their own per-user limit (5/hour, 15/day) — whoever knows the password
+ * must not block the owner's password-reset mail — and the "switched off" warning
+ * follows the same reasoning as the address one.
  */
-export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = ['owner.newSignup', 'email.changedNotice'];
+export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = [
+  'owner.newSignup',
+  'email.changedNotice',
+  'login.code',
+  'account.twoStepOff',
+];
 
 export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {
   return {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OwnPasswordInputSchema } from './two-step.js';
 
 export const UserRoleSchema = z.enum(['admin', 'cashier', 'waiter', 'kitchen']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
@@ -10,6 +11,8 @@ export const UserPublicSchema = z.object({
   role: UserRoleSchema,
   name: z.string(),
   createdAt: z.string().datetime(),
+  /** ADR-062 — `default`: a server older than the client does not send it. */
+  twoStepEnabled: z.boolean().default(false),
 });
 export type UserPublic = z.infer<typeof UserPublicSchema>;
 
@@ -31,6 +34,8 @@ export const UserCreateApiRequestSchema = z.object({
   password: z.string().min(10),
   role: UserRoleSchema,
   name: z.string().min(1),
+  /** ADR-062 K5 — required (403) when the new user is an admin. */
+  currentPassword: OwnPasswordInputSchema.optional(),
 });
 export type UserCreateApiRequest = z.infer<typeof UserCreateApiRequestSchema>;
 
@@ -45,6 +50,8 @@ export const UserUpdateSchema = z
     email: z.string().email().optional(),
     role: UserRoleSchema.optional(),
     name: z.string().min(1).optional(),
+    /** ADR-062 K5 — required (403) to make somebody an admin or demote one. */
+    currentPassword: OwnPasswordInputSchema.optional(),
   })
   .refine(
     (v) =>
@@ -53,10 +60,15 @@ export const UserUpdateSchema = z
   );
 export type UserUpdate = z.infer<typeof UserUpdateSchema>;
 
+/** DELETE /users/:id — ADR-062 K5: own password when the target is an admin. */
+export const UserDeleteRequestSchema = z.object({ currentPassword: OwnPasswordInputSchema.optional() });
+export type UserDeleteRequest = z.infer<typeof UserDeleteRequestSchema>;
+
 /**
  * PATCH /users/:id/password — kendi şifresi (any role) veya admin başkasının
- * şifresi. `currentPassword` admin → başkası akışında opsiyonel; kendi şifresi
- * akışında zorunlu (handler'da explicit kontrol; schema iki akışı da kapsar).
+ * şifresi. `currentPassword` HER ZAMAN işlemi yapanın şifresidir: kendi şifresini
+ * değiştirirken ve hedef başka bir yöneticiyken zorunlu (ADR-062 K5), personel
+ * hedefinde gerekmez (handler'da explicit kontrol).
  */
 export const UserPasswordChangeSchema = z.object({
   currentPassword: z.string().min(1).optional(),

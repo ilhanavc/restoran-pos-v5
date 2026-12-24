@@ -31,6 +31,7 @@ import {
   auditLogsRouter,
   subscriptionRouter,
   signupRouter,
+  twoStepRouter,
   type AccountLinkLimits,
   type SignupLimits,
 } from './routes';
@@ -68,8 +69,9 @@ export interface BuildAppOptions {
    */
   io?: IoServer;
   /**
-   * ADR-056 transactional email sender: signup (ADR-055) and the account links
-   * (ADR-061). `undefined` → signup closed (404), account links answer 503.
+   * ADR-056 transactional email sender: signup (ADR-055), the account links
+   * (ADR-061) and sign-in codes (ADR-062). `undefined` → signup closed (404), the
+   * other two answer 503.
    */
   emailSender?: EmailSender;
   /** ADR-061 K5 — test seam. */
@@ -141,6 +143,17 @@ export function buildApp(opts: BuildAppOptions): Express {
       db: opts.db,
       accessSecret: opts.accessSecret,
       tenantId: opts.tenantId,
+      ...(opts.emailSender !== undefined ? { emailSender: opts.emailSender } : {}),
+    }),
+  );
+  // ADR-062 — second step of a sign-in (emailed code).
+  mount(
+    app,
+    '/auth',
+    twoStepRouter({
+      db: opts.db,
+      accessSecret: opts.accessSecret,
+      emailSender: opts.emailSender ?? null,
     }),
   );
   // ADR-061 — password reset + confirmed email change. After `authRouter`: its

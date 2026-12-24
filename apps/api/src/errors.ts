@@ -357,6 +357,17 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   USER_EMAIL_CHANGE_REQUIRES_CONFIRMATION: 'error.user.emailChangeRequiresConfirmation',
   // 403 — wrong own password while changing the address (the session itself is valid).
   USER_CURRENT_PASSWORD_INVALID: 'error.user.currentPasswordInvalid',
+  // ADR-062 — two-step sign-in. The web texts arrive with its PR-2.
+  // 403 — right password, the mailed code is still missing; details `{ challenge }`.
+  AUTH_CODE_REQUIRED: 'error.auth.codeRequired',
+  // 400 — wrong code, tries left.
+  LOGIN_CODE_INVALID: 'error.auth.loginCodeInvalid',
+  // 400 — expired, used, unknown or out of tries: sign in again.
+  LOGIN_CHALLENGE_EXPIRED: 'error.auth.loginChallengeExpired',
+  // 429 — too many codes mailed to this user (5/hour, 15/day).
+  LOGIN_CODE_RATE_LIMITED: 'error.auth.loginCodeRateLimited',
+  // 403 — K5: this action needs the caller's own password, none was sent.
+  USER_CURRENT_PASSWORD_REQUIRED: 'error.user.currentPasswordRequired',
 };
 
 /**

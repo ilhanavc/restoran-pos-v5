@@ -191,6 +191,8 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   // `via: 'email_link'` — changed through an emailed link (ADR-061 K5).
   'user.updated': ['target_user_id', 'changed_fields', 'role_before', 'role_after', 'via'],
   'user.deleted': ['target_user_id', 'revoked_token_count', 'soft_delete'],
+  'user.two_step_enabled': ['target_user_id'],
+  'user.two_step_disabled': ['target_user_id'],
   // ADR-003 §8.6 product lifecycle (Görev 18). Yapısal alanlar; ürün/varyant
   // adı PII değildir ama snapshot kuralı (§7) gereği serbest metni event payload'a
   // YAZMIYORUZ — sadece id'ler + counters + sanitized field key list.

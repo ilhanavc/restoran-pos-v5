@@ -43,7 +43,8 @@
    | `owner.newSignup` | `signup_complete` | ürün sahibi (sunucu ayarı) | ADR-055 K8.4 / S8 |
    | `subscription.trialEnding` | süpürme (S5 cevabına göre) | işletmenin `admin` kullanıcıları | ADR-053 kapsam dışından devir |
    | `subscription.locked` | süpürme kilitledi | aynı | aynı |
-   | `password.reset` · `email.changeConfirm` · `email.changedNotice` | S3 | — | **S3 ADR'si** (burada yalnız yer ayrılır) |
+   | `password.reset` · `email.changeConfirm` · `email.changedNotice` | S3 | — | **S3 ADR'si** (burada yalnız yer ayrılır) → ADR-061 |
+   | `login.code` · `account.twoStepOff` | S9 | — | **ADR-062 K6** (2026-12-24; ikisi de alıcı başına 10/gün sınırından muaf) |
 
 2. **Neden pazarlama yok:** (i) 6563 sayılı Kanun kapsamındaki **ticari elektronik ileti** onay + İYS kaydı ister; hesap doğrulama, güvenlik ve mevcut sözleşmeye dair bilgilendirme iletilerinin bu onaydan **muaf** olduğu varsayılır — *Doğrulanmamış → hukukçu* (K6 çerçevesine eklenir); (ii) pazarlama gönderimi alan adının itibarını riske atar ve doğrulama e-postasının teslimini bozar. **İçerik kuralı (şablon incelemesinde zorunlu):** hiçbir şablonda tanıtım, "yeni özellik", indirim, başka ürün **yok**; yalnız işlemin kendisi.
 3. **Restoranın müşterilerine e-posta yok** (bulgu: sipariş veren kişinin e-postası zaten tutulmuyor); bu kapı bu ADR ile açılmaz.

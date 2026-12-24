@@ -25,6 +25,8 @@
  *                        anonymizeSignupFingerprintIps (ip_hmac 30 günde NULL) ·
  *                        purgeSignupFingerprints (24 ayda satır silinir)
  *   - purgeAccountLinkTokens → account_link_tokens WHERE expires_at geçmiş (ADR-061)
+ *   - purgeLoginChallenges → login_challenges 24 saatten eski · purgeTrustedDevices →
+ *                        trusted_devices WHERE expires_at geçmiş (ADR-062)
  *
  * Tasarım kuralları (§13.2):
  *   - Tenant döngüsü: her tenant'a ayrı DELETE (cross-tenant impact yok).
@@ -907,7 +909,7 @@ export function monthsAgoIso(months: number, now: Date = new Date()): string {
 
 interface SignupPurgeSpec {
   readonly task: string;
-  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints' | 'account_link_tokens';
+  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints' | 'account_link_tokens' | 'login_challenges' | 'trusted_devices';
   readonly lockId: bigint;
   readonly cutoff: string;
   readonly operation?: 'anonymize';
@@ -1005,6 +1007,48 @@ export async function purgeAccountLinkTokens(deps: TtlCleanupDeps): Promise<void
            -- a new request may have refreshed the row since
            AND account_link_tokens.expires_at <= ${cutoff}::timestamptz
          RETURNING account_link_tokens.id AS deleted_id
+      `.execute(db);
+      return result.rows.length;
+    },
+  });
+}
+
+/** ADR-062 K4/K6 — kept for 24 h because the per-user mail limit counts these rows. */
+export async function purgeLoginChallenges(deps: TtlCleanupDeps): Promise<void> {
+  await runSignupPurge(deps, {
+    task: 'login_challenges',
+    table: 'login_challenges',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_LOGIN_CHALLENGES,
+    cutoff: cutoffIso(1),
+    batch: async (db, cutoff) => {
+      const result = await sql<{ deleted_id: string }>`
+        WITH victims AS (
+          SELECT id FROM login_challenges WHERE created_at < ${cutoff}::timestamptz LIMIT ${BATCH_LIMIT}
+        )
+        DELETE FROM login_challenges USING victims
+         WHERE login_challenges.id = victims.id
+         RETURNING login_challenges.id AS deleted_id
+      `.execute(db);
+      return result.rows.length;
+    },
+  });
+}
+
+/** ADR-062 K2.5 — "do not ask on this device" rows past their 30 days. */
+export async function purgeTrustedDevices(deps: TtlCleanupDeps): Promise<void> {
+  await runSignupPurge(deps, {
+    task: 'trusted_devices',
+    table: 'trusted_devices',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_TRUSTED_DEVICES,
+    cutoff: new Date().toISOString(),
+    batch: async (db, cutoff) => {
+      const result = await sql<{ deleted_id: string }>`
+        WITH victims AS (
+          SELECT id FROM trusted_devices WHERE expires_at <= ${cutoff}::timestamptz LIMIT ${BATCH_LIMIT}
+        )
+        DELETE FROM trusted_devices USING victims
+         WHERE trusted_devices.id = victims.id
+         RETURNING trusted_devices.id AS deleted_id
       `.execute(db);
       return result.rows.length;
     },
@@ -1133,6 +1177,8 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
           ['anonymizeSignupFingerprintIps', anonymizeSignupFingerprintIps],
           ['purgeSignupFingerprints', purgeSignupFingerprints],
           ['purgeAccountLinkTokens', purgeAccountLinkTokens],
+          ['purgeLoginChallenges', purgeLoginChallenges],
+          ['purgeTrustedDevices', purgeTrustedDevices],
         ] as const) {
           try {
             await task(deps);

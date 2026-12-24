@@ -110,6 +110,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('signup_fingerprints', 0);
       // ADR-061 — same family: zero deletes are normal.
       await writeTrace('account_link_tokens', 0);
+      // ADR-062
+      await writeTrace('login_challenges', 0);
+      await writeTrace('trusted_devices', 0);
     };
 
     const writeHealthyNight = async (): Promise<void> => {
@@ -232,9 +235,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       expect(alerts[0]).toContain('audit.purge izi BIRAKMADI');
     });
 
-    it('hiç task koşmadı → dokuz alarm (cron tamamen ölü)', async () => {
+    it('hiç task koşmadı → on bir alarm (cron tamamen ölü)', async () => {
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
-      expect(alerts).toHaveLength(9);
+      expect(alerts).toHaveLength(11);
     });
 
     it('print_jobs deleted_count=0 → alarm (retention sessizce kırılmış olabilir)', async () => {
@@ -472,9 +475,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
         pool: appPool,
         db: appDb,
       });
-      expect(wrongPoolAlerts).toHaveLength(9);
+      expect(wrongPoolAlerts).toHaveLength(11);
       // Her alarm Sentry'ye de gider → yanlış pool GÜNDE DÖRT yanlış event demek.
-      expect(captureError).toHaveBeenCalledTimes(9);
+      expect(captureError).toHaveBeenCalledTimes(11);
 
       vi.mocked(captureError).mockClear();
       // Doğru pool ile AYNI veride alarm YOK — fark tamamen rolden geliyor.
@@ -521,10 +524,10 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       expect(captureError).not.toHaveBeenCalled();
     });
 
-    it('hiç task koşmadıysa dokuz alarmın dokuzu da Sentry kanalına gider', async () => {
+    it('hiç task koşmadıysa on bir alarmın on biri de Sentry kanalına gider', async () => {
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
-      expect(alerts).toHaveLength(9);
-      expect(captureError).toHaveBeenCalledTimes(9);
+      expect(alerts).toHaveLength(11);
+      expect(captureError).toHaveBeenCalledTimes(11);
     });
   },
 );

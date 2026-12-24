@@ -118,6 +118,27 @@ export const EMAIL_CATALOG = {
     "Bu değişikliği siz yapmadıysanız hemen bu e-postayı yanıtlayın.",
   "email.email.changedNotice.footer":
     "Bu e-postayı, hesabınızın önceki e-posta adresi bu olduğu için aldınız.",
+
+  // login.code — ADR-062 K2.2 (6 digits, 10 minutes; also proves the mailbox when switching on).
+  "email.login.code.subject": "Restoran POS giriş kodunuz",
+  "email.login.code.heading": "Giriş kodunuz",
+  "email.login.code.intro":
+    "{{tenantName}} işletmesindeki Restoran POS hesabınız için istenen kod aşağıdadır. Kod 10 dakika geçerlidir ve yalnız bir kez kullanılabilir.",
+  "email.login.code.codeLabel": "Kod",
+  "email.login.code.warning":
+    "Bu kodu kimseyle paylaşmayın. Kodu siz istemediyseniz şifrenizi bilen biri hesabınıza girmeye çalışıyor olabilir; şifrenizi hemen değiştirin.",
+  "email.login.code.footer":
+    "Bu e-postayı, hesabınızda iki adımlı giriş kullanıldığı için aldınız.",
+
+  // account.twoStepOff — ADR-062 K6 (another admin or support switched it off).
+  "email.account.twoStepOff.subject": "İki adımlı giriş kapatıldı",
+  "email.account.twoStepOff.heading": "İki adımlı giriş kapatıldı",
+  "email.account.twoStepOff.intro":
+    "{{tenantName}} işletmesindeki Restoran POS hesabınızın iki adımlı girişi başka bir yönetici tarafından kapatıldı. Artık girişte yalnız şifreniz sorulacak.",
+  "email.account.twoStepOff.action":
+    "Bundan haberiniz yoksa şifrenizi değiştirin ve bu e-postayı yanıtlayın.",
+  "email.account.twoStepOff.footer":
+    "Bu e-postayı, hesabınızın güvenlik ayarı değiştiği için aldınız.",
 } as const satisfies Record<string, string>;
 
 export type EmailCatalogKey = keyof typeof EMAIL_CATALOG;

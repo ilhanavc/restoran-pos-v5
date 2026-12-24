@@ -82,3 +82,22 @@ export function clearRefreshCookie(res: Response): void {
 }
 
 export const REFRESH_COOKIE_NAME = COOKIE_NAME;
+
+/**
+ * ADR-062 K2.5 — "do not ask on this device for 30 days". One cookie per user, so
+ * two admins sharing the till computer do not push each other out. The value only
+ * skips the emailed code; the password is asked at every sign-in.
+ */
+export function trustedDeviceCookieName(userId: string): string {
+  return `pos_td_${userId.slice(0, 8)}`;
+}
+
+export function setTrustedDeviceCookie(res: Response, userId: string, token: string): void {
+  res.cookie(trustedDeviceCookieName(userId), token, {
+    httpOnly: true,
+    secure: process.env['NODE_ENV'] === 'production',
+    sameSite: 'strict',
+    path: REFRESH_PATH,
+    maxAge: THIRTY_DAYS_MS,
+  });
+}

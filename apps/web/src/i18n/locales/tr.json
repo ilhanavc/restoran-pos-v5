@@ -2151,6 +2151,8 @@
       "user_created": "Kullanıcı oluşturuldu",
       "user_updated": "Kullanıcı güncellendi",
       "user_deleted": "Kullanıcı silindi",
+      "user_two_step_enabled": "İki adımlı giriş açıldı",
+      "user_two_step_disabled": "İki adımlı giriş kapatıldı",
       "product_created": "Ürün oluşturuldu",
       "product_updated": "Ürün güncellendi",
       "product_deleted": "Ürün silindi",
