@@ -127,6 +127,15 @@ describe('/sifremi-unuttum', () => {
     expect(byTestId('forgot-password-sent')?.textContent).toContain(t('auth.forgotPassword.sent.body'));
   });
 
+  it('a code cleared on the login form is not brought back from this device', async () => {
+    persistTenantSlug('hatirlanan-pide');
+    await render(<ForgotPasswordPage />, {
+      pathname: '/sifremi-unuttum',
+      state: { email: 'ali@example.com', tenantSlug: undefined },
+    });
+    expect(input('forgot-slug').value).toBe('');
+  });
+
   it('opened directly it takes the code from the address or from this device', async () => {
     persistTenantSlug('hatirlanan-pide');
     await render(<ForgotPasswordPage />, '/sifremi-unuttum');

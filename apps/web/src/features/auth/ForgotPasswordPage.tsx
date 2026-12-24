@@ -22,14 +22,18 @@ import { readStoredTenantSlug } from './tenantSlugStorage';
 /**
  * What the login form already holds; `?isletme=` is for the mobile app (never the
  * email); last, the code this device remembers — a person who never types it does
- * not know that leaving it out means another business.
+ * not know that leaving it out means another business. A code cleared on the login
+ * form stays cleared: both pages must point at the same business.
  */
 function prefill(state: unknown, search: string): { email: string; tenantSlug: string } {
   const from = typeof state === 'object' && state !== null ? (state as Record<string, unknown>) : {};
   const text = (value: unknown): string => (typeof value === 'string' ? value : '');
   return {
     email: text(from['email']),
-    tenantSlug: text(from['tenantSlug']) || (new URLSearchParams(search).get('isletme') ?? readStoredTenantSlug()),
+    tenantSlug:
+      'tenantSlug' in from
+        ? text(from['tenantSlug'])
+        : (new URLSearchParams(search).get('isletme') ?? readStoredTenantSlug()),
   };
 }
 
