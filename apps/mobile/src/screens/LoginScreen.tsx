@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -26,6 +27,8 @@ import {
   AUTH_RATE_LIMITED,
   isApiError,
 } from '../api/errors';
+import { passwordResetUrl } from '../api/passwordResetUrl';
+import { WEB_ORIGIN } from '../config';
 import { useAuthStore } from '../store/auth';
 import {
   buttonHeight,
@@ -412,7 +415,20 @@ export function LoginScreen(): React.JSX.Element {
                 )}
               </Pressable>
 
-              <Text style={styles.forgotHint}>{t('auth.login.forgotHint')}</Text>
+              <Pressable
+                style={({ pressed }) => [styles.forgot, pressed && styles.submitPressed]}
+                onPress={() => {
+                  setFormError(null);
+                  Linking.openURL(passwordResetUrl(WEB_ORIGIN, tenantSlug)).catch(() => {
+                    setFormError(t('auth.login.forgotOpenFailed'));
+                  });
+                }}
+                disabled={submitting}
+                accessibilityRole="link"
+                accessibilityHint={t('auth.login.forgotA11yHint')}
+              >
+                <Text style={styles.forgotText}>{t('auth.login.forgot')}</Text>
+              </Pressable>
             </View>
           </Pressable>
         </ScrollView>
@@ -564,10 +580,14 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
   },
-  forgotHint: {
-    marginTop: spacing.sm,
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: 'center',
+  forgot: {
+    minHeight: minTouchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  forgotText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.accent,
   },
 });
