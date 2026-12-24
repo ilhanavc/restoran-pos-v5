@@ -242,9 +242,22 @@ describe.skipIf(DB_URL === undefined)('ADR-062 two-step sign-in', () => {
       expect(mails).toHaveLength(5);
     });
 
+    it('changing the password lets the owner in again after a thief used up the codes', async () => {
+      const user = await addUser('admin', true);
+      for (let i = 0; i < 5; i += 1) await begin(user.email);
+      expect((await login(user.email)).status).toBe(429);
+      const second = await session();
+      const reset = await as(second.token, 'patch', `/users/${user.id}/password`, { newPassword: OTHER, currentPassword: OWN });
+      expect(reset.status).toBe(200);
+      expect((await login(user.email, OTHER)).body.error.code).toBe('AUTH_CODE_REQUIRED');
+    });
+
     it('no mail, no way in (K3): sender off or refusing → 503, never the password alone', async () => {
       const user = await addUser('admin', true);
       sendStatus = 'rate_limited';
+      const limited = await login(user.email);
+      expect([limited.status, limited.body.error.code]).toEqual([429, 'LOGIN_CODE_RATE_LIMITED']);
+      sendStatus = 'disabled';
       const refused = await login(user.email);
       expect([refused.status, refused.body.error.code]).toEqual([503, 'EMAIL_UNAVAILABLE']);
       sender.isEnabled = false;
@@ -400,6 +413,27 @@ describe.skipIf(DB_URL === undefined)('ADR-062 two-step sign-in', () => {
       expect((await as(admin.token, 'patch', `/users/${waiter.id}/password`, { newPassword: OTHER })).status).toBe(200);
       expect((await as(admin.token, 'patch', `/users/${second.id}`, { role: 'admin', name: `y-${second.id.slice(0, 8)}` })).status).toBe(200);
       expect((await as(admin.token, 'delete', `/users/${waiter.id}`)).status).toBe(204);
+    });
+
+    it('a demoted admin cannot use the old token to climb back', async () => {
+      const demoted = await session();
+      const waiter = await addUser('waiter');
+      await db.updateTable('users').set({ role: 'waiter' }).where('id', '=', demoted.id).execute();
+      for (const id of [demoted.id, waiter.id]) {
+        const res = await as(demoted.token, 'patch', `/users/${id}`, { role: 'admin', currentPassword: OWN });
+        expect(outcome(res)).toEqual([403, 'AUTH_FORBIDDEN']);
+        expect((await userRow(id))?.role).toBe('waiter');
+      }
+    });
+
+    it('guesses through the password endpoint count too, whatever IP they come from', async () => {
+      const admin = await session();
+      const second = await addUser('admin');
+      const guess = (id: string) =>
+        as(admin.token, 'patch', `/users/${id}/password`, { newPassword: OTHER, currentPassword: OTHER });
+      const statuses: number[] = [];
+      for (const id of [second.id, admin.id, second.id, admin.id, second.id, second.id]) statuses.push((await guess(id)).status);
+      expect(statuses).toEqual([403, 401, 403, 401, 403, 429]);
     });
 
     it('five wrong own passwords stop further guesses; the password never reaches the audit row', async () => {

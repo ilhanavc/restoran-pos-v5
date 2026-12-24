@@ -117,6 +117,37 @@ describeDb('email_deliveries ledger (ADR-056 K3.2-K3.3)', () => {
     await expect(ledger.reserve({ idempotencyKey: key('c5'), template: 'signup.verify', recipientHmac: h, tenantId: null }, caps())).resolves.toEqual({ kind: 'rate_limited', scope: 'recipient' });
   });
 
+  it('ADR-062: sign-in codes stop at 30 per recipient and 40 per business; other mail is not affected', async () => {
+    const sender = createEmailSender({ provider: createFakeEmailProvider(), ledger, pepper: PEPPER, logger: quietLogger, captureError: () => undefined, limits: { globalPer24h: 1_000_000 } });
+    let n = 0;
+    const code = (who: string) =>
+      sender.send({
+        template: 'login.code',
+        to: `${who}-${RUN}@example.test`,
+        vars: { tenantName: 'Lezzet Pide', code: '042917' },
+        idempotencyKey: key(`code-${String((n += 1))}`),
+        tenantId,
+      });
+    const first: string[] = [];
+    for (let i = 0; i < 31; i += 1) first.push(await code('code-a'));
+    expect(first.filter((s) => s === 'queued')).toHaveLength(30);
+    expect(first.at(-1)).toBe('rate_limited');
+    const second: string[] = [];
+    for (let i = 0; i < 11; i += 1) second.push(await code('code-b'));
+    expect(second.filter((s) => s === 'queued')).toHaveLength(10);
+    // The exhausted recipient still gets the password-reset mail.
+    await expect(
+      sender.send({
+        template: 'password.reset',
+        to: `code-a-${RUN}@example.test`,
+        vars: { tenantName: 'Lezzet Pide', token: 'A'.repeat(43) },
+        idempotencyKey: key('reset-after-codes'),
+        tenantId,
+      }),
+    ).resolves.toBe('queued');
+    await sender.drain(5_000);
+  });
+
   it('HIGH-1: 20 parallel sends to one recipient (app_tenant, real DB) → exactly 10 queued', async () => {
     const sender = createEmailSender({ provider: createFakeEmailProvider(), ledger, pepper: PEPPER, logger: quietLogger, captureError: () => undefined });
     const to = `race-${RUN}@example.test`;

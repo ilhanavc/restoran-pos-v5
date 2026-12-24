@@ -917,7 +917,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         const okRes = await request(soloApp)
           .delete(`/users/${soloAdminId}`)
           .set("X-Forwarded-For", uniqueIp())
-          .set('Authorization', `Bearer ${auxToken}`);
+          .set('Authorization', `Bearer ${auxToken}`)
+          .send({ currentPassword: auxPass }); // ADR-062 K5
         expect(okRes.status).toBe(204);
 
         // Şimdi aux tek admin. Solo (deleted) auth edemediği için aux başka admin
@@ -981,7 +982,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         const auxDelRes = await request(soloApp)
           .delete(`/users/${auxId}`)
           .set("X-Forwarded-For", uniqueIp())
-          .set('Authorization', `Bearer ${newAdminToken}`);
+          .set('Authorization', `Bearer ${newAdminToken}`)
+          .send({ currentPassword: newAdminPass }); // ADR-062 K5
         expect(auxDelRes.status).toBe(204);
 
         // Şimdi tenantSolo'da tek admin: newAdmin. newAdmin başka bir admin
@@ -1030,7 +1032,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           .patch(`/users/${newAdminId}`)
           .set("X-Forwarded-For", uniqueIp())
           .set('Authorization', `Bearer ${newAdminToken}`)
-          .send({ role: 'cashier' });
+          .send({ role: 'cashier', currentPassword: newAdminPass }); // ADR-062 K5
         expect(downgradeRes.status).toBe(409);
         expect(downgradeRes.body.error.code).toBe('USER_LAST_ADMIN_PROTECTED');
 
@@ -1154,11 +1156,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           request(raceApp)
             .delete(`/users/${a2Id}`)
             .set("X-Forwarded-For", uniqueIp())
-            .set('Authorization', `Bearer ${t1}`),
+            .set('Authorization', `Bearer ${t1}`)
+            .send({ currentPassword: a1Pass }), // ADR-062 K5
           request(raceApp)
             .delete(`/users/${a1Id}`)
             .set("X-Forwarded-For", uniqueIp())
-            .set('Authorization', `Bearer ${t2}`),
+            .set('Authorization', `Bearer ${t2}`)
+            .send({ currentPassword: a2Pass }),
         ]);
         const codes = [r1.status, r2.status].sort();
         // FOR UPDATE doğru çalışıyorsa: biri 204, diğeri 409.

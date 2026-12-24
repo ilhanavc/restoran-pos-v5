@@ -36,20 +36,27 @@ function newCode(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
 }
 
-/** Lock order is users → login_challenges / trusted_devices everywhere (no deadlock with a password change). */
-async function lockUser(trx: Transaction<DB>, tenantId: string, userId: string): Promise<void> {
-  await trx
+/**
+ * Lock order is users → login_challenges / trusted_devices everywhere (no deadlock
+ * with a password change). `NO KEY`: orders and payments that reference the user
+ * must not wait for it.
+ */
+async function lockUser(
+  trx: Transaction<DB>,
+  tenantId: string,
+  userId: string,
+): Promise<Pick<UserRow, 'email' | 'password_hash' | 'role'> | undefined> {
+  return trx
     .selectFrom('users')
-    .select('id')
+    .select(['email', 'password_hash', 'role'])
     .where('tenant_id', '=', tenantId)
     .where('id', '=', userId)
-    .forUpdate()
-    .execute();
+    .forNoKeyUpdate()
+    .executeTakeFirst();
 }
 
+/** Call it under `lockUser`: the lock serialises parallel requests, so the count cannot be overtaken. */
 async function mayMailAnotherCode(trx: Transaction<DB>, tenantId: string, userId: string): Promise<boolean> {
-  // The lock serialises parallel requests, so the count cannot be overtaken.
-  await lockUser(trx, tenantId, userId);
   const sent = await createTwoStepRepository(trx).countSent(tenantId, userId);
   return sent.lastHour < LOGIN_CODES_PER_HOUR && sent.lastDay < LOGIN_CODES_PER_DAY;
 }
@@ -59,7 +66,7 @@ async function mailCode(
   tenant: { id: string; name: string },
   to: string,
   code: string,
-): Promise<boolean> {
+): Promise<SendCodeResult> {
   const status = await deps.sender.send({
     template: 'login.code',
     to,
@@ -67,15 +74,20 @@ async function mailCode(
     idempotencyKey: `login.code:${randomUUID()}`,
     tenantId: tenant.id,
   });
-  return status === 'queued';
+  if (status === 'queued') return 'sent';
+  return status === 'rate_limited' ? 'limited' : 'not_sent';
 }
 
-/** Creates a challenge for `user` and mails its code. No code mailed → no challenge (K3). */
+/**
+ * Creates a challenge for `user` (the row whose password the caller has just checked)
+ * and mails its code. No code mailed → no challenge (K3). `stale` = password, address
+ * or role changed meanwhile: the code must not go to what is now the old mailbox.
+ */
 export async function startChallenge(
   deps: TwoStepDeps,
   user: UserRow,
   purpose: LoginChallengePurpose,
-): Promise<{ challenge: string } | Exclude<SendCodeResult, 'sent'>> {
+): Promise<{ challenge: string } | Exclude<SendCodeResult, 'sent'> | 'stale'> {
   const tenant = await findActiveTenant(deps.db, user.tenant_id);
   if (tenant === null || user.email === null) return 'not_sent';
   const { token: challenge, tokenHash: challengeHash } = createTenantToken('lc1', tenant.id);
@@ -83,19 +95,29 @@ export async function startChallenge(
   const key = { tenantId: tenant.id, purpose, challengeHash };
 
   const stored = await withTenant(deps.db, tenant.id, async (trx) => {
-    if (!(await mayMailAnotherCode(trx, tenant.id, user.id))) return false;
+    const current = await lockUser(trx, tenant.id, user.id);
+    if (
+      current === undefined ||
+      current.email !== user.email ||
+      current.password_hash !== user.password_hash ||
+      current.role !== user.role
+    ) {
+      return 'stale' as const;
+    }
+    if (!(await mayMailAnotherCode(trx, tenant.id, user.id))) return 'limited' as const;
     await createTwoStepRepository(trx).createChallenge({
       ...key,
       userId: user.id,
       codeHash: codeHashOf(challenge, code),
     });
-    return true;
+    return 'stored' as const;
   });
-  if (!stored) return 'limited';
+  if (stored !== 'stored') return stored;
 
-  if (await mailCode(deps, tenant, user.email, code)) return { challenge };
+  const mailed = await mailCode(deps, tenant, user.email, code);
+  if (mailed === 'sent') return { challenge };
   await withTenant(deps.db, tenant.id, (trx) => createTwoStepRepository(trx).deleteChallenge(key));
-  return 'not_sent';
+  return mailed;
 }
 
 /** K2.3 — a new code for the same attempt; the previous one stops working. */
@@ -114,18 +136,13 @@ export async function resendCode(
     const repo = createTwoStepRepository(trx);
     const found = await repo.findResendable(key);
     if (found === null) return 'expired' as const;
+    const user = await lockUser(trx, tenant.id, found.userId);
     if (!(await mayMailAnotherCode(trx, tenant.id, found.userId))) return 'limited' as const;
     if (!(await repo.replaceCode(key, codeHashOf(challenge, code)))) return 'expired' as const;
-    const user = await trx
-      .selectFrom('users')
-      .select('email')
-      .where('tenant_id', '=', tenant.id)
-      .where('id', '=', found.userId)
-      .executeTakeFirst();
     return user?.email == null ? ('expired' as const) : { email: user.email };
   });
   if (typeof outcome === 'string') return outcome;
-  return (await mailCode(deps, tenant, outcome.email, code)) ? 'sent' : 'not_sent';
+  return mailCode(deps, tenant, outcome.email, code);
 }
 
 /**
@@ -184,12 +201,14 @@ export async function isDeviceTrusted(db: Kysely<DB>, user: UserRow, token: stri
 
 /**
  * K2.5 — after a password, address or role change nothing proven earlier counts:
- * trusted devices are forgotten and codes on their way stop working.
+ * trusted devices are forgotten and codes on their way stop working. The user's own
+ * send count restarts with it: an owner who has just locked a thief out by changing
+ * the password must get a code (the ledger's caps still hold).
  */
 export async function voidSignInProofs(trx: Transaction<DB>, tenantId: string, userId: string): Promise<void> {
   const repo = createTwoStepRepository(trx);
   await repo.forgetDevices(tenantId, userId);
-  await repo.voidChallenges(tenantId, userId);
+  await repo.deleteChallenges(tenantId, userId);
 }
 
 /** K1 / K3 — switch off, with everything that belongs to it. */

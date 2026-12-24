@@ -18,7 +18,10 @@ export interface ChallengeKey {
 }
 
 export interface TwoStepRepository {
-  /** Codes mailed to the user in the last hour / day (first send + resends, K6). */
+  /**
+   * Codes mailed to the user in the last hour / day (first send + resends, K6). A
+   * resend counts at its challenge's creation, i.e. up to ~20 minutes early: accepted.
+   */
   countSent(tenantId: string, userId: string): Promise<{ lastHour: number; lastDay: number }>;
   createChallenge(params: ChallengeKey & { userId: string; codeHash: string }): Promise<void>;
   deleteChallenge(key: ChallengeKey): Promise<void>;
@@ -33,8 +36,8 @@ export interface TwoStepRepository {
   takeAttempt(key: ChallengeKey): Promise<{ id: string; userId: string; codeHash: string } | null>;
   /** `false` = another request used the challenge first. */
   consume(tenantId: string, id: string): Promise<boolean>;
-  /** The row stays (the send limits count it) but can no longer be used. */
-  voidChallenges(tenantId: string, userId: string): Promise<void>;
+  /** Codes on their way stop working and the user's own send count starts afresh. */
+  deleteChallenges(tenantId: string, userId: string): Promise<void>;
 
   trustDevice(params: { tenantId: string; userId: string; tokenHash: string }): Promise<void>;
   isTrustedDevice(params: { tenantId: string; userId: string; tokenHash: string }): Promise<boolean>;
@@ -147,13 +150,11 @@ export function createTwoStepRepository(db: DbExecutor): TwoStepRepository {
       return row !== undefined;
     },
 
-    async voidChallenges(tenantId, userId) {
+    async deleteChallenges(tenantId, userId) {
       await db
-        .updateTable('login_challenges')
-        .set({ consumed_at: now })
+        .deleteFrom('login_challenges')
         .where('tenant_id', '=', tenantId)
         .where('user_id', '=', userId)
-        .where('consumed_at', 'is', null)
         .execute();
     },
 

@@ -101,7 +101,10 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
     const actor = await withTenant(deps.db, tenantId, (trx) =>
       createUsersRepository(trx).findById(tenantId, userId),
     );
-    if (actor === null || !(await verifyPassword(given, actor.password_hash))) {
+    // The role in the token may be 30 minutes old: a demoted admin must not use that
+    // window to make himself (or anybody) an admin again.
+    if (actor?.role !== 'admin') throw domainError('AUTH_FORBIDDEN', 403);
+    if (!(await verifyPassword(given, actor.password_hash))) {
       res.locals['wrongOwnPassword'] = true;
       // 403, not 401: the session is fine, clients answer a 401 by logging out.
       throw domainError('USER_CURRENT_PASSWORD_INVALID', 403);
@@ -487,6 +490,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
         if (user === null) return next(domainError('USER_NOT_FOUND', 404));
         const started = await startChallenge({ db: deps.db, sender }, user, 'enable');
         if (started === 'limited') return next(domainError('LOGIN_CODE_RATE_LIMITED', 429));
+        if (started === 'stale') return next(domainError('LOGIN_CHALLENGE_EXPIRED', 400));
         if (started === 'not_sent') return next(domainError('EMAIL_UNAVAILABLE', 503));
         const body: LoginChallenge = { challenge: started.challenge };
         res.status(202).json(body);
@@ -698,6 +702,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
     '/:id/password',
     passwordChangeLimiter,
     authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 account security
+    ownPasswordLimiter,
     validateParams(idParamSchema),
     validateBody(UserPasswordChangeSchema),
     async (req: Request, res: Response, next: NextFunction) => {
@@ -740,6 +745,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
             target.password_hash,
           );
           if (!ok) {
+            res.locals['wrongOwnPassword'] = true;
             return next(domainError('AUTH_INVALID_CREDENTIALS', 401));
           }
         } else if (target.role === 'admin') {

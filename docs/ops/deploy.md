@@ -1234,6 +1234,8 @@ Hedef süre (K7): **≤ 2 dk** (geçiş + smoke); betik yazdırır, cutover tatb
 
 **Beklenen alarm — 079'u (ADR-055 kayıt şeması) aşan geri alma:** eski sürümün katalog bekçisi (M6) `signup_requests` / `signup_fingerprints` / `signup_invites` tablolarını ve `signup_request_create` / `signup_complete` fonksiyonlarını tanımaz → her havuz için `table-without-rls` + `security-definer-not-allowlisted` Sentry alarmı. Kesinti değildir (M6 süreci durdurmaz, tablolar boş ve eski kod onlara dokunmaz); ileri deploy ile kendiliğinden kalkar. Aynı desen yeni RLS'siz tablo getiren her migration için geçerlidir.
 
+**084'ü (ADR-062 iki adımlı giriş) aşan geri almadan sonra yeniden ileri geçerken:** eski sürüm, şifresi değişen kullanıcının güvenilir cihazlarını silmez → ileri deploy'dan önce `migrator` ile `DELETE FROM trusted_devices;` (herkese bir kez yeniden kod sorulur, başka etkisi yok).
+
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 
 ```nginx

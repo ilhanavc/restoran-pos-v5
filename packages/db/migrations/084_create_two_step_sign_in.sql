@@ -7,14 +7,17 @@
 -- ADR-049 sınıfı: ADDITIVE (NULL kabul eden yeni kolon + iki yeni tablo; mevcut
 -- hiçbir kod yolu okumaz/yazmaz) → ayrı geri-alma dosyası YAZILMAZ (ADR-049 K3).
 -- Forward-only (ADR-003 §15), idempotent (§16). Geri alma: önce KOD; eski sürüm
--- ayarı tanımaz → ayarı açık yöneticiye o sürede yalnız şifre sorulur.
+-- ayarı tanımaz → ayarı açık yöneticiye o sürede yalnız şifre sorulur. Eski sürüm
+-- şifre değişince güvenilir cihazları da silmez → yeniden ileri geçmeden önce
+-- `DELETE FROM trusted_devices` (deploy.md §11.3).
 --
 -- 🔒 SIR: belirteçlerin yalnız SHA-256 özeti durur. 6 haneli kodun yalın özeti
 -- saniyede çözülürdü → `code_hash` = SHA-256(belirteç || ':' || kod); belirteç
 -- yalnız istemcidedir. Düz kod hiçbir yerde saklanmaz.
 --
--- Deneme satırı kullanılınca SİLİNMEZ, `consumed_at` yazılır: gönderim sınırı
--- (5/sa, 15/gün, K6) bu satırlardan sayılır → yeniden başlatmayla sıfırlanmaz.
+-- Deneme satırı kullanılınca SİLİNMEZ, `consumed_at` yazılır: kullanıcı başına
+-- gönderim sınırı (5/sa, 15/gün, K6) bu satırlardan sayılır → yeniden başlatmayla
+-- sıfırlanmaz. Alıcı ve işletme tavanları `email_deliveries`'ten sayılır.
 -- Gece temizliği 24 saati geçeni siler.
 --
 -- 🔑 YETKİ: tenant tabloları → force-RLS, komut başına politika (073/083 deseni).

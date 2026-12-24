@@ -316,7 +316,7 @@ describe.skipIf(DB_URL === undefined)('ADR-061 account links', () => {
         expect(res.body.error.code).toBe('USER_EMAIL_CHANGE_REQUIRES_CONFIRMATION');
       }
       // Demoting in the same request is not a way around it.
-      expect((await patch(admin.token, other.id, { email: 'x@example.com', role: 'waiter' })).status).toBe(409);
+      expect((await patch(admin.token, other.id, { email: 'x@example.com', role: 'waiter', currentPassword: OLD_PASSWORD })).status).toBe(409);
       expect((await userRow(other.id)).email).toBe(other.email);
       const name = `ad-${randomUUID().slice(0, 8)}`;
       expect((await patch(admin.token, other.id, { email: other.email.toUpperCase(), name })).status).toBe(200);
@@ -389,7 +389,7 @@ describe.skipIf(DB_URL === undefined)('ADR-061 account links', () => {
       const other = await adminSession();
       await change(other.token, { newEmail: `yeni-${randomUUID()}@example.com`, currentPassword: OLD_PASSWORD });
       const token = mails[0]?.vars['token'] ?? '';
-      expect((await patch(admin.token, other.id, { role: 'waiter' })).status).toBe(200);
+      expect((await patch(admin.token, other.id, { role: 'waiter', currentPassword: OLD_PASSWORD })).status).toBe(200);
       expect(await linkCount(other.id)).toBe(0);
       expect((await post('/auth/email-change/confirm', { token })).status).toBe(400);
     });

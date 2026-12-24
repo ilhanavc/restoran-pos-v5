@@ -318,7 +318,8 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
         // ADR-062 K2 — the password was right; an admin who switched two-step sign-in
         // on gets a session only with the mailed code or from a trusted device.
         res.locals['passwordAccepted'] = true;
-        if (user.two_step_enabled_at !== null) {
+        // The role is checked too: the setting exists for admins only (K1).
+        if (user.role === 'admin' && user.two_step_enabled_at !== null) {
           const cookies = req.cookies as Record<string, string | undefined>;
           if (!(await isDeviceTrusted(deps.db, user, cookies[trustedDeviceCookieName(user.id)]))) {
             const sender = deps.emailSender ?? null;
@@ -328,6 +329,7 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
                 ? await startChallenge({ db: deps.db, sender }, user, 'login')
                 : 'not_sent';
             if (started === 'not_sent') return next(authError('EMAIL_UNAVAILABLE', 503));
+            if (started === 'stale') return next(authError('AUTH_INVALID_CREDENTIALS', 401));
             if (started === 'limited') return next(authError('LOGIN_CODE_RATE_LIMITED', 429));
             const details: LoginChallenge = { challenge: started.challenge };
             return next(authError('AUTH_CODE_REQUIRED', 403, details));

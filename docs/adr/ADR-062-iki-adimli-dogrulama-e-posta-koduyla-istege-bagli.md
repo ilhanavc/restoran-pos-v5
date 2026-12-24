@@ -62,9 +62,10 @@ Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin �
 
 ### K6 — Sınırlar
 
-- Kod gönderimi kullanıcı başına **5/sa, 15/gün**. `login.code` alıcı başına ortak 10/gün sınırından **muaftır**: şifreyi bilen biri kod isteye isteye gerçek kullanıcının şifre yenileme e-postasını engelleyemesin. Küresel 200/gün içinde sayılır. `account.twoStepOff` da aynı sınırdan muaftır (uyarı, kota doldurularak susturulamasın).
+- Kod gönderimi kullanıcı başına **5/sa, 15/gün** (şifre değişince sıfırlanır: hırsızı kapı dışarı eden sahibi kilitli kalmasın); ayrıca teslim defterinden sayılan alıcı başına **30/gün** ve işletme başına **40/gün** (tek işletme küresel tavanı doldurup herkesin girişini kapatamasın; kullanıcıyı silip yeniden açmak sayacı sıfırlamasın). `login.code` alıcı başına ortak 10/gün sınırından **muaftır**: şifreyi bilen biri kod isteye isteye gerçek kullanıcının şifre yenileme e-postasını engelleyemesin. Küresel 200/gün içinde sayılır. `account.twoStepOff` da aynı sınırdan muaftır (uyarı, kota doldurularak susturulamasın).
 - `/auth/login/code` IP başına 30/15 dk + taban `/auth` kovası.
 - `AUTH_CODE_REQUIRED` şifrenin doğru olduğunu belli eder; iki adımlı her girişte kaçınılmaz, kabul.
+- K5'te rol **veritabanından** okunur: rolü yeni düşürülen kişi eski erişim belirteciyle kendini yeniden yönetici yapamaz.
 - K5 şifresinde kullanıcı başına 5 yanlış / 15 dk.
 - Doğru şifreyle gelen `403 AUTH_CODE_REQUIRED` giriş ucunun kaba kuvvet sayacına yazılmaz (şifre tahmini değildir).
 - Denetim olayları: `user.two_step_enabled`, `user.two_step_disabled` (kim kapattı). Başkası kapattığında hesabın e-postasına haber gider (`account.twoStepOff`). ADR-056 kapalı şablon listesine iki ek: `login.code`, `account.twoStepOff`.
