@@ -10,6 +10,7 @@ import rateLimit from 'express-rate-limit';
 import type { Server as IoServer } from 'socket.io';
 import type { Kysely } from 'kysely';
 import {
+  createAccountLinkTokensRepository,
   createRefreshTokensRepository,
   createUsersRepository,
   RepositoryError,
@@ -18,9 +19,11 @@ import {
   type UserRow,
 } from '@restoran-pos/db';
 import {
+  EmailChangeRequestSchema,
   UserCreateApiRequestSchema,
   UserUpdateSchema,
   UserPasswordChangeSchema,
+  type AccountLinkAcceptedResponse,
   type UserPublic,
   type UserRole,
 } from '@restoran-pos/shared-types';
@@ -31,8 +34,11 @@ import {
   validateParams,
   idParamSchema,
 } from '../middleware/validate.js';
+import { sendEmailChangeLink } from '../auth/account-links.js';
 import { hashPassword, verifyPassword } from '../auth/password';
-import { markSessionsCut } from '../realtime/session-cutoff.js';
+import { isEmailSendingAvailable } from '../email/build-email-sender.js';
+import type { EmailSender } from '../email/email-sender.js';
+import { cutUserSessions } from '../realtime/session-cutoff.js';
 import { writeAudit } from '../audit/writeAudit.js';
 import { AuthError, AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
 import { assertTrialQuota } from '../subscriptions/trial-quota.js';
@@ -42,6 +48,8 @@ export interface UsersRouterDeps {
   io?: IoServer;
   db: Kysely<DB>;
   accessSecret: string;
+  /** ADR-061 K3 — sends the confirmation link; absent → 503 `EMAIL_UNAVAILABLE`. */
+  emailSender?: Pick<EmailSender, 'isEnabled' | 'send'>;
 }
 
 /**
@@ -80,8 +88,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
    * bağlantılar kesilir; istemci belirtecini yenileyip GÜNCEL rolle bağlanır.
    */
   const dropRealtimeSessions = (userId: string): void => {
-    markSessionsCut(userId);
-    deps.io?.of('/realtime').in(`user:${userId}`).disconnectSockets(true);
+    cutUserSessions(deps.io, userId);
   };
 
   /**
@@ -286,6 +293,15 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           // Ekran rolü her kayıtta gönderir; yalnız gerçek değişiklik keser.
           roleChanged = req.body.role !== undefined && req.body.role !== target.role;
 
+          // ADR-061 K3.1 — email is an account recovery channel: an admin's
+          // address only changes through the link mailed to the new one.
+          const emailChanged =
+            req.body.email !== undefined &&
+            req.body.email.trim().toLowerCase() !== target.email?.trim().toLowerCase();
+          if (emailChanged && target.role === 'admin') {
+            throw domainError('USER_EMAIL_CHANGE_REQUIRES_CONFIRMATION', 409);
+          }
+
           // Son admin role-downgrade guard (ADR-002 §10.3 cross-ref).
           if (
             target.role === 'admin' &&
@@ -306,6 +322,10 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           const row = await repo.update(tenantId, targetId, patch);
           if (row === null) {
             throw domainError('USER_NOT_FOUND', 404);
+          }
+          // ADR-061 K3.5 — a link mailed to the previous address must not stay usable.
+          if (emailChanged || roleChanged) {
+            await createAccountLinkTokensRepository(trx).deleteAllForUser(tenantId, targetId);
           }
 
           // ADR-002 §10.4: update + audit AYNI transaction.
@@ -329,6 +349,71 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
 
         if (roleChanged) dropRealtimeSessions(targetId);
         res.status(200).json({ data: { user: toUserPublic(updated) } });
+        return;
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  /**
+   * ADR-061 K5 — 5/hour per user (guessing the own password) and 10/day per
+   * business: this mail goes to an address the caller types, and every business
+   * shares one daily cap (200, ADR-056 K6.5), so one of them must not use it up.
+   */
+  const emailChangeLimiters = [
+    { windowMs: 60 * 60 * 1000, limit: 5, key: (req: Request) => req.user?.userId },
+    { windowMs: 24 * 60 * 60 * 1000, limit: 10, key: (req: Request) => req.user?.tenantId },
+  ].map(({ windowMs, limit, key }) =>
+    rateLimit({
+      windowMs,
+      limit,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      keyGenerator: (req) => key(req) ?? '<no-user>',
+      handler: (_req, _res, next) => next(domainError('ACCOUNT_LINK_RATE_LIMITED', 429)),
+    }),
+  );
+
+  /**
+   * POST /users/me/email-change — ADR-061 K3.2. An admin changes their OWN
+   * address: own password + the link mailed to the new address (24 h). Until it
+   * is used, login and password reset keep working with the old address.
+   */
+  router.post(
+    '/me/email-change',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    ...emailChangeLimiters,
+    validateBody(EmailChangeRequestSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { tenantId, userId } = req.user!;
+        const { newEmail, currentPassword } = req.body as { newEmail: string; currentPassword: string };
+        const sender = deps.emailSender;
+        if (sender === undefined || !isEmailSendingAvailable(sender)) {
+          return next(domainError('EMAIL_UNAVAILABLE', 503));
+        }
+        const { user, taken } = await withTenant(deps.db, tenantId, async (trx) => {
+          const repo = createUsersRepository(trx);
+          return {
+            user: await repo.findById(tenantId, userId),
+            taken: (await repo.findByEmail(tenantId, newEmail)) !== null,
+          };
+        });
+        if (user === null) return next(domainError('USER_NOT_FOUND', 404));
+        // 403, not 401: the session is fine, clients answer a 401 by logging out.
+        if (!(await verifyPassword(currentPassword, user.password_hash))) {
+          return next(domainError('USER_CURRENT_PASSWORD_INVALID', 403));
+        }
+        if (taken) return next(domainError('USER_EMAIL_ALREADY_EXISTS', 409));
+
+        const outcome = await sendEmailChangeLink({ db: deps.db, sender }, user, newEmail);
+        if (outcome === 'not_sent') return next(domainError('EMAIL_UNAVAILABLE', 503));
+        // The account changed while the password was being checked.
+        if (outcome === 'stale') return next(domainError('USER_CURRENT_PASSWORD_INVALID', 403));
+        const body: AccountLinkAcceptedResponse = { accepted: true };
+        res.status(202).json(body);
         return;
       } catch (err) {
         return next(err);
@@ -509,6 +594,8 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
 
           const refreshTokensRepo = createRefreshTokensRepository(trx);
           await refreshTokensRepo.deleteAllForUser(tenantId, targetId);
+          // ADR-061 K3.5 — pending reset / email-change links die with the old password.
+          await createAccountLinkTokensRepository(trx).deleteAllForUser(tenantId, targetId);
 
           // Audit — password change ayrı sessiz akış; user.updated payload'ı
           // changed_fields=['password'] ile yazılır (sanitize whitelist üzerinden).

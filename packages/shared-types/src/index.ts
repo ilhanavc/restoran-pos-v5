@@ -22,3 +22,4 @@ export * from './subscription.js';
 export * from './email.js';
 export * from './legal.js';
 export * from './signup.js';
+export * from './account-link.js';

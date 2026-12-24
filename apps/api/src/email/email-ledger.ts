@@ -64,7 +64,7 @@ export interface ReserveCaps {
   /** Rows counted from this instant on (`last_queued_at`), i.e. now − 24 h. */
   readonly since: Date;
   readonly global: number;
-  /** `null` = exempt (K6.5: `owner.newSignup`). */
+  /** `null` = exempt (K6.5: `RECIPIENT_LIMIT_EXEMPT`). */
   readonly perRecipient: number | null;
 }
 
@@ -84,8 +84,12 @@ export type ReserveOutcome =
  * so they do not count toward the limits.
  */
 export const NOT_COUNTED_ERROR_CODE: EmailErrorCode = 'queue_full';
-/** K6.5: the owner notification is exempt from the per-recipient limit. */
-export const RECIPIENT_LIMIT_EXEMPT: EmailTemplate = 'owner.newSignup';
+/**
+ * K6.5: exempt from the per-recipient limit. The owner notification (many a day to
+ * one inbox) and ADR-061's "your address was changed" warning: a thief must not be
+ * able to silence it by using up the victim's daily quota first.
+ */
+export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = ['owner.newSignup', 'email.changedNotice'];
 
 export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {
   return {
@@ -210,7 +214,7 @@ async function readStatus(db: Kysely<DB>, idempotencyKey: string): Promise<Email
   return row === undefined ? null : EmailDeliveryStatusSchema.parse(row.status);
 }
 
-/** Global count when `recipientHmac` is null; otherwise per recipient (owner notice excluded). */
+/** Global count when `recipientHmac` is null; otherwise per recipient (exempt templates excluded). */
 async function countSince(db: Kysely<DB>, since: Date, recipientHmac: string | null): Promise<number> {
   let query = db
     .selectFrom('email_deliveries')
@@ -222,7 +226,7 @@ async function countSince(db: Kysely<DB>, since: Date, recipientHmac: string | n
   if (recipientHmac !== null) {
     query = query
       .where('recipient_hmac', '=', recipientHmac)
-      .where('template', '<>', RECIPIENT_LIMIT_EXEMPT);
+      .where('template', 'not in', RECIPIENT_LIMIT_EXEMPT);
   }
   const row = await query.executeTakeFirstOrThrow();
   return Number(row.n);
