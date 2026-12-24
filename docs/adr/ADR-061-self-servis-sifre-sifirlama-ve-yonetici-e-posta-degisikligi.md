@@ -68,7 +68,7 @@ Rol ayrımı yok. Yöneticinin personele şifre vermesi (bulgu b) aynen kalır: 
 ### Kabul edilen artık riskler
 
 - Erişim belirteci (access) sıfırlamadan sonra en çok **30 dakika** daha geçerlidir (ADR-002 §10.8, bugünkü davranış).
-- Ele geçirilmiş bir yönetici oturumu bugün olduğu gibi **yeni bir yönetici hesabı açabilir** ya da başka yöneticinin şifresini değiştirebilir. Bu ADR bunu büyütmez ama kapatmaz da → **S9 (2FA) ADR'sine bağlayıcı girdi**.
+- Ele geçirilmiş bir yönetici oturumu bugün olduğu gibi **yeni bir yönetici hesabı açabilir** ya da başka yöneticinin şifresini değiştirebilir. Bu ADR bunu büyütmez ama kapatmaz da → **S9 (2FA) ADR'sine bağlayıcı girdi**. → **ADR-062 K5** kapatır (kendi şifresi sorulur).
 - Kayıtlı adresler **doğrulanmadan** kurtarma kanalı olur; `email_verified_at` kolonu eklenmedi. Uydurma bir adresin alan adı gerçekten başkasına aitse, o kullanıcı "şifremi unuttum" dediğinde bağlantı yabancıya gider. Azaltanlar: isteyen kayıtlı adresi kendisi yazmalı, süre 1 saat, yayından önce kendi işletmemizdeki adresler gözden geçirilir (PR sırası 4).
 - Farklı IP'lerden gelen istekler bir adresin günlük 10 e-posta hakkını doldurabilir; o gün yeni bağlantı gitmez (ekran bunu söylemez). Son gelen bağlantı 1 saat geçerlidir, yönetici ya da destek yolu açık kalır.
 
