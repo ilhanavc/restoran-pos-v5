@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Güvenlik — hata izlemeye istek gövdesi gitmiyor (2026-12-24)
+
+- Sunucu hatası (5xx) olduğunda isteğin gövdesi hata izleme hizmetine (Sentry, AB) düz metin gidiyordu; giriş ya da şifre değiştirme isteğinde bu, **şifre** demekti. Gövde ve çerezler artık hiç eklenmiyor (SDK ayarı + gönderimden önce silme). Uçtan uca testle korunuyor.
+
 ### Eklendi — self-servis şifre yenileme (ADR-061, 2026-12-24)
 
 - E-postası olan her kullanıcı şifresini e-postadaki tek kullanımlık, 1 saatlik bağlantıyla yenileyebilir; yenileyince bütün oturumları kapanır. Kilitli işletmede de çalışır. Yanıt, hesabın var olup olmadığını belli etmez.
