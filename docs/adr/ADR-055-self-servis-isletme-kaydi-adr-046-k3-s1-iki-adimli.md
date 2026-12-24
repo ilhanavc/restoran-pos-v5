@@ -140,7 +140,7 @@
 | 7 | K5.1 rate limit'ler + K5.3 liste + K6 tekrar tespiti canlıda | ✅ | ✅ |
 | 8 | Bot koruması | davet kodu (K5.2) | **PoW** (K5.2) |
 | 9 | S3 şifre sıfırlama | ops sıfırlar | ✅ şart |
-| 10 | S9 2FA | S9 ADR'sine göre | S9 ADR'sine göre |
+| 10 | S9 2FA | — (ADR-062: isteğe bağlı) | ✅ şart: ADR-062 **canlıda** (kullanıcıya zorunlu değil) |
 | 11 | `OPS-9` imzalama + `OPS-2b` oto-güncelleme (K10 sıra notu) | — (pilotta her kurulum uzaktan) | ✅ şart |
 | 12 | Runbook: bayrak açma/kapama, ilk yazıcı anahtarı (K10), destek kanalı (K6) | ✅ | ✅ |
 | 13 | Yerel tatbikat (PR-7) + `security-reviewer` kapı imzası | ✅ | ✅ |
