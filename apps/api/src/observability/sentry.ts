@@ -22,6 +22,13 @@ let enabled = false;
  * Test edilebilir olması için ayrı export.
  */
 export function scrubSentryEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
+  // The body arrives as ONE raw JSON string, so key-based redaction cannot find the
+  // password (or a customer's name) in it → dropped whole, like the parsed cookies.
+  // Second line of defence behind `maxIncomingRequestBodySize: 'none'`.
+  if (event.request !== undefined) {
+    const { data: _data, cookies: _cookies, ...request } = event.request;
+    return deepRedact({ ...event, request }) as Sentry.ErrorEvent;
+  }
   return deepRedact(event) as Sentry.ErrorEvent;
 }
 
@@ -56,8 +63,11 @@ export function initSentry(): void {
     // Performans izleme kapsam DIŞI (ADR-040 — yalnız hata görünürlüğü).
     tracesSampleRate: 0,
     sampleRate: Number.isFinite(sampleRate) ? sampleRate : 1.0,
-    // KVKK — request body/PII varsayılan toplama kapalı (explicit).
+    // KVKK — kullanıcı/IP gibi varsayılan PII toplama kapalı (explicit).
     sendDefaultPii: false,
+    // ⚠️ `sendDefaultPii: false` istek GÖVDESİNİ kapsamaz: SDK gövdeyi (10 KB'a dek)
+    // her olaya ekler → 5xx'te düz metin şifre giderdi (güvenlik incelemesi 2026-12-24).
+    integrations: [Sentry.httpIntegration({ maxIncomingRequestBodySize: 'none' })],
     // KVKK — her event gönderilmeden önce PII temizlenir.
     beforeSend: (event) => scrubSentryEvent(event),
   });
