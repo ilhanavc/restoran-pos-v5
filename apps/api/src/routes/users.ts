@@ -546,7 +546,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
    */
   router.post(
     '/:id/two-step/disable',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 account security
     authorize(['admin']),
     validateParams(idParamSchema),
     ownPasswordLimiter,

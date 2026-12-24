@@ -44,6 +44,7 @@ const TENANTS = [T_LOCKED, T_NOROW, T_LIVE];
 
 const ADMIN = { [T_LOCKED]: randomUUID(), [T_NOROW]: randomUUID(), [T_LIVE]: randomUUID() };
 const WAITER_DEL = randomUUID();
+const ADMIN_TWO_STEP = randomUUID();
 const WAITER_PW = randomUUID();
 const CATEGORY = { [T_LOCKED]: randomUUID(), [T_NOROW]: randomUUID(), [T_LIVE]: randomUUID() };
 const PRODUCT = { [T_LOCKED]: randomUUID(), [T_NOROW]: randomUUID(), [T_LIVE]: randomUUID() };
@@ -290,6 +291,7 @@ async function seedLockedTenantExtras(db: Kysely<DB>, passwordHash: string): Pro
     .values([
       { id: WAITER_DEL, tenant_id: T_LOCKED, email: `wd-${WAITER_DEL.slice(0, 8)}@example.com`, username: `wd-${WAITER_DEL.slice(0, 8)}`, password_hash: passwordHash, role: 'waiter' },
       { id: WAITER_PW, tenant_id: T_LOCKED, email: `wp-${WAITER_PW.slice(0, 8)}@example.com`, username: `wp-${WAITER_PW.slice(0, 8)}`, password_hash: passwordHash, role: 'waiter' },
+      { id: ADMIN_TWO_STEP, tenant_id: T_LOCKED, email: `ts-${ADMIN_TWO_STEP.slice(0, 8)}@example.com`, username: `ts-${ADMIN_TWO_STEP.slice(0, 8)}`, password_hash: passwordHash, role: 'admin', two_step_enabled_at: new Date() },
     ])
     .execute();
   await db.insertInto('areas').values({ id: AREA_ID, tenant_id: T_LOCKED, name: 'Salon' }).execute();
@@ -471,7 +473,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
     expect(routes.filter((r) => r.url === null).map((r) => r.id)).toEqual([]);
 
     const gated = routes.filter((r) => !/\ballowWhenLocked\b/.test(r.call));
-    expect(gated.length).toBe(routes.length - 16);
+    expect(gated.length).toBe(routes.length - 17);
 
     const before = await tenantFingerprint(T_LOCKED);
     const wrong: string[] = [];
@@ -614,6 +616,12 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
     ).status;
     results['DELETE /users/:id'] = (
       await request(app).delete(`/users/${WAITER_DEL}`).set(...auth(T_LOCKED))
+    ).status;
+    results['POST /users/:id/two-step/disable'] = (
+      await request(app)
+        .post(`/users/${ADMIN_TWO_STEP}/two-step/disable`)
+        .set(...auth(T_LOCKED))
+        .send({ currentPassword: 'gatetestpass123' })
     ).status;
     results['POST /printers/:id/revoke'] = (
       await request(app).post(`/printers/${AGENT_REVOKE}/revoke`).set(...auth(T_LOCKED)).send({ reason: 'stolen_or_lost' })
