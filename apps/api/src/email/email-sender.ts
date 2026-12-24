@@ -124,6 +124,14 @@ export interface EmailSenderDeps {
   readonly now?: () => number;
 }
 
+/**
+ * ADR-062 K6 — sign-in codes per 24 h. The tenant cap keeps one business from using
+ * up the shared daily cap (200): then nobody else's admins could sign in (K3). The
+ * recipient cap is above the per-user one (15), so an owner who changes a stolen
+ * password can still get a code the same day.
+ */
+export const LOGIN_CODE_CAPS = { perRecipient: 30, perTenant: 40 } as const;
+
 interface Job {
   readonly message: EmailMessage;
 }
@@ -350,6 +358,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
           since: new Date(now() - DAY_MS),
           global: limits.globalPer24h,
           perRecipient: RECIPIENT_LIMIT_EXEMPT.includes(template) ? null : limits.perRecipientPer24h,
+          ...(template === 'login.code' ? { ownTemplate: LOGIN_CODE_CAPS } : {}),
         },
       );
       if (outcome.kind === 'duplicate') {

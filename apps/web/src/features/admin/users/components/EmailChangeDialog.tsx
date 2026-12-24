@@ -86,7 +86,8 @@ export function EmailChangeDialog({
               type="password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
-              autoComplete="current-password"
+              // Not `current-password`: a browser that fills it in defeats the question (K5).
+              autoComplete="new-password"
               aria-invalid={touched && !passwordValid}
               disabled={isSubmitting}
             />

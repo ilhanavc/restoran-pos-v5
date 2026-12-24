@@ -19,3 +19,5 @@ export * from './caller-bridge-keys.js';
 export * from './audit-logs.js';
 // ADR-061 K4 — emailed single-use account links (password reset, admin email change).
 export * from './account-link-tokens.js';
+// ADR-062 K4 — optional two-step sign-in (emailed code, trusted devices).
+export * from './two-step.js';

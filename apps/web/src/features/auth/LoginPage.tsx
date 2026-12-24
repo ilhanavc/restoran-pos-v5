@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -14,12 +14,16 @@ import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Button } from '../../components/ui/button';
-import { useLogin } from './api';
+import { errorCodeOf } from '../signup/api';
+import { SupportPhone } from './AccountLinkViews';
+import { loginChallengeOf, useLogin } from './api';
+import { LoginCodeStep } from './LoginCodeStep';
 import { persistTenantSlug, readStoredTenantSlug } from './tenantSlugStorage';
 import { useAuthStore } from '../../store/auth';
 import { clearSessionEndedFlag, wasSessionRecentlyEnded } from '../../lib/api';
 import { getErrorMessage } from '../../lib/error';
 import { homePathFor } from '../../lib/homePath';
+import { SignupScreen as AuthCard } from '../signup/SignupLayout';
 
 /**
  * ADR-055 K1.2 — the signup success screen opens this page with the new
@@ -61,6 +65,10 @@ export default function LoginPage() {
   );
   const [slugOpen, setSlugOpen] = useState(false);
   const [loginFailed, setLoginFailed] = useState(false);
+  /** ADR-062 — set while the mailed code is being asked. */
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [notice, setNotice] = useState<'codeExpired' | 'codeUnavailable' | 'codeLimited' | null>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
 
   const {
     register,
@@ -90,23 +98,60 @@ export default function LoginPage() {
     if (user) navigate(homePathFor(user.role), { replace: true });
   }, [user, navigate]);
 
+  // Back from the code step the form is still filled in: Enter alone tries again.
+  useEffect(() => {
+    if (notice === 'codeExpired') submitButton.current?.focus();
+  }, [notice]);
+
+  const onSignedIn = (): void => {
+    // Başarılı giriş "oturum sona erdi" bilgisini geçersiz kılar.
+    clearSessionEndedFlag();
+    setLoginFailed(false);
+    // Kod YALNIZ başarılı girişten sonra hatırlanır — yanlış yazılmış bir
+    // kodu kalıcılaştırmak, kullanıcıyı her girişte aynı hataya düşürürdü.
+    persistTenantSlug(getValues('tenantSlug'));
+    navigate(homePathFor(useAuthStore.getState().user?.role), { replace: true });
+  };
+
   const onSubmit = handleSubmit((values) => {
+    setNotice(null);
     login.mutate(values, {
-      onSuccess: () => {
-        // Başarılı giriş "oturum sona erdi" bilgisini geçersiz kılar.
-        clearSessionEndedFlag();
-        setLoginFailed(false);
-        // Kod YALNIZ başarılı girişten sonra hatırlanır — yanlış yazılmış bir
-        // kodu kalıcılaştırmak, kullanıcıyı her girişte aynı hataya düşürürdü.
-        persistTenantSlug(values.tenantSlug);
-        navigate(homePathFor(useAuthStore.getState().user?.role), { replace: true });
-      },
+      onSuccess: onSignedIn,
       onError: (err) => {
+        // ADR-062 — the password was right in both cases: no "check your business
+        // code" hint, that would send the person looking in the wrong place.
+        const started = loginChallengeOf(err);
+        if (started !== null) {
+          setLoginFailed(false);
+          setChallenge(started);
+          return;
+        }
+        const code = errorCodeOf(err);
+        if (code === 'EMAIL_UNAVAILABLE' || code === 'LOGIN_CODE_RATE_LIMITED') {
+          setLoginFailed(false);
+          setNotice(code === 'EMAIL_UNAVAILABLE' ? 'codeUnavailable' : 'codeLimited');
+          return;
+        }
         setLoginFailed(true);
         toast.error(getErrorMessage(err));
       },
     });
   });
+
+  if (challenge !== null) {
+    return (
+      <AuthCard>
+        <LoginCodeStep
+          challenge={challenge}
+          onSignedIn={onSignedIn}
+          onBack={(reason) => {
+            setChallenge(null);
+            setNotice(reason === 'expired' ? 'codeExpired' : null);
+          }}
+        />
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthLayout>
@@ -143,6 +188,17 @@ export default function LoginPage() {
             className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
           >
             {t('auth.error.tokenInvalid')}
+          </div>
+        )}
+
+        {notice !== null && (
+          <div
+            role="alert"
+            data-testid="login-notice"
+            className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            {t(`auth.loginCode.${notice}`)}
+            {notice !== 'codeExpired' && <SupportPhone />}
           </div>
         )}
 
@@ -295,6 +351,7 @@ export default function LoginPage() {
           </div>
 
           <Button
+            ref={submitButton}
             type="submit"
             disabled={login.isPending}
             className="group h-12 w-full bg-gradient-to-r from-amber-500 to-orange-500 text-base font-semibold shadow-md shadow-amber-500/25 transition-all hover:from-amber-600 hover:to-orange-600 hover:shadow-lg hover:shadow-amber-500/30 disabled:from-amber-300 disabled:to-orange-300 disabled:shadow-none"

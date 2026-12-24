@@ -24,6 +24,7 @@ import { UserDrawer, type UserDrawerSubmit } from './users/components/UserDrawer
 import { DeleteUserDialog } from './users/components/DeleteUserDialog';
 import { ResetPasswordDialog } from './users/components/ResetPasswordDialog';
 import { EmailChangeDialog } from './users/components/EmailChangeDialog';
+import { TwoStepDialog } from './users/components/TwoStepDialog';
 import { useEmailChangeRequest } from '../auth/accountLinkApi';
 
 /**
@@ -58,8 +59,12 @@ export default function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<ApiUser | null>(null);
   const [resetTarget, setResetTarget] = useState<ApiUser | null>(null);
   const [emailChangeOpen, setEmailChangeOpen] = useState(false);
+  const [twoStepOpen, setTwoStepOpen] = useState(false);
 
   const users = usersQuery.data ?? [];
+  // The drawer keeps the row it was opened with (its form must not reset while a
+  // refetch runs); the two-step state is read from the fresh list instead.
+  const editedUser = users.find((u) => u.id === editTarget?.id) ?? editTarget;
 
   const filteredUsers = useMemo(() => {
     const sorted = [...users].sort((a, b) =>
@@ -101,6 +106,7 @@ export default function UsersPage() {
           password: values.password ?? '',
           role: values.role,
           name: values.name,
+          ...(values.currentPassword !== undefined ? { currentPassword: values.currentPassword } : {}),
         });
         toast.success(t('admin.users.createSuccess'));
       } else if (drawerMode === 'edit' && editTarget) {
@@ -110,6 +116,7 @@ export default function UsersPage() {
             email: values.email,
             name: values.name,
             role: values.role,
+            ...(values.currentPassword !== undefined ? { currentPassword: values.currentPassword } : {}),
           },
         });
         toast.success(t('admin.users.updateSuccess'));
@@ -121,10 +128,13 @@ export default function UsersPage() {
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async (currentPassword?: string) => {
     if (!deleteTarget) return;
     try {
-      await deleteUser.mutateAsync(deleteTarget.id);
+      await deleteUser.mutateAsync({
+        id: deleteTarget.id,
+        ...(currentPassword !== undefined ? { currentPassword } : {}),
+      });
       toast.success(t('admin.users.deleteSuccess'));
       setDeleteTarget(null);
     } catch (err) {
@@ -142,12 +152,13 @@ export default function UsersPage() {
     }
   };
 
-  const handleResetPassword = async (newPassword: string) => {
+  const handleResetPassword = async (newPassword: string, currentPassword?: string) => {
     if (!resetTarget) return;
     try {
       await resetPassword.mutateAsync({
         id: resetTarget.id,
         newPassword,
+        ...(currentPassword !== undefined ? { currentPassword } : {}),
       });
       toast.success(t('admin.users.resetPasswordSuccess'));
       setResetTarget(null);
@@ -362,7 +373,24 @@ export default function UsersPage() {
         isSubmitting={createUser.isPending || updateUser.isPending}
         onSubmit={handleSubmit}
         onChangeEmail={() => setEmailChangeOpen(true)}
+        {...(drawerMode === 'edit' && editedUser?.role === 'admin'
+          ? { twoStep: { enabled: editedUser.twoStepEnabled, onChange: () => setTwoStepOpen(true) } }
+          : {})}
       />
+
+      {twoStepOpen && editedUser !== null && (
+        <TwoStepDialog
+          user={editedUser}
+          isSelf={editedUser.id === currentUserId}
+          isOnlyAdmin={users.filter((u) => u.role === 'admin').length === 1}
+          describeError={extractError}
+          onClose={() => setTwoStepOpen(false)}
+          onDone={(enabled) => {
+            setTwoStepOpen(false);
+            toast.success(t(enabled ? 'admin.users.twoStep.enabledToast' : 'admin.users.twoStep.disabledToast'));
+          }}
+        />
+      )}
 
       <EmailChangeDialog
         open={emailChangeOpen}
@@ -375,6 +403,7 @@ export default function UsersPage() {
         open={deleteTarget !== null}
         onOpenChange={(v) => !v && setDeleteTarget(null)}
         userLabel={deleteTarget?.email ?? ''}
+        needsOwnPassword={deleteTarget?.role === 'admin'}
         onConfirm={handleDelete}
         isDeleting={deleteUser.isPending}
       />
@@ -383,6 +412,7 @@ export default function UsersPage() {
         open={resetTarget !== null}
         onOpenChange={(v) => !v && setResetTarget(null)}
         userLabel={resetTarget?.email ?? ''}
+        needsOwnPassword={resetTarget?.role === 'admin'}
         isSubmitting={resetPassword.isPending}
         onConfirm={handleResetPassword}
       />

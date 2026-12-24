@@ -41,6 +41,8 @@ const SAMPLE_VARS: Record<EmailTemplate, Record<string, string>> = {
   "password.reset": { tenantName: "Lezzet Pide", token: TOKEN },
   "email.changeConfirm": { tenantName: "Lezzet Pide", token: TOKEN },
   "email.changedNotice": { tenantName: "Lezzet Pide" },
+  "login.code": { tenantName: "Lezzet Pide", code: "042917" },
+  "account.twoStepOff": { tenantName: "Lezzet Pide" },
 };
 
 function message(
@@ -150,6 +152,8 @@ describe("renderer (K7.2)", () => {
       "Şifrenizi yenileyin",
       "Yeni e-posta adresinizi onaylayın",
       "Hesabınızın e-posta adresi değişti",
+      "Restoran POS giriş kodunuz",
+      "İki adımlı giriş kapatıldı",
     ]);
   });
 

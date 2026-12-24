@@ -30,7 +30,7 @@ v3'te yok · K3 listesinde **S9** · "hedef değil"de yok · PUSULA Katman 3'te 
 
 ### K1 — Kim ve nasıl açar
 
-Yalnız `admin`, yalnız **kendi** hesabı için: Kullanıcılar ekranında kendi satırında "İki adımlı giriş". Açarken e-postasına giden kod girilir (kutunun gerçekten çalıştığı böyle kanıtlanır); kapatırken kendi şifresi sorulur. Rolü yöneticilikten düşenin ayarı kapanır.
+Yalnız `admin`, yalnız **kendi** hesabı için (`POST /users/me/two-step/request` → `/enable`; kapatma `POST /users/:id/two-step/disable`): Kullanıcılar ekranında kendi satırında "İki adımlı giriş". Açarken e-postasına giden kod girilir (kutunun gerçekten çalıştığı böyle kanıtlanır); kapatırken kendi şifresi sorulur. Rolü yöneticilikten düşenin ayarı kapanır.
 
 ### K2 — Giriş akışı
 
@@ -50,7 +50,7 @@ Kod gönderilemiyorsa giriş **kodsuz yapılmaz**; ekran sebebini ve destek ilet
 
 ### K4 — Veri (mig 084, additive)
 
-- `users.two_step_enabled_at` (NULL = kapalı) · `login_challenges` (kullanıcı, belirteç özeti, kod özeti, yanlış sayısı, süre) · `trusted_devices` (kullanıcı, belirteç özeti, süre). İki tablo da force-RLS, komut başına politika, `users`'a `ON DELETE CASCADE`; `app_signup`, `app_admin`, `ops_readonly` görmez; süresi dolanı gece temizliği siler.
+- `users.two_step_enabled_at` (NULL = kapalı) · `login_challenges` (kullanıcı, belirteç özeti, kod özeti, yanlış sayısı, süre) · `trusted_devices` (kullanıcı, belirteç özeti, süre). İki tablo da force-RLS, komut başına politika, `users`'a `ON DELETE CASCADE`; `app_signup`, `app_admin`, `ops_readonly` görmez; gece temizliği 24 saati geçen denemeleri (gönderim sınırı bu satırlardan sayıldığı için o kadar durur) ve süresi dolan cihazları siler.
 - 6 haneli kodun yalın özeti saniyede çözülür → özet **belirtecin sırrıyla birlikte** alınır (`SHA-256(belirteç + kod)`); belirteç yalnız istemcidedir. Veritabanını ya da yedeği gören kodu bulamaz.
 - **Yeni sır ve ortam değişkeni yok.** Kod, belirteç ve adres log'a, ize, Sentry'ye yazılmaz.
 
@@ -62,9 +62,12 @@ Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin �
 
 ### K6 — Sınırlar
 
-- Kod gönderimi kullanıcı başına **5/sa, 15/gün**. `login.code` alıcı başına ortak 10/gün sınırından **muaftır**: şifreyi bilen biri kod isteye isteye gerçek kullanıcının şifre yenileme e-postasını engelleyemesin. Küresel 200/gün içinde sayılır.
+- Kod gönderimi kullanıcı başına **5/sa, 15/gün** (şifre değişince sıfırlanır: hırsızı kapı dışarı eden sahibi kilitli kalmasın); ayrıca teslim defterinden sayılan alıcı başına **30/gün** ve işletme başına **40/gün** (tek işletme küresel tavanı doldurup herkesin girişini kapatamasın; kullanıcıyı silip yeniden açmak sayacı sıfırlamasın). `login.code` alıcı başına ortak 10/gün sınırından **muaftır**: şifreyi bilen biri kod isteye isteye gerçek kullanıcının şifre yenileme e-postasını engelleyemesin. Küresel 200/gün içinde sayılır. `account.twoStepOff` da aynı sınırdan muaftır (uyarı, kota doldurularak susturulamasın).
 - `/auth/login/code` IP başına 30/15 dk + taban `/auth` kovası.
 - `AUTH_CODE_REQUIRED` şifrenin doğru olduğunu belli eder; iki adımlı her girişte kaçınılmaz, kabul.
+- K5'te rol **veritabanından** okunur: rolü yeni düşürülen kişi eski erişim belirteciyle kendini yeniden yönetici yapamaz.
+- K5 şifresinde kullanıcı başına 5 yanlış / 15 dk.
+- Doğru şifreyle gelen `403 AUTH_CODE_REQUIRED` giriş ucunun kaba kuvvet sayacına yazılmaz (şifre tahmini değildir).
 - Denetim olayları: `user.two_step_enabled`, `user.two_step_disabled` (kim kapattı). Başkası kapattığında hesabın e-postasına haber gider (`account.twoStepOff`). ADR-056 kapalı şablon listesine iki ek: `login.code`, `account.twoStepOff`.
 
 ### Kabul edilen artık riskler
@@ -98,4 +101,5 @@ Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin �
 ### Kardeş artefakt checklist
 
 - [x] ADR-055 K9 satır 10 · ADR-061 "artık riskler" notu · PUSULA satır 129
-- [ ] ADR-056 K1 şablon listesi (PR-1) · `docs/ops/deploy.md` destek yordamı (PR-4) · `docs/domain/glossary.md`: "iki adımlı giriş", "güvenilir cihaz" (PR-2)
+- [x] ADR-056 K1 şablon listesi (PR-1)
+- [ ] `docs/ops/deploy.md` destek yordamı (PR-4) · `docs/domain/glossary.md` ✅ (PR-2)

@@ -37,6 +37,10 @@ export const CRON_LOCK_IDS = {
   TTL_CLEANUP_SIGNUP_FINGERPRINTS: 4_201_010n,
   /** ADR-061 K4 — expired `account_link_tokens` (reset / email-change links). */
   TTL_CLEANUP_ACCOUNT_LINK_TOKENS: 4_201_011n,
+  /** ADR-062 K4 — two-step sign-in attempts older than 24 h. */
+  TTL_CLEANUP_LOGIN_CHALLENGES: 4_201_012n,
+  /** ADR-062 K4 — trusted devices past their 30 days. */
+  TTL_CLEANUP_TRUSTED_DEVICES: 4_201_013n,
   /**
    * ADR-056 K6.5 — NOT a cron: transaction-scoped lock (`pg_advisory_xact_lock`)
    * that serialises "count limits + claim" for every email send, so concurrent

@@ -143,6 +143,9 @@ const WATCHED_TASKS = [
   { table: 'signup_fingerprints', zeroIsSuspicious: false },
   // ADR-061 — expired emailed account links; most nights there are none.
   { table: 'account_link_tokens', zeroIsSuspicious: false },
+  // ADR-062 — both stay empty until an admin switches two-step sign-in on.
+  { table: 'login_challenges', zeroIsSuspicious: false },
+  { table: 'trusted_devices', zeroIsSuspicious: false },
 ] as const;
 
 export interface RetentionWatchdogDeps {

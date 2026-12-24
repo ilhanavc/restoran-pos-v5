@@ -343,6 +343,8 @@ export const MeResponseSchema = z.object({
     role: z.enum(['admin', 'cashier', 'waiter', 'kitchen']),
     name: z.string(),
     createdAt: z.string(),
+    // ADR-062 — eski sunucu bu alanı göndermez.
+    twoStepEnabled: z.boolean().default(false),
   }),
 });
 

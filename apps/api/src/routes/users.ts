@@ -15,16 +15,20 @@ import {
   createUsersRepository,
   RepositoryError,
   withTenant,
+  createTwoStepRepository,
   type DB,
-  type UserRow,
 } from '@restoran-pos/db';
 import {
   EmailChangeRequestSchema,
   UserCreateApiRequestSchema,
   UserUpdateSchema,
   UserPasswordChangeSchema,
+  UserDeleteRequestSchema,
+  TwoStepDisableRequestSchema,
+  TwoStepEnableRequestSchema,
   type AccountLinkAcceptedResponse,
-  type UserPublic,
+  type LoginChallenge,
+  type TwoStepEnableRequest,
   type UserRole,
 } from '@restoran-pos/shared-types';
 import { authenticate } from '../middleware/authenticate';
@@ -36,34 +40,24 @@ import {
 } from '../middleware/validate.js';
 import { sendEmailChangeLink } from '../auth/account-links.js';
 import { hashPassword, verifyPassword } from '../auth/password';
+import { toUserPublic } from '../auth/session.js';
+import { findActiveTenant } from '../auth/tenant-token.js';
+import { acceptCode, startChallenge, switchTwoStepOff, voidSignInProofs } from '../auth/two-step.js';
 import { isEmailSendingAvailable } from '../email/build-email-sender.js';
 import type { EmailSender } from '../email/email-sender.js';
 import { cutUserSessions } from '../realtime/session-cutoff.js';
 import { writeAudit } from '../audit/writeAudit.js';
 import { AuthError, AUTH_MESSAGE_KEYS, domainError } from '../errors.js';
 import { assertTrialQuota } from '../subscriptions/trial-quota.js';
+import { afterResponse } from '../utils/after-response.js';
 
 export interface UsersRouterDeps {
   /** Denetim N-20 — yetkisi değişen kullanıcının canlı bağlantısını kesmek için. */
   io?: IoServer;
   db: Kysely<DB>;
   accessSecret: string;
-  /** ADR-061 K3 — sends the confirmation link; absent → 503 `EMAIL_UNAVAILABLE`. */
+  /** ADR-061 K3 / ADR-062 — mails links and codes; absent → 503 `EMAIL_UNAVAILABLE`. */
   emailSender?: Pick<EmailSender, 'isEnabled' | 'send'>;
-}
-
-/**
- * UserRow → UserPublic projection. password_hash gibi hassas alanlar düşürülür.
- */
-function toUserPublic(row: UserRow): UserPublic {
-  return {
-    id: row.id,
-    tenantId: row.tenant_id,
-    email: row.email,
-    role: row.role as UserRole,
-    name: row.username,
-    createdAt: row.created_at.toISOString(),
-  };
 }
 
 /**
@@ -90,6 +84,50 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
   const dropRealtimeSessions = (userId: string): void => {
     cutUserSessions(deps.io, userId);
   };
+
+  /**
+   * ADR-062 K5 — whatever gives lasting power over the business (a new admin, or
+   * touching another admin) needs the CALLER's own password: a screen left open at
+   * the till must not become somebody's own admin account. Independent of the
+   * two-step setting.
+   *
+   * `confirmOwnPassword` runs bcrypt and therefore stays OUTSIDE the transaction;
+   * `requireOwnPassword` is called inside it, on the role read there.
+   */
+  const confirmOwnPassword = async (req: Request, res: Response): Promise<boolean> => {
+    const given = (req.body as { currentPassword?: string } | undefined)?.currentPassword;
+    if (given === undefined) return false;
+    const { tenantId, userId } = req.user!;
+    const actor = await withTenant(deps.db, tenantId, (trx) =>
+      createUsersRepository(trx).findById(tenantId, userId),
+    );
+    // The role in the token may be 30 minutes old: a demoted admin must not use that
+    // window to make himself (or anybody) an admin again.
+    if (actor?.role !== 'admin') throw domainError('AUTH_FORBIDDEN', 403);
+    if (!(await verifyPassword(given, actor.password_hash))) {
+      res.locals['wrongOwnPassword'] = true;
+      // 403, not 401: the session is fine, clients answer a 401 by logging out.
+      throw domainError('USER_CURRENT_PASSWORD_INVALID', 403);
+    }
+    return true;
+  };
+  const requireOwnPassword = (confirmed: boolean): void => {
+    if (!confirmed) throw domainError('USER_CURRENT_PASSWORD_REQUIRED', 403);
+  };
+
+  /** Five wrong own passwords per user in 15 minutes, shared by every K5 route. */
+  const ownPasswordLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => res.locals['wrongOwnPassword'] !== true,
+    // A request without a password cannot be a guess and must not be blocked by one.
+    skip: (req) => (req.body as { currentPassword?: unknown } | undefined)?.currentPassword === undefined,
+    keyGenerator: (req) => req.user?.userId ?? '<no-user>',
+    handler: (_req, _res, next) => next(domainError('AUTH_RATE_LIMITED', 429)),
+  });
 
   /**
    * Password change brute-force defense (`PATCH /users/:id/password`).
@@ -147,6 +185,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
     '/',
     authenticate(deps.accessSecret),
     authorize(['admin']),
+    ownPasswordLimiter,
     validateBody(UserCreateApiRequestSchema),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -169,6 +208,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
         // birden yapıyor: audit INSERT'ine context verir **ve** `users`
         // yazımını policy'ye uygun kılar. Sarım sökülürse audit tarafı 500
         // (WITH CHECK), `users` SELECT tarafı ise sessizce 0 satır döner.
+        if (req.body.role === 'admin') requireOwnPassword(await confirmOwnPassword(req, res));
         const created = await withTenant(deps.db, req.user!.tenantId, async (trx) => {
           // ADR-055 K7 — trial user quota.
           await assertTrialQuota(trx, req.user!.tenantId, 'users');
@@ -276,6 +316,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
     authenticate(deps.accessSecret),
     authorize(['admin']),
     validateParams(idParamSchema),
+    ownPasswordLimiter,
     validateBody(UserUpdateSchema),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -284,6 +325,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
 
         // ADR-041 Amd5 — a.g.y. (audit_logs RLS, düz tx → withTenant).
         let roleChanged = false;
+        const passwordConfirmed = await confirmOwnPassword(req, res);
         const updated = await withTenant(deps.db, tenantId, async (trx) => {
           const repo = createUsersRepository(trx);
           const target = await repo.findById(tenantId, targetId);
@@ -292,6 +334,10 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           }
           // Ekran rolü her kayıtta gönderir; yalnız gerçek değişiklik keser.
           roleChanged = req.body.role !== undefined && req.body.role !== target.role;
+          // ADR-062 K5 — making an admin, or taking the role away from one.
+          if (roleChanged && (req.body.role === 'admin' || target.role === 'admin')) {
+            requireOwnPassword(passwordConfirmed);
+          }
 
           // ADR-061 K3.1 — email is an account recovery channel: an admin's
           // address only changes through the link mailed to the new one.
@@ -327,6 +373,8 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           if (emailChanged || roleChanged) {
             await createAccountLinkTokensRepository(trx).deleteAllForUser(tenantId, targetId);
           }
+          // ADR-062 K1 — two-step sign-in exists for admins only.
+          if (roleChanged) await switchTwoStepOff(trx, tenantId, targetId);
 
           // ADR-002 §10.4: update + audit AYNI transaction.
           // Audit payload — sanitize whitelist 'user.updated': target_user_id,
@@ -339,7 +387,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
             entityId: row.id,
             rawPayload: {
               target_user_id: row.id,
-              changed_fields: Object.keys(req.body as Record<string, unknown>),
+              changed_fields: Object.keys(patch).map((field) => (field === 'username' ? 'name' : field)),
               role_after: row.role,
             },
           });
@@ -422,6 +470,131 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
   );
 
   /**
+   * POST /users/me/two-step/request — ADR-062 K1. Mails a code to the admin's own
+   * address; switching on needs that code, which proves the mailbox works.
+   */
+  router.post(
+    '/me/two-step/request',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { tenantId, userId } = req.user!;
+        const sender = deps.emailSender;
+        if (sender === undefined || !isEmailSendingAvailable(sender)) {
+          return next(domainError('EMAIL_UNAVAILABLE', 503));
+        }
+        const user = await withTenant(deps.db, tenantId, (trx) =>
+          createUsersRepository(trx).findById(tenantId, userId),
+        );
+        if (user === null) return next(domainError('USER_NOT_FOUND', 404));
+        const started = await startChallenge({ db: deps.db, sender }, user, 'enable');
+        if (started === 'limited') return next(domainError('LOGIN_CODE_RATE_LIMITED', 429));
+        if (started === 'stale') return next(domainError('LOGIN_CHALLENGE_EXPIRED', 400));
+        if (started === 'not_sent') return next(domainError('EMAIL_UNAVAILABLE', 503));
+        const body: LoginChallenge = { challenge: started.challenge };
+        res.status(202).json(body);
+        return;
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/me/two-step/enable',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    validateBody(TwoStepEnableRequestSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const actor = req.user!;
+        const result = await acceptCode(
+          deps.db,
+          'enable',
+          req.body as TwoStepEnableRequest,
+          async (trx, tenantId, userId) => {
+            const user = await createUsersRepository(trx).findById(tenantId, userId);
+            // Somebody else's code, or no longer an admin: nothing is switched on.
+            if (tenantId !== actor.tenantId || userId !== actor.userId || user?.role !== 'admin') return null;
+            await createTwoStepRepository(trx).setEnabled(tenantId, userId, true);
+            await writeAudit(trx, {
+              tenantId,
+              eventType: 'user.two_step_enabled',
+              actorUserId: userId,
+              entityType: 'user',
+              entityId: userId,
+              rawPayload: { target_user_id: userId },
+            });
+            return true;
+          },
+        );
+        if (result === 'wrong') return next(domainError('LOGIN_CODE_INVALID', 400));
+        if (result === 'expired') return next(domainError('LOGIN_CHALLENGE_EXPIRED', 400));
+        res.status(200).json({ success: true });
+        return;
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  /**
+   * POST /users/:id/two-step/disable — ADR-062 K1 (own) / K3 (the other admin's way
+   * out when a mailbox is lost). Always with the caller's own password; the owner of
+   * the account is told when somebody else did it (K6).
+   */
+  router.post(
+    '/:id/two-step/disable',
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 account security
+    authorize(['admin']),
+    validateParams(idParamSchema),
+    ownPasswordLimiter,
+    validateBody(TwoStepDisableRequestSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { tenantId, userId: actorId } = req.user!;
+        const targetId = req.params.id as string;
+        requireOwnPassword(await confirmOwnPassword(req, res));
+        const target = await withTenant(deps.db, tenantId, async (trx) => {
+          const user = await createUsersRepository(trx).findById(tenantId, targetId);
+          if (user === null) throw domainError('USER_NOT_FOUND', 404);
+          if (user.two_step_enabled_at === null) return null; // already off
+          await switchTwoStepOff(trx, tenantId, targetId);
+          await writeAudit(trx, {
+            tenantId,
+            eventType: 'user.two_step_disabled',
+            actorUserId: actorId,
+            entityType: 'user',
+            entityId: targetId,
+            rawPayload: { target_user_id: targetId },
+          });
+          return user;
+        });
+        const sender = deps.emailSender;
+        if (target !== null && target.email !== null && actorId !== targetId && sender !== undefined) {
+          const { email } = target;
+          afterResponse(res, async () => {
+            const tenant = await findActiveTenant(deps.db, tenantId);
+            if (tenant === null) return;
+            await sender.send({
+              template: 'account.twoStepOff',
+              to: email,
+              vars: { tenantName: tenant.name },
+              idempotencyKey: `account.twoStepOff:${targetId}:${Date.now()}`,
+              tenantId,
+            });
+          });
+        }
+        res.status(200).json({ success: true });
+        return;
+      } catch (err) {
+        return next(err);
+      }
+    },
+  );
+
+  /**
    * DELETE /users/:id — admin-only HARD delete (ADR-002 §10.10 Amendment, 2026-05-01).
    *
    * Atomicity kontratı (TEK transaction):
@@ -446,6 +619,8 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
     authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 account security: cut a leaving employee's access
     authorize(['admin']),
     validateParams(idParamSchema),
+    ownPasswordLimiter,
+    validateBody(UserDeleteRequestSchema),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const tenantId = req.user!.tenantId;
@@ -456,6 +631,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
         if (actorId === targetId) {
           return next(domainError('USER_CANNOT_DELETE_SELF', 403));
         }
+        const passwordConfirmed = await confirmOwnPassword(req, res);
 
         // ADR-041 Amd5 — a.g.y. (audit_logs RLS, düz tx → withTenant).
         await withTenant(deps.db, tenantId, async (trx) => {
@@ -470,6 +646,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           // farklı admin'e DELETE atılsa bile, ikinci transaction birincisinin
           // COMMIT'ini bekler ve "0 admin kalır" race kapanır.
           if (target.role === 'admin') {
+            requireOwnPassword(passwordConfirmed); // ADR-062 K5
             const adminCount = await repo.countActiveAdmins(tenantId);
             if (adminCount === 1) {
               throw domainError('USER_LAST_ADMIN_PROTECTED', 409);
@@ -514,8 +691,8 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
    *
    * - Kendi şifresi (req.user.userId === :id): `currentPassword` zorunlu;
    *   verifyPassword başarısız → 401 AUTH_INVALID_CREDENTIALS.
-   * - Admin başkasının şifresi: `currentPassword` opsiyonel (admin reset);
-   *   herhangi bir tenant kullanıcısı hedef olabilir.
+   * - Admin başkasının şifresi: personel hedefinde `currentPassword` gerekmez;
+   *   hedef başka bir YÖNETİCİYSE işlemi yapanın kendi şifresi zorunlu (ADR-062 K5).
    * - Diğer (non-admin başkasının şifresi) → 403 AUTH_FORBIDDEN.
    *
    * Rate-limit: 5 istek / 15dk / IP (auth login ile aynı policy).
@@ -525,6 +702,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
     '/:id/password',
     passwordChangeLimiter,
     authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 account security
+    ownPasswordLimiter,
     validateParams(idParamSchema),
     validateBody(UserPasswordChangeSchema),
     async (req: Request, res: Response, next: NextFunction) => {
@@ -554,6 +732,7 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
           return next(domainError('USER_NOT_FOUND', 404));
         }
 
+        let passwordConfirmed = false;
         if (isSelf) {
           // currentPassword zorunlu (öz-değişim akışı).
           if (
@@ -567,8 +746,12 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
             target.password_hash,
           );
           if (!ok) {
+            res.locals['wrongOwnPassword'] = true;
             return next(domainError('AUTH_INVALID_CREDENTIALS', 401));
           }
+        } else if (target.role === 'admin') {
+          passwordConfirmed = await confirmOwnPassword(req, res); // ADR-062 K5
+          requireOwnPassword(passwordConfirmed);
         }
 
         const newHash = await hashPassword(req.body.newPassword);
@@ -591,11 +774,17 @@ export function usersRouter(deps: UsersRouterDeps): ExpressRouter {
         await withTenant(deps.db, tenantId, async (trx) => {
           const repo = createUsersRepository(trx);
           await repo.updatePassword(tenantId, targetId, newHash);
+          // ADR-062 K5 — the role read above is older than bcrypt: somebody made an admin
+          // meanwhile is protected too. The update holds the row, so this read is final.
+          if (!isSelf && (await repo.findById(tenantId, targetId))?.role === 'admin') {
+            requireOwnPassword(passwordConfirmed);
+          }
 
           const refreshTokensRepo = createRefreshTokensRepository(trx);
           await refreshTokensRepo.deleteAllForUser(tenantId, targetId);
           // ADR-061 K3.5 — pending reset / email-change links die with the old password.
           await createAccountLinkTokensRepository(trx).deleteAllForUser(tenantId, targetId);
+          await voidSignInProofs(trx, tenantId, targetId); // ADR-062 K2.5
 
           // Audit — password change ayrı sessiz akış; user.updated payload'ı
           // changed_fields=['password'] ile yazılır (sanitize whitelist üzerinden).

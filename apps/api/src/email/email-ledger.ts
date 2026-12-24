@@ -66,6 +66,11 @@ export interface ReserveCaps {
   readonly global: number;
   /** `null` = exempt (K6.5: `RECIPIENT_LIMIT_EXEMPT`). */
   readonly perRecipient: number | null;
+  /**
+   * ADR-062 K6 — caps that count THIS template only. Counted here, not on the user:
+   * a user row can be deleted and created again, the ledger outlives it.
+   */
+  readonly ownTemplate?: { readonly perRecipient: number; readonly perTenant: number };
 }
 
 export interface LedgerSummaryRow {
@@ -77,7 +82,7 @@ export interface LedgerSummaryRow {
 export type ReserveOutcome =
   | { readonly kind: 'claimed'; readonly globalCountBefore: number }
   | { readonly kind: 'duplicate' }
-  | { readonly kind: 'rate_limited'; readonly scope: 'global' | 'recipient' };
+  | { readonly kind: 'rate_limited'; readonly scope: 'global' | 'recipient' | 'tenant' };
 
 /**
  * Rows dropped because the in-memory queue was full never reached the provider,
@@ -87,9 +92,17 @@ export const NOT_COUNTED_ERROR_CODE: EmailErrorCode = 'queue_full';
 /**
  * K6.5: exempt from the per-recipient limit. The owner notification (many a day to
  * one inbox) and ADR-061's "your address was changed" warning: a thief must not be
- * able to silence it by using up the victim's daily quota first.
+ * able to silence it by using up the victim's daily quota first. ADR-062 K6: sign-in
+ * codes have their own limits (`LOGIN_CODE_CAPS`, `auth/two-step.ts`) — whoever knows the password
+ * must not block the owner's password-reset mail — and the "switched off" warning
+ * follows the same reasoning as the address one.
  */
-export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = ['owner.newSignup', 'email.changedNotice'];
+export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = [
+  'owner.newSignup',
+  'email.changedNotice',
+  'login.code',
+  'account.twoStepOff',
+];
 
 export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {
   return {
@@ -123,6 +136,11 @@ export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {
         if (caps.perRecipient !== null) {
           const recipientCount = await countSince(trx, caps.since, claim.recipientHmac);
           if (recipientCount >= caps.perRecipient) return { kind: 'rate_limited', scope: 'recipient' };
+        }
+        if (caps.ownTemplate !== undefined) {
+          const own = await countOwnTemplate(trx, caps.since, claim);
+          if (own.recipient >= caps.ownTemplate.perRecipient) return { kind: 'rate_limited', scope: 'recipient' };
+          if (own.tenant >= caps.ownTemplate.perTenant) return { kind: 'rate_limited', scope: 'tenant' };
         }
 
         // ON CONFLICT DO UPDATE (not DO NOTHING): an unsent key (queued after a
@@ -212,6 +230,26 @@ async function readStatus(db: Kysely<DB>, idempotencyKey: string): Promise<Email
     .where('idempotency_key', '=', idempotencyKey)
     .executeTakeFirst();
   return row === undefined ? null : EmailDeliveryStatusSchema.parse(row.status);
+}
+
+async function countOwnTemplate(
+  db: Kysely<DB>,
+  since: Date,
+  claim: LedgerClaim,
+): Promise<{ recipient: number; tenant: number }> {
+  const row = await db
+    .selectFrom('email_deliveries')
+    .select([
+      sql<string>`count(*) FILTER (WHERE recipient_hmac = ${claim.recipientHmac})`.as('recipient'),
+      sql<string>`count(*) FILTER (WHERE tenant_id = ${claim.tenantId}::uuid)`.as('tenant'),
+    ])
+    .where('last_queued_at', '>=', since)
+    .where('template', '=', claim.template)
+    .where((eb) =>
+      eb.or([eb('error_code', 'is', null), eb('error_code', '<>', NOT_COUNTED_ERROR_CODE)]),
+    )
+    .executeTakeFirstOrThrow();
+  return { recipient: Number(row.recipient), tenant: Number(row.tenant) };
 }
 
 /** Global count when `recipientHmac` is null; otherwise per recipient (exempt templates excluded). */

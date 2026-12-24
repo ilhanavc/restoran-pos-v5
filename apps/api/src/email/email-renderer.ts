@@ -185,11 +185,31 @@ export const EMAIL_TEMPLATE_LAYOUTS: Readonly<
     button: null,
     footer: "email.email.changedNotice.footer",
   },
+  "login.code": {
+    subject: "email.login.code.subject",
+    heading: "email.login.code.heading",
+    paragraphs: ["email.login.code.intro"],
+    facts: [{ label: "email.login.code.codeLabel", value: "code" }],
+    button: null,
+    footer: "email.login.code.footer",
+  },
+  "account.twoStepOff": {
+    subject: "email.account.twoStepOff.subject",
+    heading: "email.account.twoStepOff.heading",
+    paragraphs: [
+      "email.account.twoStepOff.intro",
+      "email.account.twoStepOff.action",
+    ],
+    facts: [],
+    button: null,
+    footer: "email.account.twoStepOff.footer",
+  },
 };
 
-/** The slug-only `slugHint` line sits under the slug fact of the welcome email. */
+/** The line under a fact: what the business code is for, what to do about an unasked code. */
 const FACT_HINTS: Partial<Record<EmailCatalogKey, EmailCatalogKey>> = {
   "email.signup.welcome.slugLabel": "email.signup.welcome.slugHint",
+  "email.login.code.codeLabel": "email.login.code.warning",
 };
 
 const PLACEHOLDER = /\{\{([A-Za-z]+)\}\}/g;

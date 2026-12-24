@@ -12,13 +12,16 @@ import {
 import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
 import { Label } from '../../../../components/ui/label';
+import { OwnPasswordField } from './OwnPasswordField';
 
 interface ResetPasswordDialogProps {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   userLabel: string;
   isSubmitting: boolean;
-  onConfirm: (newPassword: string) => Promise<void>;
+  /** ADR-062 K5 — the target is another admin. */
+  needsOwnPassword: boolean;
+  onConfirm: (newPassword: string, currentPassword?: string) => Promise<void>;
 }
 
 /**
@@ -30,15 +33,18 @@ export function ResetPasswordDialog({
   onOpenChange,
   userLabel,
   isSubmitting,
+  needsOwnPassword,
   onConfirm,
 }: ResetPasswordDialogProps) {
   const { t } = useTranslation();
   const [password, setPassword] = useState('');
+  const [ownPassword, setOwnPassword] = useState('');
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (open) {
       setPassword('');
+      setOwnPassword('');
       setTouched(false);
     }
   }, [open]);
@@ -48,8 +54,8 @@ export function ResetPasswordDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (!valid) return;
-    await onConfirm(password);
+    if (!valid || (needsOwnPassword && ownPassword === '')) return;
+    await onConfirm(password, needsOwnPassword ? ownPassword : undefined);
   };
 
   return (
@@ -89,6 +95,16 @@ export function ResetPasswordDialog({
               </p>
             )}
           </div>
+
+          {needsOwnPassword && (
+            <OwnPasswordField
+              id="reset-own-password"
+              value={ownPassword}
+              onChange={setOwnPassword}
+              touched={touched}
+              disabled={isSubmitting}
+            />
+          )}
 
           <DialogFooter className="mt-2">
             <Button

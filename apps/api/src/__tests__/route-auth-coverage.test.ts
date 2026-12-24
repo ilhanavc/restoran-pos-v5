@@ -102,6 +102,10 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'account-links.ts POST /password-reset/request',
   'account-links.ts POST /password-reset/confirm',
   'account-links.ts POST /email-change/confirm',
+  // two-step.ts — ADR-062: second step of a sign-in, still no session. Guard: a 256-bit
+  // challenge from a right password, 5 tries per code (DB), per-IP limiter.
+  'two-step.ts POST /login/code',
+  'two-step.ts POST /login/code/resend',
   // caller-id — Caller Bridge webhook (X-Bridge-Token + X-Tenant-Id middleware)
   'caller-id/index.ts POST /incoming',
   // print-jobs — agent bootstrap: apiKey'in KENDİSİ kimlik kanıtı (register
@@ -136,6 +140,8 @@ const LOCKED_WRITE_ALLOWLIST = new Set<string>([
   // account security
   'users.ts PATCH /:id/password',
   'users.ts DELETE /:id',
+  // the other admin's way out for somebody who lost the mailbox (ADR-062 K3, ADR-053 Amd 2026-12-24)
+  'users.ts POST /:id/two-step/disable',
   // a leaked print-agent key must stay revocable (ADR-053 K3.3 Amd, security review 2026-11-30)
   'printers.ts POST /:id/revoke',
   // KVKK — the restaurant's erasure / rectification duties (security SF3)

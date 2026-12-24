@@ -12,10 +12,9 @@ import {
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
-import { env } from '../../lib/env';
 import { getErrorMessage } from '../../lib/error';
 import { SignupScreen as AuthCard } from '../signup/SignupLayout';
-import { AUTH_LINK_CLASS, AUTH_PRIMARY_CLASS, ResultView } from './AccountLinkViews';
+import { AUTH_LINK_CLASS, AUTH_PRIMARY_CLASS, ResultView, SupportPhone } from './AccountLinkViews';
 import { usePasswordResetRequest } from './accountLinkApi';
 import { readStoredTenantSlug } from './tenantSlugStorage';
 
@@ -147,20 +146,5 @@ export default function ForgotPasswordPage(): JSX.Element {
         <SupportPhone />
       </div>
     </AuthCard>
-  );
-}
-
-/** Only when a number is configured (audit N-205: never a made-up one). */
-function SupportPhone(): JSX.Element | null {
-  const { t } = useTranslation();
-  const phone = env.VITE_SUPPORT_PHONE.trim();
-  if (phone === '') return null;
-  return (
-    <p className="text-sm">
-      <span className="text-muted-foreground">{t('auth.forgotPassword.phoneLabel')}: </span>
-      <a href={`tel:${phone.replace(/\s+/g, '')}`} className={AUTH_LINK_CLASS}>
-        {phone}
-      </a>
-    </p>
   );
 }

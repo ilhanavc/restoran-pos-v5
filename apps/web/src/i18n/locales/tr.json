@@ -79,6 +79,20 @@
         "body": "Yeni e-posta adresinizle giriş yapın. Şifreniz aynı kaldı."
       },
       "invalidBody": "Bağlantı 24 saat geçerlidir ve bir kez kullanılır. Sayfayı yenilediyseniz e-postadaki bağlantıya yeniden tıklayın; gerekirse Kullanıcılar ekranından yeniden isteyin."
+    },
+    "loginCode": {
+      "title": "Giriş kodunu yazın",
+      "body": "E-posta adresinize 6 haneli bir kod gönderdik. Kod 10 dakika geçerlidir. Gelmediyse istenmeyen posta klasörüne de bakın.",
+      "label": "6 haneli kod",
+      "trustDevice": "Bu cihazda 30 gün boyunca kod sorma",
+      "resend": "Yeni kod gönder",
+      "resent": "Yeni kodu gönderdik. Yalnız en son gelen kod çalışır.",
+      "back": "Geri dön",
+      "codeExpired": "Kodun süresi doldu ya da çok kez yanlış girildi. Yeniden giriş yapın; yeni bir kod gönderelim.",
+      "codeUnavailable": "Giriş kodunuzu şu anda gönderemiyoruz. Biraz sonra yeniden deneyin. Acilse ve işletmenizde başka bir yönetici varsa Kullanıcılar ekranından iki adımlı girişinizi kapatabilir.",
+      "codeLimited": "Çok fazla kod istendi. En az bir saat sonra tekrar deneyin; yine olmazsa yarın deneyin. Acilse ve işletmenizde başka bir yönetici varsa Kullanıcılar ekranından iki adımlı girişinizi kapatabilir.",
+      "resendFailed": "Yeni kod gönderilemedi; önceki kod da artık çalışmaz. Biraz sonra geri dönüp yeniden giriş yapın.",
+      "noMoreResends": "Kod hâlâ gelmediyse geri dönüp yeniden giriş yapın."
     }
   },
   "signup": {
@@ -831,7 +845,12 @@
         "USER_EMAIL_CHANGE_REQUIRES_CONFIRMATION": "Yöneticinin e-postası buradan değiştirilemez; yönetici kendi hesabından değiştirmelidir",
         "USER_CURRENT_PASSWORD_INVALID": "Şifreniz hatalı",
         "EMAIL_UNAVAILABLE": "Şu anda e-posta gönderemiyoruz. Biraz sonra tekrar deneyin.",
-        "ACCOUNT_LINK_RATE_LIMITED": "Çok fazla deneme yapıldı. Bir saat sonra tekrar deneyin."
+        "ACCOUNT_LINK_RATE_LIMITED": "Çok fazla deneme yapıldı. Bir saat sonra tekrar deneyin.",
+        "twoStepFailed": "İki adımlı giriş ayarı değiştirilemedi",
+        "USER_CURRENT_PASSWORD_REQUIRED": "Bu işlem için kendi şifrenizi yazın",
+        "LOGIN_CODE_INVALID": "Kod yanlış. Kontrol edip yeniden yazın.",
+        "LOGIN_CHALLENGE_EXPIRED": "Kodun süresi doldu ya da çok kez yanlış girildi. Yeni kod isteyin.",
+        "LOGIN_CODE_RATE_LIMITED": "Çok fazla kod istendi. En az bir saat sonra tekrar deneyin; yine olmazsa yarın deneyin."
       },
       "emailChangeDialog": {
         "title": "E-postayı değiştir",
@@ -840,7 +859,29 @@
         "currentPassword": "Şifreniz",
         "confirm": "Onay bağlantısı gönder"
       },
-      "emailChangeSent": "Onay bağlantısı {{email}} adresine gönderildi. Onaylayana kadar eski adresiniz geçerli."
+      "emailChangeSent": "Onay bağlantısı {{email}} adresine gönderildi. Onaylayana kadar eski adresiniz geçerli.",
+      "ownPassword": {
+        "label": "Kendi şifreniz",
+        "help": "Yönetici hesaplarıyla ilgili işlemlerde kendi şifreniz sorulur."
+      },
+      "twoStep": {
+        "title": "İki adımlı giriş",
+        "statusOn": "Açık. Girişte e-postayla gelen kod da sorulur.",
+        "statusOff": "Kapalı. Açarsanız girişte e-postanıza gelen kod da sorulur.",
+        "statusOffOther": "Kapalı. Yalnız kişi kendi hesabından açabilir.",
+        "enable": "Aç",
+        "disable": "Kapat",
+        "enableTitle": "İki adımlı girişi aç",
+        "enableBody": "Giriş yaparken şifrenizden sonra {{email}} adresine gelen 6 haneli kod da sorulur. Şifrenizi bilen biri bu kod olmadan hesabınıza giremez.",
+        "onlyAdminWarning": "İşletmenin tek yöneticisi sizsiniz. E-postanıza ulaşamazsanız giriş yapamazsınız; destekle iletişime geçmeniz gerekir.",
+        "sendCode": "Kod gönder",
+        "codeBody": "{{email}} adresine gönderdiğimiz 6 haneli kodu yazın. Kod 10 dakika geçerlidir.",
+        "disableTitle": "İki adımlı girişi kapat",
+        "disableBody": "Bundan sonra girişte yalnız şifreniz sorulacak.",
+        "disableOtherBody": "{{name}} bundan sonra yalnız şifresiyle girecek. Kendisine e-postayla haber verilir.",
+        "enabledToast": "İki adımlı giriş açıldı",
+        "disabledToast": "İki adımlı giriş kapatıldı"
+      }
     },
     "settings": {
       "title": "Ayarlar",
@@ -1635,7 +1676,11 @@
     "ACCOUNT_LINK_INVALID": "Bağlantı geçersiz ya da süresi dolmuş.",
     "ACCOUNT_LINK_RATE_LIMITED": "Çok fazla deneme yapıldı. Bir saat sonra tekrar deneyin.",
     "EMAIL_UNAVAILABLE": "Şu anda e-posta gönderemiyoruz. Yöneticinizden yeni şifre isteyin ya da biraz sonra tekrar deneyin.",
-    "USER_EMAIL_ALREADY_EXISTS": "Bu e-posta zaten kullanılıyor"
+    "USER_EMAIL_ALREADY_EXISTS": "Bu e-posta zaten kullanılıyor",
+    "AUTH_CODE_REQUIRED": "Girişi tamamlamak için e-postanıza gelen kod gerekiyor.",
+    "LOGIN_CODE_INVALID": "Kod yanlış. Kontrol edip yeniden yazın.",
+    "LOGIN_CHALLENGE_EXPIRED": "Kodun süresi doldu ya da çok kez yanlış girildi. Yeniden giriş yapın.",
+    "LOGIN_CODE_RATE_LIMITED": "Çok fazla kod istendi. En az bir saat sonra tekrar deneyin; yine olmazsa yarın deneyin."
   },
   "caller": {
     "incomingCall": "Gelen Arama",
@@ -2151,6 +2196,8 @@
       "user_created": "Kullanıcı oluşturuldu",
       "user_updated": "Kullanıcı güncellendi",
       "user_deleted": "Kullanıcı silindi",
+      "user_two_step_enabled": "İki adımlı giriş açıldı",
+      "user_two_step_disabled": "İki adımlı giriş kapatıldı",
       "product_created": "Ürün oluşturuldu",
       "product_updated": "Ürün güncellendi",
       "product_deleted": "Ürün silindi",

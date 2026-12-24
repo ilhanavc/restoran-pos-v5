@@ -11,26 +11,25 @@ import {
   createUsersRepository,
   withTenant,
   type DB,
-  type UserRow,
 } from '@restoran-pos/db';
 import {
   LoginRequestSchema,
   RefreshRequestSchema,
-  type LoginResponse,
+  type LoginChallenge,
   type RefreshResponse,
-  type UserPublic,
-  type UserRole,
 } from '@restoran-pos/shared-types';
-import { signAccessToken } from '../auth/jwt';
 import { verifyPassword } from '../auth/password';
+import { ACCESS_TTL_SECONDS, startSession, toUserPublic } from '../auth/session.js';
+import { isDeviceTrusted, startChallenge } from '../auth/two-step.js';
+import type { EmailSender } from '../email/email-sender.js';
 import {
   setRefreshCookie,
   clearRefreshCookie,
   REFRESH_COOKIE_NAME,
+  trustedDeviceCookieName,
 } from '../auth/cookie';
 import {
   isSameTokenFamily,
-  issueRefreshToken,
   rotateRefreshToken,
   revokeRefreshToken,
   RefreshTokenError,
@@ -45,8 +44,6 @@ import {
   slugRateLimitKey,
 } from '../auth/tenantResolution.js';
 
-const ACCESS_TTL_SECONDS = 30 * 60;
-
 // Timing-safe email enumeration defense — compared when user not found, result discarded.
 // Must be a valid bcrypt hash to avoid bcrypt format errors.
 const DUMMY_HASH =
@@ -56,20 +53,8 @@ export interface AuthRouterDeps {
   db: Kysely<DB>;
   accessSecret: string;
   tenantId: string;
-}
-
-/**
- * UserRow → UserPublic projection. password_hash gibi hassas alanlar düşürülür.
- */
-function toUserPublic(row: UserRow): UserPublic {
-  return {
-    id: row.id,
-    tenantId: row.tenant_id,
-    email: row.email,
-    role: row.role as UserRole,
-    name: row.username,
-    createdAt: row.created_at.toISOString(),
-  };
+  /** ADR-062 — mails the sign-in code; absent → users with two-step sign-in get 503. */
+  emailSender?: Pick<EmailSender, 'isEnabled' | 'send'>;
 }
 
 /**
@@ -110,6 +95,13 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
     process.env['NODE_ENV'] !== 'production' &&
     (process.env['E2E_BYPASS_LOGIN_LIMIT'] === '1' ||
       process.env['E2E_BYPASS_LOGIN_LIMIT'] === 'true');
+
+  /**
+   * ADR-062 — `403 AUTH_CODE_REQUIRED` is a right password, not a guess: it must not
+   * use up the brute-force budget (`skipSuccessfulRequests` looks at the status only).
+   */
+  const isRightPassword = (_req: Request, res: Response): boolean =>
+    res.statusCode < 400 || res.locals['passwordAccepted'] === true;
 
   /** 429 gövdesi — envelope manuel maps edilir (express-rate-limit kendi yanıtını üretir). */
   const rateLimitHandler =
@@ -204,6 +196,7 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skipSuccessfulRequests: true,
+    requestWasSuccessful: isRightPassword,
     skip: isLimiterBypassed,
     keyGenerator: (req) => {
       const raw = (req.body as { email?: unknown } | undefined)?.email;
@@ -252,6 +245,7 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skipSuccessfulRequests: true,
+    requestWasSuccessful: isRightPassword,
     skip: isLimiterBypassed,
     handler: rateLimitHandler('login-volume'),
   });
@@ -321,39 +315,28 @@ export function authRouter(deps: AuthRouterDeps): ExpressRouter {
           logger.info({ counter: 'auth.login.without_slug' }, 'login without slug');
         }
 
-        const ip = req.ip;
-        const ua = req.header('user-agent');
-        const plain = await issueRefreshToken({
-          db: deps.db,
-          userId: user.id,
-          tenantId: user.tenant_id,
-          ...(ua !== undefined && { userAgent: ua }),
-          ...(ip !== undefined && { ipAddress: ip }),
-        });
-        setRefreshCookie(res, plain);
+        // ADR-062 K2 — the password was right; an admin who switched two-step sign-in
+        // on gets a session only with the mailed code or from a trusted device.
+        res.locals['passwordAccepted'] = true;
+        // The role is checked too: the setting exists for admins only (K1).
+        if (user.role === 'admin' && user.two_step_enabled_at !== null) {
+          const cookies = req.cookies as Record<string, string | undefined>;
+          if (!(await isDeviceTrusted(deps.db, user, cookies[trustedDeviceCookieName(user.id)]))) {
+            const sender = deps.emailSender ?? null;
+            // K3: no mail → no way in without the code; never fall back to the password alone.
+            const started =
+              sender !== null && sender.isEnabled
+                ? await startChallenge({ db: deps.db, sender }, user, 'login')
+                : 'not_sent';
+            if (started === 'not_sent') return next(authError('EMAIL_UNAVAILABLE', 503));
+            if (started === 'stale') return next(authError('AUTH_INVALID_CREDENTIALS', 401));
+            if (started === 'limited') return next(authError('LOGIN_CODE_RATE_LIMITED', 429));
+            const details: LoginChallenge = { challenge: started.challenge };
+            return next(authError('AUTH_CODE_REQUIRED', 403, details));
+          }
+        }
 
-        const accessToken = signAccessToken(
-          {
-            sub: user.id,
-            tenant_id: user.tenant_id,
-            role: user.role,
-          },
-          deps.accessSecret,
-        );
-
-        // Mobil (RN) cookie-jar tutmaz → refresh'i body'den alır. `X-Client:
-        // mobile` header'ı bu akışı gate'ler. Web bu header'ı göndermez →
-        // refresh yalnız HttpOnly cookie'de kalır (XSS'e kapalı, davranış birebir).
-        // Gate login'de yeterli: saldırgan email+şifre olmadan login olamaz.
-        const wantsBodyRefresh = req.header('X-Client') === 'mobile';
-
-        const body: LoginResponse = {
-          accessToken,
-          expiresIn: ACCESS_TTL_SECONDS,
-          user: toUserPublic(user),
-          ...(wantsBodyRefresh && { refreshToken: plain }),
-        };
-        res.status(200).json(body);
+        res.status(200).json(await startSession(deps, req, res, user));
         return;
       } catch (err) {
         return next(err);

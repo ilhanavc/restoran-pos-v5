@@ -1,4 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  LoginChallengeSchema,
+  type LoginChallenge,
+  type TwoStepDisableRequest,
+  type TwoStepEnableRequest,
+} from '@restoran-pos/shared-types';
 import { api } from '../../../lib/api';
 
 /**
@@ -26,6 +32,8 @@ export interface ApiUser {
   role: UserRole;
   name: string;
   createdAt: string;
+  /** ADR-062 — only admins can have it on. */
+  twoStepEnabled: boolean;
 }
 
 interface UsersListResponse {
@@ -54,6 +62,8 @@ export interface CreateUserInput {
   password: string;
   role: UserRole;
   name: string;
+  /** ADR-062 K5 — the caller's own password; sent when an admin account is involved. */
+  currentPassword?: string;
 }
 
 export function useCreateUser() {
@@ -75,6 +85,7 @@ export interface UpdateUserInput {
     email?: string;
     role?: UserRole;
     name?: string;
+    currentPassword?: string;
   };
 }
 
@@ -91,11 +102,16 @@ export function useUpdateUser() {
   });
 }
 
+export interface DeleteUserInput {
+  id: string;
+  currentPassword?: string;
+}
+
 export function useDeleteUser() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string): Promise<void> => {
-      await api.delete(`/users/${id}`);
+    mutationFn: async ({ id, currentPassword }: DeleteUserInput): Promise<void> => {
+      await api.delete(`/users/${id}`, { data: { currentPassword } });
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: USERS_KEY });
@@ -106,6 +122,7 @@ export function useDeleteUser() {
 export interface ResetPasswordInput {
   id: string;
   newPassword: string;
+  currentPassword?: string;
 }
 
 /**
@@ -114,8 +131,42 @@ export interface ResetPasswordInput {
  */
 export function useResetUserPassword() {
   return useMutation({
-    mutationFn: async ({ id, newPassword }: ResetPasswordInput): Promise<void> => {
-      await api.patch(`/users/${id}/password`, { newPassword });
+    mutationFn: async ({ id, ...body }: ResetPasswordInput): Promise<void> => {
+      await api.patch(`/users/${id}/password`, body);
+    },
+  });
+}
+
+/** ADR-062 K1 — mails a code to the caller's own address. */
+export function useTwoStepRequest() {
+  return useMutation({
+    mutationFn: async (): Promise<LoginChallenge> => {
+      const res = await api.post<unknown>('/users/me/two-step/request');
+      return LoginChallengeSchema.parse(res.data);
+    },
+  });
+}
+
+export function useTwoStepEnable() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: TwoStepEnableRequest): Promise<void> => {
+      await api.post('/users/me/two-step/enable', body);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: USERS_KEY });
+    },
+  });
+}
+
+export function useTwoStepDisable() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...body }: TwoStepDisableRequest & { id: string }): Promise<void> => {
+      await api.post(`/users/${id}/two-step/disable`, body);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: USERS_KEY });
     },
   });
 }

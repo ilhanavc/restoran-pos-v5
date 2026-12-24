@@ -12,6 +12,7 @@ import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
 import { Label } from '../../../../components/ui/label';
 import type { ApiUser, UserRole } from '../api';
+import { OwnPasswordField } from './OwnPasswordField';
 
 const ROLE_OPTIONS: ReadonlyArray<UserRole> = [
   'admin',
@@ -25,6 +26,8 @@ export interface UserDrawerSubmit {
   name: string;
   role: UserRole;
   password?: string;
+  /** ADR-062 K5 — the caller's own password, only when an admin account is involved. */
+  currentPassword?: string;
 }
 
 interface UserDrawerProps {
@@ -38,6 +41,8 @@ interface UserDrawerProps {
   onSubmit: (values: UserDrawerSubmit) => Promise<void> | void;
   /** ADR-061 K3 — opens the confirmed change of the admin's own address. */
   onChangeEmail: () => void;
+  /** ADR-062 K1 — state from the fresh list; absent = no two-step section (staff, create). */
+  twoStep?: { enabled: boolean; onChange: () => void };
 }
 
 /**
@@ -58,6 +63,7 @@ export function UserDrawer({
   isSubmitting,
   onSubmit,
   onChangeEmail,
+  twoStep,
 }: UserDrawerProps) {
   const { t } = useTranslation();
 
@@ -65,6 +71,7 @@ export function UserDrawer({
   const [name, setName] = useState('');
   const [role, setRole] = useState<UserRole>('cashier');
   const [password, setPassword] = useState('');
+  const [ownPassword, setOwnPassword] = useState('');
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
@@ -80,6 +87,7 @@ export function UserDrawer({
       setRole('cashier');
       setPassword('');
     }
+    setOwnPassword('');
     setTouched(false);
   }, [open, mode, initialUser]);
 
@@ -88,7 +96,12 @@ export function UserDrawer({
   const emailValid = emailLocked || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const nameValid = name.trim().length >= 2;
   const passwordValid = mode === 'edit' || password.length >= 10;
-  const formValid = emailValid && nameValid && passwordValid;
+  // ADR-062 K5 — a new admin, a promotion or a demotion.
+  const needsOwnPassword =
+    mode === 'create'
+      ? role === 'admin'
+      : role !== initialUser?.role && (role === 'admin' || initialUser?.role === 'admin');
+  const formValid = emailValid && nameValid && passwordValid && (!needsOwnPassword || ownPassword !== '');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,6 +115,7 @@ export function UserDrawer({
     if (mode === 'create') {
       payload.password = password;
     }
+    if (needsOwnPassword) payload.currentPassword = ownPassword;
     await onSubmit(payload);
   };
 
@@ -195,6 +209,16 @@ export function UserDrawer({
             )}
           </div>
 
+          {needsOwnPassword && (
+            <OwnPasswordField
+              id="user-own-password"
+              value={ownPassword}
+              onChange={setOwnPassword}
+              touched={touched}
+              disabled={isSubmitting}
+            />
+          )}
+
           {mode === 'create' && (
             <div>
               <Label htmlFor="user-password" className="mb-1.5 block">
@@ -220,6 +244,26 @@ export function UserDrawer({
                 >
                   {t('admin.users.fields.passwordHelp')}
                 </p>
+              )}
+            </div>
+          )}
+
+          {twoStep !== undefined && (
+            <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
+              <div className="text-sm">
+                <p className="font-medium">{t('admin.users.twoStep.title')}</p>
+                <p className="text-[12px]" style={{ color: 'var(--v3-text-muted)' }}>
+                  {twoStep.enabled
+                    ? t('admin.users.twoStep.statusOn')
+                    : isSelf
+                      ? t('admin.users.twoStep.statusOff')
+                      : t('admin.users.twoStep.statusOffOther')}
+                </p>
+              </div>
+              {(twoStep.enabled || isSelf) && (
+                <Button type="button" variant="outline" onClick={twoStep.onChange} disabled={isSubmitting}>
+                  {twoStep.enabled ? t('admin.users.twoStep.disable') : t('admin.users.twoStep.enable')}
+                </Button>
               )}
             </div>
           )}

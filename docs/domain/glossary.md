@@ -25,6 +25,8 @@ Bu sözlük projede kullanılacak Türkçe terimlerin tek kaynağıdır. Kod tar
 | Gün sonu | Day close | Gün kapanış işlemi |
 | X raporu | X report | Gün içi özet (zero-out yok) |
 | Z raporu | Z report | Gün sonu kesin rapor (zero-out yapılır) |
+| İki adımlı giriş | Two-step sign-in | Yöneticinin isterse açtığı ek güvenlik: girişte şifreden sonra e-postaya gelen kod da sorulur (ADR-062). "2FA", "çift faktör" denmez |
+| Güvenilir cihaz | Trusted device | 30 gün boyunca giriş kodu sorulmayan tarayıcı (ADR-062) |
 
 ## Mutfak operasyonu
 
