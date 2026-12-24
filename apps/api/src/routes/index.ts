@@ -1,4 +1,6 @@
 export { authRouter } from './auth';
+export { accountLinksRouter } from './account-links.js';
+export type { AccountLinkLimits } from './account-links.js';
 export type { AuthRouterDeps } from './auth';
 export { tablesRouter } from './tables';
 export type { TablesRouterDeps } from './tables';

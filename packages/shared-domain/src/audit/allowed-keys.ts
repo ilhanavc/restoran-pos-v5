@@ -188,7 +188,8 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   // değer DEĞİL), self-action flag, target user id. `email`/`name` whitelist'e EKLENMEZ
   // — DENY_LIST'te kayıtlı, sanitize() throw eder.
   'user.created': ['target_user_id', 'role'],
-  'user.updated': ['target_user_id', 'changed_fields', 'role_before', 'role_after'],
+  // `via: 'email_link'` — changed through an emailed link (ADR-061 K5).
+  'user.updated': ['target_user_id', 'changed_fields', 'role_before', 'role_after', 'via'],
   'user.deleted': ['target_user_id', 'revoked_token_count', 'soft_delete'],
   // ADR-003 §8.6 product lifecycle (Görev 18). Yapısal alanlar; ürün/varyant
   // adı PII değildir ama snapshot kuralı (§7) gereği serbest metni event payload'a

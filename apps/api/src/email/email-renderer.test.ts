@@ -38,6 +38,9 @@ const SAMPLE_VARS: Record<EmailTemplate, Record<string, string>> = {
     trialEndsOn: "2026-12-05",
   },
   "subscription.locked": { tenantName: "Lezzet Pide" },
+  "password.reset": { tenantName: "Lezzet Pide", token: TOKEN },
+  "email.changeConfirm": { tenantName: "Lezzet Pide", token: TOKEN },
+  "email.changedNotice": { tenantName: "Lezzet Pide" },
 };
 
 function message(
@@ -89,20 +92,6 @@ describe("email catalogue (K7.1)", () => {
         prefixes.some((prefix) => key.startsWith(prefix)),
         key,
       ).toBe(true);
-    }
-  });
-
-  it("S3 placeholders stay reserved only (no template, no text)", () => {
-    for (const reserved of [
-      "password.reset",
-      "email.changeConfirm",
-      "email.changedNotice",
-    ]) {
-      expect(
-        Object.keys(EMAIL_CATALOG).some((key) =>
-          key.startsWith(`email.${reserved}.`),
-        ),
-      ).toBe(false);
     }
   });
 });
@@ -158,7 +147,21 @@ describe("renderer (K7.2)", () => {
       "Yeni işletme kaydı",
       "Deneme süreniz 5 Aralık 2026 tarihinde bitiyor",
       "Hesabınız kilitlendi: yeni sipariş için ödeme gerekiyor",
+      "Şifrenizi yenileyin",
+      "Yeni e-posta adresinizi onaylayın",
+      "Hesabınızın e-posta adresi değişti",
     ]);
+  });
+
+  it("ADR-061 links open their own page with the token ONLY in the fragment", () => {
+    for (const [template, path] of [
+      ["password.reset", "/sifre-yenile"],
+      ["email.changeConfirm", "/e-posta-onayla"],
+    ] as const) {
+      const { html, text } = render(message(template));
+      expect(html).toContain(`href="${ORIGIN}${path}#${TOKEN}"`);
+      expect(text).toContain(`${ORIGIN}${path}#${TOKEN}`);
+    }
   });
 
   describe("signup.verify link (K4.2, K6.3)", () => {

@@ -86,6 +86,38 @@ export const EMAIL_CATALOG = {
     "Hesabınızın yeniden açılması için bu e-postayı yanıtlayın; size dönelim.",
   "email.subscription.locked.footer":
     "Bu e-postayı Restoran POS'ta bir işletmenin yöneticisi olduğunuz için aldınız.",
+
+  // password.reset — ADR-061 K2.3 (link valid 1 h, single use, sent on request only).
+  "email.password.reset.subject": "Şifrenizi yenileyin",
+  "email.password.reset.heading": "Şifrenizi yenileyin",
+  "email.password.reset.intro":
+    "{{tenantName}} işletmesindeki Restoran POS hesabınız için şifre yenileme isteği aldık. Yeni şifrenizi belirlemek için aşağıdaki bağlantıya tıklayın.",
+  "email.password.reset.expiry":
+    "Bağlantı 1 saat geçerlidir ve yalnız bir kez kullanılabilir. Yeni bir bağlantı isterseniz bu bağlantı geçersiz olur.",
+  "email.password.reset.button": "Yeni şifre belirle",
+  "email.password.reset.footer":
+    "Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın; şifreniz değişmez.",
+
+  // email.changeConfirm — ADR-061 K3.3 (to the NEW address, link valid 24 h).
+  "email.email.changeConfirm.subject": "Yeni e-posta adresinizi onaylayın",
+  "email.email.changeConfirm.heading": "Yeni e-posta adresinizi onaylayın",
+  "email.email.changeConfirm.intro":
+    "{{tenantName}} işletmesindeki Restoran POS hesabınızın e-posta adresini bu adresle değiştirme isteği aldık. Değişikliği tamamlamak için aşağıdaki bağlantıya tıklayın.",
+  "email.email.changeConfirm.effect":
+    "Bağlantı 24 saat geçerlidir. Onayladığınızda açık oturumlarınız kapanır ve bundan sonra bu adresle giriş yaparsınız. Onaylayana kadar eski adresiniz geçerlidir.",
+  "email.email.changeConfirm.button": "Adresi onayla",
+  "email.email.changeConfirm.footer":
+    "Bu değişikliği siz istemediyseniz bu e-postayı dikkate almayın; hiçbir şey değişmez.",
+
+  // email.changedNotice — ADR-061 K3.4 (to the OLD address, after the change).
+  "email.email.changedNotice.subject": "Hesabınızın e-posta adresi değişti",
+  "email.email.changedNotice.heading": "Hesabınızın e-posta adresi değişti",
+  "email.email.changedNotice.intro":
+    "{{tenantName}} işletmesindeki Restoran POS hesabınızın e-posta adresi değiştirildi. Artık bu adresle giriş yapılamaz.",
+  "email.email.changedNotice.action":
+    "Bu değişikliği siz yapmadıysanız hemen bu e-postayı yanıtlayın.",
+  "email.email.changedNotice.footer":
+    "Bu e-postayı, hesabınızın önceki e-posta adresi bu olduğu için aldınız.",
 } as const satisfies Record<string, string>;
 
 export type EmailCatalogKey = keyof typeof EMAIL_CATALOG;

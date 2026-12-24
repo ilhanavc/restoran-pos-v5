@@ -64,6 +64,9 @@ export type WebOriginResult =
 export const SIGNUP_VERIFY_PATH = "/kayit/dogrula";
 /** Web login page (`apps/web/src/router.tsx`). */
 export const LOGIN_PATH = "/login";
+/** ADR-061 K6 — the token rides in the fragment only, like the signup link. */
+export const PASSWORD_RESET_PATH = "/sifre-yenile";
+export const EMAIL_CHANGE_CONFIRM_PATH = "/e-posta-onayla";
 
 export const WEB_ORIGIN_MISSING_PROBLEM =
   "WEB_ORIGIN yok — e-posta bağlantıları kurulamaz, e-posta kapalı (ADR-056 K4.2)";
@@ -143,6 +146,44 @@ export const EMAIL_TEMPLATE_LAYOUTS: Readonly<
     facts: [],
     button: null,
     footer: "email.subscription.locked.footer",
+  },
+  "password.reset": {
+    subject: "email.password.reset.subject",
+    heading: "email.password.reset.heading",
+    paragraphs: ["email.password.reset.intro", "email.password.reset.expiry"],
+    facts: [],
+    button: {
+      label: "email.password.reset.button",
+      link: (vars, origin) =>
+        `${origin}${PASSWORD_RESET_PATH}#${requireVar(vars, "token")}`,
+    },
+    footer: "email.password.reset.footer",
+  },
+  "email.changeConfirm": {
+    subject: "email.email.changeConfirm.subject",
+    heading: "email.email.changeConfirm.heading",
+    paragraphs: [
+      "email.email.changeConfirm.intro",
+      "email.email.changeConfirm.effect",
+    ],
+    facts: [],
+    button: {
+      label: "email.email.changeConfirm.button",
+      link: (vars, origin) =>
+        `${origin}${EMAIL_CHANGE_CONFIRM_PATH}#${requireVar(vars, "token")}`,
+    },
+    footer: "email.email.changeConfirm.footer",
+  },
+  "email.changedNotice": {
+    subject: "email.email.changedNotice.subject",
+    heading: "email.email.changedNotice.heading",
+    paragraphs: [
+      "email.email.changedNotice.intro",
+      "email.email.changedNotice.action",
+    ],
+    facts: [],
+    button: null,
+    footer: "email.email.changedNotice.footer",
   },
 };
 

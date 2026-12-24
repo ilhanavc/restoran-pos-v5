@@ -24,6 +24,7 @@
  *                        dolmuş kullanılmamış + 24 ayı geçmiş kullanılmış davet) ·
  *                        anonymizeSignupFingerprintIps (ip_hmac 30 günde NULL) ·
  *                        purgeSignupFingerprints (24 ayda satır silinir)
+ *   - purgeAccountLinkTokens → account_link_tokens WHERE expires_at geçmiş (ADR-061)
  *
  * Tasarım kuralları (§13.2):
  *   - Tenant döngüsü: her tenant'a ayrı DELETE (cross-tenant impact yok).
@@ -906,7 +907,7 @@ export function monthsAgoIso(months: number, now: Date = new Date()): string {
 
 interface SignupPurgeSpec {
   readonly task: string;
-  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints';
+  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints' | 'account_link_tokens';
   readonly lockId: bigint;
   readonly cutoff: string;
   readonly operation?: 'anonymize';
@@ -981,6 +982,29 @@ export async function purgeSignupRequests(deps: TtlCleanupDeps): Promise<void> {
         DELETE FROM signup_requests USING victims
          WHERE signup_requests.id = victims.id
          RETURNING signup_requests.id AS deleted_id
+      `.execute(db);
+      return result.rows.length;
+    },
+  });
+}
+
+/** ADR-061 K4 — emailed account links past `expires_at` (`new_email` is personal data). */
+export async function purgeAccountLinkTokens(deps: TtlCleanupDeps): Promise<void> {
+  await runSignupPurge(deps, {
+    task: 'account_link_tokens',
+    table: 'account_link_tokens',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_ACCOUNT_LINK_TOKENS,
+    cutoff: new Date().toISOString(),
+    batch: async (db, cutoff) => {
+      const result = await sql<{ deleted_id: string }>`
+        WITH victims AS (
+          SELECT id FROM account_link_tokens WHERE expires_at <= ${cutoff}::timestamptz LIMIT ${BATCH_LIMIT}
+        )
+        DELETE FROM account_link_tokens USING victims
+         WHERE account_link_tokens.id = victims.id
+           -- a new request may have refreshed the row since
+           AND account_link_tokens.expires_at <= ${cutoff}::timestamptz
+         RETURNING account_link_tokens.id AS deleted_id
       `.execute(db);
       return result.rows.length;
     },
@@ -1108,6 +1132,7 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
           ['purgeSignupInvites', purgeSignupInvites],
           ['anonymizeSignupFingerprintIps', anonymizeSignupFingerprintIps],
           ['purgeSignupFingerprints', purgeSignupFingerprints],
+          ['purgeAccountLinkTokens', purgeAccountLinkTokens],
         ] as const) {
           try {
             await task(deps);

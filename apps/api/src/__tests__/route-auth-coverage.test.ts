@@ -97,6 +97,11 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   // Koruma: bayrak kapısı (404), K5.1 limiter'ları, yalnız EXECUTE taşıyan app_signup havuzu.
   'signup.ts POST /',
   'signup.ts POST /verify',
+  // account-links.ts — ADR-061: the user has no session (forgotten password / emailed link).
+  // Guard: per-IP + per-account limiters, one identical 202, single-use 256-bit tokens.
+  'account-links.ts POST /password-reset/request',
+  'account-links.ts POST /password-reset/confirm',
+  'account-links.ts POST /email-change/confirm',
   // caller-id — Caller Bridge webhook (X-Bridge-Token + X-Tenant-Id middleware)
   'caller-id/index.ts POST /incoming',
   // print-jobs — agent bootstrap: apiKey'in KENDİSİ kimlik kanıtı (register

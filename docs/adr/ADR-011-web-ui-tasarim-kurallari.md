@@ -300,6 +300,8 @@ Login'de "Şifremi unuttum?" link → modal açar:
 - i18n keys: `auth.forgotPassword.title/body/phone/closeButton`.
 - Backend: hiç değişmez. Admin zaten `PATCH /users/:id/password` ile reset yapabiliyor (Sprint 3b'de eklendi).
 
+> **2026-12-24:** bu bölümün yerine **ADR-061** geçti (e-postayla self-servis sıfırlama; pencere yerine `/sifremi-unuttum` sayfası).
+
 **Kapsam:** v5.1 backlog'a ADR-X (Password Reset Email Akışı) — SMTP altyapısı + reset token tablosu + 2 yeni endpoint. Şu an §14'te flagli.
 
 ### §12 — i18n key naming convention
@@ -371,7 +373,7 @@ Login'de "Şifremi unuttum?" link → modal açar:
 | # | Madde | Tetik |
 |---|---|---|
 | 1 | **Dark mode** | UX talebi, color tokens dark variant |
-| 2 | **Password Reset email akışı (ADR-X)** | SMTP altyapısı + reset token tablosu + 2 endpoint (`/auth/forgot-password`, `/auth/reset-password`) — bu ADR §11.2 kararını supersede eder |
+| 2 | **Password Reset email akışı (ADR-X → ADR-061)** | SMTP altyapısı + reset token tablosu + 2 endpoint (`/auth/forgot-password`, `/auth/reset-password`) — bu ADR §11.2 kararını supersede eder |
 | 3 | **Tenant.contact_phone dinamik** | tenant_settings.support_phone kolonu — şu an static env |
 | 4 | **i18n EN locale** | EN ülkeleri için ileride; şu an TR-only |
 | 5 | **Snapshot testing (Storybook + Chromatic)** | Component visual regression — MVP overkill |

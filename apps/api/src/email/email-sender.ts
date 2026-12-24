@@ -27,7 +27,7 @@ import {
   type EmailTemplateVars,
 } from '@restoran-pos/shared-types';
 import { z } from 'zod';
-import type { EmailLedger } from './email-ledger.js';
+import { RECIPIENT_LIMIT_EXEMPT, type EmailLedger } from './email-ledger.js';
 import type { EmailMessage, EmailProvider, ProviderResult } from './email-provider.js';
 import { isUsablePepper } from './email-config.js';
 import { recipientHmac } from './recipient-hmac.js';
@@ -349,7 +349,7 @@ export function createEmailSender(deps: EmailSenderDeps): EmailSender {
         {
           since: new Date(now() - DAY_MS),
           global: limits.globalPer24h,
-          perRecipient: template === 'owner.newSignup' ? null : limits.perRecipientPer24h,
+          perRecipient: RECIPIENT_LIMIT_EXEMPT.includes(template) ? null : limits.perRecipientPer24h,
         },
       );
       if (outcome.kind === 'duplicate') {

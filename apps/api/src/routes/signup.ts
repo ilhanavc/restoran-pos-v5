@@ -30,6 +30,7 @@ import { domainError } from '../errors.js';
 import type { LegalRegisterGate } from '../legal/legal-register-check.js';
 import { logger } from '../logger.js';
 import { captureError as sentryCaptureError } from '../observability/sentry.js';
+import { afterResponse } from '../utils/after-response.js';
 import type { SignupConfig } from '../signup/config.js';
 import {
   generateVerificationToken,
@@ -142,18 +143,6 @@ class SignupDbError extends Error {
     super(`${fn} failed (SQLSTATE ${code})`);
     this.name = 'SignupDbError';
   }
-}
-
-/** Runs `task` once the response has been handed to the socket (or the client went away). */
-function afterResponse(res: Response, task: () => Promise<unknown>): void {
-  let started = false;
-  const run = (): void => {
-    if (started) return;
-    started = true;
-    void task().catch(() => undefined);
-  };
-  res.once('finish', run);
-  res.once('close', run);
 }
 
 /** K5.2: honeypot filled or the form came back faster than a human fills it. */

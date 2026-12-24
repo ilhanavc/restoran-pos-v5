@@ -7,6 +7,7 @@ import type { Pool } from 'pg';
 import type { Server as IoServer } from 'socket.io';
 import type { DB } from '@restoran-pos/db';
 import {
+  accountLinksRouter,
   authRouter,
   tablesRouter,
   menuRouter,
@@ -30,6 +31,7 @@ import {
   auditLogsRouter,
   subscriptionRouter,
   signupRouter,
+  type AccountLinkLimits,
   type SignupLimits,
 } from './routes';
 import type { EmailSender } from './email/email-sender.js';
@@ -66,11 +68,12 @@ export interface BuildAppOptions {
    */
   io?: IoServer;
   /**
-   * ADR-056 transactional email sender. Today only the signup routes take it
-   * (ADR-055 PR-2: gate + verification/welcome/owner emails). `undefined` →
-   * signup closed (404).
+   * ADR-056 transactional email sender: signup (ADR-055) and the account links
+   * (ADR-061). `undefined` → signup closed (404), account links answer 503.
    */
   emailSender?: EmailSender;
+  /** ADR-061 K5 — test seam. */
+  accountLinkLimits?: Partial<AccountLinkLimits>;
   /** ADR-057 K3.5 startup check result; signup answers 404 unless it is current. */
   legalRegister?: Pick<LegalRegisterGate, 'isLegalRegisterCurrent'>;
   /**
@@ -140,6 +143,19 @@ export function buildApp(opts: BuildAppOptions): Express {
       tenantId: opts.tenantId,
     }),
   );
+  // ADR-061 — password reset + confirmed email change. After `authRouter`: its
+  // baseline limiter runs for every /auth/* path and falls through to here.
+  mount(
+    app,
+    '/auth',
+    accountLinksRouter({
+      db: opts.db,
+      tenantId: opts.tenantId,
+      emailSender: opts.emailSender ?? null,
+      ...(opts.io !== undefined ? { io: opts.io } : {}),
+      ...(opts.accountLinkLimits !== undefined ? { limits: opts.accountLinkLimits } : {}),
+    }),
+  );
 
   // ADR-012 attribute-groups routes — daha spesifik path'ler /menu ve
   // /products genel router'larından ÖNCE mount edilir (Express greedy
@@ -192,6 +208,7 @@ export function buildApp(opts: BuildAppOptions): Express {
     usersRouter({
       db: opts.db,
       accessSecret: opts.accessSecret,
+      ...(opts.emailSender !== undefined ? { emailSender: opts.emailSender } : {}),
       ...(opts.io !== undefined ? { io: opts.io } : {}),
     }),
   );

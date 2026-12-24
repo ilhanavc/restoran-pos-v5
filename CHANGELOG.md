@@ -8,9 +8,11 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Eklendi — garson uygulamasında "Şifremi unuttum" (ADR-061 PR-3, 2026-12-24)
+### Eklendi — self-servis şifre yenileme, sunucu tarafı (ADR-061 PR-1, 2026-12-24)
 
-- Giriş ekranındaki "yöneticine başvur" satırı, web'deki şifre yenileme sayfasını telefonun tarayıcısında açan bağlantı oldu. İşletme kodu taşınır, e-posta taşınmaz. OTA ile, web ekranları canlıya çıktıktan sonra gönderilir.
+- E-postası olan her kullanıcı şifresini e-postadaki tek kullanımlık, 1 saatlik bağlantıyla yenileyebilir; yenileyince bütün oturumları kapanır. Kilitli işletmede de çalışır. Yanıt, hesabın var olup olmadığını belli etmez. Ekranlar PR-2'de.
+- Yöneticinin e-postası artık onaysız değişmez: kendi şifresi sorulur ve değişiklik yeni adrese giden bağlantıyla tamamlanır; eski adrese haber gider.
+- Migration `083` (additive): `account_link_tokens`.
 
 ### Düzeltildi — denetim düzeltmelerinin yayın öncesi yeniden kontrolü (2026-12-23)
 
