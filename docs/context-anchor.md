@@ -14,8 +14,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 > **Son güncelleme:** 2026-12-23 · Session 164 KAPANIŞI (bağımsız denetimin orta/düşük bulguları kapandı ve canlıda; mobil OTA ve dükkân ziyareti bekliyor) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- Canlı **`20261223T195842Z-edc255a`** (23 Ara 22:59 TR, #954–#960, `--servis-icinde` ürün sahibi onayıyla, dükkân kapalıyken; migration yok, DB head `082`). Geçiş 7 sn, hata 0. Geri dönüş hedefi: `20261223T122944Z-f3436c3`. Yeni `pos-release` kurulu; yeni yedek betiği elle koşuldu, dışarı kopya tamam.
-- ⚠️ **Yeni sürümde henüz gerçek sipariş yok** (açık sipariş 0; yazıcı ajanları yayından önce, 19:08'de kapanmıştı).
+- Canlı **`20261224T151020Z-c344430`** (24 Ara 18:11 TR, #963–#965 ADR-061 şifre yenileme; mig 083 additive, DB head `083`; geçiş + kontrol 13 sn, hata 0). Geri dönüş hedefi: `20261223T195842Z-edc255a`.
+- Önceki yayın `20261223T195842Z-edc255a` (23 Ara 22:59 TR, #954–#960, `--servis-icinde` ürün sahibi onayıyla, dükkân kapalıyken; migration yok, DB head `082`). Geçiş 7 sn, hata 0. Geri dönüş hedefi: `20261223T122944Z-f3436c3`. Yeni `pos-release` kurulu; yeni yedek betiği elle koşuldu, dışarı kopya tamam.
+- `edc255a` 24 Ara servisinde doğrulandı: 10 sipariş, 20/20 fiş basıldı.
 - **ADR-060 BİTTİ (23 Ara):** canlıya bakış `ops` ile (`deploy.md` §18); root yalnız o seferki onayla, §18.4 tablosuna satır düşerek.
 - **#954–#959** Denetimin 165 orta/düşük bulgusu: 106'sı düzeltildi (6'sı kısmen), 59'u gerekçesiyle dışarıda. Tek tek sonuç depo dışında (depo public).
 - **#960** Yayın öncesi yeniden kontrolde çıkanlar: ajan açılışta sunucuyu bekler, mutfak ekranı masa taşımayı görür, bozuk rapor yanıtı 500, `build:exe` önce derler.
@@ -37,10 +38,10 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - 2026-12-20 · Yoldaki paket iptal edilemez (ADR-017); kapıda geri çevrilen paketi iptal etmenin yolu yok — ayrı ürün kararı. · Gün dönen adisyonda ödeme geri alma kuralı KALIR (ADR-033 K2).
 
 ### Bekleyen (sırayla)
-1. **İlk gerçek siparişleri doğrula** (24 Ara servis): hata günlüğü, fişler basıldı mı, ödeme toplamları.
-2. **Mobil OTA (#955):** Android denemesi → onayla gönder.
+1. **ADR-061'i gerçek kutuyla dene** (şifre yenileme e-postası) + dükkândaki kullanıcı e-postalarını gözden geçir [USER].
+2. **Mobil OTA (#955 + #965):** Android denemesi → onayla gönder.
 3. **Dükkân ziyareti** [USER]: ajan 0.0.8 + köprü + USB çıkar-tak denemesi → sonra onayla `PRINT_AGENT_EXPECTED_VERSION=0.0.8` + API yeniden başlatma.
-4. **PUSULA Katman 3'e dönüldü — sıradaki kalem S3 şifre sıfırlama:** önce ADR (beklenen numara 061), ürün sahibi onayından sonra kod. Avukat cevabını beklemez, herkese açık kayıttan önce şart (ADR-055 K9). Tasarımda ele alınacak: yönetici e-postayı doğrulamasız değiştirebiliyor (ADR-056 bulgu k). Oturum kartı 23 Ara'da hazırlandı, 30 Ara'ya kadar geçerli.
+4. **PUSULA Katman 3:** S3 şifre sıfırlama ✅ canlıda (ADR-061). Sıradaki kalem S9 (2FA), önce kendi ADR'si; ADR-061 "artık riskler" bağlayıcı girdidir.
 5. **Küçükler:** sipariş yazılıp mutfak fişi kuyruğa girmeden süreç çökerse tekrar istek fişi üretmiyor · garson/mutfak menüsünde "Kullanıcılar" görünüyor (sunucu reddeder) · bozuk sıkıştırılmış istek 500 dönüyor.
 6. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
 7. **Kaydı açmaya hazırlık:** avukat + mali müşavir + 14 karar → `legal-publish` → §16.1 → bayrak [USER]. S5 (tahsilat) kendi ADR'sini bekliyor.
@@ -52,7 +53,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- 24 Ara servisinde `edc255a` ile geçen ilk siparişleri `ops` ile doğrula; sonra "Bekleyen 2".
+- "Bekleyen 1"; sonra "Bekleyen 2".
 
 ### [USER] işleri
 - healthchecks.io'da `pos-backup` süresi 1 saat + 1 saat tolerans mı · garson telefonlarında `01a2a31f` teyidi · dükkân ziyareti · avukat + mali müşavir görüşmesi · Hetzner faturası her ay elle.
