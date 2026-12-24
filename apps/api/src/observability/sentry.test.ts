@@ -14,7 +14,8 @@ describe('scrubSentryEvent (beforeSend wrapper)', () => {
       request: {
         headers: { authorization: 'Bearer abc' },
         url: 'https://api/customers?phone=05321112233',
-        data: { productName: 'Pide' },
+        data: '{"password":"x","fullName":"Ali"}',
+        cookies: { some_cookie: 'x' },
       },
     } as unknown as Parameters<typeof scrubSentryEvent>[0];
     const out = scrubSentryEvent(raw) as unknown as {
@@ -22,12 +23,15 @@ describe('scrubSentryEvent (beforeSend wrapper)', () => {
       request: {
         headers: { authorization: string };
         url: string;
-        data: { productName: string };
+        data?: unknown;
+        cookies?: unknown;
       };
     };
     expect(out.request.headers.authorization).toBe('[REDACTED]');
     expect(out.request.url).not.toContain('05321112233'); // query PII scrub
-    expect(out.request.data.productName).toBe('Pide'); // korunur
+    // Gövde ve çerezler bütünüyle atılır: ham metindeki şifreyi anahtar maskesi göremez.
+    expect(out.request.data).toBeUndefined();
+    expect(out.request.cookies).toBeUndefined();
     expect(out.level).toBe('error'); // yapısal alan korunur
   });
 });
