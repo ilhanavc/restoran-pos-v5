@@ -83,12 +83,21 @@ describe.skipIf(DB_URL === undefined)('ADR-061 account links', () => {
     for (let i = 0; i < 100 && mails.length < count; i += 1) await new Promise((r) => setTimeout(r, 20));
     expect(mails).toHaveLength(count);
   };
+  /** The row is written right after the mail is accepted (mail first, row second). */
+  const waitForRow = async (token: string): Promise<void> => {
+    const stored = () =>
+      db.selectFrom('account_link_tokens').select('id').where('token_hash', '=', sha256(token)).executeTakeFirst();
+    for (let i = 0; i < 100 && (await stored()) === undefined; i += 1) await new Promise((r) => setTimeout(r, 20));
+    expect(await stored()).toBeDefined();
+  };
   const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 250));
   const requestToken = async (email: string, tenantSlug = SLUG_A): Promise<string> => {
     mails.length = 0;
     expect((await post('/auth/password-reset/request', { email, tenantSlug })).status).toBe(202);
     await waitForMail();
-    return mails[0]?.vars['token'] ?? '';
+    const token = mails[0]?.vars['token'] ?? '';
+    if (sendStatus === 'queued') await waitForRow(token);
+    return token;
   };
   const linkCount = async (userId: string): Promise<number> =>
     (await db.selectFrom('account_link_tokens').select('id').where('user_id', '=', userId).execute()).length;
@@ -150,6 +159,7 @@ describe.skipIf(DB_URL === undefined)('ADR-061 account links', () => {
       await post('/auth/password-reset/request', { email: user.email });
       await waitForMail();
       const token = mails[0]?.vars['token'] ?? '';
+      await waitForRow(token);
       const row = await sql<{ token_hash: string; minutes: number }>`
         SELECT token_hash, round(extract(epoch FROM expires_at - now()) / 60)::int AS minutes
           FROM account_link_tokens WHERE user_id = ${user.id}`.execute(db);

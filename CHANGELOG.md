@@ -14,6 +14,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - Yöneticinin e-postası artık onaysız değişmez: kendi şifresi sorulur ve değişiklik yeni adrese giden bağlantıyla tamamlanır; eski adrese haber gider.
 - Migration `083` (additive): `account_link_tokens`.
 - **Ekranlar (PR-2):** `/sifremi-unuttum`, `/sifre-yenile`, `/e-posta-onayla`; Kullanıcılar ekranında yöneticinin kendi satırında "E-postayı değiştir". "Yöneticinize başvurun" penceresi kalktı.
+- **Garson uygulaması (PR-3):** giriş ekranındaki "yöneticine başvur" satırı, bu sayfayı telefonun tarayıcısında açan bağlantı oldu. İşletme kodu taşınır, e-posta taşınmaz. OTA ile, web ekranları canlıya çıktıktan sonra gönderilir.
 
 ### Düzeltildi — denetim düzeltmelerinin yayın öncesi yeniden kontrolü (2026-12-23)
 
