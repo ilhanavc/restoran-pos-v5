@@ -49,7 +49,7 @@
       "submitting": "Giriş yapılıyor…",
       "forgot": "Şifremi unuttum",
       "forgotA11yHint": "Şifre yenileme sayfasını tarayıcıda açar",
-      "forgotOpenFailed": "Sayfa açılamadı. Yöneticinizden yeni şifre isteyin."
+      "forgotOpenFailed": "Sayfa açılamadı. Tarayıcınızda restoranpos.org/sifremi-unuttum adresini açın."
     },
     "logout": "Çıkış",
     "error": {

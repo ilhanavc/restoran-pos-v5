@@ -418,6 +418,7 @@ export function LoginScreen(): React.JSX.Element {
               <Pressable
                 style={({ pressed }) => [styles.forgot, pressed && styles.submitPressed]}
                 onPress={() => {
+                  setFormError(null);
                   Linking.openURL(passwordResetUrl(WEB_ORIGIN, tenantSlug)).catch(() => {
                     setFormError(t('auth.login.forgotOpenFailed'));
                   });
