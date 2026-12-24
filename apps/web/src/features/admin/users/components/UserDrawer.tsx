@@ -36,6 +36,8 @@ interface UserDrawerProps {
   isSelf?: boolean;
   isSubmitting: boolean;
   onSubmit: (values: UserDrawerSubmit) => Promise<void> | void;
+  /** ADR-061 K3 — opens the confirmed change of the admin's own address. */
+  onChangeEmail: () => void;
 }
 
 /**
@@ -55,6 +57,7 @@ export function UserDrawer({
   isSelf = false,
   isSubmitting,
   onSubmit,
+  onChangeEmail,
 }: UserDrawerProps) {
   const { t } = useTranslation();
 
@@ -80,7 +83,9 @@ export function UserDrawer({
     setTouched(false);
   }, [open, mode, initialUser]);
 
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  // ADR-061 K3.1 — an admin's address changes only through the emailed link.
+  const emailLocked = mode === 'edit' && initialUser?.role === 'admin';
+  const emailValid = emailLocked || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const nameValid = name.trim().length >= 2;
   const passwordValid = mode === 'edit' || password.length >= 10;
   const formValid = emailValid && nameValid && passwordValid;
@@ -123,12 +128,23 @@ export function UserDrawer({
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="off"
               aria-invalid={touched && !emailValid}
-              disabled={isSubmitting}
+              aria-describedby="user-email-help"
+              disabled={isSubmitting || emailLocked}
             />
             {touched && !emailValid && (
               <p className="mt-1 text-[12px] text-destructive">
                 {t('admin.users.errors.invalidEmail')}
               </p>
+            )}
+            {!(emailLocked && isSelf) && (
+              <p id="user-email-help" className="mt-1 text-[12px]" style={{ color: 'var(--v3-text-muted)' }}>
+                {emailLocked ? t('admin.users.fields.adminEmailHelp') : t('admin.users.fields.emailHelp')}
+              </p>
+            )}
+            {emailLocked && isSelf && (
+              <Button type="button" variant="outline" className="mt-2" onClick={onChangeEmail} disabled={isSubmitting}>
+                {t('admin.users.actions.changeEmail')}
+              </Button>
             )}
           </div>
 

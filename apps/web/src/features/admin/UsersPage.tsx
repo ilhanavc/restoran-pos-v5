@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, KeyRound, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { isAxiosError } from 'axios';
+import type { EmailChangeRequest } from '@restoran-pos/shared-types';
 import { getErrorMessage } from '../../lib/error';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/layout/PageHeader';
@@ -22,6 +23,8 @@ import {
 import { UserDrawer, type UserDrawerSubmit } from './users/components/UserDrawer';
 import { DeleteUserDialog } from './users/components/DeleteUserDialog';
 import { ResetPasswordDialog } from './users/components/ResetPasswordDialog';
+import { EmailChangeDialog } from './users/components/EmailChangeDialog';
+import { useEmailChangeRequest } from '../auth/accountLinkApi';
 
 /**
  * Kullanıcılar admin sayfası — Görev 35 (Session 49).
@@ -47,12 +50,14 @@ export default function UsersPage() {
   const updateUser = useUpdateUser();
   const deleteUser = useDeleteUser();
   const resetPassword = useResetUserPassword();
+  const emailChange = useEmailChangeRequest();
 
   const [search, setSearch] = useState('');
   const [drawerMode, setDrawerMode] = useState<'create' | 'edit' | null>(null);
   const [editTarget, setEditTarget] = useState<ApiUser | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ApiUser | null>(null);
   const [resetTarget, setResetTarget] = useState<ApiUser | null>(null);
+  const [emailChangeOpen, setEmailChangeOpen] = useState(false);
 
   const users = usersQuery.data ?? [];
 
@@ -124,6 +129,16 @@ export default function UsersPage() {
       setDeleteTarget(null);
     } catch (err) {
       toast.error(extractError(err, t('admin.users.errors.deleteFailed')));
+    }
+  };
+
+  const handleEmailChange = async (values: EmailChangeRequest): Promise<void> => {
+    try {
+      await emailChange.mutateAsync(values);
+      toast.success(t('admin.users.emailChangeSent', { email: values.newEmail }));
+      setEmailChangeOpen(false);
+    } catch (err) {
+      toast.error(extractError(err, t('admin.users.errors.emailChangeFailed')));
     }
   };
 
@@ -346,6 +361,14 @@ export default function UsersPage() {
         isSelf={editTarget?.id === currentUserId}
         isSubmitting={createUser.isPending || updateUser.isPending}
         onSubmit={handleSubmit}
+        onChangeEmail={() => setEmailChangeOpen(true)}
+      />
+
+      <EmailChangeDialog
+        open={emailChangeOpen}
+        onOpenChange={setEmailChangeOpen}
+        isSubmitting={emailChange.isPending}
+        onConfirm={handleEmailChange}
       />
 
       <DeleteUserDialog

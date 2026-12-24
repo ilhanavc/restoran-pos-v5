@@ -8,11 +8,13 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
-### Eklendi — self-servis şifre yenileme, sunucu tarafı (ADR-061 PR-1, 2026-12-24)
+### Eklendi — self-servis şifre yenileme (ADR-061, 2026-12-24)
 
-- E-postası olan her kullanıcı şifresini e-postadaki tek kullanımlık, 1 saatlik bağlantıyla yenileyebilir; yenileyince bütün oturumları kapanır. Kilitli işletmede de çalışır. Yanıt, hesabın var olup olmadığını belli etmez. Ekranlar PR-2'de.
+- E-postası olan her kullanıcı şifresini e-postadaki tek kullanımlık, 1 saatlik bağlantıyla yenileyebilir; yenileyince bütün oturumları kapanır. Kilitli işletmede de çalışır. Yanıt, hesabın var olup olmadığını belli etmez.
 - Yöneticinin e-postası artık onaysız değişmez: kendi şifresi sorulur ve değişiklik yeni adrese giden bağlantıyla tamamlanır; eski adrese haber gider.
 - Migration `083` (additive): `account_link_tokens`.
+- **Ekranlar (PR-2):** `/sifremi-unuttum`, `/sifre-yenile`, `/e-posta-onayla`; Kullanıcılar ekranında yöneticinin kendi satırında "E-postayı değiştir". "Yöneticinize başvurun" penceresi kalktı.
+- **Garson uygulaması (PR-3):** giriş ekranındaki "yöneticine başvur" satırı, bu sayfayı telefonun tarayıcısında açan bağlantı oldu. İşletme kodu taşınır, e-posta taşınmaz. OTA ile, web ekranları canlıya çıktıktan sonra gönderilir.
 
 ### Düzeltildi — denetim düzeltmelerinin yayın öncesi yeniden kontrolü (2026-12-23)
 
