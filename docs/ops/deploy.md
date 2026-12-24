@@ -2293,3 +2293,4 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-23 | `ops` + `ops_readonly` kurulumu (yedek dosya eki `.bak-20261223T130405Z`) | ürün sahibi | §18.2, §18.3 |
 | 2026-12-23 | Yayın `20261223T195842Z-edc255a` (migration yok) + `self-install` + yedek betiğinin elle koşumu | ürün sahibi | §11.2, `--servis-icinde` |
 | 2026-12-24 | Yayın `20261224T151020Z-c344430` (mig 083, additive; 2 açık sipariş varken, bilerek) | ürün sahibi | §11.2, `--servis-icinde` |
+| 2026-12-24 | Yayın `20261224T163723Z-8a71bf6` (acil güvenlik düzeltmesi #968; migration yok, 0 açık sipariş) | ürün sahibi | §11.2, `--servis-icinde` |
