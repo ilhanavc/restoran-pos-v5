@@ -48,7 +48,7 @@ Karar kriteri: **günlük operasyonel kritiklik + kullanım sıklığı + mimari
   - Parçalı ödeme (nakit + kart karışık, birden fazla müşteri ayrı; kalem bazlı allocation)
   - İkram (kalem bazlı `is_comped` + `comp_reason`)
   - İptal (ödeme öncesi = sipariş cancel; sonrası = refund, admin onay + neden zorunlu, audit log)
-  - **Not:** İskonto (sipariş bazlı, kasiyer limit altı / admin üstü) **v5.1'e ertelendi** — Modül 10 röportaj kararı, sinyal #30, commit `a6d746e` charter değişikliğiyle belgelendi. v3'te DB alanı mevcut ama route/UI yoktu, fiilen kullanılmıyordu. Erteleme kapsam kararı olduğu için ayrı ADR gerektirmez; iskonto **tasarım ADR'si** (limit eşikleri, admin override akışı, audit log entegrasyonu) v5.1 implementasyonu başlarken yazılır.
+  - **Not:** İskonto (sipariş bazlı, kasiyer limit altı / admin üstü) **v5.1'e ertelendi** — Modül 10 röportaj kararı, sinyal #30, commit `a6d746e` charter değişikliğiyle belgelendi. v3'te DB alanı mevcut ama route/UI yoktu, fiilen kullanılmıyordu. Erteleme kapsam kararı olduğu için ayrı ADR gerektirmez; iskonto **tasarım ADR'si** (limit eşikleri, admin override akışı, audit log entegrasyonu) v5.1 implementasyonu başlarken yazılır. **→ 2026-12-25 (ADR-064): hesap indirimi tasarlandı; yönetici ve kasiyer sınırsız, admin onayı yok.**
 - Paket servis + Caller ID (telefon geldi → popup → müşteri eşle/kaydet → sipariş aç)
 
 **Yazıcı:**
@@ -85,7 +85,7 @@ Karar kriteri: **günlük operasyonel kritiklik + kullanım sıklığı + mimari
 - **Detaylı raporlar (ileri)**: 7 gün / 30 gün ciro trendi, vardiya raporu, bahşiş raporu, iskonto raporu (iskonto v5.1'e geldiğinde), ay-ay karşılaştırma. Temel raporlar (kategori, saatlik, kullanıcı, CSV) MVP'ye terfi edildi — sinyal #32-36.
 - **Rezervasyon modülü**: takvim, masa ataması, müşteri eşleştirme, otomatik hatırlatma SMS (opsiyonel)
 - **Müşteri CRM**: detaylı müşteri kartı, Excel import/export, sipariş geçmişi görüntüleme
-- **İskonto**: sipariş bazlı iskonto (kasiyer limit altı %X, üstü admin onayı) — MVP'den ertelendi (Modül 10 sinyal #30, commit `a6d746e`). v5.1 implementasyonu başında tasarım ADR'si yazılır.
+- **İskonto**: sipariş bazlı iskonto (kasiyer limit altı %X, üstü admin onayı) — MVP'den ertelendi (Modül 10 sinyal #30, commit `a6d746e`). v5.1 implementasyonu başında tasarım ADR'si yazılır. **→ 2026-12-25 (ADR-064): hesap indirimi tasarlandı; yönetici ve kasiyer sınırsız, admin onayı yok.**
 - **Audit log UI**: filtre, arama, detay sayfası (backend data MVP'de hazır)
 - **Yedek/restore UI**: yedek listesi, tek tıkla restore, yedek indirme
 - **Sürüm notları UI**: changelog'un kullanıcıya gösterilmesi

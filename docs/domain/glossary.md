@@ -57,7 +57,7 @@ Bu sözlük projede kullanılacak Türkçe terimlerin tek kaynağıdır. Kod tar
 | Açık hesap | Open tab | Ödenmemiş sipariş |
 | Veresiye | On account / Credit | Sonraya ertelenen ödeme |
 | İkram | Comp / On the house | Ücretsiz verilen ürün |
-| İskonto / İndirim | Discount | Tutardan düşüm |
+| İndirim (iskonto) | Discount | Hesabın tamamından yüzde veya TL olarak düşülen tutar; yönetici ve kasiyer yapar (ADR-064). Tek bir ürünün ücretsiz verilmesi "İkram"dır |
 | Servis bedeli | Service charge | Otomatik eklenen servis ücreti |
 | Bahşiş | Tip | Gönüllü personel ödülü |
 | Yuvarlama | Rounding | Ödemede küçük para yuvarlaması |
