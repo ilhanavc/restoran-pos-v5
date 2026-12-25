@@ -154,7 +154,7 @@ Yeni (409): `DISCOUNT_EXCEEDS_TOTAL` · `ORDER_TOTAL_CHANGED` · `ORDER_HAS_DISC
 ### Uygulama PR'ları (düğme en son)
 
 1. **PR-1 Şema + saf fonksiyonlar:** mig 086, `generated.ts`, `ops-readonly.ts`, indirim ve pay hesabı.
-2. **PR-2 Toplam:** `recalcOrderTotalTx`, K4 sunucu tarafı, K7 korumaları, `split-state` ve sipariş yanıtı alanları. Uç yok → canlıda davranış aynı.
+2. **PR-2 Toplam:** `recalcOrderTotalTx`, K4 sunucu tarafı, K7 korumaları, `split-state` ve sipariş yanıtı alanları. Uç yok → canlıda davranış aynı. Bazı uçlar ham `orders` satırı döndürüyor: `discount_by_name` garsona gitmesin diye yanıtlar bu alanı yönetici ve kasiyer dışında çıkarır (PR-1 incelemesi).
 3. **PR-3 Fişler** · 4. **PR-4 Raporlar** (web satırlarıyla; ADR-015 Amd16).
 5. **PR-5 Web gösterimi:** toplam alanı, önizleme, kapanmış hesap, bölünmüş ödeme ve K4'teki deneme anahtarı.
 6. **PR-6 Telefon gösterimi + OTA** (OTA onayla). Düğme, OTA indikten sonra açılır.

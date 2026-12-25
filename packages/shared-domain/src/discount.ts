@@ -20,7 +20,8 @@ function assertCents(name: string, value: number): void {
  *
  * Percent: half a kuruş goes to the guest. Amount: never more than the subtotal; it
  * comes back by itself when the subtotal grows again, because the RULE is stored.
- * The database computes the same in SQL (`recalcOrderTotalTx`); a test keeps both equal.
+ * In SQL the same is `((subtotal::bigint * percent + 50) / 100)::int`; ADR-064 PR-2 adds
+ * that query and the test that keeps both equal.
  */
 export function applyDiscount(subtotalCents: number, rule: DiscountRule | null): DiscountedTotal {
   assertCents('subtotalCents', subtotalCents);

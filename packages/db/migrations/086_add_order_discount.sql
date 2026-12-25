@@ -40,12 +40,17 @@ ALTER TABLE public.orders
     OR (discount_type = 'percent' AND discount_value BETWEEN 1 AND 100)
     OR (discount_type = 'amount' AND discount_value >= 1)
   ),
-  -- Kural yoksa indirim de yok. Kural varken 0 olabilir (bütün ürünler iptal).
+  -- Kural yoksa indirim de yok; TL indirim girilen tutarı aşamaz. Kural varken 0
+  -- olabilir (bütün ürünler iptal).
   ADD CONSTRAINT orders_discount_cents_check CHECK (
-    discount_cents >= 0 AND (discount_type IS NOT NULL OR discount_cents = 0)
+    discount_cents >= 0
+    AND (discount_type IS NOT NULL OR discount_cents = 0)
+    AND (discount_type IS DISTINCT FROM 'amount' OR discount_cents <= discount_value)
   ),
+  -- Yapanın kimliği yalnız indirim varken dolu olabilir; boşalması serbesttir.
   ADD CONSTRAINT orders_discount_all_or_none CHECK (
     num_nonnulls(discount_type, discount_value, discount_by_name, discounted_at) IN (0, 4)
+    AND (discount_type IS NOT NULL OR discount_by_user_id IS NULL)
   ),
   ADD CONSTRAINT orders_discount_by_user_fk
     FOREIGN KEY (discount_by_user_id, tenant_id) REFERENCES public.users (id, tenant_id)

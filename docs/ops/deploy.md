@@ -1238,6 +1238,8 @@ Hedef süre (K7): **≤ 2 dk** (geçiş + smoke); betik yazdırır, cutover tatb
 
 **Beklenen alarm — 085'i (ADR-063 iade defteri) aşan geri alma:** eski sürüm `ops_readonly` rolünün `refunds` okuma yetkisini tanımaz → açılışta bir kez `M6 FAIL: ops_readonly beklenen yetki kümesinde değil` Sentry alarmı. Kesinti değildir, süreç durmaz; tablo ve satırlar **kalır**, silinmez.
 
+**Beklenen alarm — 086'yı (ADR-064 indirim kolonları) aşan geri alma:** 085 ile aynı alarm, bu kez `orders` indirim kolonları için; kesinti değildir. İndirim ucu yayınlandıktan SONRA geri dönülecekse önce açık indirimli hesaplar kapatılır (ADR-064 "Geri alma").
+
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 
 ```nginx

@@ -122,11 +122,21 @@ describeDb('order discount schema (ADR-064 mig 086)', () => {
   it.each<[string, Record<string, unknown>, string]>([
     ['0 %', { ...FULL, discount_value: 0 }, 'orders_discount_rule_check'],
     ['101 %', { ...FULL, discount_value: 101 }, 'orders_discount_rule_check'],
-    ['amount 0', { ...FULL, discount_type: 'amount', discount_value: 0 }, 'orders_discount_rule_check'],
+    [
+      'amount 0',
+      { ...FULL, discount_type: 'amount', discount_value: 0, discount_cents: 0 },
+      'orders_discount_rule_check',
+    ],
     ['unknown type', { ...FULL, discount_type: 'coupon' }, 'orders_discount_rule_check'],
     ['negative result', { ...FULL, discount_cents: -1 }, 'orders_discount_cents_check'],
     ['result without a rule', { discount_cents: 100 }, 'orders_discount_cents_check'],
-    ['no giver', { ...FULL, discount_by_name: null }, 'orders_discount_all_or_none'],
+    [
+      'more than the entered amount',
+      { ...FULL, discount_type: 'amount', discount_value: 500, discount_cents: 501 },
+      'orders_discount_cents_check',
+    ],
+    ['a giver without a discount', { discount_by_user_id: USER }, 'orders_discount_all_or_none'],
+    ['no giver',{ ...FULL, discount_by_name: null }, 'orders_discount_all_or_none'],
     ['no time', { ...FULL, discounted_at: null }, 'orders_discount_all_or_none'],
     ['only a name', { discount_by_name: 'Kasiyer' }, 'orders_discount_all_or_none'],
     // NULL makes the range check "unknown", which PostgreSQL lets pass; the
