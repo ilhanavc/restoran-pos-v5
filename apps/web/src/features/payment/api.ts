@@ -236,8 +236,12 @@ export function useRefundPayment() {
     mutationFn: async ({
       paymentId,
       ...body
-    }: RefundCreateRequest & { paymentId: string }): Promise<void> => {
-      await api.post(`/payments/${paymentId}/refunds`, body);
+    }: RefundCreateRequest & { paymentId: string }): Promise<{ replay: boolean }> => {
+      const res = await api.post<{ data: { replay: boolean } }>(
+        `/payments/${paymentId}/refunds`,
+        body,
+      );
+      return { replay: res.data.data.replay };
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: PAYMENTS_KEY });

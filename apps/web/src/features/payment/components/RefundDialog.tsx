@@ -136,8 +136,11 @@ function RefundForm({
     setTouched(true);
     if (!ready || password === '' || sending.current) return;
     sending.current = true;
+    // Before the request: a reload while it runs must find the key again. A key left
+    // over after a refusal does no harm, nothing was written with it.
+    sessionStorage.setItem(keySlot(order.orderId), idempotencyKey.current);
     try {
-      await refund.mutateAsync({
+      const { replay } = await refund.mutateAsync({
         paymentId: payment.id,
         amountCents,
         refundType: way,
@@ -146,7 +149,11 @@ function RefundForm({
         currentPassword: password,
       });
       sessionStorage.removeItem(keySlot(order.orderId));
-      toast.success(t('payment.refund.success', { amount: formatMoney(amountCents as never) }));
+      toast.success(
+        replay
+          ? t('payment.refund.alreadyWritten')
+          : t('payment.refund.success', { amount: formatMoney(amountCents as never) }),
+      );
       onClose();
     } catch (err) {
       const code = isAxiosError(err)
@@ -155,8 +162,7 @@ function RefundForm({
       setPassword('');
       setTouched(false);
       if (code === undefined || code === 'INTERNAL_ERROR') {
-        // Kept even if the fields change: a written refund then refuses the second one.
-        sessionStorage.setItem(keySlot(order.orderId), idempotencyKey.current);
+        // The key stays, even if the fields change: a written refund then refuses the second.
         void paymentsQuery.refetch();
         void queryClient.invalidateQueries({ queryKey: ['reports'] });
         toast.error(t('payment.refund.unknownOutcome'));

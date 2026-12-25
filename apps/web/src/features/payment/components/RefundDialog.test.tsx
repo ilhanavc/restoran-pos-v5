@@ -254,6 +254,28 @@ describe('RefundDialog', () => {
     expect(keys[2]).not.toBe(keys[0]);
   });
 
+  it('the attempt is remembered before the answer: a reload while saving keeps the key', async () => {
+    await open([payment()]);
+    await press(REASON());
+    await press(NEXT());
+    await password();
+    h.post.mockReturnValue(new Promise(() => undefined));
+    await act(async () => document.body.querySelector('form')!.requestSubmit());
+    expect(sessionStorage.getItem('refund-attempt:order-1')).toBe(sent(0)['idempotencyKey']);
+  });
+
+  it('the server had it already → says so instead of "recorded"', async () => {
+    await open([payment()]);
+    await press(REASON());
+    await press(NEXT());
+    await password();
+    h.post.mockResolvedValue({ data: { data: { replay: true } } });
+    await press(SAVE());
+    expect(h.success).toHaveBeenCalledWith(t('payment.refund.alreadyWritten'));
+    expect(sessionStorage.length).toBe(0);
+    expect(close).toHaveBeenCalledWith(false);
+  });
+
   it('a gateway error (502 without our code) is an unknown outcome as well', async () => {
     await open([payment()]);
     await press(REASON());
