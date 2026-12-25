@@ -90,11 +90,12 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
           },
         ]
       : []),
-    { to: '/users', label: t('sidebar.users'), icon: UserCog },
-    // ADR-037 K5 — denetim günlüğü YALNIZ admin. Route gardı + sidebar
-    // görünürlüğü birlikte (defense-in-depth; KDS/yazıcılar paritesi).
+    // Kullanıcılar (ADR-002 §6) ve denetim günlüğü (ADR-037 K5) YALNIZ admin.
+    // Route gardı + sidebar görünürlüğü birlikte (defense-in-depth;
+    // KDS/yazıcılar paritesi).
     ...(user?.role === 'admin'
       ? [
+          { to: '/users', label: t('sidebar.users'), icon: UserCog },
           {
             to: '/admin/audit-logs',
             label: t('sidebar.auditLogs'),

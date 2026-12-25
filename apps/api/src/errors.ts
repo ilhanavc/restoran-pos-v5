@@ -509,7 +509,7 @@ export function toHttpError(err: unknown): {
     };
   }
 
-  if (isMalformedBodyError(err)) {
+  if (isMalformedBodyError(err) || isUnreadableBodyError(err)) {
     return {
       status: 400,
       body: {
@@ -538,4 +538,16 @@ function isMalformedBodyError(err: unknown): boolean {
   if (!(err instanceof SyntaxError)) return false;
   const { type } = err as SyntaxError & { type?: unknown };
   return type === 'entity.parse.failed';
+}
+
+/**
+ * The body never became text: corrupt or truncated compression, an unknown
+ * content encoding or charset, a connection cut mid-body. body-parser marks
+ * exactly these with `expose: true` next to 400/415; `status` alone is not
+ * enough, an upstream client error can carry a 4xx too and that one is ours.
+ */
+function isUnreadableBodyError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const { expose, status } = err as Error & { expose?: unknown; status?: unknown };
+  return expose === true && (status === 400 || status === 415);
 }
