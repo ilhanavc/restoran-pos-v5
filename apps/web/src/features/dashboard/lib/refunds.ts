@@ -12,6 +12,6 @@ export function netOfRefunds(
   if (!(data.refundCents > 0)) return { value: formatTryFromCents(data.grossCents) };
   return {
     value: formatTryFromCents(data.grossCents - data.refundCents),
-    note: t('reports.refundNote', { amount: formatTryFromCents(-data.refundCents) }),
+    note: t('reports.refundNote', { amount: formatTryFromCents(data.refundCents) }),
   };
 }

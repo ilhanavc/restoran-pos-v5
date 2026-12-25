@@ -91,7 +91,7 @@ function KpiTile({
       note={isLoading ? undefined : note}
       icon={icon}
       iconGradient={iconGradient}
-      className={cn(isLoading && 'animate-pulse', isError && 'opacity-60')}
+      className={cn('flex-1', isLoading && 'animate-pulse', isError && 'opacity-60')}
     />
   );
   const cardSlot = tooltip ? (
@@ -265,6 +265,9 @@ export default function ReportsPage(): JSX.Element {
 
         <SectionCard
           title={t('dashboard.panels.hourlyRevenue')}
+          {...((todayRevenue.data?.refundCents ?? 0) > 0
+            ? { description: t('reports.beforeRefunds') }
+            : {})}
           rightSlot={
             <CsvDownloadButton
               endpoint="/reports/hourly-revenue"

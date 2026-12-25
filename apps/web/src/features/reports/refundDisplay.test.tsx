@@ -57,7 +57,7 @@ describe('revenue card text', () => {
   it('with refunds: what is left, and how much went back', () => {
     expect(netOfRefunds(t, { grossCents: 4000, refundCents: 6500 })).toEqual({
       value: formatTryFromCents(-2500),
-      note: `İade: ${formatTryFromCents(-6500)}`,
+      note: `İade düşüldü: ${formatTryFromCents(6500)}`,
     });
   });
 });
@@ -73,7 +73,19 @@ describe('payment distribution', () => {
     });
     expect(text).not.toContain(i18n.t('dashboard.empty.noPaymentToday'));
     expect(text).toContain(i18n.t('reports.refundOfType', { type: 'Nakit' }));
-    expect(text).toContain(`${i18n.t('dashboard.total')}${formatTryFromCents(-3500)}`);
+    expect(text).toContain(`${i18n.t('reports.afterRefunds')}${formatTryFromCents(-3500)}`);
+  });
+
+  it('sales and refunds → the gross subtotal stands between shares and net', async () => {
+    const text = await show(<PaymentDistributionPanel />, {
+      segments: [{ paymentType: 'cash', totalCents: 10000, count: 1, sharePct: 100 }],
+      totalCents: 10000,
+      refunds: [{ paymentType: 'card', count: 1, totalCents: 2500 }],
+      refundCents: 2500,
+      asOf: 'x',
+    });
+    expect(text).toContain(`${i18n.t('reports.salesTotal')}${formatTryFromCents(10000)}`);
+    expect(text).toContain(`${i18n.t('reports.afterRefunds')}${formatTryFromCents(7500)}`);
   });
 
   it('no sales and no refunds → the empty message', async () => {
@@ -85,6 +97,18 @@ describe('payment distribution', () => {
       asOf: 'x',
     });
     expect(text).toContain(i18n.t('dashboard.empty.noPaymentToday'));
+  });
+
+  it('sales without refunds → the panel as before', async () => {
+    const text = await show(<PaymentDistributionPanel />, {
+      segments: [{ paymentType: 'cash', totalCents: 10000, count: 1, sharePct: 100 }],
+      totalCents: 10000,
+      refunds: [],
+      refundCents: 0,
+      asOf: 'x',
+    });
+    expect(text).toContain(`${i18n.t('dashboard.total')}${formatTryFromCents(10000)}`);
+    expect(text).not.toContain(i18n.t('reports.salesTotal'));
   });
 });
 

@@ -148,7 +148,10 @@ export default function DashboardPage() {
 
         <SectionCard
           title={t('dashboard.panels.hourlyRevenue')}
-          description={t('dashboard.panels.hourlyRevenueRange')}
+          description={[
+            t('dashboard.panels.hourlyRevenueRange'),
+            ...((todayRevenue.data?.refundCents ?? 0) > 0 ? [t('reports.beforeRefunds')] : []),
+          ].join(' · ')}
         >
           <HourlyRevenueChart />
         </SectionCard>

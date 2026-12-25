@@ -125,15 +125,19 @@ export function TrendPanel({ value: range, onChange }: TrendPanelProps): JSX.Ele
                           daily.data.points.length,
                       ),
                 )}
+                {...(daily.data.refundCents > 0 ? { note: t('reports.refundDeducted') } : {})}
               />
             </dl>
             {daily.data.totalRevenueCents === 0 ? (
               <PanelEmpty message={t('reports.trend.revenue.empty')} />
             ) : (
-              <DailyBars
-                points={daily.data.points}
-                ordersLabel={(n) => t('reports.trend.tooltip.orders', { count: n })}
-              />
+              <>
+                {daily.data.refundCents > 0 && <BeforeRefunds text={t('reports.beforeRefunds')} />}
+                <DailyBars
+                  points={daily.data.points}
+                  ordersLabel={(n) => t('reports.trend.tooltip.orders', { count: n })}
+                />
+              </>
             )}
           </>
         )}
@@ -152,6 +156,9 @@ export function TrendPanel({ value: range, onChange }: TrendPanelProps): JSX.Ele
           <PanelEmpty message={t('reports.trend.payment.empty')} />
         ) : (
           <>
+            {paymentMix.data.refundCents > 0 && (
+              <BeforeRefunds text={t('reports.beforeRefunds')} />
+            )}
             <StackedPaymentBars points={paymentMix.data.points} />
             <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
               {(paymentMix.data.points[0]?.paymentTypes ?? []).map((b) => (
@@ -358,6 +365,11 @@ function StackedPaymentBars({
   );
 }
 
+/** The bars show sales; the totals above them are already net (ADR-063 K8). */
+function BeforeRefunds({ text }: { text: string }): JSX.Element {
+  return <p className="mb-2 text-sm text-muted-foreground">{text}</p>;
+}
+
 function SummaryStat({
   label,
   value,
@@ -372,7 +384,7 @@ function SummaryStat({
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-base font-semibold tabular-nums text-foreground">{value}</dd>
       {note !== undefined && (
-        <dd className="text-xs tabular-nums text-muted-foreground">{note}</dd>
+        <dd className="text-sm tabular-nums text-muted-foreground">{note}</dd>
       )}
     </div>
   );

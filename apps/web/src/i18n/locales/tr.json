@@ -381,7 +381,11 @@
         }
       }
     },
-    "refundNote": "İade: {{amount}}",
+    "refundNote": "İade düşüldü: {{amount}}",
+    "refundDeducted": "İade düşüldü",
+    "beforeRefunds": "İadeler düşülmeden",
+    "salesTotal": "Satış toplamı",
+    "afterRefunds": "İadeden sonra kalan",
     "refundOfType": "{{type}} iade",
     "refundReason": {
       "overcharge": "Fazla veya yanlış tahsilat",

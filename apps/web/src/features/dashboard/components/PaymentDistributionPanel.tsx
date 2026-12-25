@@ -78,6 +78,13 @@ export function PaymentDistributionPanel({ range }: PaymentDistributionPanelProp
             </span>
           </li>
         ))}
+        {/* The percentages above are shares of the sales, not of what is left. */}
+        {hasSales && refunds.length > 0 && (
+          <li className="flex items-center justify-between border-t border-stone-200/60 pt-2 text-sm font-medium">
+            <span>{t('reports.salesTotal')}</span>
+            <span className="tabular-nums">{formatTryFromCents(data.totalCents)}</span>
+          </li>
+        )}
         {refunds.map((r) => (
           <li
             key={`refund-${r.paymentType}`}
@@ -92,7 +99,7 @@ export function PaymentDistributionPanel({ range }: PaymentDistributionPanelProp
         ))}
       </ul>
       <div className="flex items-center justify-between border-t border-stone-200/60 pt-3 text-sm font-semibold">
-        <span>{t('dashboard.total')}</span>
+        <span>{refunds.length > 0 ? t('reports.afterRefunds') : t('dashboard.total')}</span>
         <span className="tabular-nums">{formatTryFromCents(data.totalCents - (data.refundCents ?? 0))}</span>
       </div>
     </div>

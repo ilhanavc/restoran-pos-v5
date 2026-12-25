@@ -122,7 +122,7 @@ ADR-053 K3'ün varsayılanı geçerlidir, `allowWhenLocked` listesine eklenmez. 
 
 **Değişmeyenler:** `order-count` · `average-bill` · `hourly-revenue` (saatlik satış yoğunluğu) · `top-selling` · `category-sales` · `trend-product-mix` (iade kaleme bağlı değil) · `user-performance` (iadeyi yönetici yapar; kasiyerin tahsilatı geriye dönük düşmez) · `recent-orders` · `tips` · `open-orders-total`.
 
-**Ekran:** iade yoksa hiçbir şey değişmez. Varsa ciro kartında büyük rakam **net**, altında "İade: −₺…"; ödeme dağılımında türe göre iade satırı. Bu panel satış 0 iken "veri yok" diyor (`PaymentDistributionPanel.tsx:35`) → yalnız iade olan günde de görünmeli. Trend çubukları brüt kalır, toplam satırı neti ve iadeyi yazar.
+**Ekran:** iade yoksa hiçbir şey değişmez. Varsa ciro kartında büyük rakam **net**, altında "İade düşüldü: ₺…"; ödeme dağılımında türe göre iade satırı. Bu panel satış 0 iken "veri yok" diyor (`PaymentDistributionPanel.tsx:35`) → yalnız iade olan günde de görünmeli. Trend çubukları ve saatlik ciro brüt kalır, iade olan dönemde "İadeler düşülmeden" yazar; toplam satırı neti ve iadeyi yazar. Ödeme dağılımında yüzdeler satışa göredir, bu yüzden brüt "Satış toplamı" da gösterilir.
 
 ### K9 — Web girişi, onay, fiş, telefon
 

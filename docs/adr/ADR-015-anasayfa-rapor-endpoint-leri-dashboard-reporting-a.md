@@ -1145,4 +1145,4 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 - **K3.** Tek sorgu: `apps/api/src/routes/reports/refund-totals.ts`, satışla aynı anlık görüntüde okunur. Yeni bir ciro raporu iadeyi buradan okur ve `refund-reports.test.ts` listelerine eklenir.
 - **K4.** İade, paranın **geri verildiği** türden düşer. Yalnız iadesi olan tür `payment-distribution` CSV'sinde kendi satırını alır.
 - **K5.** "İptal ve Düzeltmeler" iadeyi `refund` türüyle listeler; `totalLossCents`'e katılmaz (Amd13 K3 ile aynı gerekçe).
-- **K6.** Ekranda iade varsa büyük rakam nettir, altında "İade: −₺…" yazar; iade yoksa ekran değişmez.
+- **K6.** Ekranda iade varsa büyük rakam nettir, altında "İade düşüldü: ₺…" yazar, brüt kalan grafikler "İadeler düşülmeden" der; iade yoksa ekran değişmez.
