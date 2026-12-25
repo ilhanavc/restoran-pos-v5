@@ -66,7 +66,7 @@ Her ikisi de `POST /payments/:paymentId/void`. Voided satırlar UI'da üstü-çi
 
 **K8 — Kenar durumlar.** (i) Fiş basılmış olabilir (müşteride) → void **yeniden basmaz / hiçbir job enqueue etmez**; operatör fişi fiziksel iptal eder (belgelenir). (ii) Reopen sonrası masa türetilmiş "dolu" → `orders.statusChanged {orderId, paid:false, takeawayStage:null}` emit → tahtalar canlı tazelenir (ADR-010). (iii) Çift void → FOR UPDATE + `voided_at` kontrolü → `PAYMENT_ALREADY_VOIDED` (buton disable). (iv) Reopen re-fire etmez (kalemler zaten yapıldı — mutfak ticket yok). (v) `closed_at` kolonu yok → reset gerekmez (yalnız status+updated_at).
 
-**K9 — Kapsam kilidi (v5.1+):** cross-day refund (offsetting `refunds` + reserved `payment.refunded` — v3 modeli) · kısmi-tutar void · kart "adjust" (gerçek POS-terminal entegrasyonu YOK; nakit/kart yalnız manuel etiket — "card" void'i satırı işaretler, fiziksel kart iadesini operatör harici yapar) · takeaway ödeme-void + stage geri-alma · ödeme-bağımsız standalone reopen (ör. unutulan kalem için) · serbest-metin sebep notu (PII işlemeli).
+**K9 — Kapsam kilidi (v5.1+):** cross-day refund (offsetting `refunds` + reserved `payment.refunded` — v3 modeli) · kısmi-tutar void · kart "adjust" (gerçek POS-terminal entegrasyonu YOK; nakit/kart yalnız manuel etiket — "card" void'i satırı işaretler, fiziksel kart iadesini operatör harici yapar) · takeaway ödeme-void + stage geri-alma · ödeme-bağımsız standalone reopen (ör. unutulan kalem için) · serbest-metin sebep notu (PII işlemeli). **→ 2026-12-25: günü geçmiş siparişin iadesi ADR-063 ile tasarlandı (ayrı `refunds` tablosu).**
 
 ### Kritik kenar durumlar (özet tablo)
 

@@ -21,7 +21,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | # | İş | Beklediği | Durum |
 |---|---|---|---|
 | 0 | Bilinen dört küçük hata | — | #975 |
-| 1 | **İade** (ADR-063) | — | sırada |
+| 1 | **İade** (ADR-063 Accepted, 5 PR) | — | sırada: PR-1 şema |
 | 2 | **İndirim** (ADR-064) | — | |
 | 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | |
 | 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | |

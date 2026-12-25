@@ -65,6 +65,8 @@ ADR-003 §12.6 `comp.apply` ismini önerdi; ancak codebase 2-segment `entity.ver
 
 #### K4 — Kapsam kilidi (DOKUNULMAZ, v5.1)
 
+> **2026-12-25:** `payment.refunded` rezervi ADR-063 ile açıldı; izinli anahtarlar ADR-063 K5'te.
+
 - **refund:** `payment.refunded` whitelist `[]` BOŞ KALIR — refund endpoint yok (ADR-014 kapsam dışı). Bu ADR refund'a dokunmaz; v5.1 refund ADR'sinde doldurulur.
 - **audit viewer UI:** v5.1 (ADR-003 §12.7a).
 - **uncomp / comp rollback:** v5.1 (ADR-013 §9.2 + ADR-003 §10.5 not).

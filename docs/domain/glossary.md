@@ -86,7 +86,7 @@ Bu sözlük projede kullanılacak Türkçe terimlerin tek kaynağıdır. Kod tar
 | Hazır | Ready | Servise hazır |
 | Teslim edildi | Served | Masaya götürüldü |
 | İptal | Cancelled | İptal edilmiş |
-| İade | Refunded | Para iadesi yapılmış |
+| İade | Refund | Ödenmiş bir hesabın parasının tamamının veya bir kısmının geri verilmesi; yapıldığı günün raporuna eksi yazılır (ADR-063). Aynı gün masada yapılan düzeltme "Geri Al"dır (ADR-033) |
 
 ## Masa durumları
 

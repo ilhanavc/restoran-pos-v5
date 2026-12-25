@@ -33,7 +33,7 @@ v3'te sipariş oluşturulurken kritik alanlar **snapshot'lanır** — menü gün
 - **Masa birleştirme MVP'de** (Sinyal #10): `orders.table_ids[]` değil, `order_tables` junction tablosu. Sonradan ayrılabilir.
 - **Masa sorumlu garson modeli MVP'de** (Sinyal #9): v3'te yoktu, v5'te `orders.assigned_waiter_id` veya `tables.active_waiter_id` (ADR ile karar).
 - **`order_no` günlük reset** (Sinyal #23): DB sequence değil, `store_date(created_at)` üzerinden transactional `MAX+1` pattern. Race condition için explicit lock (`SELECT … FOR UPDATE`) gerekir.
-- **Sipariş iptal vs refund ayrımı** (Sinyal #31): Ödeme öncesi iptal = `orders.status='cancelled'`. Ödeme sonrası = ayrı `refunds` satırı + admin onay + neden + audit. MVP'de kısmi refund yok — tam iptal (`refunds.amount_cents = payments toplamı`).
+- **Sipariş iptal vs refund ayrımı** (Sinyal #31): Ödeme öncesi iptal = `orders.status='cancelled'`. Ödeme sonrası = ayrı `refunds` satırı + admin onay + neden + audit. MVP'de kısmi refund yok — tam iptal (`refunds.amount_cents = payments toplamı`). **→ v5 kararı (ADR-063, 2026-12-25): kısmi iade var.**
 
 ## Ödeme
 
