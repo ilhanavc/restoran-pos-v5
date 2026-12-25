@@ -271,6 +271,17 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'is_active',
     'sort_order',
   ],
+  refunds: [
+    'id',
+    'tenant_id',
+    'payment_id',
+    'amount_cents',
+    'refund_type',
+    'reason_code',
+    'store_date',
+    'created_by_user_id',
+    'created_at',
+  ],
   tables: [
     'id',
     'tenant_id',

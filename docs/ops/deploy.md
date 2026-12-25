@@ -1236,6 +1236,8 @@ Hedef süre (K7): **≤ 2 dk** (geçiş + smoke); betik yazdırır, cutover tatb
 
 **084'ü (ADR-062 iki adımlı giriş) aşan geri almadan sonra yeniden ileri geçerken:** eski sürüm, şifresi değişen kullanıcının güvenilir cihazlarını silmez → ileri deploy'dan önce `migrator` ile `DELETE FROM trusted_devices;` (herkese bir kez yeniden kod sorulur, başka etkisi yok).
 
+**Beklenen alarm — 085'i (ADR-063 iade defteri) aşan geri alma:** eski sürüm `ops_readonly` rolünün `refunds` okuma yetkisini tanımaz → açılışta bir kez `M6 FAIL: ops_readonly beklenen yetki kümesinde değil` Sentry alarmı. Kesinti değildir, süreç durmaz; tablo ve satırlar **kalır**, silinmez.
+
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 
 ```nginx
