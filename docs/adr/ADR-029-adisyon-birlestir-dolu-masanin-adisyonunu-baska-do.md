@@ -41,6 +41,8 @@ Combine (aynı ürün+variant+not satırlarını qty toplayarak tek satır) v5.1
 
 #### Karar C — Ödeme alınmış sipariş politikası: MERGE YASAK {#K3}
 
+> **İleri not (ADR-064, 2026-12-25):** iki hesaptan birinde indirim varsa birleştirme de yasaktır → 409 `ORDER_HAS_DISCOUNT` (ADR-064 K7).
+
 **Kullanıcı onayı (Session 78).** Kaynak VEYA hedef siparişte **herhangi bir ödeme kaydı** (`payments` satırı) varsa birleştirme **reddedilir**: `SELECT COUNT(*) FROM payments WHERE order_id IN (source,target) AND tenant_id = ?` > 0 → **409 `ORDER_HAS_PAYMENTS`**. Gerekçe: `payment_items` re-parent edilen `order_items`'a bağlı; kısmi ödenmiş iki adisyonu birleştirmek ödeme atıflarının yeniden dağıtımını gerektirir (karmaşık, hataya açık, nadir — birleştirme genelde servis başında/ödeme öncesi olur). MVP scope-lock: yalnız "temiz" (ödemesiz) adisyonlar birleşir. "Kısmi ödenmişleri de birleştir" isteği → ayrı ADR/complexity.
 
 #### Karar D — Kaynak siparişin terminal durumu: yeni `merged` enum

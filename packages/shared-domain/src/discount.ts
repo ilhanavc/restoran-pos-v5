@@ -36,6 +36,32 @@ export function applyDiscount(subtotalCents: number, rule: DiscountRule | null):
   return { discountCents, totalCents: subtotalCents - discountCents };
 }
 
+export interface OpenItemTotals {
+  /** List price of all items not paid by item yet. */
+  remainingGrossCents: number;
+  /** What is still to be collected for them. */
+  remainingNetCents: number;
+}
+
+/**
+ * K4 — what is still open for paying by item: the two inputs of `discountedShare`.
+ *
+ * Counts only payments made BY ITEM; a plain payment has no items and is stopped by the
+ * ceiling on the bill instead. Never below 0, whatever the rows say.
+ */
+export function openItemTotals(
+  order: { totalCents: number; discountCents: number },
+  paidByItem: { lineTotalCents: number; amountCents: number },
+): OpenItemTotals {
+  return {
+    remainingGrossCents: Math.max(
+      0,
+      order.totalCents + order.discountCents - paidByItem.lineTotalCents,
+    ),
+    remainingNetCents: Math.max(0, order.totalCents - paidByItem.amountCents),
+  };
+}
+
 /**
  * K4 — what one payer owes for the chosen items of a discounted bill.
  *

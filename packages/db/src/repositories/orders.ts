@@ -786,6 +786,54 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
   }
 
   /**
+   * ADR-064 K3 — the ONLY place that computes an order's total from its items.
+   *
+   * Subtotal = live items (cancelled and comped out). The discount rule stored on the
+   * order is applied to it, and `total_cents` (what the guest pays) and
+   * `discount_cents` are written by the same UPDATE, so they never drift apart.
+   * The arithmetic is `applyDiscount` of shared-domain in SQL; a test keeps them equal.
+   *
+   * The caller holds the transaction. Without a rule the total is the plain subtotal.
+   */
+  async function recalcOrderTotalTx(
+    trx: Transaction<DB>,
+    tenantId: string,
+    orderId: string,
+  ): Promise<{ totalCents: number; discountCents: number }> {
+    const { rows } = await sql<{ total_cents: number; discount_cents: number }>`
+      UPDATE orders AS o
+         SET total_cents = d.subtotal - d.discount,
+             discount_cents = d.discount,
+             updated_at = ${new Date()}
+        FROM (
+          SELECT s.subtotal,
+                 CASE r.discount_type
+                   -- half a kuruş to the guest; bigint, the product can pass int4
+                   WHEN 'percent' THEN ((s.subtotal::bigint * r.discount_value + 50) / 100)::int
+                   WHEN 'amount' THEN LEAST(r.discount_value, s.subtotal)
+                   ELSE 0
+                 END AS discount
+            FROM orders AS r
+            CROSS JOIN (
+              SELECT COALESCE(SUM(total_cents), 0)::int AS subtotal
+                FROM order_items
+               WHERE order_id = ${orderId}
+                 AND tenant_id = ${tenantId}
+                 AND status != 'cancelled'
+                 AND is_comped = false
+            ) AS s
+           WHERE r.id = ${orderId}
+             AND r.tenant_id = ${tenantId}
+        ) AS d
+       WHERE o.id = ${orderId}
+         AND o.tenant_id = ${tenantId}
+      RETURNING o.total_cents, o.discount_cents`.execute(trx);
+    const row = rows[0];
+    if (row === undefined) throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
+    return { totalCents: row.total_cents, discountCents: row.discount_cents };
+  }
+
+  /**
    * INSERT order_items batch + orders.total_cents recalc — ortak yardımcı.
    * Caller (create / addItems) zaten transaction context'i sağlar (trx).
    * Boş items dizisi no-op döner.
@@ -840,24 +888,18 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       await trx.insertInto('order_item_attributes').values(attributeRows).execute();
     }
 
-    // orders.total_cents = SUM(order_items.total_cents) — iptal edilmiş ve
-    // ikram (comped) kalemler HARİÇ. Filtre updateItemTx (859) ve mergeInto
-    // (1614) recalc'larıyla birebir: iptal edilen bir kalemin tutarı yeni
-    // kalem eklenince "dirilmez" (MONEY-01). Tek UPDATE, tx içinde race-free.
-    await trx
-      .updateTable('orders')
-      .set({
-        total_cents: sql<number>`(SELECT COALESCE(SUM(total_cents), 0)
-                                   FROM order_items
-                                   WHERE order_id = ${orderId}
-                                     AND tenant_id = ${tenantId}
-                                     AND status != 'cancelled'
-                                     AND is_comped = false)`,
-        updated_at: new Date(),
-      })
-      .where('id', '=', orderId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    // İptal edilen bir kalemin tutarı yeni kalem eklenince "dirilmez" (MONEY-01).
+    await recalcOrderTotalTx(trx, tenantId, orderId);
+  }
+
+  /**
+   * ADR-064 K7 — a discounted bill is not merged and no item leaves or enters it by a
+   * move: both are open to waiters, who may not give a discount. Rows must be locked.
+   */
+  function assertNoDiscount(orders: ReadonlyArray<{ discount_type: string | null }>): void {
+    if (orders.some((o) => o.discount_type !== null)) {
+      throw new RepositoryError('check', 'ORDER_HAS_DISCOUNT');
+    }
   }
 
   /**
@@ -1397,22 +1439,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         params.quantity !== undefined ||
         params.unitPriceCents !== undefined;
       if (needsRecalc) {
-        await trx
-          .updateTable('orders')
-          .set({
-            total_cents: sql<number>`(
-              SELECT COALESCE(SUM(total_cents), 0)
-              FROM order_items
-              WHERE order_id = ${orderId}
-                AND tenant_id = ${tenantId}
-                AND status != 'cancelled'
-                AND is_comped = false
-            )`,
-            updated_at: new Date(),
-          })
-          .where('id', '=', orderId)
-          .where('tenant_id', '=', tenantId)
-          .execute();
+        await recalcOrderTotalTx(trx, tenantId, orderId);
       }
 
       const refreshed = await trx
@@ -1615,6 +1642,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .set({
           status: 'cancelled',
           total_cents: 0,
+          discount_cents: 0,
           updated_at: new Date(),
         })
         .where('id', '=', orderId)
@@ -2058,6 +2086,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .set({
           status: 'cancelled',
           total_cents: 0,
+          discount_cents: 0,
           updated_at: new Date(),
         })
         .where('tenant_id', '=', tenantId)
@@ -2334,7 +2363,14 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       //    izler). Kilitli satırlar üzerinde guard'lar yeniden değerlendirilir.
       const locked = await tx
         .selectFrom('orders')
-        .select(['id', 'order_type', 'status', 'table_id', 'table_code_snapshot'])
+        .select([
+          'id',
+          'order_type',
+          'status',
+          'table_id',
+          'table_code_snapshot',
+          'discount_type',
+        ])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', [sourceOrderId, targetProbe.id])
         .orderBy('id')
@@ -2389,6 +2425,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           `source=${source.status} target=${target.status}`,
         );
       }
+      assertNoDiscount([source, target]);
       // Kaynak+hedef ödemesiz olmalı (K3 — MERGE YASAK ödeme varsa).
       const paymentRow = await tx
         .selectFrom('payments')
@@ -2422,30 +2459,11 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .executeTakeFirstOrThrow();
       const oldTargetTotalCents = targetBefore.total_cents;
 
-      await tx
-        .updateTable('orders')
-        .set({
-          total_cents: sql<number>`(
-            SELECT COALESCE(SUM(total_cents), 0)
-            FROM order_items
-            WHERE order_id = ${target.id}
-              AND tenant_id = ${tenantId}
-              AND status != 'cancelled'
-              AND is_comped = false
-          )`,
-          updated_at: new Date(),
-        })
-        .where('id', '=', target.id)
-        .where('tenant_id', '=', tenantId)
-        .execute();
-
-      const targetAfter = await tx
-        .selectFrom('orders')
-        .select(['total_cents'])
-        .where('tenant_id', '=', tenantId)
-        .where('id', '=', target.id)
-        .executeTakeFirstOrThrow();
-      const newTargetTotalCents = targetAfter.total_cents;
+      const { totalCents: newTargetTotalCents } = await recalcOrderTotalTx(
+        tx,
+        tenantId,
+        target.id,
+      );
 
       // 7. Kaynağı terminal yap — status='merged' + forensic iz + total_cents=0.
       //    Tüm kalemler hedefe taşındı → kaynak bomboş; total_cents'i 0'a set
@@ -2458,6 +2476,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           status: 'merged',
           merged_into_order_id: target.id,
           total_cents: 0,
+          discount_cents: 0,
           updated_at: new Date(),
         })
         .where('id', '=', source.id)
@@ -2505,6 +2524,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           'table_id',
           'store_date',
           'table_code_snapshot',
+          'discount_type',
         ])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', lockIds)
@@ -2536,6 +2556,8 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (source.table_id === targetTableId) {
         throw new RepositoryError('check', 'ITEM_MOVE_SAME_ORDER');
       }
+
+      assertNoDiscount([source]);
 
       // 3. Taşınacak kalemi kilitle. Başka terminal onu bu arada taşıdıysa
       //    (S12) burada bulunamaz → 404: "bu ürün artık bu adisyonda değil".
@@ -2616,6 +2638,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
             `targetTableId=${targetTableId}`,
           );
         }
+        assertNoDiscount([existingTarget]);
         // S10 — farklı iş günü reddedilir (gün cirosu kaymasın).
         if (
           new Date(existingTarget.store_date).getTime() !==
@@ -2736,33 +2759,12 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .execute();
 
       // 6. İki siparişin toplamını yeniden hesapla (cancelled + ikram dışlanır).
-      const recalc = async (orderId: string): Promise<number> => {
-        await trx
-          .updateTable('orders')
-          .set({
-            total_cents: sql<number>`(
-              SELECT COALESCE(SUM(total_cents), 0)
-              FROM order_items
-              WHERE order_id = ${orderId}
-                AND tenant_id = ${tenantId}
-                AND status != 'cancelled'
-                AND is_comped = false
-            )`,
-            updated_at: new Date(),
-          })
-          .where('id', '=', orderId)
-          .where('tenant_id', '=', tenantId)
-          .execute();
-        const row = await trx
-          .selectFrom('orders')
-          .select(['total_cents'])
-          .where('id', '=', orderId)
-          .where('tenant_id', '=', tenantId)
-          .executeTakeFirstOrThrow();
-        return row.total_cents;
-      };
-      const sourceTotalAfter = await recalc(sourceOrderId);
-      await recalc(targetId);
+      const { totalCents: sourceTotalAfter } = await recalcOrderTotalTx(
+        trx,
+        tenantId,
+        sourceOrderId,
+      );
+      await recalcOrderTotalTx(trx, tenantId, targetId);
 
       // 7. ADR-014 Amd3 paritesi — taşıma kaynak toplamını TAHSİL EDİLENİN
       //    altına düşüremez (kalemin kendisi ödenmemiş olsa bile adisyonda
@@ -2803,6 +2805,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
             status: 'merged',
             merged_into_order_id: targetId,
             total_cents: 0,
+            discount_cents: 0,
             updated_at: new Date(),
           })
           .where('id', '=', sourceOrderId)

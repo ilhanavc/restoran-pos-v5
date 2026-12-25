@@ -199,5 +199,8 @@ PR-1 `db-migration-guard` · PR-2 `security-reviewer` + `qa-engineer` · PR-3 ve
 ### Kardeş artefakt checklist
 
 - [x] `decisions.md` satırı · PUSULA "İndirim" · charter satır 51 ve 88 · `glossary.md` "İndirim"
-- [ ] ADR-013 Amd3 K5, ADR-014, ADR-029, ADR-035 ileri notları (PR-2)
-- [ ] ADR-015 **Amd16** (PR-4) · `shared-domain/payment.ts` "GROSS" yorumu (PR-2) · `deploy.md` §11 (PR-2)
+- [x] ADR-013 Amd3 K5, ADR-014, ADR-029, ADR-035 ileri notları (PR-2)
+- [x] `shared-domain/payment.ts` "GROSS" yorumu (PR-2) · `deploy.md` §11 (PR-2)
+- [ ] ADR-015 **Amd16** (PR-4)
+- [ ] `ORDER_HAS_DISCOUNT` metni (birleştirme ve ürün taşıma): web PR-5, telefon PR-6. PR-2 yalnız sunucu kodunu ekledi
+- [ ] Paket oluşturmada denetim ve soket tutarı DB'den okunur (`rotalar/orders.ts`, K3 tablosu): PR-7, oluşturma isteği `discount` alınca

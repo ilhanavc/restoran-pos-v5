@@ -1238,7 +1238,24 @@ Hedef süre (K7): **≤ 2 dk** (geçiş + smoke); betik yazdırır, cutover tatb
 
 **Beklenen alarm — 085'i (ADR-063 iade defteri) aşan geri alma:** eski sürüm `ops_readonly` rolünün `refunds` okuma yetkisini tanımaz → açılışta bir kez `M6 FAIL: ops_readonly beklenen yetki kümesinde değil` Sentry alarmı. Kesinti değildir, süreç durmaz; tablo ve satırlar **kalır**, silinmez.
 
-**Beklenen alarm — 086'yı (ADR-064 indirim kolonları) aşan geri alma:** 085 ile aynı alarm, bu kez `orders` indirim kolonları için; kesinti değildir. İndirim ucu yayınlandıktan SONRA geri dönülecekse önce açık indirimli hesaplar kapatılır (ADR-064 "Geri alma").
+**Beklenen alarm — 086'yı (ADR-064 indirim kolonları) aşan geri alma:** 085 ile aynı alarm, bu kez `orders` indirim kolonları için; kesinti değildir. İndirim ucu yayınlandıktan SONRA geri dönülecekse önce açık indirimli hesaplar kapatılır (ADR-064 "Geri alma"): eski kod indirimi bilmez, açık hesaba ürün eklenince toplamı **indirimsiz** yazar. Geri dönmeden önce sonuç 0 satır olmalı:
+
+```sql
+SELECT id, order_no FROM orders
+ WHERE discount_type IS NOT NULL AND status NOT IN ('paid','cancelled','void','merged');
+```
+
+İleri dönünce kalemleriyle tutmayan açık hesap aranır (0 satır beklenir):
+
+```sql
+SELECT o.id, o.order_no, o.total_cents, o.discount_cents, COALESCE(SUM(i.total_cents), 0) AS kalemler
+  FROM orders o
+  LEFT JOIN order_items i ON i.order_id = o.id AND i.tenant_id = o.tenant_id
+       AND i.status <> 'cancelled' AND NOT i.is_comped
+ WHERE o.status NOT IN ('paid','cancelled','void','merged')
+ GROUP BY o.id
+HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
+```
 
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 

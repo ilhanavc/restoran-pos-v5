@@ -91,7 +91,10 @@ export function canAddItemToPayment(input: {
 /**
  * Computes the amount the customer must still pay for an order.
  *
- * Rule (ADR-003 §10.2.2): `total_cents` is GROSS (full menu price).
+ * NOT the meaning of `orders.total_cents` today: that column is what the guest pays,
+ * with cancelled and comped items and the discount already out (ADR-064 K3).
+ *
+ * Rule (ADR-003 §10.2.2): `totalCents` here is GROSS (full menu price).
  * Comped items reduce only the payable amount, not `total_cents`,
  * so reporting can recover full revenue and the comp loss separately.
  *

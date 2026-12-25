@@ -582,7 +582,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    *
    * Telefon yalnız bu DTO'da, `customer_phones` join'iyle geliyor: maskelenmeden
    * bırakılırsa paylaşımlı, oturumu hiç kapanmayan bir terminale müşteri
-   * numarası düşer. Ham satır dönen uçların adresi `maskOrderRowForKitchen`'da.
+   * numarası düşer. Ham satır dönen uçların adresi `maskOrderRow`'da.
    *
    * Ürün sahibi kararı (2026-09-27): **maskelenir.** Sonucu: mobil Mutfak/Paket
    * sekmesinde "Ara" butonu `kitchen` rolünde çalışmaz (numara gelmez) —
@@ -607,20 +607,29 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
   }
 
   /**
-   * Denetim N-21 — aynı kural ham sipariş satırı için (`GET /orders`,
-   * `GET /orders/:id`): mutfak terminali teslimat adresini ve tarifini görmez.
+   * Ham `orders` satırı dönen HER yanıt buradan geçer.
+   *
+   * Denetim N-21 — mutfak terminali teslimat adresini ve tarifini görmez.
+   * ADR-064 — indirimi yapanın adını yalnız yönetici ve kasiyer görür; diğer
+   * rollerde alan yanıttan çıkar.
    */
-  function maskOrderRowForKitchen<
-    T extends { delivery_address_snapshot: string | null; delivery_note: string | null },
-  >(row: T, role: string): T {
-    if (role !== 'kitchen') return row;
-    return { ...row, delivery_address_snapshot: null, delivery_note: null };
+  function maskOrderRow<
+    T extends {
+      delivery_address_snapshot: string | null;
+      delivery_note: string | null;
+      discount_by_name: string | null;
+    },
+  >(row: T, role: string): Omit<T, 'discount_by_name'> {
+    if (role === 'admin' || role === 'cashier') return row;
+    const { discount_by_name: _hidden, ...visible } = row;
+    if (role !== 'kitchen') return visible;
+    return { ...visible, delivery_address_snapshot: null, delivery_note: null };
   }
 
   /**
    * findOrderById çıktısını OrderResponseSchema'ya uygun camelCase DTO'ya
-   * dönüştürür. KDV breakdown henüz yok (orders.total_cents tek otorite);
-   * subtotal=total, tax=0 (v5.1+ tax engine).
+   * dönüştürür. KDV breakdown henüz yok, tax=0 (v5.1+ tax engine).
+   * total = ödenecek tutar; subtotal = total + indirim (ADR-064 K3).
    */
   function toOrderResponseDto(
     detail: NonNullable<
@@ -658,7 +667,8 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         createdByUserId: it.created_by_user_id,
         createdByName: it.created_by_name,
       })),
-      subtotalCents: order.total_cents,
+      subtotalCents: order.total_cents + order.discount_cents,
+      discountCents: order.discount_cents,
       taxCents: 0,
       totalCents: order.total_cents,
       createdAt: order.created_at.toISOString(),
@@ -1588,7 +1598,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         if (result.replayed) {
           await sendMissedKitchenItems(tenantId, result.order.id, actorUserId);
           res.status(200).json({
-            data: { order: result.order, items: result.items, replayed: true },
+            data: { order: maskOrderRow(result.order, req.user!.role), items: result.items, replayed: true },
           });
           return;
         }
@@ -1648,7 +1658,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           createOrdersRepository(trx).findByIdWithItems(tenantId, order.id),
         );
         res.status(201).json({
-          data: { order: withItems!.order, items: withItems!.items },
+          data: { order: maskOrderRow(withItems!.order, req.user!.role), items: withItems!.items },
         });
         return;
       } catch (err) {
@@ -1785,7 +1795,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         if (result.replayed) {
           await sendMissedKitchenItems(tenantId, result.order.id, actorUserId);
           res.status(200).json({
-            data: { order: result.order, items: result.items, replayed: true },
+            data: { order: maskOrderRow(result.order, req.user!.role), items: result.items, replayed: true },
           });
           return;
         }
@@ -1871,7 +1881,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         });
 
         res.status(200).json({
-          data: { order: result.order, items: result.items },
+          data: { order: maskOrderRow(result.order, req.user!.role), items: result.items },
         });
         return;
       } catch (err) {
@@ -2025,7 +2035,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         }
 
         res.status(200).json({
-          data: { order: result.order, items: result.items },
+          data: { order: maskOrderRow(result.order, req.user!.role), items: result.items },
         });
         return;
       } catch (err) {
@@ -2228,7 +2238,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           return next(domainError('ORDER_NOT_FOUND', 404));
         }
         res.status(200).json({
-          data: { order: after.order, items: after.items },
+          data: { order: maskOrderRow(after.order, req.user!.role), items: after.items },
         });
         return;
       } catch (err) {
@@ -2485,6 +2495,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             if (err.messageKey === 'ORDER_HAS_PAYMENTS') {
               return next(domainError('ORDER_HAS_PAYMENTS', 409));
             }
+            if (err.messageKey === 'ORDER_HAS_DISCOUNT') {
+              return next(domainError('ORDER_HAS_DISCOUNT', 409));
+            }
           }
         }
         return next(err);
@@ -2622,7 +2635,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           return next(domainError('ORDER_NOT_FOUND', 404));
         }
         res.status(200).json({
-          data: { order: after.order, items: after.items },
+          data: { order: maskOrderRow(after.order, req.user!.role), items: after.items },
         });
         return;
       } catch (err) {
@@ -2653,6 +2666,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               'ORDER_ITEM_NOT_MOVABLE',
               'ORDER_ITEM_ALREADY_PAID',
               'ORDER_TOTAL_BELOW_PAID',
+              'ORDER_HAS_DISCOUNT',
               'ORDER_MOVE_CROSS_DAY',
               'MERGE_TARGET_NOT_OCCUPIED',
             ] as const;
@@ -3128,7 +3142,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         }
 
         res.status(200).json({
-          data: { order: result.order, items: result.items },
+          data: { order: maskOrderRow(result.order, req.user!.role), items: result.items },
         });
         return;
       } catch (err) {
@@ -3216,7 +3230,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
 
         res.status(200).json({
           data: {
-            order: maskOrderRowForKitchen(result.order, req.user!.role),
+            order: maskOrderRow(result.order, req.user!.role),
             items: result.items,
           },
         });
@@ -3282,7 +3296,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         );
         res.status(200).json({
           data: {
-            orders: orders.map((o) => maskOrderRowForKitchen(o, req.user!.role)),
+            orders: orders.map((o) => maskOrderRow(o, req.user!.role)),
           },
         });
         return;

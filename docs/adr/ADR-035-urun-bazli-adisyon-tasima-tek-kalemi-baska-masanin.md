@@ -1,5 +1,7 @@
 ## ADR-035 — Ürün-Bazlı Adisyon Taşıma (Tek Kalemi Başka Masanın Adisyonuna Aktarma)
 
+> **İleri not (ADR-064, 2026-12-25):** kaynak ya da hedef hesapta indirim varsa ürün taşınamaz → 409 `ORDER_HAS_DISCOUNT` (ADR-064 K7).
+
 - **Durum**: **Accepted** (2026-07-26, Session 105) — 14 çatalın **tamamı ürün sahibi tarafından cevaplandı** (aşağıdaki "Ürün sahibi kararları" bloğu bağlayıcıdır; metindeki `[SORULACAK]` bölümleri gerekçe/alternatif kaydı olarak tarihsel kalır). İmplementasyon sevk edilir: **önce backend+web, hemen ardından mobil.**
 
 ### ⭐ Ürün sahibi kararları (2026-07-26) — BAĞLAYICI

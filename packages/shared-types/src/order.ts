@@ -494,7 +494,10 @@ export const OrderResponseSchema = z.object({
   deliveryNote: z.string().nullable(),
   plannedPaymentType: PlannedPaymentTypeSchema.nullable(),
   items: OrderItemResponseSchema.array(),
+  /** Before the discount (ADR-064 K3): `totalCents + discountCents`. */
   subtotalCents: MoneyCentsSchema,
+  /** Default 0: a server older than ADR-064 does not send it. */
+  discountCents: MoneyCentsSchema.default(0),
   taxCents: MoneyCentsSchema,
   totalCents: MoneyCentsSchema,
   createdAt: z.string().datetime(),
