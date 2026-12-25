@@ -42,7 +42,7 @@ import { parseResponse } from '../../utils/parse-response.js';
  */
 
 type AnomalyDetail = {
-  type: 'cancel' | 'void' | 'comp' | 'item_void' | 'payment_void';
+  type: 'cancel' | 'void' | 'comp' | 'item_void' | 'payment_void' | 'refund';
   orderId: string;
   amountCents: number;
   reason: string | null;
@@ -57,6 +57,8 @@ type AnomaliesData = {
     compCount: number;
     itemVoidCount: number;
     paymentVoidCount: number;
+    refundCount: number;
+    refundCents: number;
     totalLossCents: number;
   };
   details: AnomalyDetail[];
@@ -308,6 +310,33 @@ export function anomaliesRoute(deps: {
         .where('o.store_date', '<=', storeDateBound(endDate))
         .execute();
 
+    // ADR-063 K8 — refunds by the day they were MADE. Like a taken-back payment
+    // they are listed but not added to `totalLossCents` (Amd13 K3).
+    const refundRows = await trx
+      .selectFrom('refunds as r')
+      .innerJoin('payments as p', (join) =>
+        join.onRef('p.id', '=', 'r.payment_id').onRef('p.tenant_id', '=', 'r.tenant_id'),
+      )
+      .select([
+        'p.order_id as order_id',
+        'r.amount_cents as amount_cents',
+        'r.reason_code as reason_code',
+        'r.created_at as occurred_at',
+        'r.created_by_user_id as actor_user_id',
+      ])
+      .where('r.tenant_id', '=', tenantId)
+      .where('r.store_date', '>=', storeDateBound(startDate))
+      .where('r.store_date', '<=', storeDateBound(endDate))
+      .execute();
+    const refundDetails: AnomalyDetail[] = refundRows.map((r) => ({
+      type: 'refund',
+      orderId: r.order_id,
+      amountCents: r.amount_cents,
+      reason: r.reason_code,
+      occurredAt: toIsoString(r.occurred_at),
+      actorUserId: r.actor_user_id,
+    }));
+
     const itemVoidDetails: AnomalyDetail[] = itemVoidRows.map((r) => ({
       type: 'item_void',
       orderId: r.order_id,
@@ -362,6 +391,7 @@ export function anomaliesRoute(deps: {
       ...compDetails,
       ...itemVoidDetails,
       ...paymentVoidDetails,
+      ...refundDetails,
     ].sort(
       (a, b) =>
         new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
@@ -374,6 +404,8 @@ export function anomaliesRoute(deps: {
         compCount,
         itemVoidCount: itemVoidDetails.length,
         paymentVoidCount: paymentVoidDetails.length,
+        refundCount: refundDetails.length,
+        refundCents: refundDetails.reduce((sum, d) => sum + d.amountCents, 0),
         totalLossCents,
       },
       details,

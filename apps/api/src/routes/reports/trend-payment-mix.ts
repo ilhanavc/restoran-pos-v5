@@ -14,6 +14,7 @@ import {
   resolveRangeWindow,
   storeDateBound,
 } from '../../utils/business-day';
+import { loadRefundTotals, summarizeRefunds } from './refund-totals';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
@@ -57,8 +58,8 @@ export function trendPaymentMixRoute(deps: {
     });
 
     // ADR-041 F3a — orders innerJoin'i RLS'li → withTenant context.
-    const rows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const { rows, refunds } = await withTenant(deps.db, tenantId, async (trx) => {
+      const rows = await trx
       .selectFrom('payments as p')
       .innerJoin('orders as o', (join) =>
         join
@@ -80,8 +81,12 @@ export function trendPaymentMixRoute(deps: {
       // void satır paid order'da kalır; filtrelenmezse çift sayım).
       .where('p.voided_at', 'is', null)
       .groupBy(['o.store_date', 'p.payment_type'])
-      .execute(),
-    );
+      .execute();
+      return {
+        rows,
+        refunds: await loadRefundTotals(trx, tenantId, { kind: 'days', startDate, endDate }),
+      };
+    }, { consistentRead: true });
 
     // date → paymentType → {total, count}
     const byDate = new Map<string, Map<string, { total: number; count: number }>>();
@@ -94,24 +99,36 @@ export function trendPaymentMixRoute(deps: {
     // K4 — tam seri + K5 — sabit anahtarlı, sıfır dolgulu kırılım.
     const points = enumerateCalendarDates(startDate, endDate).map((date) => {
       const day = byDate.get(date);
+      const dayRefunds = refunds.filter((r) => r.day === date);
       const paymentTypes = PAYMENT_TYPES.map((paymentType) => {
         const cell = day?.get(paymentType);
         return {
           paymentType,
           totalCents: cell?.total ?? 0,
+          refundCents: dayRefunds
+            .filter((r) => r.refundType === paymentType)
+            .reduce((s, r) => s + r.cents, 0),
           count: cell?.count ?? 0,
         };
       });
+      const totalCents = paymentTypes.reduce((s, b) => s + b.totalCents, 0);
+      const { refundCents, netRevenueCents } = summarizeRefunds(dayRefunds, totalCents);
       return {
         date,
-        totalCents: paymentTypes.reduce((s, b) => s + b.totalCents, 0),
+        totalCents,
+        refundCents,
+        netTotalCents: netRevenueCents,
         paymentTypes,
       };
     });
 
+    const totalCents = points.reduce((s, p) => s + p.totalCents, 0);
+    const { refundCents, netRevenueCents } = summarizeRefunds(refunds, totalCents);
     return parseResponse(TrendPaymentMixResponseSchema, {
       points,
-      totalCents: points.reduce((s, p) => s + p.totalCents, 0),
+      totalCents,
+      refundCents,
+      netTotalCents: netRevenueCents,
       asOf: new Date().toISOString(),
       timezone: tz,
       windowStart: startUtc.toISOString(),
@@ -132,6 +149,9 @@ export function trendPaymentMixRoute(deps: {
         'day_total_cents',
         'timezone',
         'as_of',
+        'refund_cents',
+        'net_cents',
+        'day_refund_cents',
       ],
       rows: data.points.flatMap((p) =>
         p.paymentTypes.map((b) => ({
@@ -142,6 +162,9 @@ export function trendPaymentMixRoute(deps: {
           day_total_cents: p.totalCents,
           timezone: data.timezone,
           as_of: data.asOf,
+          refund_cents: b.refundCents,
+          net_cents: b.totalCents - b.refundCents,
+          day_refund_cents: p.refundCents,
         })),
       ),
     }),

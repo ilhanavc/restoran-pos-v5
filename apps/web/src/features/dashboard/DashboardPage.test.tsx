@@ -50,7 +50,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 /** Yalnız KPI uçları cevaplanır; panel uçları mock'lu olduğu için çağrılmaz. */
-function routeApi(openOrders: 'ok' | 'error') {
+function routeApi(openOrders: 'ok' | 'error', revenue = { totalRevenueCents: 0, refundCents: 0 }) {
   apiGet.mockImplementation((path: string) => {
     if (path.startsWith('/reports/kpi/open-orders-total')) {
       return openOrders === 'ok'
@@ -61,7 +61,7 @@ function routeApi(openOrders: 'ok' | 'error') {
     }
     if (path.startsWith('/reports/kpi/today-revenue')) {
       return Promise.resolve({
-        data: { data: { totalRevenueCents: 0, paidOrderCount: 0, asOf: 'x', windowStart: 'x', windowEnd: 'x' } },
+        data: { data: { ...revenue, paidOrderCount: 0, asOf: 'x', windowStart: 'x', windowEnd: 'x' } },
       });
     }
     if (path.startsWith('/reports/kpi/average-bill')) {
@@ -115,6 +115,25 @@ describe('DashboardPage — "Tahsil Edilecek" (masa + paket)', () => {
     const paths = apiGet.mock.calls.map((c) => String(c[0]));
     expect(paths).toContain('/reports/kpi/open-orders-total');
     expect(paths.some((p) => p.startsWith('/tables'))).toBe(false);
+  });
+
+  it('ADR-063: refunds → the revenue card is net and says so; hourly revenue is marked gross', async () => {
+    routeApi('ok', { totalRevenueCents: 10000, refundCents: 2500 });
+    await render();
+    const text = container.textContent ?? '';
+    expect(text).toContain(formatTryFromCents(7500));
+    expect(text).not.toContain(formatTryFromCents(10000));
+    expect(text).toContain(i18n.t('reports.refundNote', { amount: formatTryFromCents(2500) }));
+    expect(text).toContain(i18n.t('reports.beforeRefunds'));
+  });
+
+  it('ADR-063: no refunds → no extra text', async () => {
+    routeApi('ok', { totalRevenueCents: 10000, refundCents: 0 });
+    await render();
+    const text = container.textContent ?? '';
+    expect(text).toContain(formatTryFromCents(10000));
+    expect(text).not.toContain(i18n.t('reports.beforeRefunds'));
+    expect(text).not.toContain(i18n.t('reports.refundDeducted'));
   });
 
   it('uç hata verirse kart "—" gösterir, sayfa çökmez', async () => {

@@ -8,6 +8,7 @@ import {
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { resolveRangeWindow, storeDateBound } from '../../utils/business-day';
+import { loadRefundTotals, refundsByType, summarizeRefunds, type RefundsByType } from './refund-totals';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
@@ -31,6 +32,9 @@ type PaymentDistributionData = {
     sharePct: number;
   }>;
   totalCents: number;
+  refunds: RefundsByType[];
+  refundCents: number;
+  netTotalCents: number;
   asOf: string;
   windowStart: string;
   windowEnd: string;
@@ -59,8 +63,8 @@ export function paymentDistributionRoute(deps: {
 
     // Session 53c Amendment v2 (2026-05-05): paid-only.
     // ADR-041 F3a — orders innerJoin'i RLS'li → withTenant context.
-    const rows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const { rows, refundRows } = await withTenant(deps.db, tenantId, async (trx) => {
+      const rows = await trx
       .selectFrom('payments as p')
       .innerJoin('orders as o', (join) =>
         join
@@ -82,8 +86,12 @@ export function paymentDistributionRoute(deps: {
       // (reopen→reclose sonrası void satır paid order'da kalır → yoksa çift sayım).
       .where('p.voided_at', 'is', null)
       .groupBy('p.payment_type')
-      .execute(),
-    );
+      .execute();
+      return {
+        rows,
+        refundRows: await loadRefundTotals(trx, tenantId, { kind: 'days', startDate, endDate }),
+      };
+    }, { consistentRead: true });
 
     const grand = rows.reduce((s, r) => s + Number(r.total), 0);
     const segments = grand === 0
@@ -99,9 +107,14 @@ export function paymentDistributionRoute(deps: {
           };
         });
 
+    const { refundCents, netRevenueCents: netTotalCents } = summarizeRefunds(refundRows, grand);
+
     return parseResponse(PaymentDistributionResponseSchema, {
       segments,
       totalCents: grand,
+      refunds: refundsByType(refundRows),
+      refundCents,
+      netTotalCents,
       asOf: new Date().toISOString(),
       windowStart: startUtc.toISOString(),
       windowEnd: endUtc.toISOString(),
@@ -120,8 +133,19 @@ export function paymentDistributionRoute(deps: {
         'share_pct',
         'grand_total_cents',
         'as_of',
+        'refund_count',
+        'refund_cents',
+        'net_cents',
       ],
-      rows: data.segments.map((s) => ({
+      // A type that was only refunded gets a row too, else its money is missing.
+      rows: [
+        ...data.segments,
+        ...data.refunds
+          .filter((r) => !data.segments.some((s) => s.paymentType === r.paymentType))
+          .map((r) => ({ paymentType: r.paymentType, totalCents: 0, count: 0, sharePct: 0 })),
+      ].map((s) => {
+        const refund = data.refunds.find((r) => r.paymentType === s.paymentType);
+        return {
         window_start: data.windowStart,
         window_end: data.windowEnd,
         payment_type: s.paymentType,
@@ -130,7 +154,11 @@ export function paymentDistributionRoute(deps: {
         share_pct: s.sharePct,
         grand_total_cents: data.totalCents,
         as_of: data.asOf,
-      })),
+        refund_count: refund?.count ?? 0,
+        refund_cents: refund?.totalCents ?? 0,
+        net_cents: s.totalCents - (refund?.totalCents ?? 0),
+        };
+      }),
     }),
   };
 

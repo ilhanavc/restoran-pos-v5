@@ -407,6 +407,8 @@ export async function moveOrderItem(
 /** S105 madde 2 — gün cirosu KPI'sı (yalnız admin/cashier; RBAC sunucuda). */
 export interface TodayRevenue {
   totalRevenueCents: number;
+  /** ADR-063 K8 — given back on that day; NOT inside `totalRevenueCents`. */
+  refundCents: number;
   paidOrderCount: number;
 }
 

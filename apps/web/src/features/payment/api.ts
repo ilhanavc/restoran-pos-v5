@@ -4,6 +4,7 @@ import type {
   AvailablePrintersResponse,
   OrderCancelReason,
   PaymentVoidReason,
+  RefundCreateRequest,
 } from '@restoran-pos/shared-types';
 import { api } from '../../lib/api';
 
@@ -14,6 +15,7 @@ import { api } from '../../lib/api';
  *   POST   /payments               — yeni ödeme (full | partial | item scope)
  *   GET    /payments?orderId=X     — sipariş için tüm ödemeler (Ödenen toplam)
  *   POST   /payments/:paymentId/void — ödeme geri al + koşullu reopen (ADR-033)
+ *   POST   /payments/:paymentId/refunds — geri alınamayan ödemenin iadesi (ADR-063)
  *   POST   /orders/:id/cancel { reason } — sipariş iptali (3-nokta menü).
  *          ADR-027 Amd2 ile kanonik uca geçildi (eskiden
  *          `PATCH /orders/:id { status:'cancelled' }` idi) — mobil ile aynı yol,
@@ -45,6 +47,8 @@ export interface ApiPayment {
   voided_at: string | null;
   voided_by_user_id: string | null;
   void_reason_code: PaymentVoidReason | null;
+  /** ADR-063 — already given back; only `GET /payments` fills it. */
+  refunded_cents?: number;
 }
 
 export interface PaymentItemAllocationInput {
@@ -219,6 +223,28 @@ export function useVoidPayment() {
       void qc.invalidateQueries({ queryKey: PAYMENTS_KEY });
       void qc.invalidateQueries({ queryKey: ['orders'] });
       void qc.invalidateQueries({ queryKey: ['tables'] });
+      void qc.invalidateQueries({ queryKey: ['reports'] });
+    },
+  });
+}
+
+/** ADR-063 — admin only (server: 403), asks the own password. */
+export function useRefundPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0, // the variables hold a password (SignupPage does the same)
+    mutationFn: async ({
+      paymentId,
+      ...body
+    }: RefundCreateRequest & { paymentId: string }): Promise<{ replay: boolean }> => {
+      const res = await api.post<{ data: { replay: boolean } }>(
+        `/payments/${paymentId}/refunds`,
+        body,
+      );
+      return { replay: res.data.data.replay };
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: PAYMENTS_KEY });
       void qc.invalidateQueries({ queryKey: ['reports'] });
     },
   });

@@ -1,5 +1,12 @@
 import { sql, type Kysely } from 'kysely';
 import { withTenant, type DB } from '@restoran-pos/db';
+import {
+  loadRefundTotals,
+  refundsByType,
+  summarizeRefunds,
+  type RefundsByType,
+  type RefundSummary,
+} from './refund-totals';
 import { soldCategoryId } from './sold-category';
 
 /**
@@ -48,7 +55,9 @@ export interface DailyCloseAggregateInput {
   sqlRef?: typeof sql;
 }
 
-export interface DailyCloseAggregateResult {
+export interface DailyCloseAggregateResult extends RefundSummary {
+  /** ADR-063 K8 — by the way the money went back. */
+  refundBreakdown: RefundsByType[];
   totalRevenueCents: number;
   orderCount: number;
   avgBillCents: number;
@@ -83,12 +92,12 @@ export async function computeDailyCloseAggregate(
   const { db, tenantId, tz, window } = input;
   const isDay = window.kind === 'businessDay';
 
-  // ─── 6 query ──────────────────────────────────────────────────────────────
+  // ─── 7 query ──────────────────────────────────────────────────────────────
   // ADR-041 F3a — sorguların HEPSİ orders'a dokunur (Q1/Q4 doğrudan orders;
   // Q2/Q3/Q5 orders JOIN'i) → orders RLS altında hepsi withTenant context'i
   // gerektirir. Tek withTenant transaction'ında koşar; Promise.all sorguları
   // tek bağlantıda sıralar (pg query-queue) — sonuç birebir aynı.
-  const [revenueRow, paymentRows, categoryRows, anomalyRow, hourlyRows, compRow] =
+  const [revenueRow, paymentRows, categoryRows, anomalyRow, hourlyRows, compRow, refunds] =
     await withTenant(db, tenantId, (trx) =>
       Promise.all([
       // 1. revenue + orderCount (paid only) — today-revenue paritesi.
@@ -269,6 +278,15 @@ export async function computeDailyCloseAggregate(
                 .where('o.created_at', '<', (window as { endUtc: Date }).endUtc),
         )
         .executeTakeFirstOrThrow(),
+
+      // 7. ADR-063 K8 — bu gün (Z) ya da bu zaman kesitinde (X) YAPILAN iadeler.
+      loadRefundTotals(
+        trx,
+        tenantId,
+        window.kind === 'businessDay'
+          ? { kind: 'days', startDate: window.date, endDate: window.date }
+          : window,
+      ),
       ]),
       // Ciro ile ödeme dağılımı aynı anı görsün (denetim N-163).
       { consistentRead: true },
@@ -341,5 +359,7 @@ export async function computeDailyCloseAggregate(
     topCategories,
     anomalySummary,
     hourlyBuckets,
+    ...summarizeRefunds(refunds, totalRevenueCents),
+    refundBreakdown: refundsByType(refunds),
   };
 }

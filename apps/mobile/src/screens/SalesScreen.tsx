@@ -16,6 +16,7 @@ import {
 
 import { dayFromOffset, toDateKey } from '../features/sales/dateKey';
 import { useOpenOrdersTotal, useRevenueForDate } from '../features/sales/queries';
+import { salesTotals } from '../features/sales/totals';
 import { useTodayKey } from '../features/sales/useTodayKey';
 import { colors, minTouchTarget, radius, spacing, typography } from '../theme';
 
@@ -90,20 +91,11 @@ export function SalesScreen(): React.JSX.Element {
     }
   };
 
-  // Denetim N-133 — açık masadan alınmış kısmi ödeme de tahsil edilmiştir:
-  // kapanmış adisyonlarda henüz yok, "açık adisyonlar"dan ise düşülmüş; eskiden
-  // iki satırda da görünmüyordu. Böylece adisyon kapanınca ciro değişmez.
-  const openPaidCents = isToday ? (openQuery.data?.openPaidCents ?? 0) : 0;
-  const collectedCents =
-    revenueQuery.data === undefined
-      ? null
-      : revenueQuery.data.totalRevenueCents + openPaidCents;
-  // Geçmiş günde açık adisyon kavramı yok → B = 0 (K5).
-  const openCents = isToday ? (openQuery.data?.openTotalCents ?? null) : 0;
-  const totalCents =
-    collectedCents === null || openCents === null
-      ? null
-      : collectedCents + openCents;
+  const { collectedCents, refundCents, openCents, totalCents } = salesTotals(
+    isToday,
+    revenueQuery.data,
+    openQuery.data,
+  );
 
   const isLoading = revenueQuery.isPending || (isToday && openQuery.isPending);
   // Yalnız İLK yükleme hatası tam-ekran hataya düşer (TablesScreen deseni):
@@ -203,7 +195,7 @@ export function SalesScreen(): React.JSX.Element {
             </Text>
             {/* Sıfır bir hata değil, bir bilgidir — rakamı yalnız başına
                 bırakmak "yüklenemedi mi?" sorusunu doğuruyordu. */}
-            {totalCents === 0 ? (
+            {totalCents === 0 && refundCents === 0 ? (
               <Text style={styles.emptyHint}>{t('sales.empty')}</Text>
             ) : null}
 
@@ -213,6 +205,13 @@ export function SalesScreen(): React.JSX.Element {
               <Text style={styles.breakdownLabel}>{t('sales.collected')}</Text>
               <Text style={styles.breakdownValue}>{money(collectedCents)}</Text>
             </View>
+            {/* ADR-063 K8 — yalnız iade olan günde; toplam zaten düşülmüş hâlidir. */}
+            {refundCents > 0 ? (
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownLabel}>{t('sales.refunds')}</Text>
+                <Text style={styles.breakdownValue}>{money(-refundCents)}</Text>
+              </View>
+            ) : null}
 
             {/* Geçmiş gün seçiliyken satır GİZLENİR (K5) — "şu an açık"
                 bilgisi geçmiş bir gün için yanıltıcı olurdu. */}

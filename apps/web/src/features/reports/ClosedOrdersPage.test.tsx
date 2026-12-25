@@ -20,6 +20,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const apiGet = vi.fn();
+const role = vi.hoisted(() => ({ current: 'admin' }));
 vi.mock('../../lib/api', () => ({
   api: { get: (...args: unknown[]) => apiGet(...args) as unknown },
 }));
@@ -37,12 +38,12 @@ vi.mock('../payment/components/VoidPaymentDialog', () => ({
 }));
 // admin rolü → void butonu render edilir (ayrıca sayfaya erişim).
 vi.mock('../../store/auth', () => ({
-  useAuthStore: (sel: (s: unknown) => unknown) =>
-    sel({ user: { role: 'admin' } }),
+  useAuthStore: (sel: (s: unknown) => unknown) => sel({ user: { role: role.current } }),
 }));
 
 const i18n = (await import('../../i18n/init')).default;
 const ClosedOrdersPage = (await import('./ClosedOrdersPage')).default;
+const { formatTryFromCents } = await import('../dashboard/lib/format');
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -66,6 +67,8 @@ function makeOrders(n: number, startIdx = 0) {
       paidAt: '2026-09-03T11:30:00.000Z',
       paymentTypeMix: ['cash'],
       paymentVoidAllowed: !isTakeaway,
+      refundedCents: 0,
+      refundAllowed: false,
     };
   });
 }
@@ -109,6 +112,7 @@ const t = (key: string, opts?: Record<string, unknown>): string =>
   String(i18n.t(key, opts as never));
 
 beforeEach(() => {
+  role.current = 'admin';
   apiGet.mockReset();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -221,6 +225,47 @@ describe('ClosedOrdersPage — ADR-015 Amd10', () => {
       );
     expect(hasVoid(rows[0]!)).toBe(true);
     expect(hasVoid(rows[1]!)).toBe(false);
+  });
+
+  it('Enter on a row button does not open the row detail', async () => {
+    const [table, takeaway] = makeOrders(2, 0);
+    resolveWith([table!, { ...takeaway!, refundAllowed: true }], 2);
+    render();
+    await flush();
+    const buttons = Array.from(container.querySelectorAll('li button'));
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) {
+      act(() => void b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    }
+    await flush();
+    expect(apiGet.mock.calls.some((c) => String(c[0]).startsWith('/orders/'))).toBe(false);
+  });
+
+  // ADR-063 K9
+  it('"İade Et" yalnız yöneticide ve refundAllowed satırında; iade edilen tutar herkese görünür', async () => {
+    const [table, takeaway] = makeOrders(2, 0);
+    const rows = [
+      table!, // voidable today
+      { ...takeaway!, refundAllowed: true, refundedCents: 4000 },
+    ];
+    const labels = (): string[][] =>
+      Array.from(container.querySelectorAll('li')).map((li) =>
+        Array.from(li.querySelectorAll('button')).map((b) => b.textContent ?? ''),
+      );
+    resolveWith(rows, 2);
+    render();
+    await flush();
+    expect(labels()).toEqual([[t('payment.void.action')], [t('payment.refund.action')]]);
+    const refunded = t('payment.refund.refunded', { amount: formatTryFromCents(4000) });
+    expect(container.textContent).toContain(refunded);
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    role.current = 'cashier';
+    render();
+    await flush();
+    expect(labels()).toEqual([[t('payment.void.action')], []]);
+    expect(container.textContent).toContain(refunded);
   });
 
   // ADR-015 Amd11 — satıra tıklama adisyon detay modalını açar (GET /orders/:id).

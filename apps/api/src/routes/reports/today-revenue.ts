@@ -8,6 +8,7 @@ import {
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { resolveRangeWindow, storeDateBound } from '../../utils/business-day';
+import { loadRefundTotals, summarizeRefunds, type RefundSummary } from './refund-totals';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
@@ -24,7 +25,7 @@ import { parseResponse } from '../../utils/parse-response.js';
  * İptal hariç. Bahşiş orders.total_cents'e dahil değil.
  */
 
-type TodayRevenueData = {
+type TodayRevenueData = RefundSummary & {
   totalRevenueCents: number;
   paidOrderCount: number;
   asOf: string;
@@ -54,8 +55,11 @@ export function todayRevenueRoute(deps: {
     });
 
     // ADR-041 F3a — orders RLS'li → withTenant context.
-    const row = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const { row, refunds } = await withTenant(
+      deps.db,
+      tenantId,
+      async (trx) => {
+        const row = await trx
         .selectFrom('orders')
         .select((eb) => [
           eb.fn.coalesce(eb.fn.sum<number>('total_cents'), sql<number>`0`).as('total'),
@@ -67,12 +71,19 @@ export function todayRevenueRoute(deps: {
         // ADR-015 Amd7 K1 — pencere tek eksende: siparişin iş-günü (store_date).
         .where('store_date', '>=', storeDateBound(startDate))
         .where('store_date', '<=', storeDateBound(endDate))
-        .executeTakeFirstOrThrow(),
+        .executeTakeFirstOrThrow();
+        return {
+          row,
+          refunds: await loadRefundTotals(trx, tenantId, { kind: 'days', startDate, endDate }),
+        };
+      },
+      { consistentRead: true },
     );
 
     return parseResponse(TodayRevenueResponseSchema, {
       totalRevenueCents: Number(row.total),
       paidOrderCount: Number(row.paid_orders),
+      ...summarizeRefunds(refunds, Number(row.total)),
       asOf: new Date().toISOString(),
       windowStart: startUtc.toISOString(),
       windowEnd: endUtc.toISOString(),
@@ -90,6 +101,9 @@ export function todayRevenueRoute(deps: {
         'total_revenue_cents',
         'paid_order_count',
         'as_of',
+        'refund_count',
+        'refund_cents',
+        'net_revenue_cents',
       ],
       rows: [
         {
@@ -98,6 +112,9 @@ export function todayRevenueRoute(deps: {
           total_revenue_cents: data.totalRevenueCents,
           paid_order_count: data.paidOrderCount,
           as_of: data.asOf,
+          refund_count: data.refundCount,
+          refund_cents: data.refundCents,
+          net_revenue_cents: data.netRevenueCents,
         },
       ],
     }),

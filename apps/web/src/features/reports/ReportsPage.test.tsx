@@ -70,7 +70,7 @@ function routeApi() {
     }
     if (path.startsWith('/reports/kpi/today-revenue')) {
       return Promise.resolve({
-        data: { data: { totalRevenueCents: 0, paidOrderCount: 0, asOf: 'x', windowStart: 'x', windowEnd: 'x' } },
+        data: { data: { totalRevenueCents: 10000, refundCents: 2500, paidOrderCount: 0, asOf: 'x', windowStart: 'x', windowEnd: 'x' } },
       });
     }
     if (path.startsWith('/reports/kpi/order-count')) {
@@ -124,6 +124,14 @@ describe('ReportsPage — "Şu An Tahsil Edilecek" (masa + paket, canlı)', () =
     const text = container.textContent ?? '';
     expect(text).toContain(i18n.t('reports.kpi.openOrders'));
     expect(text).toContain(formatTryFromCents(275000));
+  });
+
+  it('ADR-063: refunds → the revenue card is net and says so; hourly revenue is marked gross', () => {
+    const text = container.textContent ?? '';
+    expect(text).toContain(formatTryFromCents(7500));
+    expect(text).not.toContain(formatTryFromCents(10000));
+    expect(text).toContain(i18n.t('reports.refundNote', { amount: formatTryFromCents(2500) }));
+    expect(text).toContain(i18n.t('reports.beforeRefunds'));
   });
 
   it('tarih aralığı değişince bu kart aralık parametresi almaz, değeri aynı kalır', async () => {

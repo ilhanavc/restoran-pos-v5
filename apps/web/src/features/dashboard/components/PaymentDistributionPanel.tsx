@@ -32,7 +32,10 @@ export function PaymentDistributionPanel({ range }: PaymentDistributionPanelProp
       </p>
     );
   }
-  if (data.segments.length === 0 || data.totalCents === 0) {
+  const refunds = data.refunds ?? [];
+  const hasSales = data.segments.length > 0 && data.totalCents > 0;
+  // A day with refunds but no sales is not an empty day (ADR-063 K8).
+  if (!hasSales && refunds.length === 0) {
     return (
       <div className="flex min-h-[140px] flex-col items-center justify-center gap-3 text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
@@ -47,6 +50,7 @@ export function PaymentDistributionPanel({ range }: PaymentDistributionPanelProp
 
   return (
     <div className="space-y-4">
+      {hasSales && (
       <div className="flex h-3 w-full overflow-hidden rounded-full bg-stone-100">
         {data.segments.map((s) => (
           <div
@@ -57,6 +61,7 @@ export function PaymentDistributionPanel({ range }: PaymentDistributionPanelProp
           />
         ))}
       </div>
+      )}
       <ul className="space-y-2">
         {data.segments.map((s) => (
           <li key={s.paymentType} className="flex items-center justify-between text-sm">
@@ -73,10 +78,29 @@ export function PaymentDistributionPanel({ range }: PaymentDistributionPanelProp
             </span>
           </li>
         ))}
+        {/* The percentages above are shares of the sales, not of what is left. */}
+        {hasSales && refunds.length > 0 && (
+          <li className="flex items-center justify-between border-t border-stone-200/60 pt-2 text-sm font-medium">
+            <span>{t('reports.salesTotal')}</span>
+            <span className="tabular-nums">{formatTryFromCents(data.totalCents)}</span>
+          </li>
+        )}
+        {refunds.map((r) => (
+          <li
+            key={`refund-${r.paymentType}`}
+            className="flex items-center justify-between text-sm text-muted-foreground"
+          >
+            <span>
+              {t('reports.refundOfType', { type: t(`dashboard.paymentType.${r.paymentType}`) })}{' '}
+              <span className="text-xs">({r.count})</span>
+            </span>
+            <span className="tabular-nums">{formatTryFromCents(-r.totalCents)}</span>
+          </li>
+        ))}
       </ul>
       <div className="flex items-center justify-between border-t border-stone-200/60 pt-3 text-sm font-semibold">
-        <span>{t('dashboard.total')}</span>
-        <span className="tabular-nums">{formatTryFromCents(data.totalCents)}</span>
+        <span>{refunds.length > 0 ? t('reports.afterRefunds') : t('dashboard.total')}</span>
+        <span className="tabular-nums">{formatTryFromCents(data.totalCents - (data.refundCents ?? 0))}</span>
       </div>
     </div>
   );

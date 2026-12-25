@@ -256,6 +256,8 @@ export function toActiveOrder(
 export const TodayRevenueResponseSchema = z.object({
   data: z.object({
     totalRevenueCents: z.number(),
+    // ADR-063 K8 — given back on that day; an older server does not send it.
+    refundCents: z.number().default(0),
     paidOrderCount: z.number(),
   }),
 });

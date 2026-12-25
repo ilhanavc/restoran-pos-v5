@@ -23,6 +23,7 @@ import { HourlyRevenueChart } from '../dashboard/components/HourlyRevenueChart';
 import { PaymentDistributionPanel } from '../dashboard/components/PaymentDistributionPanel';
 import { TopSellingPanel } from '../dashboard/components/TopSellingPanel';
 import { formatTryFromCents } from '../dashboard/lib/format';
+import { netOfRefunds } from '../dashboard/lib/refunds';
 import { cn } from '../../lib/utils';
 import {
   useAverageBill,
@@ -52,6 +53,7 @@ const LOADING_PLACEHOLDER = '…';
 interface KpiTileProps {
   label: string;
   value: string;
+  note?: string | undefined;
   icon: ReactNode;
   iconGradient: string;
   isLoading: boolean;
@@ -71,6 +73,7 @@ interface KpiTileProps {
 function KpiTile({
   label,
   value,
+  note,
   icon,
   iconGradient,
   isLoading,
@@ -85,9 +88,10 @@ function KpiTile({
     <KpiCard
       label={label}
       value={displayValue}
+      note={isLoading ? undefined : note}
       icon={icon}
       iconGradient={iconGradient}
-      className={cn(isLoading && 'animate-pulse', isError && 'opacity-60')}
+      className={cn('flex-1', isLoading && 'animate-pulse', isError && 'opacity-60')}
     />
   );
   const cardSlot = tooltip ? (
@@ -168,9 +172,12 @@ export default function ReportsPage(): JSX.Element {
   // BAĞLI DEĞİL (canlı gösterge) → etiket "Şu An" der, tooltip açıklar.
   const openOrders = useOpenOrdersTotal();
 
-  const revenueValue = todayRevenue.data
-    ? formatTryFromCents(todayRevenue.data.totalRevenueCents)
-    : VALUE_FALLBACK;
+  const revenue = todayRevenue.data
+    ? netOfRefunds(t, {
+        grossCents: todayRevenue.data.totalRevenueCents,
+        refundCents: todayRevenue.data.refundCents,
+      })
+    : { value: VALUE_FALLBACK };
   const orderCountValue = orderCount.data
     ? String(orderCount.data.totalOrders)
     : VALUE_FALLBACK;
@@ -207,7 +214,8 @@ export default function ReportsPage(): JSX.Element {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <KpiTile
             label={t('reports.kpi.todayRevenue')}
-            value={revenueValue}
+            value={revenue.value}
+            note={revenue.note}
             icon={<TrendingUp className="h-6 w-6" />}
             iconGradient="from-emerald-500 to-emerald-700"
             isLoading={todayRevenue.isPending}
@@ -257,6 +265,9 @@ export default function ReportsPage(): JSX.Element {
 
         <SectionCard
           title={t('dashboard.panels.hourlyRevenue')}
+          {...((todayRevenue.data?.refundCents ?? 0) > 0
+            ? { description: t('reports.beforeRefunds') }
+            : {})}
           rightSlot={
             <CsvDownloadButton
               endpoint="/reports/hourly-revenue"
