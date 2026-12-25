@@ -9,10 +9,12 @@ interface OwnPasswordFieldProps {
   /** The form was submitted: an empty field is now an error. */
   touched: boolean;
   disabled: boolean;
+  /** Why it is asked here; the default speaks about admin accounts. */
+  help?: string;
 }
 
 /** ADR-062 K5 — whatever touches an admin account asks the CALLER's own password. */
-export function OwnPasswordField({ id, value, onChange, touched, disabled }: OwnPasswordFieldProps): JSX.Element {
+export function OwnPasswordField({ id, value, onChange, touched, disabled, help }: OwnPasswordFieldProps): JSX.Element {
   const { t } = useTranslation();
   const invalid = touched && value === '';
   return (
@@ -38,7 +40,7 @@ export function OwnPasswordField({ id, value, onChange, touched, disabled }: Own
         className={`mt-1 text-[12px] ${invalid ? 'text-destructive' : ''}`}
         style={invalid ? undefined : { color: 'var(--v3-text-muted)' }}
       >
-        {invalid ? t('admin.users.errors.passwordRequired') : t('admin.users.ownPassword.help')}
+        {invalid ? t('admin.users.errors.passwordRequired') : (help ?? t('admin.users.ownPassword.help'))}
       </p>
     </div>
   );

@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ReceiptText,
+  Undo2,
 } from 'lucide-react';
 import type { ReportRangeQuery } from '@restoran-pos/shared-types';
 import { AppShell } from '../../components/layout/AppShell';
@@ -21,6 +22,7 @@ import {
 } from '../dashboard/lib/format';
 import { OrderIdentityBadge } from '../dashboard/components/OrderIdentityBadge';
 import { VoidPaymentDialog } from '../payment/components/VoidPaymentDialog';
+import { RefundDialog } from '../payment/components/RefundDialog';
 import { ClosedOrderDetailModal } from './components/ClosedOrderDetailModal';
 import { RangeFilter } from './components/RangeFilter';
 import { cn } from '../../lib/utils';
@@ -56,6 +58,8 @@ export default function ClosedOrdersPage(): JSX.Element {
     orderId: string;
     tableCode: string;
   } | null>(null);
+  // ADR-063 K9 — iade yalnız yönetici; geri almayla aynı satırda birlikte çıkmaz.
+  const [refundTarget, setRefundTarget] = useState<ClosedOrderSummary | null>(null);
   // ADR-015 Amd11 — satıra tıklama → adisyon detay modalı (salt-okunur kalemler).
   const [detailOrder, setDetailOrder] = useState<ClosedOrderSummary | null>(
     null,
@@ -170,8 +174,17 @@ export default function ClosedOrdersPage(): JSX.Element {
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
-                    <span className="text-sm font-semibold tabular-nums">
-                      {formatTryFromCents(o.totalCents)}
+                    <span className="text-right tabular-nums">
+                      <span className="block text-sm font-semibold">
+                        {formatTryFromCents(o.totalCents)}
+                      </span>
+                      {o.refundedCents > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          {t('payment.refund.refunded', {
+                            amount: formatTryFromCents(o.refundedCents),
+                          })}
+                        </span>
+                      )}
                     </span>
                     {/* Audit N-54 — server verdict (ADR-033 K2 same store day + K5 dine-in). */}
                     {canVoid && o.paymentVoidAllowed && o.tableCode !== null && (
@@ -190,6 +203,22 @@ export default function ClosedOrdersPage(): JSX.Element {
                       >
                         <Ban className="h-3.5 w-3.5" />
                         {t('payment.void.action')}
+                      </button>
+                    )}
+                    {role === 'admin' && o.refundAllowed && (
+                      <button
+                        type="button"
+                        disabled={isPlaceholderData}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRefundTarget(o);
+                        }}
+                        // Space and Enter must not also open the detail of the row.
+                        onKeyDown={(e) => e.stopPropagation()}
+                        className="inline-flex h-9 items-center gap-1 rounded-md border border-stone-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed"
+                      >
+                        <Undo2 className="h-3.5 w-3.5" />
+                        {t('payment.refund.action')}
                       </button>
                     )}
                   </span>
@@ -237,6 +266,13 @@ export default function ClosedOrdersPage(): JSX.Element {
         tableCode={voidTarget?.tableCode ?? null}
         onOpenChange={(open) => {
           if (!open) setVoidTarget(null);
+        }}
+      />
+
+      <RefundDialog
+        order={refundTarget}
+        onOpenChange={(open) => {
+          if (!open) setRefundTarget(null);
         }}
       />
 

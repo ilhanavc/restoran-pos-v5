@@ -115,6 +115,9 @@ export interface ClosedOrderSummary {
   paymentTypeMix: PaymentType[];
   /** Audit N-54 — server's ADR-033 K2/K5 verdict (today's dine-in bill). */
   paymentVoidAllowed: boolean;
+  /** ADR-063 — given back so far, and whether an admin may give back (more). */
+  refundedCents: number;
+  refundAllowed: boolean;
 }
 export interface ClosedOrders {
   orders: ClosedOrderSummary[];
