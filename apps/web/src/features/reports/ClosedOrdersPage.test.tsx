@@ -227,6 +227,20 @@ describe('ClosedOrdersPage — ADR-015 Amd10', () => {
     expect(hasVoid(rows[1]!)).toBe(false);
   });
 
+  it('Enter on a row button does not open the row detail', async () => {
+    const [table, takeaway] = makeOrders(2, 0);
+    resolveWith([table!, { ...takeaway!, refundAllowed: true }], 2);
+    render();
+    await flush();
+    const buttons = Array.from(container.querySelectorAll('li button'));
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) {
+      act(() => void b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    }
+    await flush();
+    expect(apiGet.mock.calls.some((c) => String(c[0]).startsWith('/orders/'))).toBe(false);
+  });
+
   // ADR-063 K9
   it('"İade Et" yalnız yöneticide ve refundAllowed satırında; iade edilen tutar herkese görünür', async () => {
     const [table, takeaway] = makeOrders(2, 0);

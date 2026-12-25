@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
 import { formatMoney, parsePriceInput } from '@restoran-pos/shared-domain';
@@ -28,6 +29,13 @@ interface RefundDialogProps {
 }
 
 const remainingOf = (p: ApiPayment): number => p.amount_cents - (p.refunded_cents ?? 0);
+/**
+ * K4 — a refund whose answer never came may have been written. Its key is kept per
+ * bill (also across closing the window and reloading the page) until the server has
+ * answered; the next attempt then returns the first refund instead of adding one.
+ */
+const keySlot = (orderId: string): string => `refund-attempt:${orderId}`;
+
 const toInput = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
 
 /**
@@ -39,7 +47,7 @@ export function RefundDialog({ order, onOpenChange }: RefundDialogProps): JSX.El
   const [pending, setPending] = useState(false);
   return (
     <Dialog open={order !== null} onOpenChange={(open) => !pending && onOpenChange(open)}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         {/* Keyed: every bill starts with empty fields and its own idempotency key. */}
         {order !== null && (
           <RefundForm
@@ -64,9 +72,10 @@ function RefundForm({
   onClose: () => void;
 }): JSX.Element {
   const { t } = useTranslation();
-  const ids = { payments: useId(), amount: useId(), way: useId(), reason: useId(), password: useId() };
+  const ids = { payments: useId(), amount: useId(), way: useId(), reason: useId(), password: useId(), summary: useId() };
   const paymentsQuery = usePaymentsForOrder(order.orderId);
   const refund = useRefundPayment();
+  const queryClient = useQueryClient();
 
   const [step, setStep] = useState<'details' | 'confirm'>('details');
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -75,26 +84,32 @@ function RefundForm({
   const [reason, setReason] = useState<RefundReason | null>(null);
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
-  /**
-   * K4 — made when the window opens and KEPT while the outcome is unknown (lost
-   * connection), even if the fields change: if the first request was written, the
-   * second is refused instead of becoming another refund.
-   */
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const [reasonMissing, setReasonMissing] = useState(false);
+  const idempotencyKey = useRef(
+    sessionStorage.getItem(keySlot(order.orderId)) ?? crypto.randomUUID(),
+  );
   const sending = useRef(false);
 
-  const refundable = useMemo(
-    () => (paymentsQuery.data ?? []).filter((p) => p.voided_at === null && remainingOf(p) > 0),
+  const active = useMemo(
+    () => (paymentsQuery.data ?? []).filter((p) => p.voided_at === null),
     [paymentsQuery.data],
   );
-  const payment =
-    refundable.find((p) => p.id === chosenId) ?? (refundable.length === 1 ? refundable[0] : undefined);
+  const refundable = active.filter((p) => remainingOf(p) > 0);
+  /** On a split bill the payment is always chosen by hand, also when one is left. */
+  const isSplit = active.length > 1;
+  const payment = isSplit ? refundable.find((p) => p.id === chosenId) : refundable[0];
   const remaining = payment === undefined ? 0 : remainingOf(payment);
   const amountInput = amountText ?? (payment === undefined ? '' : toInput(remaining));
   const amountCents = parsePriceInput(amountInput);
   const amountOk = amountCents !== null && amountCents > 0 && amountCents <= remaining;
   const way = chosenWay ?? payment?.payment_type ?? null;
   const ready = payment !== undefined && amountOk && way !== null && reason !== null;
+  const describe = (p: ApiPayment, cents: number): string =>
+    [
+      ...(p.payer_label !== null && p.payer_label !== '' ? [p.payer_label] : []),
+      t(`dashboard.paymentType.${p.payment_type}`),
+      formatMoney(cents as never),
+    ].join(' · ');
 
   useEffect(() => {
     onPendingChange(refund.isPending);
@@ -111,6 +126,7 @@ function RefundForm({
 
   const choosePayment = (id: string): void => {
     setChosenId(id);
+    setReasonMissing(false);
     // The amount and the way belong to the payment they were typed for.
     setAmountText(null);
     setChosenWay(null);
@@ -129,6 +145,7 @@ function RefundForm({
         idempotencyKey: idempotencyKey.current,
         currentPassword: password,
       });
+      sessionStorage.removeItem(keySlot(order.orderId));
       toast.success(t('payment.refund.success', { amount: formatMoney(amountCents as never) }));
       onClose();
     } catch (err) {
@@ -137,8 +154,17 @@ function RefundForm({
         : undefined;
       setPassword('');
       setTouched(false);
+      if (code === undefined || code === 'INTERNAL_ERROR') {
+        // Kept even if the fields change: a written refund then refuses the second one.
+        sessionStorage.setItem(keySlot(order.orderId), idempotencyKey.current);
+        void paymentsQuery.refetch();
+        void queryClient.invalidateQueries({ queryKey: ['reports'] });
+        toast.error(t('payment.refund.unknownOutcome'));
+        return;
+      }
       if (code === 'IDEMPOTENCY_KEY_REUSED') {
         // The earlier attempt WAS written. Show what is left; a further refund is a new one.
+        sessionStorage.removeItem(keySlot(order.orderId));
         idempotencyKey.current = crypto.randomUUID();
         setAmountText(null);
         setStep('details');
@@ -150,7 +176,7 @@ function RefundForm({
           setStep('details');
           void paymentsQuery.refetch();
         }
-        toast.error(code === undefined ? t('payment.refund.unknownOutcome') : getErrorMessage(err));
+        toast.error(getErrorMessage(err));
       }
     } finally {
       sending.current = false;
@@ -160,6 +186,8 @@ function RefundForm({
   if (step === 'confirm' && ready) {
     return (
       <form
+        // Keyed: a clicked "Devam" must not live on as a focused "İadeyi Kaydet".
+        key="confirm"
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -170,15 +198,22 @@ function RefundForm({
           <DialogTitle>{t('payment.refund.confirmTitle')}</DialogTitle>
           {/* The one sentence to check before the money is written down. */}
           <DialogDescription className="text-base font-semibold text-foreground">
-            {t('payment.refund.summary', {
-              date: new Date(order.paidAt).toLocaleDateString('tr-TR'),
-              who: identity,
-              amount: formatMoney(amountCents as never),
-              way: t(`payment.refund.wayInSentence.${way}`),
-            })}
+            <span id={ids.summary}>
+              {t('payment.refund.summary', {
+                date: new Date(order.paidAt).toLocaleDateString('tr-TR'),
+                who: identity,
+                amount: formatMoney(amountCents as never),
+                way: t(`payment.refund.wayInSentence.${way}`),
+              })}
+            </span>
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 text-sm">
+          {isSplit && (
+            <p>
+              {t('payment.refund.fromPayment', { payment: describe(payment, payment.amount_cents) })}
+            </p>
+          )}
           <p>{t('payment.refund.finalNote')}</p>
           {way === 'card' && (
             <p className="rounded-md bg-amber-50 px-3 py-2 font-semibold text-amber-900">
@@ -192,6 +227,8 @@ function RefundForm({
             touched={touched}
             disabled={refund.isPending}
             help={t('payment.refund.passwordHelp')}
+            describedBy={ids.summary}
+            autoFocus
           />
         </div>
         <DialogFooter>
@@ -218,14 +255,18 @@ function RefundForm({
 
   return (
     <form
+      key="details"
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (ready) setStep('confirm');
+        else setReasonMissing(reason === null);
       }}
     >
       <DialogHeader>
-        <DialogTitle>{t('payment.refund.title', { who: identity })}</DialogTitle>
+        <DialogTitle className="pr-8 leading-snug">
+          {t('payment.refund.title', { who: identity })}
+        </DialogTitle>
         <DialogDescription>{t('payment.refund.body')}</DialogDescription>
       </DialogHeader>
 
@@ -246,7 +287,7 @@ function RefundForm({
         </p>
       ) : (
         <div className="flex flex-col gap-4">
-          {refundable.length > 1 && (
+          {isSplit && (
             <Choices
               labelId={ids.payments}
               label={t('payment.refund.whichPayment')}
@@ -255,11 +296,7 @@ function RefundForm({
               onChange={choosePayment}
               options={refundable.map((p) => ({
                 value: p.id,
-                label: [
-                  ...(p.payer_label !== null && p.payer_label !== '' ? [p.payer_label] : []),
-                  t(`dashboard.paymentType.${p.payment_type}`),
-                  formatMoney(remainingOf(p) as never),
-                ].join(' · '),
+                label: describe(p, remainingOf(p)),
               }))}
             />
           )}
@@ -314,6 +351,11 @@ function RefundForm({
                   label: t(`reports.refundReason.${r}`),
                 }))}
               />
+              {reasonMissing && reason === null && (
+                <p role="alert" className="-mt-2 text-[12px] text-destructive">
+                  {t('payment.refund.reasonMissing')}
+                </p>
+              )}
             </>
           )}
         </div>
@@ -323,7 +365,7 @@ function RefundForm({
         <Button type="button" variant="outline" onClick={onClose}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" disabled={!ready}>
+        <Button type="submit" disabled={payment === undefined || !amountOk}>
           {t('payment.refund.next')}
         </Button>
       </DialogFooter>

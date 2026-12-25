@@ -6,7 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ReceiptText,
-  Undo2,
+  HandCoins,
 } from 'lucide-react';
 import type { ReportRangeQuery } from '@restoran-pos/shared-types';
 import { AppShell } from '../../components/layout/AppShell';
@@ -199,6 +199,8 @@ export default function ClosedOrdersPage(): JSX.Element {
                             tableCode: o.tableCode!,
                           });
                         }}
+                        // Space and Enter must not open the detail of the row instead.
+                        onKeyDown={(e) => e.stopPropagation()}
                         className="inline-flex h-9 items-center gap-1 rounded-md border border-stone-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed"
                       >
                         <Ban className="h-3.5 w-3.5" />
@@ -217,7 +219,7 @@ export default function ClosedOrdersPage(): JSX.Element {
                         onKeyDown={(e) => e.stopPropagation()}
                         className="inline-flex h-9 items-center gap-1 rounded-md border border-stone-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed"
                       >
-                        <Undo2 className="h-3.5 w-3.5" />
+                        <HandCoins className="h-3.5 w-3.5" />
                         {t('payment.refund.action')}
                       </button>
                     )}

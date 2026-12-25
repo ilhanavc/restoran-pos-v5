@@ -232,6 +232,7 @@ export function useVoidPayment() {
 export function useRefundPayment() {
   const qc = useQueryClient();
   return useMutation({
+    gcTime: 0, // the variables hold a password (SignupPage does the same)
     mutationFn: async ({
       paymentId,
       ...body

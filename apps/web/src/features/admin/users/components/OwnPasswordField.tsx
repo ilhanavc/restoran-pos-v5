@@ -11,10 +11,13 @@ interface OwnPasswordFieldProps {
   disabled: boolean;
   /** Why it is asked here; the default speaks about admin accounts. */
   help?: string;
+  /** Id of a text to read together with the field. */
+  describedBy?: string;
+  autoFocus?: boolean;
 }
 
 /** ADR-062 K5 — whatever touches an admin account asks the CALLER's own password. */
-export function OwnPasswordField({ id, value, onChange, touched, disabled, help }: OwnPasswordFieldProps): JSX.Element {
+export function OwnPasswordField({ id, value, onChange, touched, disabled, help, describedBy, autoFocus = false }: OwnPasswordFieldProps): JSX.Element {
   const { t } = useTranslation();
   const invalid = touched && value === '';
   return (
@@ -31,7 +34,8 @@ export function OwnPasswordField({ id, value, onChange, touched, disabled, help 
         // itself, and the question would protect nothing.
         autoComplete="new-password"
         aria-invalid={invalid}
-        aria-describedby={`${id}-help`}
+        aria-describedby={describedBy === undefined ? `${id}-help` : `${describedBy} ${id}-help`}
+        autoFocus={autoFocus}
         disabled={disabled}
       />
       <p

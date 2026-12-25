@@ -96,6 +96,7 @@ beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   await i18n.changeLanguage('tr');
   Object.values(h).forEach((f) => f.mockReset());
+  sessionStorage.clear();
   close = vi.fn();
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -110,10 +111,13 @@ describe('RefundDialog', () => {
   it('starts with the whole remainder and the way it was paid; sends exactly what was confirmed', async () => {
     await open([payment({ refunded_cents: 2000 })]);
     expect(document.body.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value).toBe('100,00');
-    expect(button(NEXT()).disabled).toBe(true); // no reason yet
+    await press(NEXT()); // no reason yet: says so and stays
+    expect(text()).toContain(t('payment.refund.reasonMissing'));
+    expect(text()).not.toContain('23.12.2026');
     await press(REASON());
     await press(NEXT());
     expect(text()).toContain('23.12.2026');
+    expect(document.activeElement).toBe(document.body.querySelector('input[type="password"]'));
     expect(text()).toContain(t('tables.tableLabel', { number: 5 }));
     expect(text()).toContain(t('payment.refund.finalNote'));
     expect(text()).not.toContain(t('payment.refund.cardNote'));
@@ -172,6 +176,22 @@ describe('RefundDialog', () => {
     expect(sent(0)).toMatchObject({ amountCents: 5000, refundType: 'card' });
   });
 
+  it('split bill: when the chosen payment is used up, the other one is never picked silently', async () => {
+    const other = payment({ id: 'pay-2', payment_type: 'card', amount_cents: 5000 });
+    await open([payment(), other]);
+    await press(Array.from(document.body.querySelectorAll('[role="radio"]'))[0]!.textContent!);
+    await press(REASON());
+    await press(NEXT());
+    expect(text()).toContain(t('payment.refund.fromPayment', { payment: 'Nakit · ₺120,00' }));
+    await password();
+    h.get.mockResolvedValue({ data: { data: { payments: [payment({ refunded_cents: 12000 }), other] } } });
+    h.post.mockRejectedValueOnce(refused(409, 'IDEMPOTENCY_KEY_REUSED'));
+    await press(SAVE());
+    expect(document.body.querySelector('input[inputmode="decimal"]')).toBeNull();
+    expect(button(NEXT()).disabled).toBe(true);
+    expect(text()).toContain(t('payment.refund.whichPayment'));
+  });
+
   it('a double click sends one request', async () => {
     await open([payment()]);
     await press(REASON());
@@ -212,6 +232,39 @@ describe('RefundDialog', () => {
     h.post.mockResolvedValue({ data: { data: {} } });
     await press(SAVE());
     expect(sent(2)['idempotencyKey']).not.toBe(sent(0)['idempotencyKey']);
+  });
+
+  it('no answer, window closed and opened again → still the same key, until there is an answer', async () => {
+    const once = async (outcome: 'lost' | 'ok'): Promise<void> => {
+      await open([payment()]);
+      await press(REASON());
+      await press(NEXT());
+      await password();
+      if (outcome === 'lost') h.post.mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'));
+      else h.post.mockResolvedValueOnce({ data: { data: {} } });
+      await press(SAVE());
+      act(() => root.unmount());
+      root = createRoot(container);
+    };
+    await once('lost');
+    await once('ok');
+    await once('ok');
+    const keys = h.post.mock.calls.map((_, i) => sent(i)['idempotencyKey']);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('a gateway error (502 without our code) is an unknown outcome as well', async () => {
+    await open([payment()]);
+    await press(REASON());
+    await press(NEXT());
+    await password();
+    h.post.mockRejectedValueOnce(
+      new AxiosError('bad gateway', 'ERR_BAD_RESPONSE', undefined, undefined, { status: 502, data: '<html>' } as AxiosResponse),
+    );
+    await press(SAVE());
+    expect(h.error).toHaveBeenCalledWith(t('payment.refund.unknownOutcome'));
+    expect(sessionStorage.length).toBe(1);
   });
 
   it('a wrong password keeps the summary open with an empty field', async () => {
