@@ -17,7 +17,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Canlı **`20261224T163723Z-8a71bf6`** (24 Ara 19:37 TR, #968; migration yok, DB head `083`). Geri dönüş hedefi: `20261224T151020Z-c344430`.
 - **ADR-061 şifre yenileme CANLIDA** (#963 sunucu, #964 web, #965 mobil bağlantı kodu; mig 083). Ürün sahibi kararı: bütün kullanıcılar, 1 saat. Gerçek kutuyla denendi ✅ (24 Ara 18:15).
 - 🔴 **#968 hata izleme sızıntısı:** 5xx'te istek gövdesi (girişte düz metin şifre) Sentry'ye gidiyordu, #595'ten beri. Gövde ve çerez artık gitmiyor; uçtan uca test var.
-- **ADR-062 iki adımlı giriş (S9)** (#967 karar, #971 sunucu + web; mig 084): **ana dalda, CANLIDA DEĞİL.** Kod e-postayla, isteğe bağlı, güvenilir cihaz 30 gün; yönetici hesabına dokunan işlemlerde kendi şifresi herkeste sorulur (K5).
+- **ADR-062 iki adımlı giriş (S9)** (#967 karar, #971 sunucu + web, PR-3 mobil kod adımı; mig 084): **ana dalda, CANLIDA DEĞİL.** Kod e-postayla, isteğe bağlı, güvenilir cihaz 30 gün; yönetici hesabına dokunan işlemlerde kendi şifresi herkeste sorulur (K5).
 - `edc255a` 24 Ara servisinde doğrulandı (10 sipariş, 20/20 fiş).
 - **Mobil:** telefonlarda OTA `01a2a31f`. **#955 + #965 GÖNDERİLMEDİ.** **Dükkân:** ajan hâlâ 0.0.5 (0.0.8 hazır).
 
@@ -37,7 +37,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - 2026-12-20 · Yoldaki paket iptal edilemez (ADR-017). · Gün dönen adisyonda ödeme geri alma kuralı KALIR (ADR-033 K2).
 
 ### Bekleyen (sırayla)
-1. **ADR-062 yayını** (onay; mig 084 additive) → bir yönetici gerçek kutuyla dener. ⚠️ Mobilde kod adımı yok: özelliği açan yönetici telefonda yeniden giriş yapamaz → **PR-3 mobil** (OTA) gelmeden açılmasın. Sonra PR-4 destek betiği (`two-step-off.ts`).
+1. **ADR-062 yayını, mobil ile birlikte** (ürün sahibi, 25 Ara): Android denemesi → sunucu + web yayını (onay; mig 084 additive) → OTA (onay; #955 + #965 ile aynı pakette) → bir yönetici gerçek kutuyla dener. ⚠️ OTA telefona inmeden özellik açılmasın. Sonra PR-4 destek betiği (`two-step-off.ts`).
 2. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
 3. **Mobil OTA (#955 + #965):** Android denemesi → onayla gönder. Yerel düzen: `config.ts` override geçici `null`, Vite `--host 0.0.0.0`, `exp://<LAN-IP>:8081`.
 4. **Dükkân ziyareti** [USER]: ajan 0.0.8 + köprü + USB çıkar-tak → sonra onayla `PRINT_AGENT_EXPECTED_VERSION=0.0.8` + API yeniden başlatma.

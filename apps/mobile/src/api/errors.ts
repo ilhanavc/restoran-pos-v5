@@ -25,13 +25,23 @@ export const AUTH_RATE_LIMITED = 'AUTH_RATE_LIMITED';
  */
 export const AUTH_BASELINE_RATE_LIMITED = 'AUTH_BASELINE_RATE_LIMITED';
 
+/** ADR-062 — the password was right; the emailed code is still needed. */
+export const AUTH_CODE_REQUIRED = 'AUTH_CODE_REQUIRED';
+export const LOGIN_CODE_INVALID = 'LOGIN_CODE_INVALID';
+export const LOGIN_CHALLENGE_EXPIRED = 'LOGIN_CHALLENGE_EXPIRED';
+export const LOGIN_CODE_RATE_LIMITED = 'LOGIN_CODE_RATE_LIMITED';
+export const EMAIL_UNAVAILABLE = 'EMAIL_UNAVAILABLE';
+
 /** Carries a backend/domain error code instead of a user-facing string. */
 export class ApiError extends Error {
   public readonly code: string;
-  public constructor(code: string) {
+  /** Set only for `AUTH_CODE_REQUIRED` (the login challenge): parse it, never log it. */
+  public readonly details: unknown;
+  public constructor(code: string, details?: unknown) {
     super(code);
     this.name = 'ApiError';
     this.code = code;
+    this.details = details;
   }
 }
 

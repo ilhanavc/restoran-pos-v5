@@ -68,6 +68,26 @@ export async function login(request: LoginRequest): Promise<LoginResponse> {
   return LoginResponseSchema.parse(json);
 }
 
+/** ADR-062 — second step of the sign-in; answers like an ordinary login. */
+export async function loginWithCode(challenge: string, code: string): Promise<LoginResponse> {
+  const json = await apiRequest('/auth/login/code', {
+    method: 'POST',
+    body: { challenge, code },
+    auth: false,
+    headers: { 'X-Client': 'mobile' },
+  });
+  return LoginResponseSchema.parse(json);
+}
+
+/** ADR-062 — mail a new code; the previous one stops working. */
+export async function resendLoginCode(challenge: string): Promise<void> {
+  await apiRequest('/auth/login/code/resend', {
+    method: 'POST',
+    body: { challenge },
+    auth: false,
+  });
+}
+
 /** Fetch the table board with the active-order projection (`GET /tables`, snake). */
 export async function getTables(): Promise<ApiTable[]> {
   if (USE_MOCK) {

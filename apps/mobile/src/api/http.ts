@@ -6,7 +6,7 @@ import { RefreshResponseSchema } from '@restoran-pos/shared-types';
 
 import { API_BASE_URL } from '../config';
 import { useAuthStore } from '../store/auth';
-import { ApiError } from './errors';
+import { ApiError, AUTH_CODE_REQUIRED } from './errors';
 
 /**
  * Low-level HTTP transport (ADR-026 K8 + Amendment 2026-06-29 PR-5d C).
@@ -57,15 +57,18 @@ let refreshPromise: Promise<string> | null = null;
 /** Map a non-2xx Response to an ApiError carrying the backend error code. */
 async function toApiError(res: Response): Promise<ApiError> {
   let code = `HTTP_${String(res.status)}`;
+  let details: unknown;
   try {
-    const body = (await res.json()) as { error?: { code?: unknown } };
+    const body = (await res.json()) as { error?: { code?: unknown; details?: unknown } };
     if (typeof body.error?.code === 'string') {
       code = body.error.code;
+      // Only the login challenge is needed; no other answer's details travel on.
+      if (code === AUTH_CODE_REQUIRED) details = body.error.details;
     }
   } catch {
     // Non-JSON error body — keep the generic HTTP_<status> code.
   }
-  return new ApiError(code);
+  return new ApiError(code, details);
 }
 
 /**
