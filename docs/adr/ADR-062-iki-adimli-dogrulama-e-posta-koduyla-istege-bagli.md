@@ -87,6 +87,7 @@ Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin �
 1. **PR-1 Sunucu:** mig 084 + giriş ikinci adımı + güvenilir cihaz + K5 + iki şablon + gece temizliği. `db-migration-guard` + `security-reviewer`.
 2. **PR-2 Web:** giriş kod adımı, Kullanıcılar ekranında aç/kapat, K5 şifre pencereleri. `hci-reviewer` + `turkish-ux-reviewer`.
 3. **PR-3 Mobil:** girişte kod adımı (yalnız ayarı açık yöneticiyi etkiler) → OTA.
+   - *Uygulama notu (2026-12-25):* telefonda "30 gün sorma" yoktur; uygulama çerez tutmaz, kod yalnız yeni girişte sorulur. Destek **telefonu** da gösterilmez: uygulamada destek numarası bugün hiçbir ekranda yok ve depoya yazılmaz. Ekran sebebi ve "başka bir yönetici web'den kapatabilir" yolunu söyler. Numara eklenecekse derleme ortamından gelir, ayrı iş.
 4. **PR-4 Destek:** `two-step-off.ts` + `deploy.md` yordamı.
 5. **Yayın:** PR-1 + PR-2 birlikte. K5 yüzünden web ve sunucu **ayrı yayınlanmaz**.
 

@@ -2,10 +2,12 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   LoginRequestSchema,
   normalizeTenantSlug,
+  type LoginResponse,
 } from '@restoran-pos/shared-types';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
@@ -21,12 +23,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { login } from '../api/client';
-import {
-  AUTH_BASELINE_RATE_LIMITED,
-  AUTH_INVALID_CREDENTIALS,
-  AUTH_RATE_LIMITED,
-  isApiError,
-} from '../api/errors';
+import { AUTH_INVALID_CREDENTIALS, isApiError } from '../api/errors';
+import { loginChallengeOf, signInErrorKey } from '../api/loginCode';
 import { passwordResetUrl } from '../api/passwordResetUrl';
 import { WEB_ORIGIN } from '../config';
 import { useAuthStore } from '../store/auth';
@@ -38,6 +36,7 @@ import {
   radius,
   spacing,
 } from '../theme';
+import { LoginCodeStep } from './LoginCodeStep';
 
 /**
  * Waiter login screen (ADR-026 K2/K3/K9).
@@ -91,6 +90,8 @@ export function LoginScreen(): React.JSX.Element {
     }
   }, [logoutReason, clearLogoutReason, t]);
   const [submitting, setSubmitting] = useState(false);
+  /** ADR-062 — set while the emailed code is being asked for. */
+  const [challenge, setChallenge] = useState<string | null>(null);
 
   const passwordRef = useRef<TextInput>(null);
   const tenantSlugRef = useRef<TextInput>(null);
@@ -110,6 +111,11 @@ export function LoginScreen(): React.JSX.Element {
       setFocusSlugOnOpen(false);
     }
   }, [slugOpen, focusSlugOnOpen]);
+
+  const onSignedIn = (response: LoginResponse): Promise<void> => {
+    const slug = normalizeTenantSlug(tenantSlug);
+    return authLogin(response, slug === '' ? undefined : slug);
+  };
 
   const onSubmit = async (): Promise<void> => {
     Keyboard.dismiss();
@@ -149,9 +155,14 @@ export function LoginScreen(): React.JSX.Element {
     setSubmitting(true);
     try {
       const response = await login(parsed.data);
-      await authLogin(response, normalizedSlug === '' ? undefined : normalizedSlug);
+      await onSignedIn(response);
       // Navigator gate (App.tsx) reacts to isAuthenticated → Tables stack.
     } catch (error) {
+      const started = loginChallengeOf(error);
+      if (started !== null) {
+        setChallenge(started);
+        return;
+      }
       // Bad-credential and rate-limit errors carry a known code; anything else
       // (transport/unknown) is shown as a network problem so the waiter checks
       // the connection rather than re-typing a correct password. Real fetch
@@ -162,12 +173,7 @@ export function LoginScreen(): React.JSX.Element {
       // seviyesindeki taban kova 60 sn. `/login` isteği her ikisine de
       // takılabilir (ADR-002 Amd8 madde 131, S141'de kapandı).
       const code = isApiError(error) ? error.code : null;
-      const messageKeyByCode: Record<string, string> = {
-        [AUTH_INVALID_CREDENTIALS]: 'auth.error.invalidCredentials',
-        [AUTH_RATE_LIMITED]: 'auth.error.rateLimited',
-        [AUTH_BASELINE_RATE_LIMITED]: 'auth.error.rateLimitedBaseline',
-      };
-      setFormError(t(messageKeyByCode[code ?? ''] ?? 'auth.error.networkError'));
+      setFormError(t(signInErrorKey(error)));
       // 401'de paneli aç: sunucu bilerek ayırt edici hata vermiyor
       // (enumeration), ama İSTEMCİ kodun kullanıldığını biliyor. Açılmazsa
       // garson şifreyi suçlar, yanlış/bayat kodu asla aklına getirmez.
@@ -176,6 +182,26 @@ export function LoginScreen(): React.JSX.Element {
       setSubmitting(false);
     }
   };
+
+  if (challenge !== null) {
+    return (
+      <LoginCodeStep
+        challenge={challenge}
+        onSignedIn={onSignedIn}
+        onBack={(reason) => {
+          setChallenge(null);
+          setShowPassword(false);
+          if (reason === 'expired') {
+            const message = t('auth.loginCode.codeExpired');
+            setFormError(message);
+            AccessibilityInfo.announceForAccessibility(message);
+          } else {
+            setFormError(null);
+          }
+        }}
+      />
+    );
+  }
 
   return (
     // Amd5 hci-fix — üst inset App kabuğunda; ekran yalnız alt inset'i taşır
@@ -236,7 +262,8 @@ export function LoginScreen(): React.JSX.Element {
                   onFocus={() => setFocusedField('email')}
                   onBlur={() => setFocusedField(null)}
                   editable={!submitting}
-                  autoFocus={!hasRememberedEmail}
+                  // Back from an expired code: the keyboard would cover the reason.
+                  autoFocus={!hasRememberedEmail && formError === null}
                 />
                 {emailError !== null ? (
                   <Text style={styles.errorText}>{emailError}</Text>
@@ -278,7 +305,7 @@ export function LoginScreen(): React.JSX.Element {
                     onFocus={() => setFocusedField('password')}
                     onBlur={() => setFocusedField(null)}
                     editable={!submitting}
-                    autoFocus={hasRememberedEmail}
+                    autoFocus={hasRememberedEmail && formError === null}
                   />
                   <Pressable
                     style={styles.eyeButton}
