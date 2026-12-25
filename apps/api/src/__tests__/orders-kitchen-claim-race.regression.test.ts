@@ -346,6 +346,20 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(await kitchenItemCount(orderId)).toBe(0);
     });
 
+    it('4e: aynı anahtarla eşzamanlı istekler tek mutfak fişi üretir', async () => {
+      const { orderId } = await createDineInOrder([{ productId: AYRAN_ID, quantity: 1 }]);
+      for (let round = 1; round <= 10; round++) {
+        const body = { items: [{ productId: PIDE_ID, quantity: 1 }], batchKey: randomUUID() };
+        const both = await Promise.all([
+          post(`/orders/${orderId}/items`, body),
+          post(`/orders/${orderId}/items`, body),
+        ]);
+        expect(both.map((r) => r.status)).toEqual([200, 200]);
+        expect(await kitchenItemCount(orderId)).toBe(round);
+      }
+      await closeOrder(orderId);
+    });
+
     it('3a: cancelOrderTx iptal ettiği kalemleri döndürür (önceden iptal edilen hariç)', async () => {
       const { orderId, itemIds } = await createDineInOrder([
         { productId: PIDE_ID, quantity: 1 },

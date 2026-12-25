@@ -1582,7 +1582,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // ADR-013 Amd1 K6 — replay ise yan-etki (KDS enqueue + emit) BASTIRILIR
         // (yoksa idempotency yarım kalır: 2. mutfak fişi yine basılır). Mevcut
         // siparişi 200 ile döndür (retry şeffaf; masa-doluluk 409 belirsizliği yok).
+        // Amd9: yalnız ilk denemenin göndermediği (`new`) kalemler için fiş çıkar.
         if (result.replayed) {
+          await sendMissedKitchenItems(tenantId, result.order.id, actorUserId);
           res.status(200).json({
             data: { order: result.order, items: result.items, replayed: true },
           });
@@ -1777,7 +1779,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // ADR-013 Amd1 K6 — replay ise KDS enqueue + emit BASTIRILIR (kalem duplike
         // olmasa da 2. mutfak fişi + emit tekrarlanmasın → idempotency yarım
         // kalmasın). Güncel siparişi 200 ile döndür.
+        // Amd9: yalnız ilk denemenin göndermediği (`new`) kalemler için fiş çıkar.
         if (result.replayed) {
+          await sendMissedKitchenItems(tenantId, result.order.id, actorUserId);
           res.status(200).json({
             data: { order: result.order, items: result.items, replayed: true },
           });
