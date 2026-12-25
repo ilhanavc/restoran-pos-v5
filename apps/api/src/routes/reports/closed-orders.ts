@@ -186,7 +186,8 @@ export function closedOrdersRoute(deps: {
       totalCents: Number(r.total_cents),
       paidAt: new Date(r.paid_at as unknown as string | Date).toISOString(),
       paymentTypeMix: typesByOrder.get(r.order_id) ?? [],
-      paymentVoidAllowed: r.payment_void_allowed === true,
+      // `voidPayment` refuses a bill with any refund on it (ADR-063 K3).
+      paymentVoidAllowed: r.payment_void_allowed === true && !refundedByOrder.has(r.order_id),
       refundedCents: refundedByOrder.get(r.order_id) ?? 0,
       refundAllowed:
         r.needs_refund === true &&

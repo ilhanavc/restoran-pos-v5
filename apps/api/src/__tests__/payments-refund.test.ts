@@ -400,13 +400,19 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds (ADR-063)'
     // UTC-12 → UTC+14 is at least one calendar day later at any moment.
     try {
       await setTimezone('Etc/GMT+12');
-      const { paymentIds } = await seedOrder({ createdAt: new Date(), amounts: [4000, 6000] });
+      const { orderId, paymentIds } = await seedOrder({ createdAt: new Date(), amounts: [4000, 6000] });
       await setTimezone('Pacific/Kiritimati');
       expect((await refund(paymentIds[0]!, { amountCents: 100 })).status).toBe(201);
       await setTimezone('Etc/GMT+12');
       expect(outcome(await voidIt(paymentIds[0]!))).toEqual([409, 'PAYMENT_VOID_HAS_REFUND']);
       // Voiding its sibling would re-open the bill with a refunded payment on it.
       expect(outcome(await voidIt(paymentIds[1]!))).toEqual([409, 'PAYMENT_VOID_HAS_REFUND']);
+      // … so the list must not offer it either.
+      const list = await request(app)
+        .get('/reports/closed-orders?limit=50&range=today')
+        .set('Authorization', `Bearer ${admin.token}`);
+      const row = (list.body.data.orders as Array<Record<string, unknown>>).find((o) => o['orderId'] === orderId);
+      expect(row).toMatchObject({ paymentVoidAllowed: false, refundAllowed: false, refundedCents: 100 });
     } finally {
       await setTimezone(TZ);
     }
