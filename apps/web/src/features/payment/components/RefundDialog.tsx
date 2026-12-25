@@ -265,8 +265,15 @@ function RefundForm({
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready) setStep('confirm');
-        else setReasonMissing(reason === null);
+        if (!ready) {
+          setReasonMissing(reason === null);
+          return;
+        }
+        // From here on these are what the admin confirmed. If the balance shrinks in
+        // the background, the amount no longer fits and this step comes back.
+        setAmountText(amountInput);
+        setChosenWay(way);
+        setStep('confirm');
       }}
     >
       <DialogHeader>

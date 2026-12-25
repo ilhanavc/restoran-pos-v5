@@ -47,13 +47,14 @@ const payment = (over: Record<string, unknown> = {}): Record<string, unknown> =>
 let container: HTMLDivElement;
 let root: Root;
 let close: ReturnType<typeof vi.fn>;
+let client: QueryClient;
 
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 6; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
 };
 async function open(payments: unknown[]): Promise<void> {
   h.get.mockResolvedValue({ data: { data: { payments } } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
@@ -190,6 +191,21 @@ describe('RefundDialog', () => {
     expect(document.body.querySelector('input[inputmode="decimal"]')).toBeNull();
     expect(button(NEXT()).disabled).toBe(true);
     expect(text()).toContain(t('payment.refund.whichPayment'));
+  });
+
+  it('a balance that shrinks on the summary is reviewed again, never sent with another amount', async () => {
+    await open([payment()]);
+    await press(REASON());
+    await press(NEXT());
+    await password();
+    // Another admin gives back 50.00 meanwhile, and the page refreshes itself.
+    h.get.mockResolvedValue({ data: { data: { payments: [payment({ refunded_cents: 5000 })] } } });
+    await act(async () => void client.invalidateQueries());
+    await flush();
+    expect(document.body.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value).toBe('120,00');
+    expect(text()).toContain(t('payment.refund.amountInvalid', { max: '₺70,00' }));
+    expect(button(NEXT()).disabled).toBe(true);
+    expect(h.post).not.toHaveBeenCalled();
   });
 
   it('a double click sends one request', async () => {
