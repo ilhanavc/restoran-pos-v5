@@ -22,14 +22,13 @@ export type Action =
   | 'orders.merge' // ADR-029: dolu masanın adisyonunu başka DOLU masaya aktar/merge (admin/cashier/waiter; kitchen HARİÇ)
   | 'orders.read' // ABAC: waiter for own orders; kitchen for kitchen-routed items only
   | 'payments.create'
-  // payments.refund: v5.1 — route HENÜZ YOK (errors.ts:148 kod tanımlı, endpoint
-  // yok). Matris-anchor olarak korunur; hiçbir aktif route buna map DEĞİLDİR.
-  // refund = idari para-iade (kapanmış iş-günü / farklı gün) — void'den ayrı.
+  // payments.refund: ADR-063 — geri alınamayan ödemenin iadesi (günü geçmiş, paket
+  // ya da masası silinmiş). POST /payments/:paymentId/refunds. Yalnız admin.
   | 'payments.refund'
   // payments.void: ADR-033 K6 — aynı-gün operasyonel ödeme düzeltmesi (yanlış tutar/
   // yöntem geri-al → adisyon reopen). POST /payments/:paymentId/void. admin + cashier;
   // waiter/kitchen HARİÇ. refund'dan KASITLI asimetri: void = aynı-gün düzeltme
-  // (kasiyer kendi hatasını anında düzeltir), refund = idari para-iade (v5.1).
+  // (kasiyer kendi hatasını anında düzeltir), refund = idari para-iade (ADR-063).
   | 'payments.void'
   | 'tables.read'
   | 'tables.manage'

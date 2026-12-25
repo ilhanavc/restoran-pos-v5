@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { MoneyCentsSchema } from './money.js';
+import { MoneyCentsSchema, PositiveCentsSchema } from './money.js';
+import { OwnPasswordInputSchema } from './two-step.js';
 
 /** ADR-014 Karar 2 — MVP: cash + card. transfer DB enum'da hazır, MVP'de
  *  UI vermez ama API kabul eder (raporlama uyumu). */
@@ -184,3 +185,31 @@ export const PaymentVoidResponseSchema = z.object({
   reopened: z.boolean(),
 });
 export type PaymentVoidResponse = z.infer<typeof PaymentVoidResponseSchema>;
+
+/**
+ * ADR-063 K5 — iade sebebi (ENUM, serbest metin DEĞİL: müşteri adı ya da telefonu
+ * yazılabilirdi). Migration 085 CHECK ile aynı küme.
+ */
+export const RefundReasonSchema = z.enum([
+  'overcharge',
+  'duplicate',
+  'complaint',
+  'not_delivered',
+  'other',
+]);
+export type RefundReason = z.infer<typeof RefundReasonSchema>;
+
+/**
+ * POST /payments/:paymentId/refunds body — ADR-063. Kısmi tutar olabilir;
+ * `refundType` paranın geri verildiği yoldur. `idempotencyKey` pencere açılınca
+ * üretilir ve sonuç belirsizken korunur (K4).
+ */
+export const RefundCreateRequestSchema = z.object({
+  amountCents: PositiveCentsSchema,
+  refundType: PaymentTypeSchema,
+  reasonCode: RefundReasonSchema,
+  idempotencyKey: z.string().uuid(),
+  /** ADR-062 K5 — required (403), the admin's OWN password. */
+  currentPassword: OwnPasswordInputSchema.optional(),
+});
+export type RefundCreateRequest = z.infer<typeof RefundCreateRequestSchema>;

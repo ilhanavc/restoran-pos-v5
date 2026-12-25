@@ -151,6 +151,7 @@ const ENUMERATED: readonly EnumeratedFamily[] = [
       { method: 'GET', path: '/', roles: ['admin', 'cashier', 'waiter'], action: null, note: 'ödeme listeleme — matris read-aksiyonu yok' },
       { method: 'GET', path: '/orders/:orderId/split-state', roles: ['admin', 'cashier', 'waiter'], action: null, note: 'bölme-durum okuma — matris read-aksiyonu yok' },
       { method: 'POST', path: '/:paymentId/void', roles: ['admin', 'cashier'], action: 'payments.void', note: 'ADR-033 K6 / Drift-2a' },
+      { method: 'POST', path: '/:paymentId/refunds', roles: ['admin'], action: 'payments.refund', note: 'ADR-063 K5' },
     ],
   },
   {
@@ -320,7 +321,6 @@ const EXEMPT_FILES: readonly string[] = [
  *  eylemler — bilinçli rezerv/ABAC. Registry action'larında görünmemeliler. */
 const RESERVED_OR_ABAC: readonly Action[] = [
   'orders.comp', // dedicated authorize route yok — item-toggle (PATCH /:orderId/items/:itemId, orders.update authorize) + ABAC ile zorlanır (waiter comp HARİÇ)
-  'payments.refund', // v5.1 — route yok (errors.ts:148)
   'reports.run', // v5.1 ağır-rapor rezervi — route yok
   'caller.manage', // gelecek istasyon-config rezervi — route yok
   // 'printer.settings' — ADR-032 Amd2 (K11): artık `printers` ailesine map (yukarıda);

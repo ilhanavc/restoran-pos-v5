@@ -20,6 +20,7 @@ regexes = [
   '''^(yanlissifre123|yeni-sifre-12345|softref1234567|wrongpass1234|newpass1234567)$''',
   '''^yeni-sifre-5678$''', # ADR-061 account-links.test.ts: the new password a test user picks
   '''^Guclu-Sifre-2026$''', # ADR-055 PR-2 signup-routes.test.ts: test applicant's password
+  '''^refundpass1234$''', # ADR-063 payments-refund / refund-reports tests: the test admin's password
 ]
 
 [[allowlists]]

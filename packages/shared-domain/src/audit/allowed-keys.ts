@@ -157,9 +157,18 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
     'operation',
     'order_closed',
   ],
-  // ADR-024 K4 — refund endpoint yok (ADR-014 kapsam dışı). v5.1 refund ADR'sinde
-  // doldurulur. BOŞ kalır → refund yazılsa bile tüm payload düşer (yazan yol yok).
-  'payment.refunded': [],
+  // ADR-063 K5 — iade. PII yok; UUID + enum + integer. `refund_reason_code` enum
+  // (serbest metin YOK), `remaining_cents` = bu ödemede iade edilebilir kalan.
+  'payment.refunded': [
+    'order_id',
+    'payment_id',
+    'refund_id',
+    'payment_type',
+    'refund_type',
+    'amount_cents',
+    'refund_reason_code',
+    'remaining_cents',
+  ],
   // ADR-033 K6 — ödeme void. PII yok; UUID + enum + integer + boolean.
   // `void_reason_code` zorunlu enum (serbest metin YOK); `order_reopened` bu
   // void'in masayı yeniden açıp açmadığı (paid→open). amount_cents = void'lenen

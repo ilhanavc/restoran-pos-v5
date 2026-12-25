@@ -73,7 +73,7 @@ Tek transaction (`withTenant`, varsayılan yalıtım; `consistentRead` **kullan�
 4. `SUM(refunds.amount_cents) + yeni ≤ payments.amount_cents`, aksi `REFUND_EXCEEDS_PAID`.
 5. `refunds` satırı + denetim kaydı aynı transaction'da.
 
-İade yalnız iptal edilmemiş ödemeye yapıldığı ve her ödemede ayrı sınır olduğu için, siparişte iade toplamı geçerli ödeme toplamını aşamaz. **Karşı koruma:** `voidPayment`, iadesi olan ödemeyi geri almaz (`PAYMENT_VOID_HAS_REFUND`). Normalde ikisi aynı ödemede buluşmaz; saat dilimi değişirse (bulgu i) buluşabilir.
+İade yalnız iptal edilmemiş ödemeye yapıldığı ve her ödemede ayrı sınır olduğu için, siparişte iade toplamı geçerli ödeme toplamını aşamaz. **Karşı koruma:** `voidPayment`, herhangi bir ödemesinde iade olan adisyonun ödemesini geri almaz (`PAYMENT_VOID_HAS_REFUND`); yoksa hesap iadeli hâliyle yeniden açılırdı. Normalde ikisi buluşmaz; saat dilimi değişirse (bulgu i) buluşabilir.
 
 ### K4 — Tekrar anahtarı
 
@@ -195,5 +195,6 @@ PR-1 `db-migration-guard` + `security-reviewer` · PR-2 `security-reviewer` + `q
 ### Kardeş artefakt checklist (✅ = bu ADR ile; kalanı ilgili PR ile)
 
 - [x] `decisions.md` satırı · PUSULA "İade ucu" · ADR-033 K9, ADR-024 K4, ADR-062 K5 ileri notları · `docs/v3-reference/domain-rules.md` ("kısmi yok" artık geçersiz) · `glossary.md` "İade"
-- [ ] ADR-006 hata kodları (PR-2) · ADR-015 **Amd15** (K8, PR-3)
-- [ ] `permissions.ts` ve `errors.ts` "v5.1" yorumları (PR-2)
+- [x] ADR-006 hata kodları: kayıt `apps/api/src/errors.ts` (PR-2)
+- [ ] ADR-015 **Amd15** (K8, PR-3)
+- [x] `permissions.ts` ve `errors.ts` "v5.1" yorumları (PR-2)

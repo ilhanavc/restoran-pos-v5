@@ -4,7 +4,7 @@ import {
   type Router as ExpressRouter,
 } from 'express';
 import { sql, type Kysely } from 'kysely';
-import { withTenant, type DB } from '@restoran-pos/db';
+import { orderNeedsRefund, withTenant, type DB } from '@restoran-pos/db';
 import {
   ClosedOrdersQuerySchema,
   ClosedOrdersResponseSchema,
@@ -64,7 +64,7 @@ export function closedOrdersRoute(deps: {
 
     // ADR-041 F3a — orders RLS'li → withTenant context. Üç okuma tek anlık
     // görüntüde (denetim N-163): satırlar, ödeme türleri ve toplam ayrışmaz.
-    const { rows, typeRows, totalRow } = await withTenant(
+    const { rows, typeRows, refundRows, totalRow } = await withTenant(
       deps.db,
       tenantId,
       async (trx) => {
@@ -78,7 +78,10 @@ export function closedOrdersRoute(deps: {
             (eb) =>
               eb
                 .selectFrom('payments')
-                .select(sql<Date | null>`MAX(created_at)`.as('paid_at'))
+                .select([
+                  sql<Date | null>`MAX(created_at)`.as('paid_at'),
+                  sql<string | null>`SUM(amount_cents)`.as('paid_cents'),
+                ])
                 .where('payments.tenant_id', '=', tenantId)
                 .whereRef('payments.order_id', '=', 'o.id')
                 .where('payments.voided_at', 'is', null)
@@ -97,13 +100,16 @@ export function closedOrdersRoute(deps: {
             'o.total_cents',
             // Ödemesiz kapanışta an = siparişin son güncellemesi (kapanış yazımı).
             sql<Date>`COALESCE(p.paid_at, o.updated_at)`.as('paid_at'),
-            // Audit N-54 — mirrors the ADR-033 K2 void guard in
-            // payments.voidTx (`o.store_date < store_date(now(), 0, tz)` → refuse)
-            // plus K5 (dine-in only), so the list and the guard cannot disagree.
-            // No payment → nothing to void.
-            sql<boolean>`(p.paid_at IS NOT NULL AND o.order_type = 'dine_in' AND o.store_date >= store_date(now(), 0::smallint, ${tz}::text))`.as(
+            // Audit N-54 + ADR-063 K6 — one shared condition: a paid bill is
+            // either voidable or refundable, so the list and the two guards
+            // cannot disagree. No payment → neither.
+            sql<boolean>`(p.paid_at IS NOT NULL AND NOT ${orderNeedsRefund(sql`${tz}`)})`.as(
               'payment_void_allowed',
             ),
+            sql<boolean>`(p.paid_at IS NOT NULL AND ${orderNeedsRefund(sql`${tz}`)})`.as(
+              'needs_refund',
+            ),
+            'p.paid_cents',
           ])
           .where('o.tenant_id', '=', tenantId)
           .where('o.status', '=', 'paid')
@@ -133,6 +139,22 @@ export function closedOrdersRoute(deps: {
                 .groupBy(['order_id', 'payment_type'])
                 .execute();
 
+        const refundRows =
+          orderIds.length === 0
+            ? []
+            : await trx
+                .selectFrom('refunds as r')
+                .innerJoin('payments as rp', (join) =>
+                  join
+                    .onRef('rp.id', '=', 'r.payment_id')
+                    .onRef('rp.tenant_id', '=', 'r.tenant_id'),
+                )
+                .select(['rp.order_id', (eb) => eb.fn.sum<string>('r.amount_cents').as('total')])
+                .where('r.tenant_id', '=', tenantId)
+                .where('rp.order_id', 'in', orderIds)
+                .groupBy('rp.order_id')
+                .execute();
+
         const totalRow = await trx
           .selectFrom('orders as o')
           .select((eb) => eb.fn.countAll<number>().as('cnt'))
@@ -142,7 +164,7 @@ export function closedOrdersRoute(deps: {
           .where('o.store_date', '<=', storeDateBound(endDate))
           .executeTakeFirstOrThrow();
 
-        return { rows, typeRows, totalRow };
+        return { rows, typeRows, refundRows, totalRow };
       },
       { consistentRead: true },
     );
@@ -154,6 +176,8 @@ export function closedOrdersRoute(deps: {
       typesByOrder.set(tr.order_id, list);
     }
 
+    const refundedByOrder = new Map(refundRows.map((r) => [r.order_id, Number(r.total)]));
+
     const orders = rows.map((r) => ({
       orderId: r.order_id,
       tableCode: r.table_code,
@@ -162,7 +186,12 @@ export function closedOrdersRoute(deps: {
       totalCents: Number(r.total_cents),
       paidAt: new Date(r.paid_at as unknown as string | Date).toISOString(),
       paymentTypeMix: typesByOrder.get(r.order_id) ?? [],
-      paymentVoidAllowed: r.payment_void_allowed === true,
+      // `voidPayment` refuses a bill with any refund on it (ADR-063 K3).
+      paymentVoidAllowed: r.payment_void_allowed === true && !refundedByOrder.has(r.order_id),
+      refundedCents: refundedByOrder.get(r.order_id) ?? 0,
+      refundAllowed:
+        r.needs_refund === true &&
+        (refundedByOrder.get(r.order_id) ?? 0) < Number(r.paid_cents ?? 0),
     }));
 
     return parseResponse(ClosedOrdersResponseSchema, {

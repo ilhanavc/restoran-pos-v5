@@ -8,9 +8,12 @@ import {
 } from 'express';
 import type { Kysely } from 'kysely';
 import type { Server as IoServer } from 'socket.io';
+import { z } from 'zod';
 import {
   createPaymentsRepository,
+  refundPaymentTx,
   RepositoryError,
+  sumRefundsByPayment,
   withTenant,
   type DB,
 } from '@restoran-pos/db';
@@ -18,8 +21,11 @@ import {
   OrderStatusChangedPayloadSchema,
   PaymentCreateRequestSchema,
   PaymentVoidRequestSchema,
+  RefundCreateRequestSchema,
   type PaymentVoidReason,
+  type RefundCreateRequest,
 } from '@restoran-pos/shared-types';
+import type { OwnPasswordGuard } from '../auth/own-password.js';
 import { authenticate } from '../middleware/authenticate';
 import { authorize } from '../middleware/authorize';
 import { validateBody } from '../middleware/validate.js';
@@ -30,11 +36,22 @@ import { enqueueBillJob } from '../print/enqueue-bill-job.js';
 import { enqueuePackingJob } from '../print/enqueue-packing-job.js';
 import { logger } from '../logger.js';
 
+/** ADR-063 — refusals of `refundPaymentTx`, passed on as 409 with their own code. */
+const REFUND_CONFLICTS: ReadonlySet<string> = new Set([
+  'PAYMENT_ALREADY_VOIDED',
+  'REFUND_ORDER_NOT_PAID',
+  'REFUND_SAME_DAY',
+  'REFUND_EXCEEDS_PAID',
+  'IDEMPOTENCY_KEY_REUSED',
+]);
+
 export interface PaymentsRouterDeps {
   db: Kysely<DB>;
   accessSecret: string;
   /** Realtime server (prod). Undefined in tests → emits skipped. */
   io?: IoServer;
+  /** ADR-063 K5 — the admin's own password before money leaves the till. */
+  ownPassword: OwnPasswordGuard;
 }
 
 /**
@@ -338,9 +355,11 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
         // ADR-041 F3c — payments RLS'li → withTenant context (bound-db repo →
         // trx'e bağlı kur; aksi halde app_tenant altında 0 satır).
         const tenantId = req.user!.tenantId;
-        const payments = await withTenant(deps.db, tenantId, (trx) =>
-          createPaymentsRepository(trx).findByOrderId(tenantId, orderId),
-        );
+        const payments = await withTenant(deps.db, tenantId, async (trx) => {
+          const rows = await createPaymentsRepository(trx).findByOrderId(tenantId, orderId);
+          const refunded = await sumRefundsByPayment(trx, tenantId, orderId);
+          return rows.map((p) => ({ ...p, refunded_cents: refunded.get(p.id) ?? 0 }));
+        });
         res.status(200).json({ data: { payments } });
         return;
       } catch (err) {
@@ -539,6 +558,7 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
    *   - 409 PAYMENT_VOID_ORDER_TERMINAL (order cancelled/void/merged)
    *   - 409 PAYMENT_VOID_TAKEAWAY_UNSUPPORTED (dine_in değil — K5)
    *   - 409 PAYMENT_VOID_CROSS_DAY (order.store_date < bugün — K2)
+   *   - 409 PAYMENT_VOID_HAS_REFUND (iadesi var — ADR-063 K3)
    *   - 409 TABLE_ALREADY_OCCUPIED (reopen'da masa dolu → tam rollback, K3.7)
    *   - 400 VALIDATION_ERROR (paymentId UUID değil / reasonCode geçersiz)
    */
@@ -658,8 +678,93 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           if (err.cause === 'check' && err.messageKey === 'PAYMENT_VOID_TABLE_DELETED') {
             return next(domainError('PAYMENT_VOID_TABLE_DELETED', 409));
           }
+          if (err.cause === 'check' && err.messageKey === 'PAYMENT_VOID_HAS_REFUND') {
+            return next(domainError('PAYMENT_VOID_HAS_REFUND', 409));
+          }
           if (err.cause === 'unique' && err.messageKey === 'TABLE_ALREADY_OCCUPIED') {
             return next(domainError('TABLE_ALREADY_OCCUPIED', 409));
+          }
+        }
+        return next(err);
+      }
+    },
+  );
+
+  /**
+   * POST /payments/:paymentId/refunds — ADR-063. Records that (part of) a payment
+   * was given back, for bills that can no longer be voided: earlier business day,
+   * takeaway, or a deleted table. The program moves no money.
+   *
+   * Admin only + own password (K5). Closed while the subscription is locked (K7).
+   * The order stays `paid`, nothing is printed or emitted. 201 `{ refund,
+   * remainingCents }`; the retry of the same key → 200 with `replay: true`.
+   *
+   * 404 PAYMENT_NOT_FOUND · 409 PAYMENT_ALREADY_VOIDED / REFUND_ORDER_NOT_PAID /
+   * REFUND_SAME_DAY / REFUND_EXCEEDS_PAID / IDEMPOTENCY_KEY_REUSED ·
+   * 403 USER_CURRENT_PASSWORD_REQUIRED / _INVALID · 429 after five wrong passwords.
+   */
+  router.post(
+    '/:paymentId/refunds',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    deps.ownPassword.limiter,
+    validateBody(RefundCreateRequestSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const tenantId = req.user!.tenantId;
+        const actorUserId = req.user!.userId;
+        const paymentId = req.params.paymentId as string;
+        if (!z.string().uuid().safeParse(paymentId).success) {
+          return next(domainError('VALIDATION_ERROR', 400));
+        }
+        const body = req.body as RefundCreateRequest;
+        deps.ownPassword.require(await deps.ownPassword.confirm(req, res));
+
+        const result = await withTenant(deps.db, tenantId, async (trx) => {
+          const r = await refundPaymentTx(trx, tenantId, paymentId, {
+            amountCents: body.amountCents,
+            refundType: body.refundType,
+            reasonCode: body.reasonCode,
+            idempotencyKey: body.idempotencyKey,
+            actorUserId,
+          });
+          if (!r.replayed) {
+            await writeAudit(trx, {
+              tenantId,
+              eventType: 'payment.refunded',
+              actorUserId,
+              entityType: 'payment',
+              entityId: r.refund.payment_id,
+              rawPayload: {
+                order_id: r.orderId,
+                payment_id: r.refund.payment_id,
+                refund_id: r.refund.id,
+                payment_type: r.paymentType,
+                refund_type: r.refund.refund_type,
+                amount_cents: r.refund.amount_cents,
+                refund_reason_code: r.refund.reason_code,
+                remaining_cents: r.remainingCents,
+              },
+            });
+          }
+          return r;
+        });
+
+        res.status(result.replayed ? 200 : 201).json({
+          data: {
+            refund: result.refund,
+            remainingCents: result.remainingCents,
+            replay: result.replayed,
+          },
+        });
+        return;
+      } catch (err) {
+        if (err instanceof RepositoryError) {
+          if (err.cause === 'not_found' && err.messageKey === 'PAYMENT_NOT_FOUND') {
+            return next(domainError('PAYMENT_NOT_FOUND', 404));
+          }
+          if (err.cause === 'check' && REFUND_CONFLICTS.has(err.messageKey ?? '')) {
+            return next(domainError(err.messageKey!, 409));
           }
         }
         return next(err);

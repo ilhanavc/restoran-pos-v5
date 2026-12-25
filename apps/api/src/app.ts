@@ -35,6 +35,7 @@ import {
   type AccountLinkLimits,
   type SignupLimits,
 } from './routes';
+import { createOwnPasswordGuard } from './auth/own-password.js';
 import type { EmailSender } from './email/email-sender.js';
 import type { LegalRegisterGate } from './legal/legal-register-check.js';
 import { SIGNUP_DISABLED, type SignupConfig } from './signup/config.js';
@@ -215,12 +216,14 @@ export function buildApp(opts: BuildAppOptions): Express {
   );
   // ADR-020 — KDS endpoints (Phase 3 Sprint 12 PR-2b).
   mount(app, '/kds', kdsRouter({ db: opts.db, accessSecret: opts.accessSecret }));
+  const ownPassword = createOwnPasswordGuard(opts.db);
   mount(
     app,
     '/users',
     usersRouter({
       db: opts.db,
       accessSecret: opts.accessSecret,
+      ownPassword,
       ...(opts.emailSender !== undefined ? { emailSender: opts.emailSender } : {}),
       ...(opts.io !== undefined ? { io: opts.io } : {}),
     }),
@@ -250,6 +253,7 @@ export function buildApp(opts: BuildAppOptions): Express {
     paymentsRouter({
       db: opts.db,
       accessSecret: opts.accessSecret,
+      ownPassword,
       ...(opts.io !== undefined ? { io: opts.io } : {}),
     }),
   );

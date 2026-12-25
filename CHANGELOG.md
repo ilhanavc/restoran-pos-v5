@@ -10,7 +10,8 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ### Eklendi — iade defteri (ADR-063, 2026-12-25)
 
-- **Şema (PR-1):** migration `085` (additive) — `refunds`. Günü geçmiş ya da "Geri Al"ın çalışmadığı ödemelerin iadesi için; satır eklenir, değiştirilemez ve silinemez. Henüz ekranı ve ucu yok, kullanıcı bir değişiklik görmez.
+- **Şema (PR-1):** migration `085` (additive) — `refunds`. Günü geçmiş ya da "Geri Al"ın çalışmadığı ödemelerin iadesi için; satır eklenir, değiştirilemez ve silinemez. Henüz ekranı yok, kullanıcı bir değişiklik görmez.
+- **Sunucu (PR-2):** `POST /payments/:paymentId/refunds` — yalnız yönetici, kendi şifresiyle, tam veya kısmi. Bir ödemenin iade toplamı ödemeyi aşamaz (eşzamanlı isteklerde de); aynı istek iki kez gelirse tek iade yazılır. İadesi olan ödeme geri alınamaz. Kapanan siparişler listesi iade edilen tutarı ve iade edilebilirliği döner.
 
 ### Düzeltildi — bilinen dört küçük hata (2026-12-25)
 
