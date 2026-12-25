@@ -56,6 +56,8 @@ Kod gönderilemiyorsa giriş **kodsuz yapılmaz**; ekran sebebini ve destek ilet
 
 ### K5 — Kalıcı yetki veren işlemlerde kendi şifresi sorulur (herkeste, ayardan bağımsız)
 
+> **2026-12-25:** aynı şifre sorusu ve aynı deneme sınırı iade kaydında da kullanılır (ADR-063 K5).
+
 Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin şifresini değiştirmek, rolünü düşürmek, silmek ya da iki adımlı girişini kapatmak. Kendi e-postasını değiştirmek zaten sorar (ADR-061 K3). Garson/kasiyer/mutfak hesaplarının yönetimi, menü, rapor ve ayarlar **etkilenmez**.
 
 **Neden ayardan bağımsız:** özellik isteğe bağlı olduğundan çoğu hesapta kapalı kalacak; kasada açık kalan bir yönetici ekranının (bulgu c) kalıcı hesap ele geçirmeye dönüşmesini yalnız bu kural önler.
