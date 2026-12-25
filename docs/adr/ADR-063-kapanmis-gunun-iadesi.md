@@ -73,7 +73,7 @@ Tek transaction (`withTenant`, varsayılan yalıtım; `consistentRead` **kullan�
 4. `SUM(refunds.amount_cents) + yeni ≤ payments.amount_cents`, aksi `REFUND_EXCEEDS_PAID`.
 5. `refunds` satırı + denetim kaydı aynı transaction'da.
 
-İade yalnız iptal edilmemiş ödemeye yapıldığı ve her ödemede ayrı sınır olduğu için, siparişte iade toplamı geçerli ödeme toplamını aşamaz. **Karşı koruma:** `voidPayment`, iadesi olan ödemeyi geri almaz (`PAYMENT_VOID_HAS_REFUND`). Normalde ikisi aynı ödemede buluşmaz; saat dilimi değişirse (bulgu i) buluşabilir.
+İade yalnız iptal edilmemiş ödemeye yapıldığı ve her ödemede ayrı sınır olduğu için, siparişte iade toplamı geçerli ödeme toplamını aşamaz. **Karşı koruma:** `voidPayment`, herhangi bir ödemesinde iade olan adisyonun ödemesini geri almaz (`PAYMENT_VOID_HAS_REFUND`); yoksa hesap iadeli hâliyle yeniden açılırdı. Normalde ikisi buluşmaz; saat dilimi değişirse (bulgu i) buluşabilir.
 
 ### K4 — Tekrar anahtarı
 

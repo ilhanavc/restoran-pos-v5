@@ -111,7 +111,7 @@ export async function refundPaymentTx(
     if (existing === undefined) return null;
     // A key belongs to ONE refund (payments: audit N-02).
     if (
-      existing.payment_id !== paymentId ||
+      existing.payment_id !== payment.id || // not the raw path value: its case may differ
       existing.amount_cents !== params.amountCents ||
       existing.refund_type !== params.refundType ||
       existing.reason_code !== params.reasonCode
@@ -164,7 +164,7 @@ export async function refundPaymentTx(
       .insertInto('refunds')
       .values({
         tenant_id: tenantId,
-        payment_id: paymentId,
+        payment_id: payment.id,
         amount_cents: params.amountCents,
         refund_type: params.refundType,
         reason_code: params.reasonCode,

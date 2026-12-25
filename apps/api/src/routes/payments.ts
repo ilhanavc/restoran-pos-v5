@@ -734,10 +734,10 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
               eventType: 'payment.refunded',
               actorUserId,
               entityType: 'payment',
-              entityId: paymentId,
+              entityId: r.refund.payment_id,
               rawPayload: {
                 order_id: r.orderId,
-                payment_id: paymentId,
+                payment_id: r.refund.payment_id,
                 refund_id: r.refund.id,
                 payment_type: r.paymentType,
                 refund_type: r.refund.refund_type,

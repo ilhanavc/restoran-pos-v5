@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { createKysely, createPool, type DB } from '@restoran-pos/db';
 import { buildApp } from '../app';
 import { createAppTenantPool } from './helpers/appTenantPool';
@@ -190,18 +190,20 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds (ADR-063)'
         'r.amount_cents',
         'r.refund_type',
         'r.created_by_user_id',
+        'r.created_at',
         'o.status',
         eb.fn<string>('to_char', ['r.store_date', eb.val('YYYY-MM-DD')]).as('day'),
         eb.fn<string>('to_char', ['o.store_date', eb.val('YYYY-MM-DD')]).as('order_day'),
       ])
       .where('r.payment_id', '=', id)
       .executeTakeFirstOrThrow();
-    expect(row).toEqual({
+    const { created_at: writtenAt, ...stored } = row;
+    expect(stored).toEqual({
       amount_cents: 4000,
       refund_type: 'card',
       created_by_user_id: admin.id,
       status: 'paid',
-      day: new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()),
+      day: new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(writtenAt),
       order_day: '2026-01-10',
     });
 
@@ -261,6 +263,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds (ADR-063)'
     const later = await refund(id, { idempotencyKey });
     expect(later.status).toBe(200);
     expect(later.body.data).toMatchObject({ replay: true, remainingCents: 0 });
+    // The same payment written in capitals is still the same payment.
+    expect((await refund(id.toUpperCase(), { idempotencyKey })).status).toBe(200);
     expect(await rowsOf(id)).toHaveLength(1);
     expect(await auditsOf(id)).toHaveLength(1);
   });
@@ -279,6 +283,30 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds (ADR-063)'
       expect(outcome(await refund(target, { idempotencyKey, ...over }))).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
     }
     expect(await rowsOf(other)).toHaveLength(0);
+  });
+
+  it('one key sent for two payments at once writes one refund', async () => {
+    for (let round = 0; round < 5; round++) {
+      const ids = [(await seedOrder()).paymentIds[0]!, (await seedOrder()).paymentIds[0]!];
+      const idempotencyKey = randomUUID();
+      const results = await Promise.all(ids.map((id) => refund(id, { idempotencyKey })));
+      expect(results.map(outcome).sort((a, b) => a[0] - b[0])).toEqual([
+        [201, undefined],
+        [409, 'IDEMPOTENCY_KEY_REUSED'],
+      ]);
+      expect((await Promise.all(ids.map(rowsOf))).flat()).toHaveLength(1);
+    }
+  });
+
+  it('the day turns at local midnight, not after 24 hours', async () => {
+    const { rows } = await sql<{ midnight: Date }>`
+      SELECT date_trunc('day', now() AT TIME ZONE ${TZ}) AT TIME ZONE ${TZ} AS midnight`.execute(db);
+    const midnight = rows[0]!.midnight.getTime();
+    // Yesterday 23:50 — may be only minutes ago.
+    const before = await seedOrder({ createdAt: new Date(midnight - 10 * 60_000) });
+    const after = await seedOrder({ createdAt: new Date(midnight) });
+    expect((await refund(before.paymentIds[0]!)).status).toBe(201);
+    expect(outcome(await refund(after.paymentIds[0]!))).toEqual([409, 'REFUND_SAME_DAY']);
   });
 
   it('a paid bill is either voidable or refundable: never both, never neither', async () => {
@@ -329,6 +357,27 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds (ADR-063)'
     expect(await row()).toMatchObject({ totalCents: 10000, refundedCents: 10000, refundAllowed: false });
   });
 
+  it('closed orders counts every payment of a split bill, but not a voided one', async () => {
+    const createdAt = new Date('2026-01-12T10:00:00Z');
+    const { orderId, paymentIds } = await seedOrder({ createdAt, amounts: [4000, 6000] });
+    const allowed = async (): Promise<unknown> => {
+      const res = await request(app)
+        .get('/reports/closed-orders?limit=50&range=custom&from=2026-01-12&to=2026-01-12')
+        .set('Authorization', `Bearer ${admin.token}`);
+      return (res.body.data.orders as Array<Record<string, unknown>>).find((o) => o['orderId'] === orderId)?.['refundAllowed'];
+    };
+    // The larger payment is fully refunded, the smaller one is still open to it.
+    expect((await refund(paymentIds[1]!, { amountCents: 6000 })).status).toBe(201);
+    expect(await allowed()).toBe(true);
+    // Voided → nothing refundable is left, although 6000 < 4000 + 6000.
+    await db
+      .updateTable('payments')
+      .set({ voided_at: new Date(), void_reason_code: 'other' })
+      .where('id', '=', paymentIds[0]!)
+      .execute();
+    expect(await allowed()).toBe(false);
+  });
+
   it('open bill, voided payment and unknown or foreign payment are refused', async () => {
     const open = await seedOrder({ status: 'open', tableId: null });
     expect(outcome(await refund(open.paymentIds[0]!))).toEqual([409, 'REFUND_ORDER_NOT_PAID']);
@@ -351,14 +400,39 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds (ADR-063)'
     // UTC-12 → UTC+14 is at least one calendar day later at any moment.
     try {
       await setTimezone('Etc/GMT+12');
-      const id = (await seedOrder({ createdAt: new Date() })).paymentIds[0]!;
+      const { paymentIds } = await seedOrder({ createdAt: new Date(), amounts: [4000, 6000] });
       await setTimezone('Pacific/Kiritimati');
-      expect((await refund(id, { amountCents: 100 })).status).toBe(201);
+      expect((await refund(paymentIds[0]!, { amountCents: 100 })).status).toBe(201);
       await setTimezone('Etc/GMT+12');
-      expect(outcome(await voidIt(id))).toEqual([409, 'PAYMENT_VOID_HAS_REFUND']);
+      expect(outcome(await voidIt(paymentIds[0]!))).toEqual([409, 'PAYMENT_VOID_HAS_REFUND']);
+      // Voiding its sibling would re-open the bill with a refunded payment on it.
+      expect(outcome(await voidIt(paymentIds[1]!))).toEqual([409, 'PAYMENT_VOID_HAS_REFUND']);
     } finally {
       await setTimezone(TZ);
     }
+  });
+
+  it('the refund day follows the tenant time zone and stays put when the zone changes', async () => {
+    const id = (await seedOrder()).paymentIds[0]!;
+    // Together the two zones differ from Istanbul's date at every hour of the day.
+    const zones = ['Etc/GMT+12', 'Pacific/Kiritimati'];
+    try {
+      for (const zone of zones) {
+        await setTimezone(zone);
+        expect((await refund(id, { amountCents: 100 })).status).toBe(201);
+      }
+    } finally {
+      await setTimezone(TZ);
+    }
+    const { rows } = await sql<{ day: string; expected: string }>`
+      SELECT r.store_date::text AS day,
+             (r.created_at AT TIME ZONE z.zone)::date::text AS expected
+        FROM (SELECT *, row_number() OVER (ORDER BY created_at) AS n
+                FROM refunds WHERE payment_id = ${id}) r
+        JOIN unnest(${zones}::text[]) WITH ORDINALITY AS z(zone, n) ON z.n = r.n`.execute(db);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.day).toBe(row.expected);
+    expect(rows[0]!.day).not.toBe(rows[1]!.day);
   });
 
   it.each([
