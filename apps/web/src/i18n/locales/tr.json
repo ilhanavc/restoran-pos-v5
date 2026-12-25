@@ -385,7 +385,7 @@
     "refundOfType": "{{type}} iade",
     "refundReason": {
       "overcharge": "Fazla veya yanlış tahsilat",
-      "duplicate": "Mükerrer tahsilat",
+      "duplicate": "Aynı ödeme iki kez alındı",
       "complaint": "Müşteri şikâyeti",
       "not_delivered": "Teslim edilmedi veya eksik",
       "other": "Diğer"
