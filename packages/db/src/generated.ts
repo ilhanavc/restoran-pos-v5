@@ -425,6 +425,24 @@ export interface Orders {
   customer_id: string | null;
   delivery_address_snapshot: string | null;
   delivery_note: string | null;
+  /**
+   * ADR-064: indirimi yapanın o anki adı; kullanıcı silinse de kalır.
+   */
+  discount_by_name: string | null;
+  discount_by_user_id: string | null;
+  /**
+   * ADR-064 K3: kuralın o anki sonucu (kuruş). Ara toplam = total_cents + discount_cents; ikisi her zaman aynı UPDATE ile yazılır.
+   */
+  discount_cents: Generated<number>;
+  /**
+   * ADR-064: girilen indirim kuralı: percent | amount. NULL = indirim yok.
+   */
+  discount_type: string | null;
+  /**
+   * ADR-064: percent ise 1..100, amount ise kuruş. Girildiği gibi durur; sonucu discount_cents.
+   */
+  discount_value: number | null;
+  discounted_at: Timestamp | null;
   id: string;
   /**
    * ADR-013 Amd1: per-attempt idempotency token for POST /orders (create). NULL = legacy client (no guard, pre-Amendment behaviour). Partial UNIQUE (tenant_id, idempotency_key) WHERE NOT NULL collapses a retried create into a 200 replay instead of a duplicate order or an ambiguous 409.
