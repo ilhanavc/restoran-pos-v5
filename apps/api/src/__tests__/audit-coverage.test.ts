@@ -451,8 +451,17 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         'operation',
         'order_closed',
       ]);
-      // refund v5.1 — BOŞ kalır.
-      expect(ALLOWED_KEYS['payment.refunded']).toEqual([]);
+      // ADR-063 K5
+      expect(ALLOWED_KEYS['payment.refunded']).toEqual([
+        'order_id',
+        'payment_id',
+        'refund_id',
+        'payment_type',
+        'refund_type',
+        'amount_cents',
+        'refund_reason_code',
+        'remaining_cents',
+      ]);
       // ADR-032 Amd2 K11 — yazıcı yönetim ekranı denetim izi. PII yok:
       // display_name = equipment label, category id'leri UUID. Ham API anahtarı
       // hiçbir printer.* payload'ına GİRMEZ (whitelist'te yok → sanitize düşürür).

@@ -11,6 +11,7 @@ export * from './attributeOptions.js';
 export * from './categoryAttributeGroups.js';
 export * from './productAttributeGroups.js';
 export * from './payments.js';
+export * from './refunds.js';
 export * from './customers.js';
 export * from './call-logs.js';
 // ADR-052 K2 — tenant-bound Caller ID bridge keys (cb1_).

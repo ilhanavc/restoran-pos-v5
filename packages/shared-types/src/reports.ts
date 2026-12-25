@@ -300,6 +300,10 @@ export const ClosedOrderSummarySchema = z.object({
   // day is today. Same comparison as the void guard, so the list never offers
   // a void that will be refused with PAYMENT_VOID_CROSS_DAY.
   paymentVoidAllowed: z.boolean(),
+  // ADR-063 K8 — already refunded on this bill, and whether an admin may refund
+  // (more) of it. Never true together with `paymentVoidAllowed` (K6).
+  refundedCents: MoneyCentsSchema,
+  refundAllowed: z.boolean(),
 });
 export type ClosedOrderSummary = z.infer<typeof ClosedOrderSummarySchema>;
 

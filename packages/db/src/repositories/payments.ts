@@ -143,12 +143,13 @@ export interface PaymentsRepository {
    *   3. order cancelled/void/merged → PAYMENT_VOID_ORDER_TERMINAL
    *   4. order takeaway/delivery → PAYMENT_VOID_TAKEAWAY_UNSUPPORTED (K5)
    *   5. K2 aynı-gün: order.store_date < bugün → PAYMENT_VOID_CROSS_DAY
+   *      iadesi varsa → PAYMENT_VOID_HAS_REFUND (ADR-063 K3)
    *   6. UPDATE payments SET voided_* (all-or-none)
    *   7. order 'paid' ise → UPDATE status='open' (reopen); 23505 →
    *      TABLE_ALREADY_OCCUPIED + TÜM tx rollback (void+reopen bölünemez, K3.7)
    *
-   * Kilit sırası neden deadlock-safe: mevcut FOR UPDATE alan payment yolu YALNIZ
-   * budur (createTx/payOrderTx order'ı kilitler ama var olan payment'a FOR UPDATE
+   * Kilit sırası neden deadlock-safe: mevcut payment'a FOR UPDATE alan yollar YALNIZ
+   * bu ve `refundPaymentTx` (ikisi de payment→order sırasıyla; createTx/payOrderTx order'ı kilitler ama var olan payment'a FOR UPDATE
    * ALMAZ) → payment→order kilit döngüsü oluşamaz.
    */
   voidPayment(
@@ -641,6 +642,20 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           'PAYMENT_VOID_CROSS_DAY',
           `store_date=${String(order.store_date)}`,
         );
+      }
+
+      // ADR-063 K3 — iadesi olan ödeme geri alınamaz (para iki kez çıkardı).
+      // Normalde iade ile geri alma aynı ödemede buluşmaz; saat dilimi
+      // değişirse buluşabilir. Ödeme satırı kilitli → eşzamanlı iade araya giremez.
+      const refund = await trx
+        .selectFrom('refunds')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('payment_id', '=', paymentId)
+        .limit(1)
+        .executeTakeFirst();
+      if (refund !== undefined) {
+        throw new RepositoryError('check', 'PAYMENT_VOID_HAS_REFUND');
       }
 
       // 7. UPDATE payment → soft-void (all-or-none: üç alan birlikte, Migration 044

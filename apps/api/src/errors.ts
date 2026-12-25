@@ -205,7 +205,7 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   // TABLE_ALREADY_OCCUPIED zaten VAR (reuse) — reopen'da masa dolu → tam rollback.
   //   PAYMENT_NOT_FOUND (404) — payment yok / cross-tenant.
   //   PAYMENT_ALREADY_VOIDED (409) — çift void reddi.
-  //   PAYMENT_VOID_CROSS_DAY (409) — order.store_date < bugün → v5.1 refund.
+  //   PAYMENT_VOID_CROSS_DAY (409) — order.store_date < bugün → iade (ADR-063).
   //   PAYMENT_VOID_ORDER_TERMINAL (409) — order cancelled/void/merged.
   //   PAYMENT_VOID_TAKEAWAY_UNSUPPORTED (409) — reopen yalnız dine_in (K5).
   PAYMENT_NOT_FOUND: 'error.payment.notFound',
@@ -213,6 +213,15 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PAYMENT_VOID_CROSS_DAY: 'error.payment.voidCrossDay',
   PAYMENT_VOID_ORDER_TERMINAL: 'error.payment.voidOrderTerminal',
   PAYMENT_VOID_TAKEAWAY_UNSUPPORTED: 'error.payment.voidTakeawayUnsupported',
+  // ADR-063 — POST /payments/:paymentId/refunds.
+  //   REFUND_SAME_DAY (409) — bugünün masa siparişi → geri alma kullanılır.
+  //   REFUND_ORDER_NOT_PAID (409) — adisyon kapanmamış.
+  //   REFUND_EXCEEDS_PAID (409) — iadelerin toplamı ödemeyi aşar.
+  //   PAYMENT_VOID_HAS_REFUND (409) — iadesi olan ödeme geri alınamaz.
+  REFUND_SAME_DAY: 'error.payment.refundSameDay',
+  REFUND_ORDER_NOT_PAID: 'error.payment.refundOrderNotPaid',
+  REFUND_EXCEEDS_PAID: 'error.payment.refundExceedsPaid',
+  PAYMENT_VOID_HAS_REFUND: 'error.payment.voidHasRefund',
   // ADR-017 Amd4 K3 — takeaway is paid only at the delivered stage; every
   // generic payment/close path (POST /payments, PATCH status=paid) → 409.
   TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY: 'error.payment.takeawayAtDeliveryOnly',
