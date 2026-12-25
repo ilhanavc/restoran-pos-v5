@@ -11,23 +11,23 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-24 · Session 165 KAPANIŞI (şifre yenileme canlıda; hata izlemeye şifre sızması kapatıldı; iki adımlı giriş ana dalda, yayın bekliyor) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-25 · Session 165 (şifre yenileme ve iki adımlı giriş canlıda, telefon güncellemesi gönderildi; hata izlemeye şifre sızması kapatıldı) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- Canlı **`20261224T163723Z-8a71bf6`** (24 Ara 19:37 TR, #968; migration yok, DB head `083`). Geri dönüş hedefi: `20261224T151020Z-c344430`.
+- Canlı **`20261225T090230Z-3e3eefe`** (25 Ara ~12:04 TR, #971 + #972; mig 084, DB head `084`; geçiş 13 sn, hata 0, 3 ajan bağlı). Geri dönüş hedefi: `20261224T163723Z-8a71bf6`.
 - **ADR-061 şifre yenileme CANLIDA** (#963 sunucu, #964 web, #965 mobil bağlantı kodu; mig 083). Ürün sahibi kararı: bütün kullanıcılar, 1 saat. Gerçek kutuyla denendi ✅ (24 Ara 18:15).
 - 🔴 **#968 hata izleme sızıntısı:** 5xx'te istek gövdesi (girişte düz metin şifre) Sentry'ye gidiyordu, #595'ten beri. Gövde ve çerez artık gitmiyor; uçtan uca test var.
-- **ADR-062 iki adımlı giriş (S9)** (#967 karar, #971 sunucu + web, PR-3 mobil kod adımı; mig 084): **ana dalda, CANLIDA DEĞİL.** Kod e-postayla, isteğe bağlı, güvenilir cihaz 30 gün; yönetici hesabına dokunan işlemlerde kendi şifresi herkeste sorulur (K5).
+- **ADR-062 iki adımlı giriş (S9)** (#967 karar, #971 sunucu + web, #972 mobil; mig 084): **CANLIDA**, henüz kimsede açık değil. Kod e-postayla, isteğe bağlı, güvenilir cihaz 30 gün; yönetici hesabına dokunan işlemlerde kendi şifresi herkeste sorulur (K5).
 - `edc255a` 24 Ara servisinde doğrulandı (10 sipariş, 20/20 fiş).
-- **Mobil:** telefonlarda OTA `01a2a31f`. **#955 + #965 GÖNDERİLMEDİ.** **Dükkân:** ajan hâlâ 0.0.5 (0.0.8 hazır).
+- **Mobil:** OTA `19355fc3` gönderildi (25 Ara 12:07 TR; Android `01a2ac74-…-66de3593562f`; #955 + #965 + #972). Önceki grup: `65a372e8`. Garson telefonlarına indiği henüz görülmedi. **Dükkân:** ajan hâlâ 0.0.5 (0.0.8 hazır).
 
 ### Aktif dal / PR
 - `feat/adr-057-owner-approved-publish` — push'lu, PR yok; metinler kesinleşince aynı dala.
 - #822 (ADR-048 imza kararı) — Proposed, ürün sahibi kararı bekliyor.
 
 ### Son test / CI
-- `main` = #971 birleşimi, zorunlu kontroller yeşil. İki adımlı giriş yerelde tarayıcıda gerçek sunucuya karşı denendi.
-- **Denenmedi:** giriş kodu gerçek kutuda; #955 ve #965 telefonda; ajan 0.0.8 ve köprü gerçek donanımda.
+- `main` = #972 birleşimi, zorunlu kontroller yeşil. İki adımlı giriş yerelde tarayıcıda ve ürün sahibinin Android telefonunda (Expo Go, 25 Ara) denendi; #955 ve #965 aynı denemede.
+- **Denenmedi:** giriş kodu gerçek kutuda; yeni sürümle açılan ilk siparişin fişi; ajan 0.0.8 ve köprü gerçek donanımda.
 
 ### Onaylanan kararlar
 - 2026-12-24 · ADR-061: bütün kullanıcılar (öneri yalnız yöneticiydi), 1 saat, yönetici e-postası şifre + bağlantıyla.
@@ -37,9 +37,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - 2026-12-20 · Yoldaki paket iptal edilemez (ADR-017). · Gün dönen adisyonda ödeme geri alma kuralı KALIR (ADR-033 K2).
 
 ### Bekleyen (sırayla)
-1. **ADR-062 yayını, mobil ile birlikte** (ürün sahibi, 25 Ara): Android denemesi → sunucu + web yayını (onay; mig 084 additive) → OTA (onay; #955 + #965 ile aynı pakette) → bir yönetici gerçek kutuyla dener. ⚠️ OTA telefona inmeden özellik açılmasın. Sonra PR-4 destek betiği (`two-step-off.ts`).
+1. **ADR-062:** PR-4 destek betiği (`two-step-off.ts` + `deploy.md` yordamı) → bir yönetici telefonuna OTA indikten sonra özelliği açıp gerçek kutuyla dener [USER].
 2. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
-3. **Mobil OTA (#955 + #965):** Android denemesi → onayla gönder. Yerel düzen: `config.ts` override geçici `null`, Vite `--host 0.0.0.0`, `exp://<LAN-IP>:8081`.
+3. **OTA'nın indiğini gör** [USER]: garson telefonunda Ayarlar'ın altında `güncelleme 01a2ac74`. Yerel telefon denemesi düzeni: `config.ts` override'a bilgisayarın LAN IP'si (`null` Expo Go'da `localhost`'a düşüyor), Vite `--host 0.0.0.0`, `exp://<LAN-IP>:8081`.
 4. **Dükkân ziyareti** [USER]: ajan 0.0.8 + köprü + USB çıkar-tak → sonra onayla `PRINT_AGENT_EXPECTED_VERSION=0.0.8` + API yeniden başlatma.
 5. **Küçükler:** girişteki işletme kodu hız sınırı baştaki boşlukla bölünebiliyor (`normalizeSlug` kesip sonra kırpıyor; IP kovası sınırlıyor) · sipariş yazılıp mutfak fişi kuyruğa girmeden süreç çökerse tekrar istek fişi üretmiyor · garson/mutfak menüsünde "Kullanıcılar" görünüyor · bozuk sıkıştırılmış istek 500 dönüyor.
 6. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
@@ -53,7 +53,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- "Bekleyen 1": ADR-062'nin canlı yayını (ürün sahibi onayı).
+- "Bekleyen 1": ADR-062 PR-4 destek betiği.
 
 ### [USER] işleri
 - Dükkân kullanıcı e-postaları: uydurma/ortak adres kalmasın (şifre bağlantısı oraya gider) · kasaya kasiyer hesabı · Sentry'ye birlikte bakış · 24 Ara `/opt` arşivi oturumu cevap bekliyor · Android denemesi · dükkân ziyareti · avukat + mali müşavir · Hetzner faturası her ay elle.
