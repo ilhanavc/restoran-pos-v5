@@ -814,3 +814,21 @@ Migration yok → tek PR revert + API yeniden yükleme + web build. Yeni kodun y
 **Geri alma.** Tek PR revert; şema ve veri değişmez.
 
 ---
+
+## Amendment 9 — Tekrar edilen istek, ilk denemede eksik kalan mutfak fişini tamamlar (2026-12-25)
+
+**Durum:** Accepted (bilinen hatanın düzeltmesi; yeni ürün kararı yok)
+
+**Bağlam.** Siparişin yazılması ile kalemlerin mutfağa gönderilmesi iki ayrı işlemdir. Sunucu ikisinin arasında durursa sipariş yazılmış, mutfak fişi hiç oluşmamış olur. İstemci aynı anahtarla tekrar dener ve Amendment 8 gereği 200 alır: kasiyer siparişi gitti sanır, mutfak hiç görmez.
+
+**Karar.**
+- **K1.** Anahtarlı üç uçta (`POST /orders` masa ve paket, `POST /orders/:id/items`) tekrar yanıtı dönmeden önce siparişin hâlâ `new` duran mutfak kalemleri alınır (`claimNewKitchenItemsTx`) ve fişleri yazılır. Amendment 8 K1'deki "yan etki üretilmez" kuralının tek istisnası budur.
+- **K2.** Çift fiş çıkmaz: `new` → `sent` geçişi tek atomik güncellemedir. İlk deneme bitmişse, ya da o an bitiyorsa, tekrar eden istek hiçbir kalem alamaz.
+- **K3.** Kapanmış veya iptal edilmiş sipariş için fiş üretilmez.
+- **K4.** Kasa paket fişi tamamlanmaz: basılıp basılmadığı kalem durumundan anlaşılamaz, otomatik basım çift kâğıt çıkarabilir. Kasiyer "Yazdır" ile basar.
+
+**Reddedilen:** sipariş ile mutfak fişini tek işlemde yazmak. Fiş üretimindeki bir hata siparişin kendisini de yazılamaz hâle getirirdi.
+
+**Sınır.** Tekrar denemesi gelmezse (istemci vazgeçti) fiş eksik kalır; aynı adisyona yapılan bir sonraki kalem ekleme bekleyen kalemleri de mutfağa gönderir.
+
+**Geri alma.** Tek PR revert; şema ve veri değişmez.
