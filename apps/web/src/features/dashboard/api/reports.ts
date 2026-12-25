@@ -15,7 +15,9 @@ import { TABLES_KEY } from '../../tables/api';
 export type PaymentType = 'cash' | 'card' | 'transfer';
 
 export interface TodayRevenue {
+  /** Gross; refunds are beside it, not inside (ADR-063 K8). */
   totalRevenueCents: number;
+  refundCents: number;
   paidOrderCount: number;
   asOf: string;
   windowStart: string;
@@ -56,6 +58,9 @@ export interface PaymentDistributionSegment {
 export interface PaymentDistribution {
   segments: PaymentDistributionSegment[];
   totalCents: number;
+  /** ADR-063 K8 — by the way the money went back; only refunded types. */
+  refunds: { paymentType: PaymentType; count: number; totalCents: number }[];
+  refundCents: number;
   asOf: string;
 }
 

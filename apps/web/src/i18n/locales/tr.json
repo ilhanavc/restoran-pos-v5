@@ -376,9 +376,19 @@
           "void": "Sil",
           "comp": "İkram",
           "item_void": "Ürün iptali",
-          "payment_void": "Ödeme geri alma"
+          "payment_void": "Ödeme geri alma",
+          "refund": "İade"
         }
       }
+    },
+    "refundNote": "İade: {{amount}}",
+    "refundOfType": "{{type}} iade",
+    "refundReason": {
+      "overcharge": "Fazla veya yanlış tahsilat",
+      "duplicate": "Mükerrer tahsilat",
+      "complaint": "Müşteri şikâyeti",
+      "not_delivered": "Teslim edilmedi veya eksik",
+      "other": "Diğer"
     },
     "trend": {
       "title": "Ciro Trendi",

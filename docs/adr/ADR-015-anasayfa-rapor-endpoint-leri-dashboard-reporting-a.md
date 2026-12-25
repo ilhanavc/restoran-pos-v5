@@ -1135,3 +1135,14 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 **Bilinçli dışarıda:** saat dilimi sonradan değiştirilirse eski günlerin yeniden hesaplanması (N-165) — ürün yalnız Türkiye'de satılıyor, tek dilim var. Anormallik ve ürün eğilimi raporlarının sıralamasını veritabanına taşımak (N-196) — aralık 90 günle sınırlı.
 
 ---
+
+## Amendment 15 — İade, yapıldığı günün raporundan düşülür (2026-12-25)
+
+**Durum:** Accepted (ADR-063 K8'in rapor karşılığı)
+
+- **K1.** Mevcut ciro alanları brüt satış olarak kalır. İadeyi düşen raporlara `refundCents` (artı), `refundCount` ve net alan (`netRevenueCents` / `netTotalCents`, eksi olabilir) eklenir: `today-revenue`, `daily-close` (Z), `snapshot` (X), `payment-distribution`, `trend/daily`, `trend/payment-mix`. CSV'de yeni kolonlar sona eklenir.
+- **K2.** Gün, `refunds.store_date`'tir (iadenin yapıldığı gün). X raporu zaman kesiti olduğu için `refunds.created_at` kullanır. Geçmiş günün hiçbir raporu değişmez.
+- **K3.** Tek sorgu: `apps/api/src/routes/reports/refund-totals.ts`, satışla aynı anlık görüntüde okunur. Yeni bir ciro raporu iadeyi buradan okur ve `refund-reports.test.ts` listelerine eklenir.
+- **K4.** İade, paranın **geri verildiği** türden düşer. Yalnız iadesi olan tür `payment-distribution` CSV'sinde kendi satırını alır.
+- **K5.** "İptal ve Düzeltmeler" iadeyi `refund` türüyle listeler; `totalLossCents`'e katılmaz (Amd13 K3 ile aynı gerekçe).
+- **K6.** Ekranda iade varsa büyük rakam nettir, altında "İade: −₺…" yazar; iade yoksa ekran değişmez.

@@ -6,6 +6,7 @@ import type {
   TrendPaymentMixPoint,
 } from '@restoran-pos/shared-types';
 import { formatTryCompact, formatTryFromCents } from '../../dashboard/lib/format';
+import { netOfRefunds } from '../../dashboard/lib/refunds';
 import { cn } from '../../../lib/utils';
 import { useTrendDaily, useTrendPaymentMix, useTrendProductMix } from '../api';
 import { formatDayLong, formatDayShort } from '../lib/formatDay';
@@ -105,7 +106,10 @@ export function TrendPanel({ value: range, onChange }: TrendPanelProps): JSX.Ele
             <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               <SummaryStat
                 label={t('reports.trend.summary.totalRevenue')}
-                value={formatTryFromCents(daily.data.totalRevenueCents)}
+                {...netOfRefunds(t, {
+                  grossCents: daily.data.totalRevenueCents,
+                  refundCents: daily.data.refundCents,
+                })}
               />
               <SummaryStat
                 label={t('reports.trend.summary.orderCount')}
@@ -117,7 +121,8 @@ export function TrendPanel({ value: range, onChange }: TrendPanelProps): JSX.Ele
                   daily.data.points.length === 0
                     ? 0
                     : Math.floor(
-                        daily.data.totalRevenueCents / daily.data.points.length,
+                        (daily.data.totalRevenueCents - (daily.data.refundCents ?? 0)) /
+                          daily.data.points.length,
                       ),
                 )}
               />
@@ -353,11 +358,22 @@ function StackedPaymentBars({
   );
 }
 
-function SummaryStat({ label, value }: { label: string; value: string }): JSX.Element {
+function SummaryStat({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+}): JSX.Element {
   return (
     <div className="rounded-lg bg-stone-50 px-3 py-2">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-base font-semibold tabular-nums text-foreground">{value}</dd>
+      {note !== undefined && (
+        <dd className="text-xs tabular-nums text-muted-foreground">{note}</dd>
+      )}
     </div>
   );
 }

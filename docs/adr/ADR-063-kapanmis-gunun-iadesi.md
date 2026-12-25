@@ -196,5 +196,5 @@ PR-1 `db-migration-guard` + `security-reviewer` · PR-2 `security-reviewer` + `q
 
 - [x] `decisions.md` satırı · PUSULA "İade ucu" · ADR-033 K9, ADR-024 K4, ADR-062 K5 ileri notları · `docs/v3-reference/domain-rules.md` ("kısmi yok" artık geçersiz) · `glossary.md` "İade"
 - [x] ADR-006 hata kodları: kayıt `apps/api/src/errors.ts` (PR-2)
-- [ ] ADR-015 **Amd15** (K8, PR-3)
+- [x] ADR-015 **Amd15** (K8, PR-3)
 - [x] `permissions.ts` ve `errors.ts` "v5.1" yorumları (PR-2)

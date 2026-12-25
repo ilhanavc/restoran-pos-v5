@@ -58,7 +58,9 @@ export function AnomaliesDetailPanel({ range }: AnomaliesDetailPanelProps = {}):
             </span>
             <span className="block truncate text-xs text-muted-foreground">
               {formatTimeHm(d.occurredAt)}
-              {d.reason ? ` · ${d.reason}` : ''}
+              {d.reason
+                ? ` · ${d.type === 'refund' ? t(`reports.refundReason.${d.reason}`) : d.reason}`
+                : ''}
             </span>
           </span>
         </li>

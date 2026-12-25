@@ -5,13 +5,15 @@ import { cn } from '../../../lib/utils';
 interface KpiCardProps {
   label: string;
   value: string;
+  /** One short line under the value. */
+  note?: string | undefined;
   icon: ReactNode;
   iconGradient: string;
   phaseLocked?: boolean;
   className?: string;
 }
 
-export function KpiCard({ label, value, icon, iconGradient, phaseLocked, className }: KpiCardProps) {
+export function KpiCard({ label, value, note, icon, iconGradient, phaseLocked, className }: KpiCardProps) {
   const { t } = useTranslation();
   return (
     <div
@@ -24,6 +26,9 @@ export function KpiCard({ label, value, icon, iconGradient, phaseLocked, classNa
         <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
           <p className="text-3xl font-bold tracking-tight text-foreground tabular-nums">{value}</p>
+          {note !== undefined && (
+            <p className="text-sm tabular-nums text-muted-foreground">{note}</p>
+          )}
         </div>
         <div className={cn('inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br shadow-md', iconGradient)}>
           <div className="text-white">{icon}</div>

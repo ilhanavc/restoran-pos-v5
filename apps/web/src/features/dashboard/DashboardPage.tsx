@@ -25,6 +25,7 @@ import {
   useRefreshReports,
 } from './api/reports';
 import { formatTryFromCents } from './lib/format';
+import { netOfRefunds } from './lib/refunds';
 import { useRefreshFeedback } from '../../lib/useRefreshFeedback';
 
 /**
@@ -67,11 +68,14 @@ export default function DashboardPage() {
         }).format(new Date(dataUpdatedAt))
       : '…';
 
-  const revenueValue = todayRevenue.isLoading
-    ? '…'
+  const revenue = todayRevenue.isLoading
+    ? { value: '…' }
     : todayRevenue.data
-      ? formatTryFromCents(todayRevenue.data.totalRevenueCents)
-      : '—';
+      ? netOfRefunds(t, {
+          grossCents: todayRevenue.data.totalRevenueCents,
+          refundCents: todayRevenue.data.refundCents,
+        })
+      : { value: '—' };
   /**
    * S105 (ürün sahibi) — "Toplam Sipariş" kartının YERİNE **Açık hesap**:
    * o an masalarda TAHSİL EDİLECEK toplam. Gün sonu ciro raporları yalnız
@@ -123,7 +127,8 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <KpiCard
             label={t('dashboard.kpi.todayRevenue')}
-            value={revenueValue}
+            value={revenue.value}
+            note={revenue.note}
             icon={<Banknote className="h-5 w-5" strokeWidth={2.25} />}
             iconGradient="from-amber-400 to-orange-500"
           />
