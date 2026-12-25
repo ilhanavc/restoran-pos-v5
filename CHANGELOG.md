@@ -13,6 +13,13 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Şema (PR-1):** migration `085` (additive) — `refunds`. Günü geçmiş ya da "Geri Al"ın çalışmadığı ödemelerin iadesi için; satır eklenir, değiştirilemez ve silinemez. Henüz ekranı yok, kullanıcı bir değişiklik görmez.
 - **Sunucu (PR-2):** `POST /payments/:paymentId/refunds` — yalnız yönetici, kendi şifresiyle, tam veya kısmi. Bir ödemenin iade toplamı ödemeyi aşamaz (eşzamanlı isteklerde de); aynı istek iki kez gelirse tek iade yazılır. İadesi olan ödeme geri alınamaz. Kapanan siparişler listesi iade edilen tutarı ve iade edilebilirliği döner.
 
+### Düzeltildi — bilinen dört küçük hata (2026-12-25)
+
+- Sipariş yazıldıktan hemen sonra sunucu durursa, aynı isteğin tekrarı eksik kalan mutfak fişini bir kez üretir; önceden kasiyer "gitti" görüyor, mutfağa fiş çıkmıyordu (ADR-013 Amd 9).
+- İşletme kodunun başına boşluk eklemek artık ayrı bir giriş denemesi hakkı kazandırmaz.
+- "Kullanıcılar" menüsü ve sayfası yalnız yöneticide görünür; sunucu diğer rolleri zaten reddediyordu.
+- Bozuk sıkıştırılmış ya da okunamayan istek gövdesi 500 yerine 400 döner ve hata izlemeye düşmez.
+
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 
 - Yönetici isterse açar: girişte şifreden sonra e-postasına gelen 6 haneli kod (10 dakika, 5 yanlış) sorulur; "bu cihazda 30 gün sorma" seçilebilir. Açık oturumlar etkilenmez.
