@@ -14,6 +14,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Sunucu (PR-2):** `POST /payments/:paymentId/refunds` — yalnız yönetici, kendi şifresiyle, tam veya kısmi. Bir ödemenin iade toplamı ödemeyi aşamaz (eşzamanlı isteklerde de); aynı istek iki kez gelirse tek iade yazılır. İadesi olan ödeme geri alınamaz. Kapanan siparişler listesi iade edilen tutarı ve iade edilebilirliği döner.
 - **Raporlar (PR-3):** iade, yapıldığı günün cirosundan ve ödeme dağılımından düşülür; geçmiş günlerin raporu değişmez. İade olan günde ekranda net rakam ve altında iade tutarı görünür; "İptal ve Düzeltmeler" iadeyi sebebiyle listeler. CSV'lerde yeni sütunlar en sonda.
 - **İade penceresi (PR-4):** Kapanan Siparişler'de yönetici "İade Et" ile tutarı, paranın nasıl geri verildiğini ve sebebi seçer; özet ekranında kendi şifresiyle kaydeder. Program para göndermez, kart iadesi POS cihazından yapılır. İade edilen tutar satırda görünür.
+- **Garson uygulaması (PR-5):** Satış ekranı o gün iade edilen tutarı ayrı satırda gösterir ve toplamdan düşer. OTA ile, web ile birlikte gönderilir.
 
 ### Düzeltildi — bilinen dört küçük hata (2026-12-25)
 

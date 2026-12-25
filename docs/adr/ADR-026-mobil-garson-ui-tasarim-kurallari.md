@@ -612,3 +612,5 @@ Gates: security-reviewer APPROVE (2 turlu — ilk turda kesin/belirsiz ayrımı 
 **Sıra.** Önce API yayını, sonra OTA. Ters sırada yalnız K1 ve K2'nin yeni bilgisi eksik kalır, ekran bozulmaz.
 
 ---
+
+> **2026-12-25 (ADR-063 K8):** telefondaki Satış ekranının toplamı artık `tahsil edilen − o gün iade edilen + açık adisyonlar`. İade satırı yalnız iade olan günde görünür. Hesap: `apps/mobile/src/features/sales/totals.ts`.
