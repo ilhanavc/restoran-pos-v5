@@ -18,6 +18,7 @@ import {
   withTenant,
   type DB,
   type OrderItemSnapshot,
+  type OrderWithItems,
 } from '@restoran-pos/db';
 import {
   CreateOrderRequestSchema,
@@ -494,6 +495,64 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
   }
 
   /**
+   * ADR-013 Amendment 9 — kitchen step of a replayed request. The order write
+   * and the kitchen ticket are two transactions; when the first attempt died in
+   * between, the retry is the only thing that can still get the food cooked.
+   * The claim (`new` → `sent`) is atomic, so an attempt that did finish — or is
+   * finishing right now — leaves nothing here and no second ticket is printed.
+   *
+   * @returns true when a ticket was queued (item statuses changed).
+   */
+  async function sendMissedKitchenItems(
+    tenantId: string,
+    orderId: string,
+    actorUserId: string,
+  ): Promise<boolean> {
+    const missed = await withTenant(deps.db, tenantId, async (trx) => {
+      const order = await trx
+        .selectFrom('orders')
+        .select(['order_no', 'order_type', 'table_code_snapshot', 'area_name_snapshot'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', orderId)
+        .where('status', 'not in', [...TERMINAL_ORDER_STATUSES])
+        .executeTakeFirst();
+      if (order === undefined) return null;
+      const items = await createOrdersRepository(deps.db).claimNewKitchenItemsTx(
+        trx,
+        tenantId,
+        orderId,
+      );
+      if (items.length === 0) return null;
+      await enqueueKitchenJob(trx, {
+        orderId,
+        tenantId,
+        orderNo: order.order_no,
+        tableCodeSnapshot: order.table_code_snapshot,
+        areaNameSnapshot: order.area_name_snapshot,
+        waiterUserId: actorUserId,
+        itemIds: items.map((k) => k.id),
+      });
+      return { orderType: order.order_type, items };
+    });
+    if (missed === null) return false;
+
+    logger.warn(
+      { orderId, itemCount: missed.items.length },
+      '[orders] replay queued a kitchen ticket the first attempt had missed',
+    );
+    emitKitchen(tenantId, 'kitchen.orderSent', {
+      orderId,
+      orderType: missed.orderType,
+      items: missed.items.map((k) => ({
+        id: k.id,
+        productName: k.product_name,
+        quantity: k.quantity,
+      })),
+    });
+    return true;
+  }
+
+  /**
    * Müşteri adres satırını "addressLine, neighborhood, district" şeklinde
    * tek satıra serialize eder; null/boş alanları atlar. Snapshot text;
    * audit/UI için hazır görüntü.
@@ -685,6 +744,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           if (replayDetail.order.order_type !== 'takeaway') {
             return next(domainError('ORDER_INVARIANT_VIOLATED', 409));
           }
+          await sendMissedKitchenItems(tenantId, replayOrderId, actorUserId);
           res.status(200).json({ data: toOrderResponseDto(replayDetail) });
         };
 
@@ -1398,10 +1458,15 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // back before anything that may have changed since (product, table).
         const createKey: string | undefined = req.body.idempotencyKey;
         if (createKey !== undefined) {
-          const replay = await withTenant(deps.db, tenantId, (trx) =>
-            createOrdersRepository(deps.db).findIdempotentReplay(trx, tenantId, createKey),
-          );
+          const findReplay = (): Promise<OrderWithItems | null> =>
+            withTenant(deps.db, tenantId, (trx) =>
+              createOrdersRepository(deps.db).findIdempotentReplay(trx, tenantId, createKey),
+            );
+          let replay = await findReplay();
           if (replay !== null) {
+            if (await sendMissedKitchenItems(tenantId, replay.order.id, actorUserId)) {
+              replay = (await findReplay()) ?? replay;
+            }
             res.status(200).json({ data: { ...replay, replayed: true } });
             return;
           }
@@ -1642,15 +1707,20 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // before the products are resolved again.
         const batchKey: string | undefined = req.body.batchKey;
         if (batchKey !== undefined) {
-          const replay = await withTenant(deps.db, tenantId, (trx) =>
-            createOrdersRepository(deps.db).findIdempotentReplay(
-              trx,
-              tenantId,
-              batchKey,
-              orderId,
-            ),
-          );
+          const findReplay = (): Promise<OrderWithItems | null> =>
+            withTenant(deps.db, tenantId, (trx) =>
+              createOrdersRepository(deps.db).findIdempotentReplay(
+                trx,
+                tenantId,
+                batchKey,
+                orderId,
+              ),
+            );
+          let replay = await findReplay();
           if (replay !== null) {
+            if (await sendMissedKitchenItems(tenantId, replay.order.id, actorUserId)) {
+              replay = (await findReplay()) ?? replay;
+            }
             res.status(200).json({ data: { ...replay, replayed: true } });
             return;
           }

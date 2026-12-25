@@ -71,10 +71,12 @@ export function normalizeSlug(raw: unknown): string | undefined {
   // Sentry kaydı. Taban kova 60/dk × dağıtık IP = Sentry kotası yakma.
   // E-posta yolu (`routes/auth.ts`) bu korumayı zaten yapıyor; burası onun eşleniği.
   if (typeof raw !== 'string') return undefined;
-  // 🔑 slice ÖNCE: 10 MB'lık bir string'e trim/toLowerCase uygulamak geçici
-  // olarak o boyutta kopya ayırırdı (`express.json({limit:'10mb'})`).
-  // E-posta yolu da bilerek bu sırada yapıyor.
-  const trimmed = raw.slice(0, SLUG_KEY_MAX).trim().toLowerCase();
+  // 🔑 Uzunluk sınırı toLowerCase'den ÖNCE: 10 MB'lık bir string geçici olarak
+  // o boyutta kopya ayırırdı (`express.json({limit:'10mb'})`).
+  // 🔴 Baştaki boşluk ise kesmeden ÖNCE atılır: giriş şeması değerin tamamını
+  // kırptığı için boşluklu kod aynı işletmeye girer; önce kesmek her boşluk
+  // sayısına ayrı bir hız sınırı kovası veriyordu.
+  const trimmed = raw.trimStart().slice(0, SLUG_KEY_MAX).trim().toLowerCase();
   return trimmed.length === 0 ? undefined : trimmed;
 }
 

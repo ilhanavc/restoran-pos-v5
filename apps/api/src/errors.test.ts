@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { describe, it, expect } from 'vitest';
 import express from 'express';
 import request from 'supertest';
@@ -177,6 +178,41 @@ describe('errorHandler + express.json (gerçek body-parser)', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('MALFORMED_REQUEST_BODY');
+  });
+
+  it.each([
+    ['corrupt gzip body', 'gzip', Buffer.from('bu gzip değil')],
+    ['truncated gzip body', 'gzip', gzipSync('{"a":1}').subarray(0, 12)],
+    ['unknown content encoding', 'x-bilinmeyen', Buffer.from('{}')],
+  ])('%s → 400 MALFORMED_REQUEST_BODY, not 500', async (_name, encoding, body) => {
+    const res = await request(app)
+      .post('/echo')
+      .set('Content-Type', 'application/json')
+      .set('Content-Encoding', encoding)
+      .serialize((b: unknown) => b as string)
+      .send(body);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('MALFORMED_REQUEST_BODY');
+  });
+
+  it('a valid gzip body is still read', async () => {
+    const res = await request(app)
+      .post('/echo')
+      .set('Content-Type', 'application/json')
+      .set('Content-Encoding', 'gzip')
+      .serialize((b: unknown) => b as string)
+      .send(gzipSync('{"saglam":true}'));
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ saglam: true });
+  });
+
+  it('our own error that merely carries a 4xx status is still 500', () => {
+    // An upstream client error (e.g. a failed HTTP call) can carry `status: 400`;
+    // that is our fault, not the caller's.
+    const { status } = toHttpError(Object.assign(new Error('upstream'), { status: 400 }));
+    expect(status).toBe(500);
   });
 
   it('geçerli JSON gövdesi → 200 (regresyon guard)', async () => {

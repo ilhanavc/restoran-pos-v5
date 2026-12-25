@@ -260,6 +260,92 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await closeOrder(orderId);
     });
 
+    /**
+     * ADR-013 Amd 9 — the first attempt wrote the order but died before the
+     * kitchen step: items are still `new` and there is no kitchen ticket.
+     */
+    async function simulateCrashBeforeKitchen(orderId: string): Promise<void> {
+      await db.deleteFrom('print_jobs').where('tenant_id', '=', TENANT_ID).execute();
+      await db.updateTable('order_items').set({ status: 'new' }).where('order_id', '=', orderId).execute();
+      expect(await kitchenItemCount(orderId)).toBe(0);
+    }
+
+    const post = (path: string, body: object): request.Test =>
+      request(app).post(path).set('Authorization', `Bearer ${adminToken}`).send(body);
+
+    it('4a: masa siparişi tekrarı eksik kalan mutfak fişini bir kez üretir', async () => {
+      const first = await createDineInOrder([]);
+      await closeOrder(first.orderId); // table is free
+      const body = {
+        tableId: TABLE_ID,
+        orderType: 'dine_in',
+        idempotencyKey: randomUUID(),
+        items: [
+          { productId: PIDE_ID, quantity: 1 },
+          { productId: AYRAN_ID, quantity: 1 },
+        ],
+      };
+      const created = await post('/orders', body);
+      expect(created.status).toBe(201);
+      const orderId = (created.body as { data: { order: { id: string } } }).data.order.id;
+      expect(await kitchenItemCount(orderId)).toBe(1);
+
+      // A normal retry prints nothing.
+      expect((await post('/orders', body)).status).toBe(200);
+      expect(await kitchenItemCount(orderId)).toBe(1);
+
+      await simulateCrashBeforeKitchen(orderId);
+      const retries = await Promise.all([post('/orders', body), post('/orders', body)]);
+      expect(retries.map((r) => r.status)).toEqual([200, 200]);
+      expect(await kitchenItemCount(orderId)).toBe(1); // the drink stays out, no second ticket
+      await closeOrder(orderId);
+    });
+
+    it('4b: kalem ekleme tekrarı eksik kalan mutfak fişini bir kez üretir', async () => {
+      const { orderId } = await createDineInOrder([{ productId: AYRAN_ID, quantity: 1 }]);
+      const body = { items: [{ productId: PIDE_ID, quantity: 2 }], batchKey: randomUUID() };
+      expect((await post(`/orders/${orderId}/items`, body)).status).toBe(200);
+      await simulateCrashBeforeKitchen(orderId);
+
+      const retry = await post(`/orders/${orderId}/items`, body);
+      expect(retry.status).toBe(200);
+      expect(await kitchenItemCount(orderId)).toBe(1);
+      const items = (retry.body as { data: { items: Array<{ product_id: string; status: string }> } }).data.items;
+      expect(items.find((i) => i.product_id === PIDE_ID)?.status).toBe('sent');
+      expect((await post(`/orders/${orderId}/items`, body)).status).toBe(200);
+      expect(await kitchenItemCount(orderId)).toBe(1);
+      await closeOrder(orderId);
+    });
+
+    it('4c: paket siparişi tekrarı eksik kalan mutfak fişini bir kez üretir', async () => {
+      const body = {
+        type: 'takeaway',
+        customerId: CUSTOMER_ID,
+        plannedPaymentType: 'cash',
+        idempotencyKey: randomUUID(),
+        items: [{ productId: PIDE_ID, quantity: 1 }],
+      };
+      const created = await post('/orders', body);
+      expect(created.status).toBe(201);
+      const orderId = (created.body as { data: { id: string } }).data.id;
+      await simulateCrashBeforeKitchen(orderId);
+
+      expect((await post('/orders', body)).status).toBe(200);
+      expect((await post('/orders', body)).status).toBe(200);
+      expect(await kitchenItemCount(orderId)).toBe(1);
+    });
+
+    it('4d: kapanmış siparişin tekrarı mutfağa fiş göndermez', async () => {
+      const { orderId } = await createDineInOrder([{ productId: AYRAN_ID, quantity: 1 }]);
+      const body = { items: [{ productId: PIDE_ID, quantity: 1 }], batchKey: randomUUID() };
+      expect((await post(`/orders/${orderId}/items`, body)).status).toBe(200);
+      await simulateCrashBeforeKitchen(orderId);
+      await db.updateTable('orders').set({ status: 'cancelled' }).where('id', '=', orderId).execute();
+
+      expect((await post(`/orders/${orderId}/items`, body)).status).toBe(200);
+      expect(await kitchenItemCount(orderId)).toBe(0);
+    });
+
     it('3a: cancelOrderTx iptal ettiği kalemleri döndürür (önceden iptal edilen hariç)', async () => {
       const { orderId, itemIds } = await createDineInOrder([
         { productId: PIDE_ID, quantity: 1 },
