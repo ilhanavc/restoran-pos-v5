@@ -610,18 +610,19 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    * Ham `orders` satırı dönen HER yanıt buradan geçer.
    *
    * Denetim N-21 — mutfak terminali teslimat adresini ve tarifini görmez.
-   * ADR-064 — indirimi yapanın adını yalnız yönetici ve kasiyer görür; diğer
-   * rollerde alan yanıttan çıkar.
+   * ADR-064 — indirimi kimin yaptığını (ad ve kullanıcı numarası) yalnız
+   * yönetici ve kasiyer görür; diğer rollerde iki alan da yanıttan çıkar.
    */
   function maskOrderRow<
     T extends {
       delivery_address_snapshot: string | null;
       delivery_note: string | null;
       discount_by_name: string | null;
+      discount_by_user_id: string | null;
     },
-  >(row: T, role: string): Omit<T, 'discount_by_name'> {
+  >(row: T, role: string): Omit<T, 'discount_by_name' | 'discount_by_user_id'> {
     if (role === 'admin' || role === 'cashier') return row;
-    const { discount_by_name: _hidden, ...visible } = row;
+    const { discount_by_name: _name, discount_by_user_id: _userId, ...visible } = row;
     if (role !== 'kitchen') return visible;
     return { ...visible, delivery_address_snapshot: null, delivery_note: null };
   }
@@ -1479,7 +1480,13 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             if (await sendMissedKitchenItems(tenantId, replay.order.id, actorUserId)) {
               replay = (await findReplay()) ?? replay;
             }
-            res.status(200).json({ data: { ...replay, replayed: true } });
+            res.status(200).json({
+              data: {
+                order: maskOrderRow(replay.order, req.user!.role),
+                items: replay.items,
+                replayed: true,
+              },
+            });
             return;
           }
         }
@@ -1735,7 +1742,13 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             if (await sendMissedKitchenItems(tenantId, replay.order.id, actorUserId)) {
               replay = (await findReplay()) ?? replay;
             }
-            res.status(200).json({ data: { ...replay, replayed: true } });
+            res.status(200).json({
+              data: {
+                order: maskOrderRow(replay.order, req.user!.role),
+                items: replay.items,
+                replayed: true,
+              },
+            });
             return;
           }
         }

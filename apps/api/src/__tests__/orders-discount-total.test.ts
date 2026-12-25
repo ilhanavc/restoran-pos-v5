@@ -455,6 +455,12 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           idempotencyKey: randomUUID(),
         });
         expect(partial.status).toBe(201);
+        // The screen must see the same open amounts as the server uses.
+        expect(await splitTotals(b.orderId)).toMatchObject({
+          items_remaining_gross_cents: 10_000,
+          items_remaining_net_cents: 9_000,
+          remaining_total_cents: 4_500,
+        });
         const one = await payItems(b.orderId, [{ orderItemId: b.items[0]!.id, quantity: 1 }], 4_500);
         expect(one.status).toBe(201);
         const two = await payItems(b.orderId, [{ orderItemId: b.items[1]!.id, quantity: 1 }], 4_500);
@@ -470,6 +476,139 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         const res = await payItems(b.orderId, [{ orderItemId: b.items[0]!.id, quantity: 1 }], 4_500);
         expect(res.status).toBe(400);
         expect(res.body.error.code).toBe('PAYMENT_EXCEEDS_TOTAL');
+      });
+
+      it('a comped item is refused even when enough is open to cover it', async () => {
+        const b = await newBill([[99, 1], [5000, 1]]);
+        expect((await patchItem(b, 0, { isComped: true })).status).toBe(200);
+        await giveDiscount(b.orderId, TEN);
+        const share = await shareOf(b.orderId, 99);
+        const res = await payItems(b.orderId, [{ orderItemId: b.items[0]!.id, quantity: 1 }], share);
+        expect(res.status).toBeGreaterThanOrEqual(400);
+        expect(res.status).toBeLessThan(500);
+        expect(res.body.error.code).toBe('COMP_ITEM_IN_PAYMENT');
+      });
+
+      it('one payment for several items counts once, the rest closes the table', async () => {
+        const b = await newBill([[3333, 2], [99, 3], [5000, 1]]);
+        await giveDiscount(b.orderId, { type: 'percent', value: 15 });
+        const { total } = await totals(b.orderId); // 11 963 − 1 794
+        expect(total).toBe(10_169);
+
+        const first = await shareOf(b.orderId, 3333 + 2 * 99);
+        const paid = await payItems(
+          b.orderId,
+          [
+            { orderItemId: b.items[0]!.id, quantity: 1 },
+            { orderItemId: b.items[1]!.id, quantity: 2 },
+          ],
+          first,
+        );
+        expect(paid.status).toBe(201);
+        expect(await splitTotals(b.orderId)).toMatchObject({
+          items_remaining_gross_cents: 11_963 - 3_531,
+          items_remaining_net_cents: total - first,
+        });
+
+        const rest = await payItems(
+          b.orderId,
+          [
+            { orderItemId: b.items[0]!.id, quantity: 1 },
+            { orderItemId: b.items[1]!.id, quantity: 1 },
+            { orderItemId: b.items[2]!.id, quantity: 1 },
+          ],
+          total - first,
+        );
+        expect(rest.status).toBe(201);
+        const close = await call('patch', `/orders/${b.orderId}`, { status: 'paid' });
+        expect(close.status).toBe(200);
+      });
+
+      it('amount discount, and an item added after somebody paid: still adds up', async () => {
+        const b = await newBill([[5000, 1], [3333, 1]]);
+        await giveDiscount(b.orderId, { type: 'amount', value: 1_000 });
+        const pay = async (itemId: string, price: number): Promise<number> => {
+          const share = await shareOf(b.orderId, price);
+          const res = await payItems(b.orderId, [{ orderItemId: itemId, quantity: 1 }], share);
+          expect(res.status).toBe(201);
+          return share;
+        };
+        const one = await pay(b.items[0]!.id, 5000);
+        const added = await call('post', `/orders/${b.orderId}/items`, { items: [line(12_345)] });
+        expect(added.status).toBe(200);
+        const newItem = (added.body.data.items as Array<{ id: string; unit_price_cents: number }>).find(
+          (i) => i.unit_price_cents === 12_345,
+        )!;
+        const two = await pay(newItem.id, 12_345);
+        const three = await pay(b.items[1]!.id, 3333);
+        expect(one + two + three).toBe(5_000 + 3_333 + 12_345 - 1_000);
+      });
+
+      it('an item cannot be cancelled when the discounted total would fall below what was paid', async () => {
+        const b = await newBill([[5000, 1], [5000, 1]]);
+        await giveDiscount(b.orderId, { type: 'percent', value: 50 });
+        const partial = await call('post', '/payments', {
+          orderId: b.orderId,
+          paymentType: 'cash',
+          paymentScope: 'full',
+          amountCents: 3_000,
+          idempotencyKey: randomUUID(),
+        });
+        expect(partial.status).toBe(201);
+        // Subtotal 50,00 would still cover it; the 25,00 to pay does not.
+        const res = await patchItem(b, 0, { status: 'cancelled' });
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('ORDER_TOTAL_BELOW_PAID');
+        await expectConsistent(b.orderId, { type: 'percent', value: 50 });
+      });
+
+      it('voiding the closing payment reopens the bill with its discount', async () => {
+        const b = await newBill([[5000, 1]]);
+        await giveDiscount(b.orderId, TEN);
+        const pay = await call('post', '/payments', {
+          orderId: b.orderId,
+          paymentType: 'cash',
+          paymentScope: 'full',
+          amountCents: 4_500,
+          idempotencyKey: randomUUID(),
+          operation: 'pay_and_close',
+        });
+        expect(pay.status).toBe(201);
+        const undone = await call('post', `/payments/${pay.body.data.payment.id as string}/void`, {
+          reasonCode: 'wrong_payment_type',
+        });
+        expect(undone.body.data.reopened).toBe(true);
+        expect(await totals(b.orderId)).toEqual({ total: 4_500, discount: 500 });
+      });
+
+      it('100%: the table closes without a payment', async () => {
+        const b = await newBill([[5000, 1]]);
+        await giveDiscount(b.orderId, { type: 'percent', value: 100 });
+        const res = await call('patch', `/orders/${b.orderId}`, { status: 'paid' });
+        expect(res.status).toBe(200);
+        expect(await totals(b.orderId)).toEqual({ total: 0, discount: 5_000 });
+      });
+
+      it.each([
+        [10, [{ amount_cents: 4_500 }]],
+        [100, []],
+      ])('takeaway delivered with %i%%: collects what is left to pay', async (value, payments) => {
+        const created = await call('post', '/orders', {
+          type: 'takeaway',
+          customerId: CUSTOMER_ID,
+          plannedPaymentType: 'cash',
+          items: [line(5000)],
+        });
+        const orderId = created.body.data.id as string;
+        await giveDiscount(orderId, { type: 'percent', value });
+        for (const stage of ['out_for_delivery', 'delivered']) {
+          const res = await call('patch', `/orders/${orderId}/takeaway-stage`, { stage });
+          expect(res.status).toBe(200);
+        }
+        const { rows } = await pool.query('SELECT amount_cents FROM payments WHERE order_id = $1', [orderId]);
+        expect(rows).toEqual(payments);
+        const order = await pool.query('SELECT status FROM orders WHERE id = $1', [orderId]);
+        expect(order.rows[0].status).toBe('paid');
       });
 
       it('without a discount the amounts are the list prices, as before', async () => {
@@ -489,20 +628,17 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         });
       });
 
-      it('two people paying at the same time never collect more than the total', async () => {
+      it('three people paying at the same moment with the same share: the third is refused', async () => {
         const b = await newBill([[3333, 1], [3333, 1], [3333, 1]]);
         await giveDiscount(b.orderId, TEN);
         const share = await shareOf(b.orderId, 3333);
-        await Promise.all(
+        expect(share).toBe(3_000);
+        const results = await Promise.all(
           b.items.map((it) => payItems(b.orderId, [{ orderItemId: it.id, quantity: 1 }], share)),
         );
-        const t = await splitTotals(b.orderId);
-        const { rows } = await pool.query(
-          'SELECT COALESCE(SUM(amount_cents), 0)::int AS s FROM payments WHERE order_id = $1',
-          [b.orderId],
-        );
-        expect(rows[0].s).toBeGreaterThan(0);
-        expect(rows[0].s + t.remaining_total_cents).toBe(t.order_total_cents);
+        // 3000 + 3000 leaves 2999: whoever comes last carries a stale share.
+        expect(results.map((r) => r.status).sort()).toEqual([201, 201, 409]);
+        expect(await splitTotals(b.orderId)).toMatchObject({ remaining_total_cents: 2_999 });
       });
 
       it('full payment racing with a new item: consistent, never overpaid', async () => {
@@ -520,8 +656,14 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           call('post', `/orders/${b.orderId}/items`, { items: [line(5000)] }),
         ]);
         // Exactly one wins: either the bill closed first or the item came first.
-        expect([pay.status < 300, add.status < 300].filter(Boolean)).toHaveLength(1);
+        expect([pay.status, add.status].filter((status) => status === 201)).toHaveLength(1);
+        for (const res of [pay, add]) expect(res.status).toBeLessThan(500);
         await expectConsistent(b.orderId, TEN);
+        const { rows } = await pool.query(
+          'SELECT COALESCE(SUM(amount_cents), 0)::int AS s FROM payments WHERE order_id = $1',
+          [b.orderId],
+        );
+        expect(rows[0].s).toBe(pay.status === 201 ? 4_500 : 0);
       });
     });
 
@@ -605,7 +747,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       it('no write endpoint open to a waiter leaks the name', async () => {
         const b = await newBill([[5000, 2]]);
         await giveDiscount(b.orderId, { type: 'percent', value: 10 });
-        const add = { items: [line(99)], idempotencyKey: randomUUID() };
+        const add = { items: [line(99)], batchKey: randomUUID() };
         const responses = [
           await call('post', `/orders/${b.orderId}/items`, add, 'waiter'),
           await call('post', `/orders/${b.orderId}/items`, add, 'waiter'), // replay
@@ -616,7 +758,27 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         for (const res of responses) {
           expect([200, 201]).toContain(res.status);
           expect(JSON.stringify(res.body)).not.toContain(GIVER);
+          expect(JSON.stringify(res.body)).not.toContain(USER_ID.cashier);
         }
+        expect(responses[1]!.body.data.replayed).toBe(true);
+      });
+
+      it('repeating the create request of a bill discounted meanwhile hides the giver too', async () => {
+        const create = {
+          tableId: await newTable(),
+          orderType: 'dine_in',
+          items: [line(5000)],
+          idempotencyKey: randomUUID(),
+        };
+        const first = await call('post', '/orders', create, 'waiter');
+        expect(first.status).toBe(201);
+        await giveDiscount(first.body.data.order.id as string, { type: 'percent', value: 10 });
+
+        const again = await call('post', '/orders', create, 'waiter');
+        expect(again.status).toBe(200);
+        expect(again.body.data).toMatchObject({ replayed: true, order: { discount_cents: 500 } });
+        expect(JSON.stringify(again.body)).not.toContain(GIVER);
+        expect(JSON.stringify(again.body)).not.toContain(USER_ID.cashier);
       });
 
       it('split-state and the order response carry subtotal, discount and total', async () => {
