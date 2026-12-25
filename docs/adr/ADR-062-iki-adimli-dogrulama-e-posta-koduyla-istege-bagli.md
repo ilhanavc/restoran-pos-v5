@@ -89,6 +89,7 @@ Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin �
 3. **PR-3 Mobil:** girişte kod adımı (yalnız ayarı açık yöneticiyi etkiler) → OTA.
    - *Uygulama notu (2026-12-25):* telefonda "30 gün sorma" yoktur; uygulama çerez tutmaz, kod yalnız yeni girişte sorulur. Destek **telefonu** da gösterilmez: uygulamada destek numarası bugün hiçbir ekranda yok ve depoya yazılmaz. Ekran sebebi ve "başka bir yönetici web'den kapatabilir" yolunu söyler. Numara eklenecekse derleme ortamından gelir, ayrı iş.
 4. **PR-4 Destek:** `two-step-off.ts` + `deploy.md` yordamı.
+   - *Uygulama notu (2026-12-25):* `deploy.md` §19. Betik "nasıl doğrulandı"yı zorunlu ister, e-posta seçenek değildir; gerekçe kapalı kod listesidir (serbest metin denetim kaydına kişisel veri taşıyabilirdi). Haber e-postasının metni "başka bir yönetici ya da destek ekibimiz" oldu.
 5. **Yayın:** PR-1 + PR-2 birlikte. K5 yüzünden web ve sunucu **ayrı yayınlanmaz**.
 
 ### Sonuçlar
@@ -103,4 +104,4 @@ Yönetici hesabı açmak · birini yönetici yapmak · başka bir yöneticinin �
 
 - [x] ADR-055 K9 satır 10 · ADR-061 "artık riskler" notu · PUSULA satır 129
 - [x] ADR-056 K1 şablon listesi (PR-1)
-- [ ] `docs/ops/deploy.md` destek yordamı (PR-4) · `docs/domain/glossary.md` ✅ (PR-2)
+- [x] `docs/ops/deploy.md` destek yordamı (PR-4, §19) · `docs/domain/glossary.md` ✅ (PR-2)

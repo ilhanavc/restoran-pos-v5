@@ -2295,3 +2295,49 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-24 | Yayın `20261224T151020Z-c344430` (mig 083, additive; 2 açık sipariş varken, bilerek) | ürün sahibi | §11.2, `--servis-icinde` |
 | 2026-12-24 | Yayın `20261224T163723Z-8a71bf6` (acil güvenlik düzeltmesi #968; migration yok, 0 açık sipariş) | ürün sahibi | §11.2, `--servis-icinde` |
 | 2026-12-25 | Yayın `20261225T090230Z-3e3eefe` (ADR-062, #971 + #972; mig 084, additive; geçiş anında 1 açık sipariş) | ürün sahibi | §11.2, `--servis-icinde` |
+
+## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
+
+E-posta kutusuna ulaşamayan bir yönetici giriş kodunu alamaz. **Önce betiksiz yol:** işletmede başka bir yönetici varsa Kullanıcılar ekranında o kişinin satırını açar, "İki adımlı giriş" bölümünde "Kapat"a basar ve kendi şifresini yazar. Betik (sunucuda elle çalıştırılan küçük program) yalnız bu yol yoksa kullanılır.
+
+### 19.1 Kimlik doğrulama (betikten ÖNCE, atlanmaz)
+
+🔴 İsteyen kişi e-posta kutusunu ele geçirmiş ya da yalnız şifreyi çalmış biri olabilir. Betik kimliği kontrol **edemez**, yalnız nasıl doğrulandığını kaydeder.
+
+⚠️ Kayıt formu telefon ve ad-soyad **istemez**. Bu yüzden karşılaştırma, **istekten önce elimizde olan** bir bilgiyle yapılır (**dayanak**):
+
+- abonelik havalesini gönderen ya da faturada yazan ad, ya da
+- satışta veya kurulumda ürün sahibinin kaydettiği kişi ve telefon.
+
+1. **Dayanak yoksa kapatılmaz.** Karar ürün sahibine bırakılır; betiği koşan kişi kendi kendine istisna yapmaz.
+2. İstek nereden gelirse gelsin yanıt oradan **verilmez**. Dayanaktaki telefondan **biz** ararız; isteğin içinde yazan numara kullanılmaz. Telefonu açanla değil, dayanakta adı geçen kişiyle görüşülür: şifreyi bilen bir çalışan da restoranın telefonunu açabilir.
+3. Dayanakta yalnız ad varsa (telefon yok) yüz yüze ya da görüntülü görüşmede kimlikteki ad **dayanaktaki adla aynı** olmalı. Kimlik göstermek tek başına yetmez. Belgenin fotoğrafı istenmez, saklanmaz.
+4. Açılış tarihi, işletme adı, menü, son satış gibi çalışanların da bildiği şeyler doğrulama sayılmaz.
+5. Acele ettiren, "sormadan yap" diyen istek reddedilir.
+
+### 19.2 Nasıl koşulur
+
+`/srv/restoran-pos/current/apps/api` içinde, `root` olarak (§18.4: o seferki onay + tabloya satır; satıra işletme adı, kişi adı, e-posta ve telefon **yazılmaz**, tablo depoda durur). Önce **her zaman** `status`, sonra `--dry-run`, sonra aynı komut `--dry-run`'sız.
+
+```bash
+ ( set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+   MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+   ./node_modules/.bin/tsx scripts/two-step-off.ts status --tenant-id <uuid> )
+```
+
+| İş | Komut (`… scripts/two-step-off.ts` sonrası) | Not |
+|---|---|---|
+| Kimde açık | `status --tenant-id <uuid>` | Salt okunur; e-posta maskeli. `adminCount` 1'den büyükse önce diğer yöneticiye yönlendir |
+| Kapat | `off --tenant-id <uuid> --user-id <uuid> --operator <kısa ad> --reason <kod> --verified-via <kod> [--dry-run]` | `--reason`: `mailbox_lost` · `mail_not_arriving` · `other`. `--verified-via`: `phone_call` · `in_person` · `video_call` (e-posta bilerek yok) |
+
+**Ne olur:** yalnız o kullanıcının iki adımlı girişi kapanır; daha önce gönderilmiş kodlar geçersiz olur ve "güvenilir" sayılan cihazlar unutulur. Şifresi ve açık oturumları değişmez. Denetim kaydına `user.two_step_disabled` yazılır (kim, neden, nasıl doğrulandı).
+
+🔴 **Haber e-postası, kandırılmış olma ihtimalimizi ortaya çıkaran tek şeydir.** Betik "GİTMEDİ" derse kapatma yine geçerlidir; işletmeye **dayanaktaki kişi üzerinden** (§19.1) haber verilir, isteği yapanın yazdığı ya da aradığı yerden değil. Bağlantı yarıda koptuysa ve yeniden koşunca "zaten kapalı" diyorsa haber gitmemiş olabilir: aynı şekilde elle haber verilir.
+
+### 19.3 Sonrası
+
+1. Kişi şifresiyle girer; Kullanıcılar ekranında kendi satırından "E-postayı değiştir" ile ulaşabildiği bir adres yazar ve o adrese gelen onay bağlantısına tıklar.
+2. İki adımlı girişi yeniden açması önerilir.
+3. **Şifresini de bilmiyorsa bu betik yetmez:** şifre yenileme bağlantısı da aynı e-posta kutusuna gider. O durum için bugün hazır bir araç yok; ürün sahibine sorulur.
+
+**Geri alma:** betikte yok; kişi iki adımlı girişi kendi hesabından yeniden açar.
