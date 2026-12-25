@@ -591,6 +591,25 @@ export interface RefreshTokens {
   user_id: string;
 }
 
+export interface Refunds {
+  amount_cents: number;
+  created_at: Generated<Timestamp>;
+  created_by_user_id: string | null;
+  id: Generated<string>;
+  idempotency_key: string;
+  payment_id: string;
+  reason_code: string;
+  /**
+   * Paranın geri verildiği yol; ödemenin kendi türünden farklı olabilir. Rapor bu türden düşer.
+   */
+  refund_type: PaymentType;
+  /**
+   * İadenin yapıldığı iş günü (siparişin günü DEĞİL), kayıt anında işletmenin saat dilimiyle yazılır.
+   */
+  store_date: Timestamp;
+  tenant_id: string;
+}
+
 export interface SignupFingerprints {
   created_at: Generated<Timestamp>;
   /**
@@ -754,6 +773,7 @@ export interface DB {
   product_variants: ProductVariants;
   products: Products;
   refresh_tokens: RefreshTokens;
+  refunds: Refunds;
   signup_fingerprints: SignupFingerprints;
   signup_invites: SignupInvites;
   signup_requests: SignupRequests;

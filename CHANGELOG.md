@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — iade defteri (ADR-063, 2026-12-25)
+
+- **Şema (PR-1):** migration `085` (additive) — `refunds`. Günü geçmiş ya da "Geri Al"ın çalışmadığı ödemelerin iadesi için; satır eklenir, değiştirilemez ve silinemez. Henüz ekranı ve ucu yok, kullanıcı bir değişiklik görmez.
+
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 
 - Yönetici isterse açar: girişte şifreden sonra e-postasına gelen 6 haneli kod (10 dakika, 5 yanlış) sorulur; "bu cihazda 30 gün sorma" seçilebilir. Açık oturumlar etkilenmez.
