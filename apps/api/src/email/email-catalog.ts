@@ -134,7 +134,7 @@ export const EMAIL_CATALOG = {
   "email.account.twoStepOff.subject": "İki adımlı giriş kapatıldı",
   "email.account.twoStepOff.heading": "İki adımlı giriş kapatıldı",
   "email.account.twoStepOff.intro":
-    "{{tenantName}} işletmesindeki Restoran POS hesabınızın iki adımlı girişi başka bir yönetici tarafından kapatıldı. Artık girişte yalnız şifreniz sorulacak.",
+    "{{tenantName}} işletmesindeki Restoran POS hesabınızın iki adımlı girişi başka bir yönetici ya da destek ekibimiz tarafından kapatıldı. Artık girişte yalnız şifreniz sorulacak.",
   "email.account.twoStepOff.action":
     "Bundan haberiniz yoksa şifrenizi değiştirin ve bu e-postayı yanıtlayın.",
   "email.account.twoStepOff.footer":

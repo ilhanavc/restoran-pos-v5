@@ -37,7 +37,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - 2026-12-20 · Yoldaki paket iptal edilemez (ADR-017). · Gün dönen adisyonda ödeme geri alma kuralı KALIR (ADR-033 K2).
 
 ### Bekleyen (sırayla)
-1. **ADR-062:** PR-4 destek betiği (`two-step-off.ts` + `deploy.md` yordamı) → bir yönetici telefonuna OTA indikten sonra özelliği açıp gerçek kutuyla dener [USER].
+1. **ADR-062:** bir yönetici telefonuna OTA indikten sonra özelliği açıp gerçek kutuyla dener [USER]. Destek betiği (`two-step-off.ts`, `deploy.md` §19) ana dalda, **sonraki yayınla** sunucuya iner. ⚠️ Kayıt formu telefon/ad istemiyor: satışta her işletme için bir ilgili kişi ve telefon ayrıca kaydedilmeli (depoya değil) [USER].
 2. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
 3. **OTA'nın indiğini gör** [USER]: garson telefonunda Ayarlar'ın altında `güncelleme 01a2ac74`. Yerel telefon denemesi düzeni: `config.ts` override'a bilgisayarın LAN IP'si (`null` Expo Go'da `localhost`'a düşüyor), Vite `--host 0.0.0.0`, `exp://<LAN-IP>:8081`.
 4. **Dükkân ziyareti** [USER]: ajan 0.0.8 + köprü + USB çıkar-tak → sonra onayla `PRINT_AGENT_EXPECTED_VERSION=0.0.8` + API yeniden başlatma.
@@ -53,7 +53,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- "Bekleyen 1": ADR-062 PR-4 destek betiği.
+- "Bekleyen 1": özelliğin gerçek kutuyla denenmesi [USER]; Claude tarafında "Bekleyen 2" (Sentry taraması, birlikte).
 
 ### [USER] işleri
 - Dükkân kullanıcı e-postaları: uydurma/ortak adres kalmasın (şifre bağlantısı oraya gider) · kasaya kasiyer hesabı · Sentry'ye birlikte bakış · 24 Ara `/opt` arşivi oturumu cevap bekliyor · Android denemesi · dükkân ziyareti · avukat + mali müşavir · Hetzner faturası her ay elle.

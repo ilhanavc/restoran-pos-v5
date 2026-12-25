@@ -192,7 +192,9 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   'user.updated': ['target_user_id', 'changed_fields', 'role_before', 'role_after', 'via'],
   'user.deleted': ['target_user_id', 'revoked_token_count', 'soft_delete'],
   'user.two_step_enabled': ['target_user_id'],
-  'user.two_step_disabled': ['target_user_id'],
+  // The last four only from the support tool (`scripts/two-step-off.ts`, ADR-062 K3);
+  // `reason_code` and `verified_via` are enum codes, never free text.
+  'user.two_step_disabled': ['target_user_id', 'via', 'operator', 'reason_code', 'verified_via'],
   // ADR-003 §8.6 product lifecycle (Görev 18). Yapısal alanlar; ürün/varyant
   // adı PII değildir ama snapshot kuralı (§7) gereği serbest metni event payload'a
   // YAZMIYORUZ — sadece id'ler + counters + sanitized field key list.
