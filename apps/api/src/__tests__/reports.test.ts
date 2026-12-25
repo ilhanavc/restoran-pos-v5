@@ -1502,6 +1502,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         compCount: 0,
         itemVoidCount: 0,
         paymentVoidCount: 0,
+        refundCount: 0,
+        refundCents: 0,
         totalLossCents: 0,
       });
       expect(res.body.data.details).toEqual([]);
@@ -3689,7 +3691,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const body = res.text.replace(/^﻿/, '');
       const firstLine = body.split('\r\n')[0];
       expect(firstLine).toBe(
-        'window_start;window_end;total_revenue_cents;paid_order_count;as_of',
+        'window_start;window_end;total_revenue_cents;paid_order_count;as_of;refund_count;refund_cents;net_revenue_cents',
       );
     });
 
