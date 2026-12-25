@@ -515,6 +515,8 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         .where('tenant_id', '=', tenantId)
         .where('id', '=', orderId)
         .where('status', 'not in', [...TERMINAL_ORDER_STATUSES])
+        // Same row lock as payment and cancel: an order closing right now is seen closed.
+        .forUpdate()
         .executeTakeFirst();
       if (order === undefined) return null;
       const items = await createOrdersRepository(deps.db).claimNewKitchenItemsTx(
