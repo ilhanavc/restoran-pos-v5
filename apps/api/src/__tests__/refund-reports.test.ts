@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { createKysely, createPool, type DB } from '@restoran-pos/db';
 import { buildApp } from '../app';
 import { createAppTenantPool } from './helpers/appTenantPool';
@@ -15,6 +15,8 @@ import { hashPassword } from '../auth/password';
  *   - all reports that subtract refunds agree on today's numbers.
  * ⚠️ A new revenue report must be added to `TODAY_REPORTS` (ADR-015 Amd15).
  */
+process.env['E2E_BYPASS_REPORTS_LIMIT'] = '1'; // more than 120 reads a minute
+
 const DB_URL = process.env['DATABASE_URL'];
 const ACCESS_SECRET = 'test-secret-min-32-chars-please-be-long-enough';
 const TENANT_ID = randomUUID();
@@ -23,6 +25,9 @@ const EMAIL = `refund-reports-${TENANT_ID.slice(0, 8)}@example.com`;
 const PASSWORD = 'refundpass1234';
 const TZ = 'Europe/Istanbul';
 const PAST_DAY = '2026-01-10';
+/** No sale at all, one old refund — written at 22:30 UTC, already the 13th in Istanbul. */
+const REFUND_ONLY_DAY = '2026-01-13';
+const OLD_REFUND = { cents: 500, at: new Date('2026-01-12T22:30:00Z') };
 
 type Json = Record<string, unknown>;
 
@@ -179,6 +184,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds in the rep
       .execute();
     const login = await request(app).post('/auth/login').send({ email: EMAIL, password: PASSWORD });
     token = login.body.accessToken as string;
+    // "Today" must hold for the whole file: do not start in the last minute of a day.
+    const clock = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+    while (clock.format(new Date()) === '23:59') await new Promise((r) => setTimeout(r, 1000));
     today = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 
     // Past: 100.00 cash + 50.00 card. Today: 40.00 cash.
@@ -190,12 +198,26 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds in the rep
     payments['card'] = card!;
     await seedOrder(new Date(), [{ type: 'cash', cents: 4000 }]);
 
+    await db
+      .insertInto('refunds')
+      .values({
+        tenant_id: TENANT_ID,
+        payment_id: payments['cash']!,
+        amount_cents: OLD_REFUND.cents,
+        refund_type: 'cash',
+        reason_code: 'other',
+        store_date: sql`${REFUND_ONLY_DAY}::date`,
+        idempotency_key: randomUUID(),
+        created_at: OLD_REFUND.at,
+      })
+      .execute();
+
     before = { past: await readAll(PAST_DAY), today: await readAll(today) };
     // 25.00 cash back, and the 50.00 card payment given back in TWO ways.
     await refund(payments['cash']!, 2500, 'cash');
     await refund(payments['card']!, 3000, 'card');
     await refund(payments['card']!, 1000, 'cash');
-  });
+  }, 90_000);
 
   afterAll(async () => {
     for (const table of ['refunds', 'payments', 'orders', 'audit_logs', 'refresh_tokens', 'users', 'tenant_settings'] as const) {
@@ -218,7 +240,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds in the rep
       ((v as Json)['orders'] as Json[]).map(({ refundedCents: _c, refundAllowed: _a, ...rest }) => rest);
     expect(strip(after.get('closed-orders'))).toEqual(strip(before.past.get('closed-orders')));
     expect(((after.get('closed-orders') as Json)['orders'] as Json[])[0]).toMatchObject({
-      refundedCents: 6500,
+      refundedCents: 6500 + OLD_REFUND.cents,
       refundAllowed: true,
     });
   });
@@ -283,6 +305,52 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds in the rep
       expect(d).toMatchObject({ type: 'refund', reason: 'complaint', actorUserId: ADMIN_ID });
     }
     expect((await json('anomalies', PAST_DAY))['details']).toEqual([]);
+  });
+
+  it('a day without sales: the refund still counts, the net is negative', async () => {
+    const only = { refundCents: 500, refundCount: 1, netRevenueCents: -500 };
+    expect(await json('kpi/today-revenue', REFUND_ONLY_DAY)).toMatchObject({ totalRevenueCents: 0, ...only });
+    expect(await json('daily-close', REFUND_ONLY_DAY)).toMatchObject({ totalRevenueCents: 0, avgBillCents: 0, ...only });
+    expect(await json('payment-distribution', REFUND_ONLY_DAY)).toMatchObject({
+      segments: [],
+      totalCents: 0,
+      netTotalCents: -500,
+      refunds: [{ paymentType: 'cash', count: 1, totalCents: 500 }],
+    });
+    expect((await json('anomalies', REFUND_ONLY_DAY))['summary']).toMatchObject({ refundCount: 1, refundCents: 500 });
+    // 22:30 UTC on the 12th: not a refund of the 12th in Istanbul.
+    expect(await json('kpi/today-revenue', '2026-01-12')).toMatchObject({ refundCents: 0, netRevenueCents: 0 });
+    for (const path of ALL_REPORTS) await csv(path, REFUND_ONLY_DAY);
+  });
+
+  it('over several days each refund sits on its own day and is counted once', async () => {
+    const range = { range: 'custom', from: PAST_DAY, to: '2026-01-14' };
+    const read = async (path: string): Promise<Json> => (await get(path, range)).body.data as Json;
+    const total = { refundCents: 500, refundCount: 1, netRevenueCents: 15000 - 500 };
+    expect(await read('kpi/today-revenue')).toMatchObject({ totalRevenueCents: 15000, ...total });
+    const daily = await read('trend/daily');
+    expect(daily).toMatchObject({ totalRevenueCents: 15000, ...total });
+    expect((daily['points'] as Json[]).map((p) => [p['date'], p['refundCents'], p['netRevenueCents']])).toEqual([
+      ['2026-01-10', 0, 15000],
+      ['2026-01-11', 0, 0],
+      ['2026-01-12', 0, 0],
+      ['2026-01-13', 500, -500],
+      ['2026-01-14', 0, 0],
+    ]);
+    const mix = await read('trend/payment-mix');
+    expect(mix).toMatchObject({ totalCents: 15000, refundCents: 500, netTotalCents: 14500 });
+    expect((mix['points'] as Json[]).map((p) => [p['refundCents'], p['netTotalCents']])).toEqual([
+      [0, 15000],
+      [0, 0],
+      [0, 0],
+      [500, -500],
+      [0, 0],
+    ]);
+    expect((mix['points'] as Json[])[3]!['paymentTypes']).toEqual([
+      { paymentType: 'cash', totalCents: 0, refundCents: 500, count: 0 },
+      { paymentType: 'card', totalCents: 0, refundCents: 0, count: 0 },
+      { paymentType: 'transfer', totalCents: 0, refundCents: 0, count: 0 },
+    ]);
   });
 
   it('CSV: new columns come last, a type that was only refunded has its own row', async () => {

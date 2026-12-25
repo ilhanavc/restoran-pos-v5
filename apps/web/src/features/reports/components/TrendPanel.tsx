@@ -153,7 +153,16 @@ export function TrendPanel({ value: range, onChange }: TrendPanelProps): JSX.Ele
         ) : paymentMix.isError || !paymentMix.data ? (
           <PanelError message={t('reports.trend.errors.loadFailed')} />
         ) : paymentMix.data.totalCents === 0 ? (
-          <PanelEmpty message={t('reports.trend.payment.empty')} />
+          <>
+            <PanelEmpty message={t('reports.trend.payment.empty')} />
+            {paymentMix.data.refundCents > 0 && (
+              <p className="text-center text-sm tabular-nums text-muted-foreground">
+                {t('reports.refundNote', {
+                  amount: formatTryFromCents(paymentMix.data.refundCents),
+                })}
+              </p>
+            )}
+          </>
         ) : (
           <>
             {paymentMix.data.refundCents > 0 && (

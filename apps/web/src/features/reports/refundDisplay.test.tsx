@@ -19,6 +19,7 @@ vi.mock('../../lib/api', () => ({ api: { get: apiGet } }));
 const i18n = (await import('../../i18n/init')).default;
 const { PaymentDistributionPanel } = await import('../dashboard/components/PaymentDistributionPanel');
 const { AnomaliesDetailPanel } = await import('./components/AnomaliesDetailPanel');
+const { TrendPanel } = await import('./components/TrendPanel');
 const { netOfRefunds } = await import('../dashboard/lib/refunds');
 const { formatTryFromCents } = await import('../dashboard/lib/format');
 
@@ -109,6 +110,64 @@ describe('payment distribution', () => {
     });
     expect(text).toContain(`${i18n.t('dashboard.total')}${formatTryFromCents(10000)}`);
     expect(text).not.toContain(i18n.t('reports.salesTotal'));
+  });
+});
+
+describe('trend panel', () => {
+  const point = { date: '2026-01-10', orderCount: 1, averageBillCents: 0, channels: [], paymentTypes: [] };
+  async function trend(sales: number, refunds: number): Promise<string> {
+    apiGet.mockImplementation((path: string) => {
+      if (path.startsWith('/reports/trend/daily')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              points: [{ ...point, revenueCents: sales }, { ...point, date: '2026-01-11', revenueCents: 0 }],
+              totalRevenueCents: sales,
+              refundCents: refunds,
+              totalOrderCount: 1,
+            },
+          },
+        });
+      }
+      if (path.startsWith('/reports/trend/payment-mix')) {
+        return Promise.resolve({
+          data: { data: { points: [{ ...point, totalCents: sales }], totalCents: sales, refundCents: refunds } },
+        });
+      }
+      return Promise.reject(new Error('not needed'));
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <TrendPanel value="last7" onChange={() => undefined} />
+        </QueryClientProvider>,
+      );
+    });
+    for (let i = 0; i < 5; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+    return container.textContent ?? '';
+  }
+  const count = (text: string, part: string): number => text.split(part).length - 1;
+
+  it('total and average are net and say so, both charts are marked gross', async () => {
+    const text = await trend(10000, 2500);
+    expect(text).toContain(formatTryFromCents(7500));
+    expect(text).toContain(formatTryFromCents(3750)); // two days
+    expect(text).toContain(i18n.t('reports.refundNote', { amount: formatTryFromCents(2500) }));
+    expect(count(text, i18n.t('reports.beforeRefunds'))).toBe(2);
+  });
+
+  it('without refunds nothing is added', async () => {
+    const text = await trend(10000, 0);
+    expect(text).toContain(formatTryFromCents(10000));
+    expect(text).not.toContain(i18n.t('reports.refundDeducted'));
+    expect(text).not.toContain(i18n.t('reports.beforeRefunds'));
+  });
+
+  it('a period with refunds but no payments still shows the refunds in both sections', async () => {
+    const text = await trend(0, 2500);
+    expect(text).toContain(formatTryFromCents(-2500));
+    expect(count(text, i18n.t('reports.refundNote', { amount: formatTryFromCents(2500) }))).toBe(2);
   });
 });
 
