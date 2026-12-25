@@ -23,6 +23,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - "Kullanıcılar" menüsü ve sayfası yalnız yöneticide görünür; sunucu diğer rolleri zaten reddediyordu.
 - Bozuk sıkıştırılmış ya da okunamayan istek gövdesi 500 yerine 400 döner ve hata izlemeye düşmez.
 
+### Eklendi — hesap indirimi (ADR-064, 2026-12-25)
+
+- **Şema ve hesap (PR-1):** migration `086` (additive) — `orders` üzerinde indirim kuralı, tutarı ve yapan. Yüzde/TL hesabı ve bölünmüş ödemede kişi payı saf fonksiyon olarak yazıldı; parçaların toplamı her sırada hesaba kuruşu kuruşuna eşittir. Henüz hiçbir ekran ya da uç kullanmaz.
+
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 
 - Yönetici isterse açar: girişte şifreden sonra e-postasına gelen 6 haneli kod (10 dakika, 5 yanlış) sorulur; "bu cihazda 30 gün sorma" seçilebilir. Açık oturumlar etkilenmez.

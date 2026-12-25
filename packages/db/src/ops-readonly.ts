@@ -195,6 +195,11 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'table_code_snapshot',
     'area_name_snapshot',
     'merged_into_order_id',
+    'discount_type',
+    'discount_value',
+    'discount_cents',
+    'discount_by_user_id',
+    'discounted_at',
   ],
   payment_items: [
     'payment_id',

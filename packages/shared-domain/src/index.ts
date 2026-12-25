@@ -1,5 +1,6 @@
 export * from './money.js';
 export * from './order.js';
+export * from './discount.js';
 export * from './tax.js';
 export * from './table.js';
 export * from './menu.js';
