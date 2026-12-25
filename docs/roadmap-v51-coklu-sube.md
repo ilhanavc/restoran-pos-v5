@@ -87,6 +87,8 @@ Denetim raporu 73 bulgu getirdi; Kova A **25/25** kapandı, Kova B'nin 4 kritiğ
 
 ## 🧭 PUSULA sırası — BİRLEŞİK (2026-11-14)
 
+> 📍 **2026-12-25:** kalan işlerin bitirme sırası ve bitiş ölçütü → [`.claude/plans/active-plan.md`](../.claude/plans/active-plan.md).
+
 > Bu bölüm **üç ayrı listeyi tek sıraya** döküyor: ① kalan deploy dalgaları ② satın-alma denetiminin **bilinçli ertelenmiş** kalemleri + denetimin **hiç bakmadığı** ticari boşluklar ③ ürün sahibinin 2026-11-14'te saydığı dört yeni iş. Ayrı tutulduklarında bağımlılıklar görünmüyordu; birleşik hâlin asıl değeri **neyin neyi beklediği**.
 >
 > **Sıralama ilkesi:** katmanlar **gerekliliğe** göre dizildi, arzuya göre değil. Her katman bir eşiğe karşılık geliyor: "bugün", "ikinci şube açılırken", "ikinci şube canlıyken", "ticari ürün kararı verilirse".
@@ -115,7 +117,7 @@ Denetim raporu 73 bulgu getirdi; Kova A **25/25** kapandı, Kova B'nin 4 kritiğ
 | **`OPS-1` / `MIM-4`** tek sunucu SPOF → hot-standby | DD (Kritik/Yüksek) | Charter'da **bilinçli** tercihti. İkinci işletmede anlamı değişir: *"benim restoranım durur"* → *"müşterimin restoranı durur"* · ✅ ADR-051 Accepted (2026-11-25): önce ölçülmüş soğuk yedek + Hetzner dışı yedek kopyası + dış alarm; ikinci sunucu tetikleyiciyle (tatbikat > 2 sa ya da > 5 ücretli müşteri) |
 | **`VERI-2`** riskli DDL'ler için down migration + runbook | DD (Yüksek) | Ölçüm: **69 migration'ın 0'ı** geri alınabilir (forward-only bilinçli karardı) · ✅ **KAPANDI — ADR-049 (2026-11-25)**: önce genişlet/daralt ile `breaking`’den kaçın; kaçınılamayanda ayrı down dosyası + CI gidiş-dönüş testi + `pos-release rollback --sema-geri` |
 | **`OPS-12`** sıfır-kesinti + secret rotasyon runbook | DD (Düşük) | Bugün deploy kapanış saatine sabitli · ✅ **ADR-050 Accepted (2026-11-25)**: sıfır kesinti DEĞİL — tek gece penceresi 03:00–06:00, saniyelik kayıpsız kesinti + düzgün kapanış; yıllık sır rotasyonu Ocak ilk Pazartesi; `BRIDGE_TOKEN` tenant ayrımı ayrı ADR → **ADR-052 Accepted (2026-11-26; S1-S5 öneriler kabul)** · PR-1 düzgün kapanış #830 ✅ · PR-2 rotasyon runbook'u #833 ✅ · PR-4 pos-release penceresi 03–06 #834 ✅ · PR-3 yerel ajan-sırrı tatbikatı ✅ (aynı satırla döndü) · ⏳ prod ölçümü ilk rotasyon gecesinde (Ocak 2027) |
-| **`OPS-9`** MSI/binary imzalama | DD (Orta) | 🔑 **`OPS-2b`'nin ön koşulu** — imzasız binary indirip çalıştırmak dükkan ağına uzaktan kod çalıştırma yolu açar |
+| **`OPS-9`** MSI/binary imzalama | DD (Orta) | 🔑 **`OPS-2b`'nin ön koşulu** — imzasız binary indirip çalıştırmak dükkan ağına uzaktan kod çalıştırma yolu açar · Ürün sahibi 2026-12-25: sertifika **ilk müşteriden önce** alınır; ADR-048 (#822) o iş açılınca tamamlanır |
 | **`OPS-2b`** gerçek ajan oto-güncelleme | DD (Kritik, taşındı) | 🔗 `OPS-9`. Ölçüm: `autoUpdate`/`self-update` → **0 eşleşme**. 2-3 işletmede her PC'yi elle güncellemek sürdürülemez |
 
 ### Katman 3 — SATILAN ÜRÜN (ADR-046 K3; hepsi birbirine bağlı)
@@ -125,10 +127,13 @@ Denetim raporu 73 bulgu getirdi; Kova A **25/25** kapandı, Kova B'nin 4 kritiğ
 | İş | Kaynak | Bağımlılık | Ölçüm (14 Kas) |
 |---|---|---|---|
 | **Abonelik / tahsilat** | DD'nin bakmadığı boşluk | — | `plan_id` · `trial_ends` · `subscription_status` → **hepsi 0 eşleşme** · → ADR-053 Accepted (2026-11-28; S1-S5 öneriler kabul): S4 → ön koşul ADR-054 Accepted (2026-11-29): ✅ PR-1 #852 (mig 074 + katalog bekçisi) · ✅ PR-2 #854 (bootstrap yalnız `migrator` + M6) birleşti · ✅ PR-3 runbook #855 · **ADR-053 kendi PR'ları:** ✅ PR-1 #858 (mig 075 `tenant_subscriptions` + `lock_subscription()`) · ✅ PR-2 #859 (kapı: kilitli yazamaz, 30 sn önbellek, `GET /subscription`) · ✅ PR-3 #861 (saatlik süpürme) · ✅ PR-4 #862 (ops betiği `scripts/subscription.ts` + `bootstrap --subscription` + `deploy.md` §13) · ✅ PR-4b #863 (deneme yazma kotası 50/dk, prod ölçümüyle) · ✅ PR-5 #867 web abonelik şeridi + Türkçe hata metinleri (canlıda 1 Ara 09:38) · 🔜 PR-5b mobil hata metni · 🚀 hepsi **canlıda** (2026-12-01 08:03, `20261201T050325Z-5836a7c`) |
-| **Self-servis kayıt** (işletme açma) | DD'nin bakmadığı + ürün sahibi | 🔗 abonelik (yoksa bedava kayıt) · 🔗 Dalga C/D'nin anahtar makinesi (yeni şubeye yazıcı anahtarı üretilmeli) | Yeni işletme yalnız **root SSH** + `bootstrap-prod.ts` · → ADR-055 Accepted (2026-12-01) · ön koşul **sözleşme onayı kaydı (S8) → ADR-057 Accepted (2026-12-03)**: mig 078 S8'e, ADR-055 PR-1 → 079 · kayıt avukat onaylı metinler gelmeden **tamamlanamaz** |
-| **Giriş/kayıt gövdesi** (şifre sıfırlama · e-posta doğrulama · 2FA) | ürün sahibi, 14 Kas | 🔗 self-servis kayıt | Kayıt ucu **yok** · `ForgotPasswordModal` **47 satır ve hiçbir API çağırmıyor** (*"müdürü ara"* bilgi kutusu; → **ADR-061**, yapımda) · 2FA yok (→ **ADR-062** Accepted 24 Ara, isteğe bağlı, e-posta koduyla) · hesabı yalnız admin açar. ⚠️ **"İlkel" yargısı koşullu:** bugün 6 tanıdık kullanıcıda admin'in hesap açması self-servisten **daha güvenli**; yargı, tanımadığın biri kaydolduğu gün doğru olur |
-| **İndirim** (`discount_cents`) | DD'nin bakmadığı boşluk | — | **0 eşleşme** (saf domain fonksiyonu + 6 test var; kolon/uç/UI yok) |
-| **İade ucu** | DD'nin bakmadığı boşluk | — | `payments.ts`'te "refund" yalnız bir **yorum** satırı; izin tanımlı, uç yok |
+| **Self-servis kayıt** (işletme açma) | DD'nin bakmadığı + ürün sahibi | 🔗 abonelik (yoksa bedava kayıt) · 🔗 Dalga C/D'nin anahtar makinesi (yeni şubeye yazıcı anahtarı üretilmeli) | Yeni işletme yalnız **root SSH** + `bootstrap-prod.ts` · → ADR-055 Accepted (2026-12-01) · ön koşul **sözleşme onayı kaydı (S8) → ADR-057 Accepted (2026-12-03)**: mig 078 S8'e, ADR-055 PR-1 → 079 · kayıt avukat onaylı metinler gelmeden **tamamlanamaz** · ✅ kod bitti ve canlıda **kapalı** (PR-1…PR-7); açılış avukat onaylı metinleri bekliyor |
+| **Giriş/kayıt gövdesi** (şifre sıfırlama · e-posta doğrulama · 2FA) | ürün sahibi, 14 Kas | 🔗 self-servis kayıt | ✅ **KAPANDI:** e-posta altyapısı ADR-056 · şifre yenileme ADR-061 (canlıda 24 Ara) · iki adımlı giriş ADR-062 (canlıda 25 Ara, isteğe bağlı, e-posta koduyla) |
+| **İndirim** (`discount_cents`) | DD'nin bakmadığı boşluk | — | **0 eşleşme** (saf domain fonksiyonu + 6 test var; kolon/uç/UI yok) · → **ADR-064** (yazılacak). Ürün sahibi 2026-12-25: hesabın tamamına yüzde/TL; yönetici ve kasiyer sınırsız, garson yapamaz, her indirim kayda geçer |
+| **İade ucu** | DD'nin bakmadığı boşluk | — | `payments.ts`'te "refund" yalnız bir **yorum** satırı; izin tanımlı, uç yok · → **ADR-063** (yazılacak, sırada). Ürün sahibi 2026-12-25: yalnız yönetici, tam veya kısmi; yapıldığı günün raporuna eksi yazılır |
+| **Platform yönetim ekranı** (S6) | ADR-046 K3 | — | Bugün yalnız ops betikleri (`subscription.ts`). Satış havaleyle başlayacağı için "ödeme alındı" işaretleme burada (ürün sahibi 2026-12-25) |
+| **Veri yaşam döngüsü** (S7) | ADR-046 K3 | saklama süresi avukattan | Sakla → indirilebilir → süre sonunda sil (K9-AS3) |
+| **Kartla otomatik tahsilat** (S5) | ADR-046 K3 | ödeme kuruluşu sözleşmesi [USER] | Satışı bekletmez; havale önce (ürün sahibi 2026-12-25) |
 
 ### Katman 4 — PLATFORM ENTEGRASYONLARI (Trendyol · Uber Eats · Getir · Yemeksepeti)
 
