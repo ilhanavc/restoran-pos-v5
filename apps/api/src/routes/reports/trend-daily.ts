@@ -14,6 +14,7 @@ import {
   resolveRangeWindow,
   storeDateBound,
 } from '../../utils/business-day';
+import { loadRefundTotals, summarizeRefunds } from './refund-totals';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
@@ -75,8 +76,8 @@ export function trendDailyRoute(deps: {
     // çevrilir. Ham `date` okunsaydı node-postgres onu JS `Date`'e (süreç TZ'si)
     // parse eder, gün etiketi UTC-batısı host'ta kayardı (Amd7 K3 sınıfı hata).
     // ADR-041 F3a — orders RLS'li → withTenant context.
-    const rows = await withTenant(deps.db, tenantId, (trx) =>
-      trx
+    const { rows, refunds } = await withTenant(deps.db, tenantId, async (trx) => {
+      const rows = await trx
       .selectFrom('orders as o')
       .select((eb) => [
         sql<string>`to_char("o"."store_date", 'YYYY-MM-DD')`.as('store_date'),
@@ -96,8 +97,12 @@ export function trendDailyRoute(deps: {
       .where('o.store_date', '>=', storeDateBound(startDate))
       .where('o.store_date', '<=', storeDateBound(endDate))
       .groupBy('o.store_date')
-      .execute(),
-    );
+      .execute();
+      return {
+        rows,
+        refunds: await loadRefundTotals(trx, tenantId, { kind: 'days', startDate, endDate }),
+      };
+    }, { consistentRead: true });
 
     const byDate = new Map<string, DailyRow>();
     for (const r of rows) {
@@ -116,6 +121,8 @@ export function trendDailyRoute(deps: {
         // K6 / §3.3 — integer division (float para YASAK); örneklem 0 ise 0.
         averageBillCents:
           orderCount === 0 ? 0 : Math.floor(revenueCents / orderCount),
+        // ADR-063 K8 — the day the refund was made; bars and channels stay gross.
+        ...summarizeRefunds(refunds.filter((r) => r.day === date), revenueCents),
         channels: CHANNELS.map((orderType) => ({
           orderType,
           revenueCents: row === undefined ? 0 : channelRevenue(row, orderType),
@@ -124,9 +131,11 @@ export function trendDailyRoute(deps: {
       };
     });
 
+    const totalRevenueCents = points.reduce((s, p) => s + p.revenueCents, 0);
     return parseResponse(TrendDailyResponseSchema, {
       points,
-      totalRevenueCents: points.reduce((s, p) => s + p.revenueCents, 0),
+      totalRevenueCents,
+      ...summarizeRefunds(refunds, totalRevenueCents),
       totalOrderCount: points.reduce((s, p) => s + p.orderCount, 0),
       asOf: new Date().toISOString(),
       timezone: tz,
@@ -154,6 +163,9 @@ export function trendDailyRoute(deps: {
         'delivery_order_count',
         'timezone',
         'as_of',
+        'refund_count',
+        'refund_cents',
+        'net_revenue_cents',
       ],
       rows: data.points.map((p) => {
         const ch = (type: OrderType): { revenueCents: number; orderCount: number } =>
@@ -174,6 +186,9 @@ export function trendDailyRoute(deps: {
           delivery_order_count: ch('delivery').orderCount,
           timezone: data.timezone,
           as_of: data.asOf,
+          refund_count: p.refundCount,
+          refund_cents: p.refundCents,
+          net_revenue_cents: p.netRevenueCents,
         };
       }),
     }),

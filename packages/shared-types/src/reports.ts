@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MoneyCentsSchema } from './money.js';
+import { MoneyCentsSchema, SignedCentsSchema } from './money.js';
 // DİKKAT — `order.ts` bu modülden `yyyyMmDd` import eder. Buradan `order.js`'e
 // DEĞER import'u eklemek dairesel bağımlılık yaratır: barrel (`index.ts`)
 // `order.js`'i önce yükler, o da bu modülü tetikler, bu modül yarı-yüklü
@@ -121,7 +121,26 @@ export type ReportRangeQuery = z.infer<typeof ReportRangeQuerySchema>;
 // 3.1 — GET /reports/kpi/today-revenue
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * ADR-063 K8 / ADR-015 Amd15 — refunds MADE in the window. The gross fields keep
+ * their meaning; `netRevenueCents` = gross − refunds and may be negative.
+ */
+const refundSummaryFields = {
+  refundCents: MoneyCentsSchema,
+  refundCount: z.number().int().min(0),
+  netRevenueCents: SignedCentsSchema,
+};
+
+/** Refunds of one type (how the money went back). */
+export const RefundsByTypeSchema = z.object({
+  paymentType: PaymentTypeSchema,
+  count: z.number().int().min(0),
+  totalCents: MoneyCentsSchema,
+});
+export type RefundsByType = z.infer<typeof RefundsByTypeSchema>;
+
 export const TodayRevenueResponseSchema = z.object({
+  ...refundSummaryFields,
   totalRevenueCents: MoneyCentsSchema,
   paidOrderCount: z.number().int().min(0),
   asOf: z.string().datetime(),
@@ -197,6 +216,10 @@ export type PaymentDistributionSegment = z.infer<
 export const PaymentDistributionResponseSchema = z.object({
   segments: z.array(PaymentDistributionSegmentSchema),
   totalCents: MoneyCentsSchema,
+  /** ADR-063 K8 — segments stay gross; only refunded types are listed here. */
+  refunds: z.array(RefundsByTypeSchema),
+  refundCents: MoneyCentsSchema,
+  netTotalCents: SignedCentsSchema,
   asOf: z.string().datetime(),
   windowStart: z.string().datetime(),
   windowEnd: z.string().datetime(),
@@ -376,12 +399,15 @@ export const AnomaliesSummarySchema = z.object({
   itemVoidCount: z.number().int().nonnegative(),
   /** ADR-015 Amd13 — taken-back payments; NOT part of `totalLossCents`. */
   paymentVoidCount: z.number().int().nonnegative(),
+  /** ADR-063 K8 — refunds made in the window; NOT part of `totalLossCents`. */
+  refundCount: z.number().int().nonnegative(),
+  refundCents: MoneyCentsSchema,
   totalLossCents: z.number().int().nonnegative(),
 });
 export type AnomaliesSummary = z.infer<typeof AnomaliesSummarySchema>;
 
 export const AnomalyDetailSchema = z.object({
-  type: z.enum(['cancel', 'void', 'comp', 'item_void', 'payment_void']),
+  type: z.enum(['cancel', 'void', 'comp', 'item_void', 'payment_void', 'refund']),
   orderId: z.string().uuid(),
   amountCents: z.number().int().nonnegative(),
   reason: z.string().nullable(),
@@ -527,6 +553,8 @@ export type DailyCloseHourlyBucket = z.infer<
 >;
 
 export const DailyCloseResponseSchema = z.object({
+  ...refundSummaryFields,
+  refundBreakdown: z.array(RefundsByTypeSchema),
   windowStart: z.string().datetime(),
   windowEnd: z.string().datetime(),
   totalRevenueCents: MoneyCentsSchema,
@@ -626,12 +654,14 @@ export const TrendDailyPointSchema = z.object({
   revenueCents: MoneyCentsSchema,
   orderCount: z.number().int().min(0),
   averageBillCents: MoneyCentsSchema,
+  ...refundSummaryFields,
   channels: z.array(TrendChannelBucketSchema).length(3),
 });
 export type TrendDailyPoint = z.infer<typeof TrendDailyPointSchema>;
 
 export const TrendDailyResponseSchema = z.object({
   points: z.array(TrendDailyPointSchema),
+  ...refundSummaryFields,
   totalRevenueCents: MoneyCentsSchema,
   totalOrderCount: z.number().int().min(0),
   ...trendEnvelope,
@@ -642,6 +672,7 @@ export type TrendDailyResponse = z.infer<typeof TrendDailyResponseSchema>;
 export const TrendPaymentBucketSchema = z.object({
   paymentType: PaymentTypeSchema,
   totalCents: MoneyCentsSchema,
+  refundCents: MoneyCentsSchema,
   count: z.number().int().min(0),
 });
 export type TrendPaymentBucket = z.infer<typeof TrendPaymentBucketSchema>;
@@ -649,6 +680,8 @@ export type TrendPaymentBucket = z.infer<typeof TrendPaymentBucketSchema>;
 export const TrendPaymentMixPointSchema = z.object({
   date: yyyyMmDd,
   totalCents: MoneyCentsSchema,
+  refundCents: MoneyCentsSchema,
+  netTotalCents: SignedCentsSchema,
   paymentTypes: z.array(TrendPaymentBucketSchema).length(3),
 });
 export type TrendPaymentMixPoint = z.infer<typeof TrendPaymentMixPointSchema>;
@@ -656,6 +689,8 @@ export type TrendPaymentMixPoint = z.infer<typeof TrendPaymentMixPointSchema>;
 export const TrendPaymentMixResponseSchema = z.object({
   points: z.array(TrendPaymentMixPointSchema),
   totalCents: MoneyCentsSchema,
+  refundCents: MoneyCentsSchema,
+  netTotalCents: SignedCentsSchema,
   ...trendEnvelope,
 });
 export type TrendPaymentMixResponse = z.infer<

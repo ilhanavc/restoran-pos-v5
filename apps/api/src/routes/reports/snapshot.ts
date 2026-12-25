@@ -82,6 +82,9 @@ export function snapshotRoute(deps: {
           'total_loss_cents',
           'top_category_name',
           'top_category_revenue_cents',
+          'refund_count',
+          'refund_cents',
+          'net_revenue_cents',
         ],
         rows: [
           {
@@ -94,6 +97,9 @@ export function snapshotRoute(deps: {
             total_loss_cents: data.anomalySummary.totalLossCents,
             top_category_name: top?.categoryName ?? '',
             top_category_revenue_cents: top?.revenueCents ?? 0,
+            refund_count: data.refundCount,
+            refund_cents: data.refundCents,
+            net_revenue_cents: data.netRevenueCents,
           },
         ],
       };
