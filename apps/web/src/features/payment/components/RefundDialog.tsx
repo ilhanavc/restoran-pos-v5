@@ -160,6 +160,7 @@ function RefundForm({
   if (step === 'confirm' && ready) {
     return (
       <form
+        className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -167,7 +168,8 @@ function RefundForm({
       >
         <DialogHeader>
           <DialogTitle>{t('payment.refund.confirmTitle')}</DialogTitle>
-          <DialogDescription>
+          {/* The one sentence to check before the money is written down. */}
+          <DialogDescription className="text-base font-semibold text-foreground">
             {t('payment.refund.summary', {
               date: new Date(order.paidAt).toLocaleDateString('tr-TR'),
               who: identity,
@@ -176,7 +178,7 @@ function RefundForm({
             })}
           </DialogDescription>
         </DialogHeader>
-        <div className="mt-3 flex flex-col gap-3 text-sm">
+        <div className="flex flex-col gap-3 text-sm">
           <p>{t('payment.refund.finalNote')}</p>
           {way === 'card' && (
             <p className="rounded-md bg-amber-50 px-3 py-2 font-semibold text-amber-900">
@@ -216,6 +218,7 @@ function RefundForm({
 
   return (
     <form
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (ready) setStep('confirm');
@@ -242,7 +245,7 @@ function RefundForm({
           {t('payment.refund.nothingLeft')}
         </p>
       ) : (
-        <div className="mt-3 flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           {refundable.length > 1 && (
             <Choices
               labelId={ids.payments}
