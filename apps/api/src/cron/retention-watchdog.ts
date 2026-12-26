@@ -146,6 +146,8 @@ const WATCHED_TASKS = [
   // ADR-062 — both stay empty until an admin switches two-step sign-in on.
   { table: 'login_challenges', zeroIsSuspicious: false },
   { table: 'trusted_devices', zeroIsSuspicious: false },
+  // ADR-065 K8 — runs with the screen closed too.
+  { table: 'platform_events', zeroIsSuspicious: false },
 ] as const;
 
 export interface RetentionWatchdogDeps {

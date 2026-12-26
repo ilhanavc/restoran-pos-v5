@@ -37,7 +37,7 @@ describe('app.ts — mount() kapsamı', () => {
     expect(direct, `mount() atlanmış: ${direct.join(', ')}`).toEqual([]);
   });
 
-  it('mount() ile kayıtlı router sayısı 25', () => {
+  it('mount() ile kayıtlı router sayısı 26', () => {
     // Sayı bilinçli olarak sabit: yeni bir router eklenince bu test kırılır ve
     // ekleyen kişi mount() kullandığını teyit etmiş olur. Sayıyı güncellemek
     // bilinçli bir adım olmalı, sessiz bir artış değil.
@@ -45,7 +45,8 @@ describe('app.ts — mount() kapsamı', () => {
     // 22 — ADR-004 Amd15 `/print-alerts`. 23 — ADR-055 PR-2 `/signup`.
     // 24 — ADR-061 account links (second router under `/auth`).
     // 25 — ADR-062 second sign-in step (also under `/auth`).
-    expect(mounted).toHaveLength(25);
+    // 26 — ADR-065 platform admin screen.
+    expect(mounted).toHaveLength(26);
   });
 
   it('parametreli mount desenleri hâlâ kayıtlı (PII vakasının kaynağı)', () => {

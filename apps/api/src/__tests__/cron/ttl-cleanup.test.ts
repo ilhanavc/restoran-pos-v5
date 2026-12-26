@@ -32,6 +32,7 @@ import {
   purgeSignupInvites,
   anonymizeSignupFingerprintIps,
   purgeSignupFingerprints,
+  purgePlatform,
 } from '../../cron/ttl-cleanup.js';
 
 const DATABASE_URL = process.env['DATABASE_URL'];
@@ -862,6 +863,35 @@ describeDb('ttl-cleanup cron (ADR-002 §13)', () => {
       expect(traces.rows.some((r) => r.payload['operation'] === 'anonymize')).toBe(true);
       expect(traces.rows.some((r) => r.payload['operation'] === undefined)).toBe(true);
       await sql`DELETE FROM signup_fingerprints WHERE id IN (${ids.fresh}::uuid, ${ids.ipOld}::uuid)`.execute(db);
+    });
+
+    /** ADR-065 K8 — the periods are inside `platform_purge()`; cron_purger may only call it. */
+    it('purgePlatform: 2-year events and 90-day counters go, a day younger stays, audit.purge trace', async () => {
+      const operatorId = randomUUID();
+      await sql`INSERT INTO platform_operators (id, handle, email)
+                VALUES (${operatorId}::uuid, ${`ttl-${operatorId.slice(0, 8)}`}, ${`ttl-${operatorId}@example.com`})`.execute(db);
+      try {
+        await sql`INSERT INTO platform_events (operator_id, event_type, created_at)
+                  SELECT ${operatorId}::uuid, 'session.opened', now() - make_interval(days => d)
+                    FROM unnest(ARRAY[731, 729]) AS d`.execute(db);
+        await sql`DELETE FROM platform_sign_in_failures`.execute(db);
+        await sql`INSERT INTO platform_sign_in_failures (hour, kind, failure_count)
+                  SELECT now() - make_interval(days => d), 'password', d FROM unnest(ARRAY[91, 89]) AS d`.execute(db);
+
+        await purgePlatform({ pool: cronPool, db: cronDb });
+
+        const events = await sql<{ age: number }>`
+          SELECT now()::date - created_at::date AS age FROM platform_events WHERE operator_id = ${operatorId}::uuid`.execute(db);
+        expect(events.rows).toEqual([{ age: 729 }]);
+        const counters = await sql<{ failure_count: number }>`SELECT failure_count FROM platform_sign_in_failures`.execute(db);
+        expect(counters.rows).toEqual([{ failure_count: 89 }]);
+        expect(await lastPurgeTrace('platform_events')).toMatchObject({ deleted_count: 2, batch_count: 1 });
+      } finally {
+        await sql`DELETE FROM platform_events WHERE operator_id = ${operatorId}::uuid`.execute(db);
+        await sql`DELETE FROM platform_operators WHERE id = ${operatorId}::uuid`.execute(db);
+        await sql`DELETE FROM platform_sign_in_failures`.execute(db);
+        await sql`DELETE FROM audit_logs WHERE tenant_id IS NULL AND payload->>'table' = 'platform_events'`.execute(db);
+      }
     });
   });
 });

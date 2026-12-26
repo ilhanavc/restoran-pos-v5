@@ -139,6 +139,16 @@ export const EMAIL_CATALOG = {
     "Bundan haberiniz yoksa şifrenizi değiştirin ve bu e-postayı yanıtlayın.",
   "email.account.twoStepOff.footer":
     "Bu e-postayı, hesabınızın güvenlik ayarı değiştiği için aldınız.",
+
+  // platform.operatorEnrolled — ADR-065 K1.3 (to the platform operator, after set-up).
+  "email.platform.operatorEnrolled.subject": "Yönetim hesabınız kuruldu",
+  "email.platform.operatorEnrolled.heading": "Yönetim hesabınız kuruldu",
+  "email.platform.operatorEnrolled.intro":
+    "Restoran POS yönetim ekranı için şifreniz ve doğrulama uygulamanız az önce tanımlandı.",
+  "email.platform.operatorEnrolled.action":
+    "Siz yapmadıysanız hemen teknik yardımcınızdan hesabı sunucudan sıfırlamasını isteyin. Bu hesapla müşterilerin abonelik süreleri değiştirilebilir.",
+  "email.platform.operatorEnrolled.footer":
+    "Bu e-postayı, yönetim hesabı bu adrese açıldığı için aldınız.",
 } as const satisfies Record<string, string>;
 
 export type EmailCatalogKey = keyof typeof EMAIL_CATALOG;
