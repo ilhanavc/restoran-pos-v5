@@ -15,8 +15,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi, 25 Ara):** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın. Sıra, kararlar ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261226T144452Z-070143e`** (26 Ara 17:45, servis içinde; indirim ADR-064 PR-2…PR-6, migration yok, DB head `086`). Geri dönüş hedefi: `20261226T073123Z-9294b3e` (indirim düğmesi açılmadığı sürece güvenli). Telefonlarda OTA `d804706a` (`güncelleme 01a2b2d3`).
-- **Ana dalda, yayın bekleyen:** yalnız indirim PR-7 (#993, uç; düğme yok → kullanan için değişiklik yok). Tek başına yayınlanmasına gerek yok, PR-8 ile iner.
+- Canlı **`20261226T152719Z-23a26ec`** (26 Ara 18:27, servis içinde; indirim ADR-064 tamamı, düğme dâhil; migration yok, DB head `086`). Geri dönüş hedefi: `20261226T144452Z-070143e` (düğme ve uç gider, verilmiş indirimler doğru işler; 🔴 ondan eskisine dönmeden `deploy.md` §11 indirim notunu oku). Telefonlarda OTA `d804706a` (`güncelleme 01a2b2d3`).
+- Ana dalda yayın bekleyen iş yok.
 - **Bu yayınla inen gerçek düzeltmeler:** ayrı ayrı ödemede cevabı kaybolan ödemenin ikinci kez yazılabilmesi (#990) · kapanmış hesap penceresinde ikramın ara toplama girmesi (#990) · telefonda düzenleme sırasında ikramın toplama girmesi (#991).
 
 ### Aktif dal / PR
@@ -38,8 +38,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - 2026-12-26 · Ürün sahibi yayını servis sürerken istedi; sunucu, web ve telefon birlikte yayınlandı.
 
 ### Bekleyen (sırayla)
-1. **Yayın sonrası gözlem:** yeni sürümle kapanan ilk hesapları `ops` ile doğrula · telefonda `güncelleme 01a2b2d3` göründü mü [USER].
-2. **İndirim PR-7 (uç)** → #993, incelemeleri tamam; yeşilse birleştir, yayına o da girer. Sonra **PR-8 (düğme)**: ADR-064 checklist'inde iki şartı var (hata metinleri; paket kaydetme denemesi indirimi de dondurur). 🔴 PR-8, telefon güncellemesi indikten sonra yayınlanır.
+1. **Yayın sonrası gözlem:** canlıda ilk gerçek indirimi `ops` ile doğrula (toplam + indirim = kalemler, denetim kaydı, fiş) · telefonda `güncelleme 01a2b2d3` göründü mü [USER].
+2. **İndirim bitti** (8 PR, 26 Ara canlıda). Kalan [USER]: kasaya kasiyer hesabı (canlıda kasiyer rolünde kimse yok) · mali müşavire fişteki indirim satırı sorusu.
 3. **Platform yönetim ekranı** (S6) → **veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
 4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
 5. **Küçük işler:** telefonda kayıtlı ikram kalemi "İkram" yazısı olmadan fiyatıyla görünüyor (`AdisyonSheet.tsx`) · ödeme tekrarında geri alınmış ödeme sunucuda ayrı hata kodu dönmeli (web tarafı #990'da kapandı).
@@ -59,7 +59,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- İndirim PR-8 (düğme ve pencere).
+- **Platform yönetim ekranı (S6)**: kendi ADR'siyle başlar (PUSULA sıra 3).
 
 ### [USER] işleri
 - Avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · **mali müşavire: müşteri fişinde indirim satırının bir şartı var mı** (düğmeden önce) · yemek platformlarına ortaklık başvurusu · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene · telefonda `güncelleme 01a2b2d3` ve Satış ekranına bak · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kasaya kasiyer hesabı · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
