@@ -98,6 +98,7 @@ export function closedOrdersRoute(deps: {
             't.display_no as table_display_no',
             'c.full_name as customer_name',
             'o.total_cents',
+            'o.discount_cents',
             // Ödemesiz kapanışta an = siparişin son güncellemesi (kapanış yazımı).
             sql<Date>`COALESCE(p.paid_at, o.updated_at)`.as('paid_at'),
             // Audit N-54 + ADR-063 K6 — one shared condition: a paid bill is
@@ -184,6 +185,7 @@ export function closedOrdersRoute(deps: {
       tableDisplayNo: r.table_display_no,
       customerName: r.customer_name,
       totalCents: Number(r.total_cents),
+      discountCents: r.discount_cents,
       paidAt: new Date(r.paid_at as unknown as string | Date).toISOString(),
       paymentTypeMix: typesByOrder.get(r.order_id) ?? [],
       // `voidPayment` refuses a bill with any refund on it (ADR-063 K3).
@@ -214,6 +216,7 @@ export function closedOrdersRoute(deps: {
         'total_cents',
         'paid_at',
         'payment_type_mix',
+        'discount_cents',
       ],
       rows: data.orders.map((o) => ({
         window_start: data.windowStart,
@@ -223,6 +226,7 @@ export function closedOrdersRoute(deps: {
         total_cents: o.totalCents,
         paid_at: o.paidAt,
         payment_type_mix: o.paymentTypeMix.join('|'),
+        discount_cents: o.discountCents,
       })),
     }),
   };

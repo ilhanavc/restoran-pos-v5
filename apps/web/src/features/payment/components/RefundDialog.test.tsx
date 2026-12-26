@@ -31,6 +31,7 @@ const order = {
   paidAt: '2026-12-23T18:00:00.000Z',
   paymentTypeMix: ['cash' as const],
   paymentVoidAllowed: false,
+  discountCents: 0,
   refundedCents: 0,
   refundAllowed: true,
 };

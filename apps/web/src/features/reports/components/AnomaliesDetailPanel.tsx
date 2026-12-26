@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import type { ReportRangeQuery } from '@restoran-pos/shared-types';
 import { useAnomalies } from '../api';
+import { cn } from '../../../lib/utils';
 import { formatTryFromCents, formatTimeHm } from '../../dashboard/lib/format';
 
 interface AnomaliesDetailPanelProps {
@@ -9,8 +10,8 @@ interface AnomaliesDetailPanelProps {
 }
 
 /**
- * Detailed anomaly feed (cancelled orders and items, comps, taken-back payments)
- * for the current window.
+ * Detailed anomaly feed (cancelled orders and items, comps, taken-back payments,
+ * refunds, discounts) for the current window.
  * The KPI tile above already surfaces the cancel count; this panel adds the
  * per-row context (who/when/why) so the manager can spot patterns. We reuse
  * the cancel-count query (`useAnomalies`) — `data.details` is the new field.
@@ -51,7 +52,13 @@ export function AnomaliesDetailPanel({ range }: AnomaliesDetailPanelProps = {}):
         >
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-              <span className="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-red-700">
+              <span
+                className={cn(
+                  'shrink-0 rounded px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide',
+                  // A discount is a decision, not a loss (ADR-064 K8) → not red.
+                  d.type === 'discount' ? 'bg-stone-100 text-stone-700' : 'bg-red-50 text-red-700',
+                )}
+              >
                 {t(`reports.tables.anomalies.type.${d.type}`)}
               </span>
               <span className="tabular-nums">{formatTryFromCents(d.amountCents)}</span>
@@ -61,6 +68,7 @@ export function AnomaliesDetailPanel({ range }: AnomaliesDetailPanelProps = {}):
               {d.reason
                 ? ` · ${d.type === 'refund' ? t(`reports.refundReason.${d.reason}`) : d.reason}`
                 : ''}
+              {d.actorName ? ` · ${d.actorName}` : ''}
             </span>
           </span>
         </li>

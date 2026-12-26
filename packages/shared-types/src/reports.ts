@@ -131,6 +131,15 @@ const refundSummaryFields = {
   netRevenueCents: SignedCentsSchema,
 };
 
+/**
+ * ADR-064 K8 / ADR-015 Amd16 — discounts on the paid orders of the window. Revenue is
+ * already AFTER them: show them beside it, never subtract them.
+ */
+const discountSummaryFields = {
+  discountCents: MoneyCentsSchema,
+  discountCount: z.number().int().min(0),
+};
+
 /** Refunds of one type (how the money went back). */
 export const RefundsByTypeSchema = z.object({
   paymentType: PaymentTypeSchema,
@@ -141,6 +150,7 @@ export type RefundsByType = z.infer<typeof RefundsByTypeSchema>;
 
 export const TodayRevenueResponseSchema = z.object({
   ...refundSummaryFields,
+  ...discountSummaryFields,
   totalRevenueCents: MoneyCentsSchema,
   paidOrderCount: z.number().int().min(0),
   asOf: z.string().datetime(),
@@ -317,6 +327,8 @@ export const ClosedOrderSummarySchema = z.object({
   tableDisplayNo: z.number().int().nullable(),
   customerName: z.string().nullable(),
   totalCents: MoneyCentsSchema,
+  /** ADR-064 K8 — came off this bill; `totalCents` is already after it. */
+  discountCents: MoneyCentsSchema,
   paidAt: z.string().datetime(),
   paymentTypeMix: z.array(PaymentTypeSchema),
   // Audit N-54 — server-side ADR-033 K2/K5 verdict: dine-in bill whose store
@@ -402,17 +414,21 @@ export const AnomaliesSummarySchema = z.object({
   /** ADR-063 K8 — refunds made in the window; NOT part of `totalLossCents`. */
   refundCount: z.number().int().nonnegative(),
   refundCents: MoneyCentsSchema,
+  /** ADR-064 K8 — discounts on paid bills; NOT part of `totalLossCents`. */
+  ...discountSummaryFields,
   totalLossCents: z.number().int().nonnegative(),
 });
 export type AnomaliesSummary = z.infer<typeof AnomaliesSummarySchema>;
 
 export const AnomalyDetailSchema = z.object({
-  type: z.enum(['cancel', 'void', 'comp', 'item_void', 'payment_void', 'refund']),
+  type: z.enum(['cancel', 'void', 'comp', 'item_void', 'payment_void', 'refund', 'discount']),
   orderId: z.string().uuid(),
   amountCents: z.number().int().nonnegative(),
   reason: z.string().nullable(),
   occurredAt: z.string().datetime(),
   actorUserId: z.string().uuid().nullable(),
+  /** Who gave the discount, as kept on the order; `null` for every other type. */
+  actorName: z.string().nullable(),
 });
 export type AnomalyDetail = z.infer<typeof AnomalyDetailSchema>;
 
@@ -554,6 +570,7 @@ export type DailyCloseHourlyBucket = z.infer<
 
 export const DailyCloseResponseSchema = z.object({
   ...refundSummaryFields,
+  ...discountSummaryFields,
   refundBreakdown: z.array(RefundsByTypeSchema),
   windowStart: z.string().datetime(),
   windowEnd: z.string().datetime(),
@@ -655,6 +672,7 @@ export const TrendDailyPointSchema = z.object({
   orderCount: z.number().int().min(0),
   averageBillCents: MoneyCentsSchema,
   ...refundSummaryFields,
+  ...discountSummaryFields,
   channels: z.array(TrendChannelBucketSchema).length(3),
 });
 export type TrendDailyPoint = z.infer<typeof TrendDailyPointSchema>;
@@ -662,6 +680,7 @@ export type TrendDailyPoint = z.infer<typeof TrendDailyPointSchema>;
 export const TrendDailyResponseSchema = z.object({
   points: z.array(TrendDailyPointSchema),
   ...refundSummaryFields,
+  ...discountSummaryFields,
   totalRevenueCents: MoneyCentsSchema,
   totalOrderCount: z.number().int().min(0),
   ...trendEnvelope,

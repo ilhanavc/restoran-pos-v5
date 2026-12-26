@@ -51,12 +51,12 @@ async function show(panel: JSX.Element, data: unknown): Promise<string> {
 describe('revenue card text', () => {
   const t = i18n.t.bind(i18n);
   it('without refunds: the plain total, no extra line', () => {
-    expect(netOfRefunds(t, { grossCents: 4000, refundCents: 0 })).toEqual({
+    expect(netOfRefunds(t, { grossCents: 4000, refundCents: 0, discountCents: 0 })).toEqual({
       value: formatTryFromCents(4000),
     });
   });
   it('with refunds: what is left, and how much went back', () => {
-    expect(netOfRefunds(t, { grossCents: 4000, refundCents: 6500 })).toEqual({
+    expect(netOfRefunds(t, { grossCents: 4000, refundCents: 6500, discountCents: 0 })).toEqual({
       value: formatTryFromCents(-2500),
       note: `İade düşüldü: ${formatTryFromCents(6500)}`,
     });

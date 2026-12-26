@@ -312,6 +312,7 @@
     "pageOf": "Sayfa {{page}} / {{total}}",
     "empty": "Bu tarih aralığında kapanan sipariş yok",
     "noPayment": "Ücretsiz kapatıldı",
+    "discount": "İndirim: {{amount}}",
     "prev": "Önceki",
     "next": "Sonraki",
     "detail": {
@@ -377,13 +378,16 @@
           "comp": "İkram",
           "item_void": "Ürün iptali",
           "payment_void": "Ödeme geri alma",
-          "refund": "İade"
+          "refund": "İade",
+          "discount": "İndirim"
         }
       }
     },
     "refundNote": "İade düşüldü: {{amount}}",
     "refundDeducted": "İade düşüldü",
     "beforeRefunds": "İadeler düşülmeden",
+    "discountNote": "İndirim düşüldü: {{amount}}",
+    "beforeDiscounts": "İndirimler düşülmeden",
     "salesTotal": "Satış toplamı",
     "afterRefunds": "İadeden sonra kalan",
     "refundOfType": "{{type}} iade",
