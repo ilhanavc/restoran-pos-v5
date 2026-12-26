@@ -39,14 +39,14 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Bekleyen (sırayla)
 1. **Yayın** [zamanı ürün sahibine sor]: `ops` ile açık siparişe bak → `pos-release deploy 070143e5…` (servis saatinde `--servis-icinde`) → doğrula → hemen ardından OTA (`eas update`, sonra `channel:view`) → `deploy.md` §18.4'e satır.
-2. **İndirim PR-7 (uç)** → **PR-8 (düğme)**. 🔴 PR-8, telefon güncellemesi indikten sonra yayınlanır. PR-7'de paket oluşturmada net tutar DB'den okunur (ADR-064 checklist).
+2. **İndirim PR-7 (uç)** → #993, incelemeleri tamam; yeşilse birleştir, yayına o da girer. Sonra **PR-8 (düğme)**: ADR-064 checklist'inde iki şartı var (hata metinleri; paket kaydetme denemesi indirimi de dondurur). 🔴 PR-8, telefon güncellemesi indikten sonra yayınlanır.
 3. **Platform yönetim ekranı** (S6) → **veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
 4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
 5. **Küçük işler:** telefonda kayıtlı ikram kalemi "İkram" yazısı olmadan fiyatıyla görünüyor (`AdisyonSheet.tsx`) · ödeme tekrarında geri alınmış ödeme sunucuda ayrı hata kodu dönmeli (web tarafı #990'da kapandı).
 6. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
 7. **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
 
-### Boşluklarda: yemek platformları araştırması (ürün sahibi isteği, 26 Ara)
+### Yemek platformları araştırması (ürün sahibi isteği) — yazıldı 26 Ara, `docs/research/yemek-platformlari.md`
 - Test, CI ya da onay beklerken yapılır; asıl işi (yayın, PR-7, PR-8) yavaşlatmaz. **Yalnız araştırma: kod, şema ve başvuru yok** (Katman 4 sırası en sonda, kendi ADR'si şart).
 - Platformlar: Yemeksepeti, Getir, Trendyol Yemek, Uber Eats. Her biri için: entegrasyon yolu (doğrudan mı, aracı firma mı) · kim başvurabilir, hangi belge ve şirket türü, süre, ücret/komisyon · API belgesi açık mı, test ortamı var mı · sipariş nasıl gelir (webhook / çekme), onay süresi, iptal ve iade · menü/fiyat senkronu, dükkân aç-kapa · kampanya kimin cebinden, mutabakat · müşteri verisi ve KVKK.
 - Çıktı: `docs/research/yemek-platformlari.md` (kaynak linki + erişim tarihi; doğrulanamayan "Doğrulanmamış" etiketli) ve ürün sahibine sade özet: **neler yapmamız gerekiyor, hangisi önce, hangi başvuruyu o yapacak**. Hazır zemin: `docs/roadmap-v51-coklu-sube.md` "Faz 6" (indirim ve iade ön koşulları o günden beri büyük ölçüde kapandı; açık olan: sipariş kanalı alanı) + ADR-046 K5, K6, K10.

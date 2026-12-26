@@ -22,20 +22,20 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 |---|---|---|---|
 | 0 | Bilinen dört küçük hata | — | ✅ canlıda 26 Ara (#975) |
 | 1 | **İade** (ADR-063, 5 PR) | — | ✅ canlıda 26 Ara, web + telefon (#978, #979, #982) |
-| 2 | **İndirim** (ADR-064 Accepted, 8 PR) | — | PR-1 ✅ #984 (canlıda, kullanılmıyor); PR-2 (toplam) ✅ #986 ana dalda, yayınlanmadı; PR-3 (fişler) ✅ #988; PR-4 (raporlar) ✅ #989; PR-5 (web gösterimi) ✅ #990; PR-6 (telefon gösterimi) ✅ #991; **PR-2…PR-6 yayın ve OTA bekliyor**; sırada PR-7 (uç), PR-8 (düğme) |
+| 2 | **İndirim** (ADR-064 Accepted, 8 PR) | — | PR-1 ✅ #984 (canlıda, kullanılmıyor); PR-2 (toplam) ✅ #986 ana dalda, yayınlanmadı; PR-3 (fişler) ✅ #988; PR-4 (raporlar) ✅ #989; PR-5 (web gösterimi) ✅ #990; PR-6 (telefon gösterimi) ✅ #991; PR-7 (uç) → #993; **PR-2…PR-7 yayın ve OTA bekliyor**; sırada PR-8 (düğme) |
 | 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | |
 | 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | |
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4) | 1, 2 + sipariş kanalı alanı + ortaklık başvuruları [USER] | araştırma boşluklarda yapılır (ürün sahibi, 26 Ara) → `docs/research/yemek-platformlari.md`; kod yok |
+| 8 | **Yemek platformları** (Katman 4) | 1, 2 + sipariş kanalı alanı + ortaklık başvuruları [USER] | araştırma yazıldı 26 Ara → `docs/research/yemek-platformlari.md`: önce Uber Eats Trendyol Go, sonra Yemeksepeti (GetirYemek yeni bağlantı vermiyor); kod yok |
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
 Bekleme süresi uzun olanlar önce başlamalı; kod bunları beklerken durmaz.
 
 1. Avukat (sözleşme, aydınlatma metni, kilitli hesabın saklama süresi) ve mali müşavir → kayıt ekranı bunlarsız açılamaz.
-2. Yemek platformlarına ortaklık başvurusu (Yemeksepeti, Getir, Trendyol, Uber Eats).
+2. Yemek platformları: Yemeksepeti'ne ve Uber Eats Trendyol Go'ya sorulacaklar `docs/research/yemek-platformlari.md` "Kim, ne zaman" bölümünde.
 3. Ödeme kuruluşu başvurusu (kart tahsilatı).
 4. İmza sertifikası (fiyat ve sağlayıcı karşılaştırması 5. işin başında hazırlanır).
 5. Dükkân ziyareti: yazıcı programı 0.0.8, arayan numara köprüsü, kasaya kasiyer hesabı.
