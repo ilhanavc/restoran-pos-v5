@@ -28,7 +28,6 @@ import {
 } from '../api';
 import { useOrderById } from '../../orders/api';
 import { discountLabel, savedTotals } from '../../orders/orderTotals';
-import { DiscountButton, DiscountDialog } from '../../orders/components/DiscountDialog';
 import { PrintTargetDialog } from '../../orders/components/PrintTargetDialog';
 import { SplitPaymentModal } from './SplitPaymentModal';
 import { VoidPaymentDialog } from './VoidPaymentDialog';
@@ -127,7 +126,6 @@ export function DetailedPaymentModal({
   const [tipInput, setTipInput] = useState<string>('');
   const [splitOpen, setSplitOpen] = useState(false);
   const [voidListOpen, setVoidListOpen] = useState(false);
-  const [discountOpen, setDiscountOpen] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() =>
     crypto.randomUUID(),
   );
@@ -212,15 +210,6 @@ export function DetailedPaymentModal({
     closeAsPaid.isPending ||
     printBill.isPending ||
     printCloseRequested;
-
-  // ADR-064 K6 — a discount is given by the same two roles that void a payment.
-  const discountButton = canVoid ? (
-    <DiscountButton
-      order={orderQuery.data?.order}
-      disabledReason={isProcessing || totals === undefined ? t('order.discount.wait') : null}
-      onClick={() => setDiscountOpen(true)}
-    />
-  ) : null;
 
   const extractError = (err: unknown, fallback: string): string => {
     if (isAxiosError(err)) {
@@ -607,17 +596,11 @@ export function DetailedPaymentModal({
                         <dt>{t('order.bottomBar.subtotal')}</dt>
                         <dd className="tabular-nums">{formatMoney(billTotals.subtotalCents)}</dd>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <dt className="flex items-center gap-2">
-                          {discountLabel(t, billTotals.discount)}
-                          {discountButton}
-                        </dt>
+                      <div className="flex justify-between">
+                        <dt>{discountLabel(t, billTotals.discount)}</dt>
                         <dd className="tabular-nums">{formatMoney(-billTotals.discount.cents)}</dd>
                       </div>
                     </dl>
-                  )}
-                  {!billTotals?.discount && discountButton && (
-                    <div className="mb-3 flex">{discountButton}</div>
                   )}
                   <div className="mb-3 grid grid-cols-2 gap-2.5">
                     <SmallCounter
@@ -962,13 +945,6 @@ export function DetailedPaymentModal({
           onCompleted?.(false);
           onOpenChange(false);
         }}
-      />
-
-      <DiscountDialog
-        open={open && discountOpen}
-        onOpenChange={setDiscountOpen}
-        order={orderQuery.data?.order}
-        paidCents={paidTotal}
       />
 
       <VoidPaymentDialog

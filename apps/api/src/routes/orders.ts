@@ -2635,7 +2635,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         if (result.changed) {
           // The receipt on the package shows the old total. Best effort, as after a
           // change of quantity: the discount stands even if nothing can be printed.
-          if (result.order.order_type !== 'dine_in') {
+          if (result.order.order_type !== 'dine_in' && body.printPacking !== false) {
             try {
               await withTenant(deps.db, tenantId, (trx) =>
                 enqueuePackingJob(trx, { orderId, tenantId, actorUserId, trigger: 'auto' }),

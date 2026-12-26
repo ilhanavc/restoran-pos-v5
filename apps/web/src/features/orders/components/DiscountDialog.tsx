@@ -1,7 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isAxiosError } from 'axios';
-import { toast, type ExternalToast } from 'sonner';
 import { applyDiscount, formatMoney, type DiscountRule } from '@restoran-pos/shared-domain';
 import {
   Dialog,
@@ -12,51 +10,93 @@ import {
   DialogTitle,
 } from '../../../components/ui/dialog';
 import { Button } from '../../../components/ui/button';
-import { getErrorMessage } from '../../../lib/error';
-import { CONFIRM_TOAST_MS } from '../../../lib/toast-duration';
 import { centsToAmountInput } from '../../payment/lib/amount-input';
-import { useSetOrderDiscount, type ApiOrder } from '../api';
-import { savedTotals } from '../orderTotals';
+import type { ApiOrder } from '../api';
+import { sameRule, savedRule, savedTotals } from '../orderTotals';
+import type { StagedDiscount } from '../useStagedDiscount';
 import { discountProblem, parseDiscountInput } from '../lib/discount-input';
 
 const QUICK_PERCENTS = [5, 10, 15, 20] as const;
 
-function savedRule(order: ApiOrder): DiscountRule | null {
-  if (order.discount_type == null || order.discount_value == null) return null;
-  return { type: order.discount_type, value: order.discount_value };
-}
+// The chips stay small; the ::after makes the clickable area 44 px high.
+const CHIP =
+  "relative rounded-md px-2.5 py-1 text-[13px] font-bold transition-opacity after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-50";
 
-function sameRule(a: DiscountRule | null, b: DiscountRule | null): boolean {
-  return a?.type === b?.type && a?.value === b?.value;
-}
-
-/** Opens the discount window; shows "İndirim yap", or "Değiştir" when there is one. */
-export function DiscountButton({
+/**
+ * The discount line's buttons: "İndirim yap" / "Değiştir", and while a choice is waiting
+ * for "Kaydet" the same mark as on unsaved products, with a way back.
+ */
+export function DiscountControls({
   order,
+  pending,
   disabledReason,
-  onClick,
+  saving,
+  onOpen,
+  onUndo,
 }: {
   order: ApiOrder | undefined;
-  /** Set → the button is shown but closed, and says why. */
-  disabledReason?: string | null;
-  onClick: () => void;
+  pending: StagedDiscount['pending'];
+  /** Set → the window cannot be opened, and why. */
+  disabledReason: string | null;
+  /** "Kaydet" is running: a new choice would be lost when the screen closes. */
+  saving: boolean;
+  onOpen: () => void;
+  onUndo: () => void;
 }) {
   const { t } = useTranslation();
-  const hasRule = order !== undefined && savedRule(order) !== null;
+  const openRef = useRef<HTMLButtonElement>(null);
+  const rule = effectiveRule(order, pending);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabledReason != null}
-      title={disabledReason ?? undefined}
-      aria-label={hasRule ? t('order.discount.changeTitle') : undefined}
-      // The chip stays small; the ::after makes the clickable area 44 px high.
-      className="relative rounded-md px-2.5 py-1 text-[13px] font-bold transition-opacity after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40 disabled:cursor-not-allowed disabled:opacity-50"
-      style={{ background: 'var(--v3-purple-bg, #EEEAFE)', color: '#5B3FD6' }}
-    >
-      {hasRule ? t('order.discount.change') : t('order.discount.give')}
-    </button>
+    // gap-y: wrapped chips must not cover each other with their larger clickable area.
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-4">
+      {pending !== null && pending.rule === null && <span>{t('order.discount.willBeRemoved')}</span>}
+      <button
+        ref={openRef}
+        type="button"
+        onClick={onOpen}
+        disabled={saving || disabledReason !== null}
+        title={disabledReason ?? undefined}
+        aria-label={rule !== null ? t('order.discount.changeTitle') : undefined}
+        className={CHIP}
+        style={{ background: 'var(--v3-purple-bg, #EEEAFE)', color: '#5B3FD6' }}
+      >
+        {rule !== null ? t('order.discount.change') : t('order.discount.give')}
+      </button>
+      {pending !== null && (
+        <>
+          <span
+            className="rounded-md border px-1.5 py-0.5 text-[11px] font-bold"
+            style={{ borderColor: '#5B3FD6', color: '#5B3FD6' }}
+          >
+            {t('order.adisyon.pendingBadge')}
+          </span>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              // This button is about to go; keep the keyboard on the line.
+              openRef.current?.focus();
+              onUndo();
+            }}
+            aria-label={t('order.discount.undoLabel')}
+            className={CHIP}
+            style={{ background: 'var(--v3-surface-2, #F1F5FB)', color: 'var(--v3-text-secondary)' }}
+          >
+            {t('order.discount.undo')}
+          </button>
+        </>
+      )}
+    </span>
   );
+}
+
+/** What the bill will have after "Kaydet". */
+function effectiveRule(
+  order: ApiOrder | undefined,
+  pending: StagedDiscount['pending'],
+): DiscountRule | null {
+  if (pending !== null) return pending.rule;
+  return order === undefined ? null : savedRule(order);
 }
 
 interface DiscountDialogProps {
@@ -64,30 +104,33 @@ interface DiscountDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The saved order, as the server returned it. */
   order: ApiOrder | undefined;
+  /** A choice made before and not saved yet. */
+  pending: StagedDiscount['pending'];
   /** Taken for this order so far, voided payments out. */
   paidCents: number;
-  /** Where the "done" message goes; the order screen moves it on a narrow screen. */
-  toastOptions?: ExternalToast;
+  /** `null` = remove. Nothing is written here: "Kaydet" on the order screen does that. */
+  onChoose: (rule: DiscountRule | null) => void;
 }
 
 /**
- * ADR-064 K9 — discount on the whole bill, percent or ₺. The caller shows it to
- * managers and cashiers only and keeps it closed while there are unsaved changes.
+ * ADR-064 K9, Amd 1 — chooses a discount for the whole bill, percent or ₺. The caller
+ * shows it to managers and cashiers only and keeps it closed while products are unsaved.
  */
 export function DiscountDialog({
   open,
   onOpenChange,
   order,
+  pending,
   paidCents,
-  toastOptions = { duration: CONFIRM_TOAST_MS },
+  onChoose,
 }: DiscountDialogProps) {
   const { t } = useTranslation();
-  const setDiscount = useSetOrderDiscount();
   const inputRef = useRef<HTMLInputElement>(null);
   if (order === undefined) return null;
+  const current = effectiveRule(order, pending);
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !setDiscount.isPending && onOpenChange(v)}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         // The base window is at least 400 px wide and never scrolls: too much for a phone.
         className="max-h-[90vh] min-w-0 max-w-md overflow-y-auto"
@@ -100,17 +143,17 @@ export function DiscountDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {t(savedRule(order) === null ? 'order.discount.giveTitle' : 'order.discount.changeTitle')}
+            {t(current === null ? 'order.discount.giveTitle' : 'order.discount.changeTitle')}
           </DialogTitle>
           <DialogDescription>{t('order.discount.description')}</DialogDescription>
         </DialogHeader>
         <DiscountForm
           order={order}
+          current={current}
           paidCents={paidCents}
-          setDiscount={setDiscount}
           inputRef={inputRef}
           onClose={() => onOpenChange(false)}
-          toastOptions={toastOptions}
+          onChoose={onChoose}
         />
       </DialogContent>
     </Dialog>
@@ -123,105 +166,62 @@ export function DiscountDialog({
  */
 function DiscountForm({
   order,
+  current,
   paidCents,
-  setDiscount,
   inputRef,
   onClose,
-  toastOptions,
+  onChoose,
 }: {
   order: ApiOrder;
+  current: DiscountRule | null;
   paidCents: number;
-  setDiscount: ReturnType<typeof useSetOrderDiscount>;
   inputRef: RefObject<HTMLInputElement>;
   onClose: () => void;
-  toastOptions: ExternalToast;
+  onChoose: (rule: DiscountRule | null) => void;
 }) {
   const { t } = useTranslation();
   const messageId = useId();
-  const [type, setType] = useState<DiscountRule['type']>(() => savedRule(order)?.type ?? 'percent');
+  const [type, setType] = useState<DiscountRule['type']>(() => current?.type ?? 'percent');
   const [input, setInput] = useState(() => {
-    const rule = savedRule(order);
-    if (rule === null) return '';
-    return rule.type === 'percent' ? String(rule.value) : centsToAmountInput(rule.value);
+    if (current === null) return '';
+    return current.type === 'percent' ? String(current.value) : centsToAmountInput(current.value);
   });
-  const [failure, setFailure] = useState<{ text: string; sent: DiscountRule | null } | null>(null);
 
-  const current = savedRule(order);
   const { subtotalCents } = savedTotals(order);
-  const currentDiscountCents = order.discount_cents ?? 0;
+  // A payment ties the hands only on a discount that is really on the bill (K5).
+  const lockedByPayment = paidCents > 0 && savedRule(order) !== null;
 
   const parsed = parseDiscountInput(type, input);
   const rule: DiscountRule | null = typeof parsed === 'number' ? { type, value: parsed } : null;
   const problem =
     rule === null
       ? null
-      : discountProblem({ rule, subtotalCents, currentDiscountCents, paidCents });
-  const unchanged = rule !== null && sameRule(current, rule);
-  const preview = rule !== null && problem === null ? applyDiscount(subtotalCents, rule) : null;
-
+      : discountProblem({
+          rule,
+          subtotalCents,
+          currentDiscountCents: order.discount_cents ?? 0,
+          paidCents,
+        });
+  const usable = rule !== null && problem === null;
   // Nothing usable typed: the bill as it is now, so the three lines always add up.
-  const shown = preview === null ? current : rule;
-  const shownCents = preview === null ? currentDiscountCents : preview.discountCents;
+  const shown = usable ? rule : current;
+  const totals = applyDiscount(subtotalCents, shown);
 
   const message =
-    failure?.text ??
-    (parsed === 'invalid'
+    parsed === 'invalid'
       ? t(`order.discount.invalid.${type}`)
       : problem !== null
         ? t(`order.discount.problem.${problem}`)
-        : null);
+        : null;
 
-  const isPending = setDiscount.isPending;
-  const canApply = preview !== null && !unchanged && !isPending;
-
-  const finish = (discount: DiscountRule | null): void => {
-    // The form lives on while the window fades out: say it once.
-    setFailure(null);
+  const canChoose = usable && !sameRule(current, rule);
+  const choose = (chosen: DiscountRule | null): void => {
+    onChoose(chosen);
     onClose();
-    toast.success(
-      t(discount === null ? 'order.discount.removed' : 'order.discount.saved'),
-      toastOptions,
-    );
   };
-
-  // The answer was lost but the server had written it: the bill, read again, already is
-  // what was asked for. Without this the error would stay next to a done discount, and
-  // after a removal one press would put the discount back.
-  const writtenAnyway = failure !== null && sameRule(current, failure.sent);
-  useEffect(() => {
-    if (writtenAnyway) finish(failure.sent);
-  });
-
-  const send = (discount: DiscountRule | null): void => {
-    setFailure(null);
-    setDiscount.mutate(
-      // The total this window shows: if the bill has changed, nothing is written.
-      { orderId: order.id, discount, expectedTotalCents: order.total_cents },
-      {
-        onSuccess: () => finish(discount),
-        onError: (err) => {
-          const code = isAxiosError(err)
-            ? (err.response?.data as { error?: { code?: string } } | undefined)?.error?.code
-            : undefined;
-          setFailure({
-            text: t(`order.discount.errors.${code ?? '_'}`, { defaultValue: getErrorMessage(err) }),
-            sent: discount,
-          });
-        },
-      },
-    );
-  };
-
   const handleSubmit = (e: FormEvent): void => {
     e.preventDefault();
-    // In the payment window this form is a React child of it: keep the submit here.
-    e.stopPropagation();
-    if (canApply && rule !== null) send(rule);
-  };
-
-  const edit = (value: string): void => {
-    setFailure(null);
-    setInput(value);
+    if (canChoose) choose(rule);
   };
 
   return (
@@ -237,11 +237,10 @@ function DiscountForm({
             key={key}
             type="button"
             aria-pressed={type === key}
-            disabled={isPending}
             onClick={() => {
               if (type === key) return;
               setType(key);
-              edit('');
+              setInput('');
               inputRef.current?.focus();
             }}
             className="h-11 rounded-md text-[14px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
@@ -266,8 +265,7 @@ function DiscountForm({
           inputMode={type === 'percent' ? 'numeric' : 'decimal'}
           autoComplete="off"
           value={input}
-          onChange={(e) => edit(e.target.value)}
-          disabled={isPending}
+          onChange={(e) => setInput(e.target.value)}
           aria-label={t(`order.discount.type.${type}`)}
           aria-invalid={message !== null}
           aria-describedby={message !== null ? messageId : undefined}
@@ -289,8 +287,7 @@ function DiscountForm({
                 key={percent}
                 type="button"
                 aria-pressed={selected}
-                disabled={isPending}
-                onClick={() => edit(String(percent))}
+                onClick={() => setInput(String(percent))}
                 className="h-11 rounded-lg border text-[15px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
                 style={
                   selected
@@ -324,17 +321,15 @@ function DiscountForm({
               : t('order.discount.label')}
           </dt>
           <dd className="tabular-nums">
-            {shownCents === 0 ? '—' : formatMoney(-shownCents)}
+            {totals.discountCents === 0 ? '—' : formatMoney(-totals.discountCents)}
           </dd>
         </div>
         <div
           className="flex justify-between text-xl"
           style={{ color: 'var(--v3-text-primary)', fontWeight: 850 }}
         >
-          <dt>{t(preview === null ? 'order.discount.currentTotal' : 'order.discount.newTotal')}</dt>
-          <dd className="tabular-nums">
-            {formatMoney(preview === null ? order.total_cents : preview.totalCents)}
-          </dd>
+          <dt>{t(usable ? 'order.discount.newTotal' : 'order.discount.currentTotal')}</dt>
+          <dd className="tabular-nums">{formatMoney(totals.totalCents)}</dd>
         </div>
       </dl>
 
@@ -348,11 +343,11 @@ function DiscountForm({
           {message}
         </p>
       )}
-      {preview?.totalCents === 0 && <Notice>{t('order.discount.freeNotice')}</Notice>}
+      {usable && totals.totalCents === 0 && <Notice>{t('order.discount.freeNotice')}</Notice>}
       {order.takeaway_stage === 'out_for_delivery' && (
         <Notice>{t('order.discount.onTheWay')}</Notice>
       )}
-      {current !== null && paidCents > 0 && problem !== 'cannotShrink' && (
+      {lockedByPayment && problem !== 'cannotShrink' && (
         <Notice>{t('order.discount.cannotRemove')}</Notice>
       )}
 
@@ -362,27 +357,22 @@ function DiscountForm({
             type="button"
             variant="outline"
             className="sm:mr-auto"
-            onClick={() => send(null)}
-            disabled={isPending || paidCents > 0}
+            onClick={() => choose(null)}
+            disabled={lockedByPayment}
             style={{ borderColor: 'var(--v3-danger, #D64545)', color: '#B93636' }}
           >
             {t('order.discount.remove')}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={isPending}
-        >
+        <Button type="button" variant="outline" onClick={onClose}>
           {t('order.discount.dismiss')}
         </Button>
         <Button
           type="submit"
-          disabled={!canApply}
+          disabled={!canChoose}
           style={{ background: 'var(--v3-purple, #7C5CFA)', color: '#fff' }}
         >
-          {t(isPending ? 'order.discount.saving' : 'order.discount.apply')}
+          {t('order.discount.choose')}
         </Button>
       </DialogFooter>
     </form>

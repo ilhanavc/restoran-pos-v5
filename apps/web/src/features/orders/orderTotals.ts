@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import {
+  type DiscountRule,
   previewTotals,
   savedTotals,
   type BillRow,
@@ -18,12 +19,36 @@ export function adisyonTotals(input: {
   mergedItems: readonly ApiOrderItem[];
   hasStagedEdits: boolean;
   cartSubtotalCents: number;
+  /** ADR-064 Amd 1 — a discount waiting for "Kaydet"; `rule: null` = to be removed. */
+  pendingDiscount?: { rule: DiscountRule | null } | null;
 }): BillTotals {
+  const { order, pendingDiscount } = input;
+  const editedItemsCents = input.hasStagedEdits
+    ? previewPersistedTotalCents(input.mergedItems)
+    : null;
+  if (order === undefined || pendingDiscount == null) {
+    return previewTotals({ order, editedItemsCents, cartSubtotalCents: input.cartSubtotalCents });
+  }
   return previewTotals({
-    order: input.order,
-    editedItemsCents: input.hasStagedEdits ? previewPersistedTotalCents(input.mergedItems) : null,
+    order: {
+      ...order,
+      discount_type: pendingDiscount.rule?.type ?? null,
+      discount_value: pendingDiscount.rule?.value ?? null,
+    },
+    // Never `null`: that would show the saved numbers instead of the waiting rule.
+    editedItemsCents: editedItemsCents ?? savedTotals(order).subtotalCents,
     cartSubtotalCents: input.cartSubtotalCents,
   });
+}
+
+/** The discount stored on the order, as it was entered. */
+export function savedRule(order: BillRow): DiscountRule | null {
+  if (order.discount_type == null || order.discount_value == null) return null;
+  return { type: order.discount_type, value: order.discount_value };
+}
+
+export function sameRule(a: DiscountRule | null, b: DiscountRule | null): boolean {
+  return a?.type === b?.type && a?.value === b?.value;
 }
 
 /** "İndirim (%10)", or "İndirim" for one given in TL. */

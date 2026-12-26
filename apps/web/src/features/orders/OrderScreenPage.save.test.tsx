@@ -49,6 +49,7 @@ const h = vi.hoisted(() => {
     addItems: mutation(),
     updateItem: mutation(),
     updateNote: mutation(),
+    setDiscount: mutation(),
     assignCustomer: mutation(),
     tables: [] as Array<Record<string, unknown>>,
     refetchTables: vi.fn(),
@@ -97,7 +98,7 @@ vi.mock('./api', () => ({
   useAddOrderItems: () => h.addItems,
   useUpdateOrderItem: () => h.updateItem,
   useUpdateOrderNote: () => h.updateNote,
-  useSetOrderDiscount: () => ({ mutate: () => undefined, isPending: false }),
+  useSetOrderDiscount: () => h.setDiscount,
   useAssignCustomer: () => h.assignCustomer,
   useOrderById: (id: string | null) => ({
     data: id === null ? undefined : h.ordersById.get(id),
@@ -184,14 +185,32 @@ vi.mock('./components/PaymentMethodModal', () => ({
     ) : null,
 }));
 const Null = () => null;
-vi.mock('./components/OrderScreenHeader', () => ({ OrderScreenHeader: Null }));
+vi.mock('./components/OrderScreenHeader', () => ({
+  OrderScreenHeader: (p: { onBack: () => void }) => (
+    <button type="button" data-testid="back" onClick={p.onBack} />
+  ),
+}));
 vi.mock('./components/VoidItemConfirmDialog', () => ({
   VoidItemConfirmDialog: (p: { target: unknown; onConfirm: () => void }) =>
     p.target === null ? null : (
       <button type="button" data-testid="void-confirm" onClick={p.onConfirm} />
     ),
 }));
-vi.mock('./components/LeaveStagedConfirmDialog', () => ({ LeaveStagedConfirmDialog: Null }));
+vi.mock('./components/LeaveStagedConfirmDialog', () => ({
+  LeaveStagedConfirmDialog: (p: { open: boolean }) =>
+    p.open ? <div data-testid="leave-confirm" /> : null,
+}));
+vi.mock('./components/DiscountDialog', async (original) => ({
+  ...(await original<object>()),
+  // The window itself: DiscountDialog.test.tsx. Here only what it hands over.
+  DiscountDialog: (p: { open: boolean; onChoose: (rule: unknown) => void }) =>
+    p.open ? (
+      <>
+        <button type="button" data-testid="choose-20" onClick={() => p.onChoose({ type: 'percent', value: 20 })} />
+        <button type="button" data-testid="choose-none" onClick={() => p.onChoose(null)} />
+      </>
+    ) : null,
+}));
 vi.mock('./components/ItemDetailModal', () => ({
   ItemDetailModal: (p: { item: unknown; onSave: (patch: { note: string }) => void }) =>
     p.item === null ? null : (
@@ -341,7 +360,7 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  for (const m of [h.createOrder, h.createTakeaway, h.addItems, h.updateItem]) {
+  for (const m of [h.createOrder, h.createTakeaway, h.addItems, h.updateItem, h.setDiscount]) {
     m.mutateAsync.mockReset();
   }
   h.refetchTables.mockReset();
@@ -708,5 +727,281 @@ describe('discounted bill', () => {
     // Like paying: closed until the new item is saved (ADR-064 K9).
     expect(button().disabled).toBe(true);
     expect(button().title).toBe('order.discount.saveFirst');
+  });
+});
+
+describe('a discount waits for "Kaydet" (ADR-064 Amd 1)', () => {
+  const TWENTY = { type: 'percent', value: 20 };
+  const totals = (): unknown => JSON.parse(byTestId('totals')!.textContent!);
+  const line = (): string => byTestId('discount-action')!.textContent!;
+  const discountButton = (text: string): HTMLButtonElement | null =>
+    [...byTestId('discount-action')!.querySelectorAll('button')].find((b) => b.textContent === text) ??
+    null;
+  const saveButton = (): HTMLButtonElement | null => buttonWithText('order.adisyon.save');
+
+  /** 1000 kuruş, with 10% already on it when asked. */
+  function bill(orderType: 'dine_in' | 'takeaway', withTen = false): string {
+    const id = orderType === 'dine_in' ? 'ord-1' : 'tk-9';
+    const saved = persistedOrder(id, orderType);
+    Object.assign(
+      saved.order,
+      withTen
+        ? { total_cents: 900, discount_type: 'percent', discount_value: 10, discount_cents: 100 }
+        : { discount_type: null, discount_value: null, discount_cents: 0 },
+    );
+    h.ordersById.set(id, saved);
+    if (orderType === 'dine_in') {
+      h.tables = [table(id)];
+      h.refetchTables.mockResolvedValue({ data: h.tables });
+      return `/tables/${TABLE_ID}/order`;
+    }
+    return `/orders/new?type=takeaway&orderId=${id}`;
+  }
+
+  async function choose(which: 'choose-20' | 'choose-none', open = 'order.discount.give'): Promise<void> {
+    await click(discountButton(open));
+    await click(byTestId(which));
+  }
+
+  /** Request order over all mutations, with who prints. */
+  function track(): string[] {
+    const log: string[] = [];
+    const mark = (name: string, prints: boolean): number => log.push(name + (prints ? '+print' : ''));
+    h.setDiscount.mutateAsync.mockImplementation(async (x: { printPacking: boolean }) => {
+      mark('discount', x.printPacking);
+    });
+    h.addItems.mutateAsync.mockImplementation(async (x: { printPacking?: boolean }) => {
+      mark('add', x.printPacking === true);
+      return { order: { id: 'x' }, items: [] };
+    });
+    h.updateItem.mutateAsync.mockImplementation(
+      async (x: { patch: { status?: string; printPacking: boolean } }) => {
+        mark(x.patch.status === 'cancelled' ? 'void' : 'note', x.patch.printPacking);
+        return { order: { id: 'x', status: 'open' } };
+      },
+    );
+    return log;
+  }
+
+  const refused = (status: number, code: string): AxiosError =>
+    new AxiosError('x', undefined, undefined, undefined, {
+      status,
+      data: { error: { code } },
+    } as never);
+
+  it('choosing writes nothing: new total, a mark, and Kaydet in place of the payment buttons', async () => {
+    await mount(bill('dine_in'));
+    expect(saveButton()).toBeNull();
+    await choose('choose-20');
+    expect(h.setDiscount.mutateAsync).not.toHaveBeenCalled();
+    expect(totals()).toEqual([1000, { cents: 200, percent: 20 }, 800]);
+    expect(line()).toContain('order.adisyon.pendingBadge');
+    expect(saveButton()).not.toBeNull();
+    expect(buttonWithText('order.adisyon.payment')).toBeNull();
+    expect(buttonWithText('order.adisyon.quickPay')).toBeNull();
+  });
+
+  it('Kaydet writes it once, against the saved total, and closes the screen', async () => {
+    const url = bill('dine_in');
+    track();
+    await mount(url);
+    await choose('choose-20');
+    await click(saveButton());
+    expect(h.setDiscount.mutateAsync).toHaveBeenCalledExactlyOnceWith({
+      orderId: 'ord-1',
+      discount: TWENTY,
+      expectedTotalCents: 1000,
+      printPacking: true,
+    });
+    expect(h.addItems.mutateAsync).not.toHaveBeenCalled();
+    expect(byTestId('tables-page')).not.toBeNull();
+  });
+
+  it('Geri Al: back to the saved bill, nothing to save', async () => {
+    await mount(bill('dine_in', true));
+    await choose('choose-20', 'order.discount.change');
+    expect(totals()).toEqual([1000, { cents: 200, percent: 20 }, 800]);
+    await click(discountButton('order.discount.undo'));
+    expect(totals()).toEqual([1000, { cents: 100, percent: 10 }, 900]);
+    expect(saveButton()).toBeNull();
+  });
+
+  it('removing waits as well, and is said in words', async () => {
+    const url = bill('dine_in', true);
+    track();
+    await mount(url);
+    await choose('choose-none', 'order.discount.change');
+    expect(totals()).toEqual([1000, null, 1000]);
+    expect(line()).toContain('order.discount.willBeRemoved');
+    await click(saveButton());
+    expect(h.setDiscount.mutateAsync.mock.calls[0]![0]).toMatchObject({
+      discount: null,
+      expectedTotalCents: 900,
+    });
+  });
+
+  it('leaving the screen asks first', async () => {
+    await mount(bill('dine_in'));
+    await choose('choose-20');
+    await click(byTestId('back'));
+    expect(byTestId('leave-confirm')).not.toBeNull();
+    expect(byTestId('tables-page')).toBeNull();
+  });
+
+  it('with products added after it: the discount goes first, then the products', async () => {
+    const url = bill('dine_in');
+    const log = track();
+    await mount(url);
+    await choose('choose-20');
+    await click(byTestId('add-prod-q'));
+    expect(totals()).toEqual([3000, { cents: 600, percent: 20 }, 2400]);
+    // The window is closed for unsaved products; the way back is not.
+    expect(discountButton('order.discount.change')!.disabled).toBe(true);
+    expect(discountButton('order.discount.undo')!.disabled).toBe(false);
+    await click(saveButton());
+    expect(log.map((x) => x.replace('+print', ''))).toEqual(['discount', 'add']);
+    expect(h.setDiscount.mutateAsync.mock.calls[0]![0]).toMatchObject({ expectedTotalCents: 1000 });
+  });
+
+  it('refused: said, nothing else is sent, the choice is dropped and the products stay', async () => {
+    const url = bill('dine_in');
+    track();
+    h.setDiscount.mutateAsync.mockRejectedValue(refused(409, 'ORDER_HAS_PAYMENTS'));
+    await mount(url);
+    await choose('choose-20');
+    await click(byTestId('add-prod-q'));
+    await click(saveButton());
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      'order.discount.errors.ORDER_HAS_PAYMENTS order.discount.productsNotSaved',
+      expect.anything(),
+    );
+    expect(h.addItems.mutateAsync).not.toHaveBeenCalled();
+    expect(line()).not.toContain('order.adisyon.pendingBadge');
+    expect(pendingProductIds()).toHaveLength(1);
+    expect(byTestId('tables-page')).toBeNull();
+  });
+
+  it.each([
+    ['the bill had changed', refused(409, 'ORDER_TOTAL_CHANGED')],
+    ['the answer was lost', networkError()],
+  ])('%s: the choice stays for the next Kaydet', async (_name, error) => {
+    const url = bill('dine_in');
+    track();
+    h.setDiscount.mutateAsync.mockRejectedValueOnce(error);
+    await mount(url);
+    await choose('choose-20');
+    await click(saveButton());
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.error).mock.calls[0]![0]).not.toContain('productsNotSaved');
+    expect(line()).toContain('order.adisyon.pendingBadge');
+    await click(saveButton());
+    expect(h.setDiscount.mutateAsync).toHaveBeenCalledTimes(2);
+    expect(byTestId('tables-page')).not.toBeNull();
+  });
+
+  it('the answer was lost but it was written: gone once the bill is read again, for good', async () => {
+    const url = bill('dine_in');
+    h.setDiscount.mutateAsync.mockRejectedValueOnce(networkError());
+    await mount(url);
+    await choose('choose-20');
+    await click(saveButton());
+    const reread = async (over: object): Promise<void> => {
+      const saved = persistedOrder('ord-1', 'dine_in');
+      Object.assign(saved.order, over);
+      h.ordersById.set('ord-1', saved);
+      await click(byTestId('add-prod-q')); // any render reads it
+    };
+    await reread({ total_cents: 800, discount_type: 'percent', discount_value: 20, discount_cents: 200 });
+    expect(line()).not.toContain('order.adisyon.pendingBadge');
+    // Somebody removes it later: the old choice must not come back.
+    await reread({ total_cents: 1000, discount_type: null, discount_value: null, discount_cents: 0 });
+    expect(line()).not.toContain('order.adisyon.pendingBadge');
+  });
+
+  it('another bill on the same table does not inherit it', async () => {
+    await mount(bill('dine_in'));
+    await choose('choose-20');
+    h.tables = [table('ord-2')];
+    h.ordersById.set('ord-2', persistedOrder('ord-2', 'dine_in'));
+    await click(byTestId('add-prod-q')); // any render reads it
+    expect(line()).not.toContain('order.adisyon.pendingBadge');
+    // Nor does it come back with the first one.
+    h.tables = [table('ord-1')];
+    await click(byTestId('add-prod-q'));
+    expect(line()).not.toContain('order.adisyon.pendingBadge');
+  });
+
+  it('while Kaydet runs the discount cannot be changed or taken back', async () => {
+    const url = bill('dine_in');
+    let answer = (): void => undefined;
+    h.setDiscount.mutateAsync.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+    await mount(url);
+    await choose('choose-20');
+    await click(saveButton());
+    expect(discountButton('order.discount.change')!.disabled).toBe(true);
+    expect(discountButton('order.discount.undo')!.disabled).toBe(true);
+    answer();
+    await flush();
+    expect(byTestId('tables-page')).not.toBeNull();
+  });
+
+  it('after a failed Kaydet they open again', async () => {
+    const url = bill('dine_in');
+    h.setDiscount.mutateAsync.mockRejectedValue(networkError());
+    await mount(url);
+    await choose('choose-20');
+    await click(saveButton());
+    expect(discountButton('order.discount.undo')!.disabled).toBe(false);
+  });
+
+  it('Geri Al keeps the keyboard on the line', async () => {
+    await mount(bill('dine_in'));
+    await choose('choose-20');
+    await click(discountButton('order.discount.undo'));
+    expect(document.activeElement).toBe(discountButton('order.discount.give'));
+  });
+
+  it('a package: the discount is in, the products fail → says that the receipt may be missing', async () => {
+    const url = bill('takeaway');
+    track();
+    h.addItems.mutateAsync.mockRejectedValue(networkError());
+    await mount(url);
+    await choose('choose-20');
+    await click(byTestId('add-prod-q'));
+    await click(saveButton());
+    expect(vi.mocked(toast.error).mock.calls[0]![0]).toContain('order.discount.receiptUnsure');
+    expect(byTestId('tables-page')).toBeNull();
+  });
+
+  describe('a package gets one receipt, printed by the last request', () => {
+    it.each<[string, Array<'add' | 'void' | 'note'>, string[]]>([
+      ['only the discount', [], ['discount+print']],
+      ['+ new product', ['add'], ['discount', 'add+print']],
+      ['+ void', ['void'], ['discount', 'void+print']],
+      ['+ note', ['note'], ['note', 'discount+print']],
+      ['+ note + new product', ['note', 'add'], ['discount', 'note', 'add+print']],
+    ])('%s', async (_name, steps, expected) => {
+      const url = bill('takeaway');
+      const order = h.ordersById.get('tk-9') as ReturnType<typeof persistedOrder>;
+      order.items.push({ ...order.items[0]!, id: 'tk-9-item-2' });
+      Object.assign(order.order, { total_cents: 2000 });
+      const log = track();
+      await mount(url);
+      await choose('choose-20');
+      for (const step of steps) {
+        if (step === 'add') await click(byTestId('add-prod-q'));
+        if (step === 'void') {
+          await click(byTestId('void-tk-9-item-1'));
+          await click(byTestId('void-confirm'));
+        }
+        if (step === 'note') {
+          await click(byTestId('edit-tk-9-item-2'));
+          await click(byTestId('save-note'));
+        }
+      }
+      await click(saveButton());
+      expect(log).toEqual(expected);
+      expect(byTestId('tables-page')).not.toBeNull();
+    });
   });
 });

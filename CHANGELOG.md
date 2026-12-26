@@ -36,6 +36,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - Garson uygulamasında adisyon düzenlenirken ikram edilmiş ürün toplama eklenmiyor artık.
 - **İndirim ucu (PR-7):** yönetici ve kasiyer açık hesaba yüzde ya da TL indirim verebilir, değiştirebilir, kaldırabilir; paket siparişi indirimli de açılabilir. Her işlem yapanın adıyla denetim kaydına yazılır. Ödeme alındıktan sonra indirim azaltılamaz ve kaldırılamaz; hesap ekrandakinden farklıysa indirim yazılmaz. Paketin fişi yeni tutarla yeniden basılır. Ekranda düğmesi henüz yok (PR-8).
 - **İndirim penceresi (PR-8):** yönetici ve kasiyer, sipariş ekranındaki toplamın üstünden ya da ödeme penceresinden "İndirim yap" ile hesaba yüzde ya da TL indirim verir; yeni toplam uygulamadan önce görünür. Ödeme alındıysa, kurye yoldaysa ya da hesap ücretsiz kapanacaksa pencere söyler. Garson indirimi görür, düğmeyi görmez. Kaydedilmemiş ürün varken düğme kapalıdır.
+- **İndirim "Kaydet" ile yazılır (Amd 1, ilk canlı kullanımdan):** pencerede "Tamam"a basınca indirim adisyonda "Kaydedilmedi" olarak bekler, toplam önizlenir; Kaydet yazar, "Geri Al" vazgeçirir. Kaldırma da aynı. Beklerken ödeme ve yazdırma kapalıdır, çıkarken sorulur. Pakette indirim ve ürün değişikliği birlikte kaydedilse de tek paket fişi basılır. Ödeme penceresi indirimi yalnız gösterir.
 
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 

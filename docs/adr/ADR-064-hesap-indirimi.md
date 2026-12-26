@@ -137,6 +137,17 @@ pay       =  yuvarla(seçilenBrüt × kalanNet / kalanBrüt)
 - **Web:** tek `DiscountDialog` (yüzde/TL, eski ve yeni toplam önizlemesi, "İndirimi Kaldır"); girişi sipariş ekranının toplam alanında ve Detaylı Ödeme penceresinde. Kaydedilmemiş değişiklik varken kapalı (ödeme kapısıyla aynı, ADR-013 Amd4 K7). Garson düğmeyi görmez, indirimi görür. %100'de onay cümlesi: "Hesap ücretsiz kapanacak."
 - **Telefon: yalnız gösterir, indirim yaptırmaz.** Kaydedilmiş toplam eski sürümde de doğrudur; kaydedilmemiş değişiklik önizlemesi (bulgu i) düzeltilir. Yeni alanlar varsayılan 0 ile okunur.
 
+### Amendment 1 (2026-12-26, ürün sahibi, ilk canlı kullanım) — indirim "Kaydet" ile yazılır
+
+Ürün sahibi: "indirim tuşuna bastığımız gibi indirim yapılmasın, kaydet butonu olması gerekiyor."
+
+- **Bekleyen indirim:** pencere artık sunucuya yazmaz; indirim (ya da kaldırılması) adisyonda "Kaydedilmedi" olarak bekler, toplam önizlenir, **Kaydet** yazar, "Geri Al" vazgeçirir. Ürün düzenlemesiyle aynı düzen (ADR-013 Amd4): beklerken ödeme, yazdırma, taşıma ve birleştirme kapalı, ekrandan çıkarken sorulur.
+- **Sıra:** indirim ürün değişikliklerinden **önce** gider (`expectedTotalCents` = ekrandaki kayıtlı toplam); yüzde yeni ürüne sunucuda uygulanır (K2). Başarısızsa ürünler gönderilmez. İstisna: pakette yalnız fiş bastırmayan düzenleme varsa indirim en son gider, yoksa fiş eski fiyatı basardı.
+- **Tek fiş:** `PUT` gövdesi isteğe bağlı `printPacking` alır (kalem uçlarındaki gibi); arkasından fiş basan istek gelecekse `false`.
+- **Kaydedilmemiş ürün varken** pencere yine kapalıdır (K9); bekleyen indirimin üstüne ürün eklenebilir.
+- **Ödeme penceresinde düğme yok** (K9'daki ikinci giriş kalktı), indirim yalnız gösterilir: oradaki "Kaydet" ödemeyi yazar, iki "Kaydet" yan yana yanlış tahsilat demektir.
+- Sunucu kuralları (K5, K6) değişmez. Kaybolan cevapta hesap yeniden okununca indirim zaten yazılıysa bekleyen kendiliğinden düşer.
+
 ### Hata kodları
 
 Yeni (409): `DISCOUNT_EXCEEDS_TOTAL` · `ORDER_TOTAL_CHANGED` · `ORDER_HAS_DISCOUNT` (web ve mobilde birleştirme/taşıma metni; iki rotanın kod listesi elle eşleniyor, eklenmezse genel hataya düşer). Yeniden kullanılan: `ORDER_TOTAL_BELOW_PAID`, `ORDER_HAS_PAYMENTS`, `ORDER_ALREADY_CLOSED`.
