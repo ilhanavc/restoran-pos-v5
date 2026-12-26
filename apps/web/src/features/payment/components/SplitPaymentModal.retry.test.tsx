@@ -55,9 +55,10 @@ const makeSplitData = () => ({
   },
 });
 let splitData = makeSplitData();
+let payments: Array<Record<string, unknown>> = [];
 vi.mock('../api', () => ({
   useSplitState: () => ({ data: splitData, isLoading: false, refetch: h.refetch }),
-  usePaymentsForOrder: () => ({ data: [] }),
+  usePaymentsForOrder: () => ({ data: payments }),
   useCreatePayment: () => ({ mutateAsync: h.pay, isPending: false }),
 }));
 
@@ -69,6 +70,7 @@ let container: HTMLDivElement;
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   splitData = makeSplitData();
+  payments = [];
   h.pay.mockReset();
   h.refetch.mockReset();
   container = document.createElement('div');
@@ -111,7 +113,7 @@ it('re-sends the same key after a lost response, a new one when the items change
   await payNow();
   await payNow();
   expect(key(1)).toBe(key(0));
-  expect(h.refetch).toHaveBeenCalledTimes(2);
+  expect(h.refetch).toHaveBeenCalledTimes(3); // on opening and after each lost answer
 
   await addItem();
   await payNow();
@@ -237,4 +239,65 @@ it.each([
   await renderDiscounted({ gross: 9999, net: 8997 });
   await payNow();
   expect([amount(2), key(2)]).toEqual([amount(0), key(0)]);
+});
+
+const lost = (): AxiosError => new AxiosError('Network Error', 'ERR_NETWORK');
+const rerender = (): Promise<void> =>
+  act(async () => {
+    root.render(
+      <SplitPaymentModal open onOpenChange={() => undefined} tableCode="M1" orderId="order-1" />,
+    );
+  });
+const selectPayer = async (no: number): Promise<void> => {
+  const card = Array.from(document.querySelectorAll<HTMLElement>('div[role="button"]')).find((e) =>
+    (e.textContent ?? '').startsWith(`payment.split.payerLabel:{"no":${no}}`),
+  );
+  await act(async () => card!.click());
+};
+
+it('🔴 a payment taken from somebody else in between does not lose the first key', async () => {
+  await addItem();
+  h.pay.mockRejectedValueOnce(lost());
+  await payNow();
+  await click((b) => (b.textContent ?? '').includes('payment.split.addPayer'));
+  await addItem();
+  h.pay.mockResolvedValue({ payment: {}, replay: false });
+  await payNow();
+  await selectPayer(1);
+  await payNow();
+  expect(key(1)).not.toBe(key(0));
+  expect(key(2)).toBe(key(0));
+});
+
+it('🔴 the same items taken out and put back in another order are the same attempt', async () => {
+  splitData.items.push({ ...splitData.items[0]!, id: 'item-2', product_name: 'Ayran' });
+  await rerender();
+  const add = (i: number): Promise<void> =>
+    act(async () =>
+      document
+        .querySelectorAll<HTMLButtonElement>('button[aria-label^="payment.split.addOne"]')
+        [i]!.click(),
+    );
+  await add(0);
+  await add(1);
+  h.pay.mockRejectedValue(lost());
+  await payNow();
+  await act(async () =>
+    document.querySelector<HTMLElement>('span[aria-label^="payment.split.removeOne"]')!.click(),
+  );
+  await add(0);
+  await payNow();
+  expect(key(1)).toBe(key(0));
+});
+
+it('🔴 a payment that was written and then taken back is not reported as paid again', async () => {
+  await addItem();
+  h.pay.mockRejectedValue(lost());
+  await payNow();
+  payments = [
+    { id: 'p1', idempotency_key: key(0), voided_at: '2026-12-26T10:00:00Z', payment_type: 'cash', amount_cents: 1000, payer_label: null, void_reason_code: null },
+  ];
+  await rerender();
+  await payNow();
+  expect(key(1)).not.toBe(key(0));
 });

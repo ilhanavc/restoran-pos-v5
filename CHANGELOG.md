@@ -31,6 +31,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Raporlar (PR-4):** ciro indirim sonrası satıştır; indirim olan dönemde yanında "İndirim düşüldü: ₺…" yazar. Gün sonu, anlık rapor, günlük ciro ve kapanan siparişler indirim tutarını da verir (CSV'de en son kolonlar). "İptal ve Düzeltmeler" her indirimi yapanın adıyla listeler, kayba katmaz. Ürün ve kategori listeleri liste fiyatıyla kalır ve "İndirimler düşülmeden" der. İndirim yoksa ekranlar aynı kalır.
 - **Web gösterimi (PR-5):** sipariş ekranı, ödeme penceresi ve kapanmış hesap "Ara toplam / İndirim (%10) / Toplam" gösterir; kaydedilmemiş ürün eklenince toplam indirimli hesaplanır. Ayrı ayrı ödemede her kişinin "İndirim payı" yazar. Sunucunun cevabı kaybolursa aynı tutar aynı kimlikle yeniden gönderilir, iki kez tahsilat olmaz. İndirimli adisyon birleştirilmek ya da ürünü taşınmak istenirse sebebi Türkçe söylenir.
 - Kapanmış hesap penceresinde ikram edilen ürün artık ara toplama girmez.
+- Ayrı ayrı ödemede, cevabı kaybolan bir ödemeden sonra araya başka kişinin ödemesi girerse ya da ürünler çıkarılıp geri eklenirse ilk ödeme ikinci kez yazılabiliyordu; kapatıldı. Geri alınmış ödeme de artık "alındı" diye görünmez.
 
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 

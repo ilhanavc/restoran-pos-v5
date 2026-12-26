@@ -137,8 +137,8 @@ describe('payment window', () => {
   const modal = (
     <DetailedPaymentModal open onOpenChange={() => undefined} tableCode="M1" orderId="o" hasTable />
   );
-  it('explains the amount to pay', async () => {
-    expect(await show(modal, TEN)).toContain(BLOCK);
+  it('subtotal, discount and then the order total, in that order', async () => {
+    expect(await show(modal, TEN)).toContain(`${BLOCK}Sipariş Toplamı${formatMoney(21000)}`);
   });
   it('without a discount nothing is added', async () => {
     const text = await show(modal, PLAIN);

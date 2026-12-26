@@ -587,17 +587,6 @@ export function DetailedPaymentModal({
                     border: '1px solid var(--v3-border-subtle)',
                   }}
                 >
-                  <div className="mb-3 grid grid-cols-2 gap-2.5">
-                    <SmallCounter
-                      label={t('payment.summary.orderTotal')}
-                      value={formatMoney(orderTotal)}
-                    />
-                    <SmallCounter
-                      label={t('payment.summary.paid')}
-                      value={formatMoney(paidTotal)}
-                      color={paidTotal > 0 ? 'success' : 'neutral'}
-                    />
-                  </div>
                   {billTotals?.discount && (
                     <dl
                       className="mb-3 flex flex-col gap-1 text-[13px]"
@@ -613,6 +602,17 @@ export function DetailedPaymentModal({
                       </div>
                     </dl>
                   )}
+                  <div className="mb-3 grid grid-cols-2 gap-2.5">
+                    <SmallCounter
+                      label={t('payment.summary.orderTotal')}
+                      value={formatMoney(orderTotal)}
+                    />
+                    <SmallCounter
+                      label={t('payment.summary.paid')}
+                      value={formatMoney(paidTotal)}
+                      color={paidTotal > 0 ? 'success' : 'neutral'}
+                    />
+                  </div>
                   <BigRemainingCard
                     label={
                       overpaidCents > 0

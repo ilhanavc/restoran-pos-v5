@@ -238,14 +238,15 @@ function grossOf(payer: Payer, itemMap: Map<string, SplitStateItem>): number {
  * response. A new amount would mean a new key, and the guest would pay twice.
  */
 interface PaymentAttempt {
-  signature: string;
   key: string;
   amountCents: number;
 }
 
 /** Who pays what, and how. NOT the amount: it follows from these. */
 function attemptSignature(orderId: string | null, payer: Payer): string {
-  return JSON.stringify([orderId, payer.id, payer.paymentType, payer.items]);
+  // Sorted: the same items put back in another order are still the same payment.
+  const items = Object.entries(payer.items).sort(([a], [b]) => (a < b ? -1 : 1));
+  return JSON.stringify([orderId, payer.id, payer.paymentType, items]);
 }
 
 /**
@@ -315,6 +316,9 @@ export function SplitPaymentModal({
   useEffect(() => {
     if (!open) return;
     setResetArmed(false);
+    // The last answer may have been lost together with the refresh after it: an old
+    // screen would offer items that are already paid.
+    void splitStateQuery.refetch();
     const maxPayerNo = (splitStateQuery.data?.allocations ?? [])
       .map((a) => a.payer_no ?? 0)
       .reduce((m, n) => Math.max(m, n), 0);
@@ -358,13 +362,25 @@ export function SplitPaymentModal({
    * Audit N-02 — one key per payment attempt: a retry after a lost response
    * re-sends the SAME key, so the server cannot take the payment twice. Any
    * change to what is being paid starts a new attempt.
+   *
+   * Kept per signature: a payment taken from somebody else in between must not lose
+   * the key of the first person.
    */
-  const [attempt, setAttempt] = useState<PaymentAttempt | null>(null);
+  const [attempts, setAttempts] = useState<ReadonlyMap<string, PaymentAttempt>>(new Map());
+  const forgetAttempt = (signature: string): void =>
+    setAttempts((all) => new Map([...all].filter(([s]) => s !== signature)));
+  const attemptOf = (payer: Payer): PaymentAttempt | undefined => {
+    const attempt = attempts.get(attemptSignature(orderId, payer));
+    // Written and then taken back: replaying its key would only report the voided
+    // payment as paid (ADR-033), so the next collection is a new one.
+    return attempt !== undefined &&
+      voidedPayments.some((p) => p.idempotency_key === attempt.key)
+      ? undefined
+      : attempt;
+  };
   /** What this person pays: the frozen amount while an attempt is open. */
   const amountOf = (payer: Payer): number =>
-    attempt !== null && attempt.signature === attemptSignature(orderId, payer)
-      ? attempt.amountCents
-      : payerShare(grossOf(payer, itemMap), splitData);
+    attemptOf(payer)?.amountCents ?? payerShare(grossOf(payer, itemMap), splitData);
   const activePayerTotal = amountOf(activePayer);
 
   // Cash received & change calc (v3 paritesi)
@@ -408,7 +424,8 @@ export function SplitPaymentModal({
     // An unchanged retry skips this check: the lost attempt may already be in
     // `remaining`, and the server then answers with the recorded payment.
     const signature = attemptSignature(orderId, activePayer);
-    const isRetry = attempt?.signature === signature;
+    const openAttempt = attemptOf(activePayer);
+    const isRetry = openAttempt !== undefined;
     const remainingNow = splitData?.totals.remaining_total_cents ?? 0;
     if (!isRetry && activePayerTotal > remainingNow) {
       toast.error(
@@ -423,10 +440,11 @@ export function SplitPaymentModal({
       .map((a) => a.payer_no ?? 0)
       .reduce((m, n) => Math.max(m, n), 0);
 
-    const current: PaymentAttempt = isRetry
-      ? attempt!
-      : { signature, key: crypto.randomUUID(), amountCents: activePayerTotal };
-    setAttempt(current);
+    const current: PaymentAttempt = openAttempt ?? {
+      key: crypto.randomUUID(),
+      amountCents: activePayerTotal,
+    };
+    setAttempts((all) => new Map(all).set(signature, current));
 
     committingRef.current = true;
     setProcessingPayerId(activePayer.id);
@@ -452,7 +470,7 @@ export function SplitPaymentModal({
               label: t('payment.split.payerLabel', { no: activePayer.no }),
             }),
       );
-      setAttempt(null);
+      forgetAttempt(signature);
       onPayerCommitted?.();
       void splitStateQuery.refetch();
       dispatch({
@@ -465,7 +483,7 @@ export function SplitPaymentModal({
         ? (err.response?.data as { error?: { code?: string } } | undefined)
             ?.error?.code
         : null;
-      if (code && REFUSED_FOR_GOOD.has(code)) setAttempt(null);
+      if (code && REFUSED_FOR_GOOD.has(code)) forgetAttempt(signature);
       const localized = code
         ? t(`payment.errors.${code}`, { defaultValue: '' })
         : '';
