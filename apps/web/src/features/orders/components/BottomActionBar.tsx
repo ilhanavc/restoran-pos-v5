@@ -1,11 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import { formatMoney } from '@restoran-pos/shared-domain';
+import { discountLabel, type ShownDiscount } from '../orderTotals';
 
 interface BottomActionBarProps {
   /** Sipariş ara toplamı (cent). PR-1'de 0; pending+persisted toplamı PR-3+'da. */
   subtotalCents: number;
   /** Toplam (indirim sonrası, vergi dahil). PR-1'de 0. */
   totalCents: number;
+  /** ADR-064 — verilmezse ya da `null` ise satır render edilmez. */
+  discount?: ShownDiscount | null;
   /**
    * Bu siparişte şimdiye kadar tahsil edilmiş toplam (kısmi/ayrı-ayrı ödeme).
    * 0 veya verilmezse satır render edilmez (2026-07-30 kullanıcı isteği —
@@ -29,12 +32,13 @@ interface BottomActionBarProps {
 /**
  * Sticky bottom action bar — ADR-013 §4 (3-pane bottom).
  *
- * Her zaman: Ara toplam + Toplam.
+ * Her zaman: Ara toplam + Toplam; indirim varsa ikisinin arasında satırı.
  * State-based: actionsSlot (Kaydet / Ödeme+Hızlı Öde / boş).
  */
 export function BottomActionBar({
   subtotalCents,
   totalCents,
+  discount,
   paidTotalCents,
   actionsSlot,
   hint,
@@ -63,6 +67,15 @@ export function BottomActionBar({
           <span>{t('order.bottomBar.subtotal')}</span>
           <span className="tabular-nums">{formatMoney(subtotalCents)}</span>
         </div>
+        {discount !== null && discount !== undefined && (
+          <div
+            className="flex items-center justify-between"
+            style={{ fontSize: 13, color: 'var(--v3-text-muted)', marginBottom: 6 }}
+          >
+            <span>{discountLabel(t, discount)}</span>
+            <span className="tabular-nums">{formatMoney(-discount.cents)}</span>
+          </div>
+        )}
         {/* Toplam — v3: fontSize 20, fontWeight 850, gap 16 */}
         <div
           className="flex items-center justify-between"

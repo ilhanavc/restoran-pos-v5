@@ -137,8 +137,12 @@ vi.mock('./components/AdisyonPanel', () => ({
     onPendingRemove: (rowId: string) => void;
     onTransferTable?: () => void;
     onMergeTable?: () => void;
+    subtotalCents: number;
+    totalCents: number;
+    discount: unknown;
   }) => (
     <div>
+      <div data-testid="totals">{JSON.stringify([p.subtotalCents, p.discount, p.totalCents])}</div>
       <button type="button" data-testid="transfer" onClick={p.onTransferTable} />
       <button type="button" data-testid="merge" onClick={p.onMergeTable} />
       {p.persistedItems.map((it) => (
@@ -676,5 +680,25 @@ describe('no silent loss on save (audit N-32, N-36; ADR-013 Amd7 K5)', () => {
     await mount(`/tables/${TABLE_ID}/order`);
     await click(byTestId('transfer'));
     expect(byTestId('move-modal')).not.toBeNull();
+  });
+});
+
+// ADR-064 K2 — before saving, the screen shows what the server will write.
+describe('discounted bill', () => {
+  it('a new item is discounted in the preview too; saved numbers come from the server', async () => {
+    const saved = persistedOrder('order-1', 'dine_in');
+    Object.assign(saved.order, {
+      total_cents: 900,
+      discount_type: 'percent',
+      discount_value: 10,
+      discount_cents: 100,
+    });
+    h.ordersById.set('order-1', saved);
+    h.tables = [table('order-1')];
+    await mount(`/tables/${TABLE_ID}/order`);
+    const totals = (): unknown => JSON.parse(byTestId('totals')!.textContent!);
+    expect(totals()).toEqual([1000, { cents: 100, percent: 10 }, 900]);
+    await click(byTestId('add-prod-q'));
+    expect(totals()).toEqual([3000, { cents: 300, percent: 10 }, 2700]);
   });
 });

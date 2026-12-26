@@ -1307,6 +1307,7 @@
         "ORDER_ITEM_NOT_FOUND": "Bu ürün adisyonda bulunamadı; başka bir terminal taşımış olabilir.",
         "ORDER_NOT_DINE_IN": "Yalnızca masa siparişlerinde ürün taşınabilir",
         "ORDER_ALREADY_CLOSED": "Adisyonlardan biri kapanmış. Listeyi yenileyip tekrar deneyin.",
+        "ORDER_HAS_DISCOUNT": "Adisyonlardan birinde indirim var. Ürünü taşımadan önce kasiyer veya yönetici indirimi kaldırmalı.",
         "MERGE_TARGET_NOT_OCCUPIED": "Hedef masanın adisyonu değişti. Listeyi yenileyip tekrar deneyin.",
         "TABLE_ALREADY_OCCUPIED": "Hedef masada aynı anda başka bir işlem yapıldı. Tekrar deneyin.",
         "TABLE_NOT_FOUND": "Hedef masa bulunamadı",
@@ -1372,6 +1373,10 @@
         "body": "{{qty}}× {{name}} silinecek. Adisyondaki Kaydet'e basınca iptal edilir ve mutfağa iptal fişi gider.",
         "confirm": "İşaretle"
       }
+    },
+    "discount": {
+      "label": "İndirim",
+      "labelPercent": "İndirim (%{{percent}})"
     },
     "bottomBar": {
       "subtotal": "Ara toplam",
@@ -1477,7 +1482,7 @@
       "PAYMENT_QTY_EXCEEDS_ORDER_ITEM": "Ödenen miktar kalem adedini aşıyor",
       "COMP_ITEM_IN_PAYMENT": "İkram kalem ödemeye eklenemez",
       "PAYMENT_INSUFFICIENT_FOR_CLOSE": "Sipariş kapatılamaz — ödenen tutar sipariş toplamından az",
-      "PAYMENT_ITEMS_MISMATCH": "Seçilen ürünlerin tutarı değişmiş. Pencereyi kapatıp yeniden açın, sonra tekrar deneyin.",
+      "PAYMENT_ITEMS_MISMATCH": "Tutar değişmiş, ödeme alınmadı. Yeni tutarı kontrol edip tekrar deneyin.",
       "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
       "PAYMENT_VOID_TABLE_DELETED": "Bu adisyonun masası silinmiş, ödemesi geri alınamaz. Yönetici, Kapanan Siparişler'den iade kaydedebilir.",
       "PAYMENT_EXCEEDS_TOTAL": "Sipariş kapatılamaz — ödenen tutar sipariş toplamını aşıyor",
@@ -1559,6 +1564,8 @@
       "payerLabel": "Kişi {{no}}",
       "remainingCount": "Kalan {{count}}",
       "paidAmount": "Ödendi · {{amount}}",
+      "discountShare": "İndirim payı",
+      "discountHint": "Bu adisyonda {{amount}} indirim var. Ürünler liste fiyatıyla görünür, indirim kişilerin tutarından düşülür.",
       "fillFull": "Tam",
       "changeLabel": "Para üstü:"
     },
@@ -1687,6 +1694,7 @@
     "MERGE_SAME_ORDER": "Adisyon zaten bu masada, başka bir masa seçin",
     "MERGE_TARGET_NOT_OCCUPIED": "Hedef masa boş — Masayı Değiştir'i kullanın",
     "ORDER_HAS_PAYMENTS": "Ödeme alınmış adisyon birleştirilemez",
+    "ORDER_HAS_DISCOUNT": "Adisyonlardan birinde indirim var. Aktarmadan önce kasiyer veya yönetici indirimi kaldırmalı.",
     "ORDER_NOT_DINE_IN": "Yalnızca masaya oturan siparişler birleştirilebilir",
     "ORDER_ALREADY_CLOSED": "Kapanmış adisyon birleştirilemez",
     "ITEM_MOVE_SAME_ORDER": "Ürün zaten bu masada, başka bir masa seçin",
@@ -1705,7 +1713,7 @@
     "USER_CURRENT_PASSWORD_INVALID": "Şifreniz hatalı",
     "USER_CURRENT_PASSWORD_REQUIRED": "Bu işlem için kendi şifrenizi yazın",
     "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin.",
-    "PAYMENT_ITEMS_MISMATCH": "Seçilen ürünlerin tutarı değişmiş. Pencereyi kapatıp yeniden açın, sonra tekrar deneyin.",
+    "PAYMENT_ITEMS_MISMATCH": "Tutar değişmiş, ödeme alınmadı. Yeni tutarı kontrol edip tekrar deneyin.",
     "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
     "PAYMENT_VOID_TABLE_DELETED": "Bu adisyonun masası silinmiş, ödemesi geri alınamaz. Yönetici, Kapanan Siparişler'den iade kaydedebilir.",
     "PAYMENT_EXCEEDS_TOTAL": "Bu tutar adisyon toplamını aşıyor. Adisyonun bir kısmı zaten ödenmiş olabilir — kalan tutarı kontrol edin.",

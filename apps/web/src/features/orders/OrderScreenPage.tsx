@@ -52,8 +52,8 @@ import {
 import {
   useStagedItemEdits,
   mergeStagedItem,
-  previewPersistedTotalCents,
 } from './useStagedItemEdits';
+import { adisyonTotals } from './orderTotals';
 import {
   useAddOrderItems,
   useAssignCustomer,
@@ -229,7 +229,7 @@ export default function OrderScreenPage() {
   }, [persistedItems]);
   // Server otorite (ADR-013 §2 + Migration 020 recalc): orders.total_cents zaten
   // cancelled + is_comped satırlarını dışlıyor. UI sadece okur.
-  const persistedSubtotalCents = persistedQuery.data?.order.total_cents ?? 0;
+  const persistedTotalCents = persistedQuery.data?.order.total_cents ?? 0;
 
   const createOrder = useCreateOrder();
   const createTakeaway = useCreateTakeawayOrder();
@@ -1131,12 +1131,14 @@ export default function OrderScreenPage() {
   ).length;
   // Amd4 K6: bekleyen düzenleme yokken SUNUCU toplamı otoritedir (bugünkü
   // davranış). Bekleyen varken toplam merged satırlardan ön-gösterilir —
-  // saf domain fonksiyonuyla (mergeStagedItem → calculateItemSubtotal).
-  const persistedPreviewCents = stagedEdits.isDirty
-    ? previewPersistedTotalCents(mergedPersistedItems)
-    : persistedSubtotalCents;
-  const subtotalCents = cart.subtotalCents + persistedPreviewCents;
-  const totalCents = subtotalCents;
+  // saf domain fonksiyonuyla (mergeStagedItem → calculateItemSubtotal), indirim
+  // kuralı yeni ara toplama uygulanarak (ADR-064 K2).
+  const { subtotalCents, totalCents, discount } = adisyonTotals({
+    order: persistedQuery.data?.order,
+    mergedItems: mergedPersistedItems,
+    hasStagedEdits: stagedEdits.isDirty,
+    cartSubtotalCents: cart.subtotalCents,
+  });
   const hint = isDirty ? t('order.adisyon.saveHint') : null;
 
   // Bottom action butonları — v3 ekran 5 paritesi state machine:
@@ -1230,6 +1232,7 @@ export default function OrderScreenPage() {
       pendingItems={cart.items}
       subtotalCents={subtotalCents}
       totalCents={totalCents}
+      discount={discount}
       paidTotalCents={paidTotalCents}
       hint={hint}
       actionsSlot={actionsSlot}
@@ -1490,7 +1493,7 @@ export default function OrderScreenPage() {
         open={quickPayOpen}
         onOpenChange={setQuickPayOpen}
         orderId={persistedOrderId}
-        amountCents={persistedSubtotalCents}
+        amountCents={persistedTotalCents}
         hasTable={true}
         onSuccess={(closed) => {
           void queryClient.invalidateQueries({ queryKey: ['tables'] });

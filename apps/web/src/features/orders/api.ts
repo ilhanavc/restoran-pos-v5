@@ -44,7 +44,13 @@ export interface ApiOrder {
   order_no: number;
   store_date: string;
   is_fully_comped: boolean;
+  /** Amount to pay, after the discount (ADR-064 K3). */
   total_cents: number;
+  /** The rule as entered; `percent` 1..100, `amount` in kuruş. */
+  discount_type: 'percent' | 'amount' | null;
+  discount_value: number | null;
+  /** What the rule takes off now. Subtotal = `total_cents + discount_cents`. */
+  discount_cents: number;
   note: string | null;
   waiter_user_id: string | null;
   created_at: string;

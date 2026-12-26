@@ -97,13 +97,24 @@ export interface SplitStateAllocation {
 }
 
 export interface SplitStateResponse {
-  order: { id: string; status: string; table_id: string | null; total_cents: number };
+  order: {
+    id: string;
+    status: string;
+    table_id: string | null;
+    total_cents: number;
+    /** ADR-064 — already out of `total_cents`. */
+    discount_cents: number;
+  };
   items: SplitStateItem[];
   allocations: SplitStateAllocation[];
   totals: {
     order_total_cents: number;
     paid_total_cents: number;
     remaining_total_cents: number;
+    /** ADR-064 K4 — list price of the items not paid by item yet … */
+    items_remaining_gross_cents: number;
+    /** … and what is still to be collected for them. */
+    items_remaining_net_cents: number;
     has_unallocated_payments: boolean;
   };
 }

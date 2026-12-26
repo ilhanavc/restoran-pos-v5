@@ -88,7 +88,7 @@ pay       =  yuvarla(seçilenBrüt × kalanNet / kalanBrüt)
 - `payment_items.line_total_cents` **liste bedeli** kalır (kısıt değişmez); indirimli olan `payments.amount_cents`'tir. Ekran kişi kartında "İndirim payı" satırı gösterir.
 - Çarpım 2^53'ü aşabilir → saf fonksiyon `BigInt` kullanır. Sunucu ve web **aynı** fonksiyonu çağırır; `split-state`'e `items_remaining_gross_cents` ve `items_remaining_net_cents` eklenir.
 - Ödeme satırı kalem denetiminden **önce** yazılıyor (`repo/payments.ts:297`): toplamlar yeni satırı hariç tutmalı, yoksa herkesin payı yanlış çıkar.
-- 🔴 **Tekrar anahtarı:** `SplitPaymentModal.tsx:380-405` deneme imzasına tutarı da koyuyor. İndirimde pay, cevap kaybolup ekran tazelenince 1 kuruş oynayabilir → yeni anahtar → aynı kişiden **iki kez tahsilat** (adedi 1'den fazla olan üründe adet kontrolü de durdurmaz). Bu yüzden imza yalnız sipariş, kişi, tür ve kalemlerden oluşur; **tutar anahtarla birlikte dondurulur** ve tekrarda aynen gönderilir. Kesin ret (`PAYMENT_ITEMS_MISMATCH` gibi) denemeyi bitirir.
+- 🔴 **Tekrar anahtarı:** `SplitPaymentModal.tsx:380-405` deneme imzasına tutarı da koyuyor. İndirimde pay, cevap kaybolup ekran tazelenince 1 kuruş oynayabilir → yeni anahtar → aynı kişiden **iki kez tahsilat** (adedi 1'den fazla olan üründe adet kontrolü de durdurmaz). Bu yüzden imza yalnız sipariş, kişi, tür ve kalemlerden oluşur; **tutar anahtarla birlikte dondurulur** ve tekrarda aynen gönderilir. Kesin ret (`PAYMENT_ITEMS_MISMATCH` gibi) denemeyi bitirir. *(PR-5: denemeler kişi başına ayrı tutulur, kalem sırası imzayı değiştirmez; yazılıp geri alınmış ödemenin anahtarı yeniden kullanılmaz.)*
 
 ### K5 — Ödeme alınmış hesapta indirim; %100 indirim
 
@@ -201,6 +201,6 @@ PR-1 `db-migration-guard` · PR-2 `security-reviewer` + `qa-engineer` · PR-3 ve
 - [x] `decisions.md` satırı · PUSULA "İndirim" · charter satır 51 ve 88 · `glossary.md` "İndirim"
 - [x] ADR-013 Amd3 K5, ADR-014, ADR-029, ADR-035 ileri notları (PR-2)
 - [x] `shared-domain/payment.ts` "GROSS" yorumu (PR-2) · `deploy.md` §11 (PR-2)
-- [ ] ADR-015 **Amd16** (PR-4)
-- [ ] `ORDER_HAS_DISCOUNT` metni (birleştirme ve ürün taşıma): web PR-5, telefon PR-6. PR-2 yalnız sunucu kodunu ekledi
+- [x] ADR-015 **Amd16** (PR-4)
+- [ ] `ORDER_HAS_DISCOUNT` metni (birleştirme ve ürün taşıma): web PR-5 ✅, telefon PR-6. PR-2 yalnız sunucu kodunu ekledi
 - [ ] Paket oluşturmada denetim ve soket tutarı DB'den okunur (`rotalar/orders.ts`, K3 tablosu): PR-7, oluşturma isteği `discount` alınca

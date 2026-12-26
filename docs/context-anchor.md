@@ -16,7 +16,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi, 25 Ara):** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın. Sıra, kararlar ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
 - **26 Ara 10:32 yayını (S167):** canlı **`20261226T073123Z-9294b3e`** (DB head `086`). Geri dönüş hedefi: `20261225T090230Z-3e3eefe`. Telefonlarda OTA `f30e203b` (`güncelleme 01a2b145`). Telefon güncellemesi **gerçek cihazda denenmeden** çıktı (ürün sahibi kararı); ekran aynı koddan tarayıcıda çizdirilerek denendi.
-- **Ana dalda, YAYIN BEKLİYOR:** indirim ADR-064 PR-2 (#986, toplam tek yerden) ve PR-3 (#988, fişler); migration yok, indirim düğmesi yok.
+- **Ana dalda, YAYIN BEKLİYOR:** indirim ADR-064 PR-2 (#986, toplam tek yerden), PR-3 (#988, fişler), PR-4 (#989, raporlar); migration yok, indirim düğmesi yok.
 - **26 Ara'da canlıya çıkanlar:**
   - #974 iki adımlı giriş destek betiği.
   - #975 dört küçük hata: eksik mutfak fişi tekrarda tamamlanır (ADR-013 Amd9), işletme kodu hız sınırı, "Kullanıcılar" menüsü yalnız yönetici, okunamayan istek 400.
@@ -42,7 +42,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Bekleyen (sırayla)
 1. ~~İadenin yayını~~ ✅ 26 Ara. Kalan: ilk gerçek iade ve ilk siparişler `ops` ile doğrulanır; Satış ekranına gerçek telefonda bakılır [USER].
-2. **İndirim PR-4…PR-8** (ADR-064 sırasıyla; düğme en son). PR-2 (#986) ve PR-3 (#988) birleşti, sonraki yayınla iner.
+2. **İndirim PR-5…PR-8** (ADR-064 sırasıyla; düğme en son). PR-2, PR-3, PR-4 birleşti, sonraki yayınla iner.
 3. **Platform yönetim ekranı** (S6) → **veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
 4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
 5. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
@@ -55,7 +55,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- İndirim PR-4 (raporlar) birleşince **PR-5 (web gösterimi, bölünmüş ödeme ve K4 deneme anahtarı)**.
+- İndirim PR-5 (web gösterimi) birleşince **PR-6 (telefon gösterimi + OTA; OTA onayla)**.
 
 ### [USER] işleri
 - Avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · yemek platformlarına ortaklık başvurusu · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene (önce telefonda `güncelleme 01a2ac74`) · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kasaya kasiyer hesabı · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
