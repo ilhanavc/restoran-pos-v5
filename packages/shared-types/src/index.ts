@@ -24,3 +24,4 @@ export * from './legal.js';
 export * from './signup.js';
 export * from './account-link.js';
 export * from './two-step.js';
+export * from './platform.js';

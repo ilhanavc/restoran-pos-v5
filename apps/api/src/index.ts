@@ -26,6 +26,7 @@ import { startEmailDailySummary } from './email/email-daily-summary.js';
 import { createKyselyEmailLedger } from './email/email-ledger.js';
 import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './legal/legal-register-check.js';
 import { resolveSignupConfig } from './signup/config.js';
+import { startPlatform } from './platform/startup.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -170,6 +171,10 @@ if (signupDatabaseUrlEnv !== undefined) {
   delete process.env['SIGNUP_DATABASE_URL'];
 }
 
+// ADR-065 K3 — platform admin screen pool (`app_platform`) + M8. Not awaited: the
+// screen answers 404 until M8 has passed, and a wrong setting only alarms.
+const platform = startPlatform({ env: process.env, logger, captureError });
+
 // M4 (ADR-041 Amendment 1) — RLS'in gerçekten ısırdığının runtime kanıtı.
 // Prod'da uygulama `app_tenant` (NOBYPASSRLS) rolüyle bağlanmalı; superuser
 // veya BYPASSRLS bir rolle bağlanırsa `FORCE ROW LEVEL SECURITY` **sessizce
@@ -302,6 +307,8 @@ if (process.env['NODE_ENV'] === 'production') {
       ...(cronDb !== null ? [{ name: 'cron', db: cronDb }] : []),
       // ADR-055 K3.1 — only exists with SIGNUP_ENABLED=1.
       ...(signupDb !== null ? [{ name: 'signup', db: signupDb }] : []),
+      // ADR-065 — only exists with PLATFORM_ENABLED=1.
+      ...(platform.runtime !== null ? [{ name: 'platform', db: platform.runtime.db }] : []),
     ],
     { logger, captureError },
   );
@@ -392,6 +399,10 @@ const app = buildApp({
   emailSender,
   legalRegister,
   signup: { db: signupDb, config: signupConfig },
+  platform: {
+    runtime: platform.runtime,
+    isMailSent: async (key) => (await createKyselyEmailLedger(db).findDelivery(key))?.status === 'sent',
+  },
 });
 
 // 4. HTTP request handler olarak app'i bağla (Socket.IO upgrade events
@@ -474,7 +485,7 @@ const shutdown = createGracefulShutdown({
   // parallel with the HTTP drain), awaited before the pools close so the ledger
   // outcome is still written. Whatever is left stays `queued` in the ledger.
   backgroundDrains: [() => emailSender.drain(5_000)],
-  pools: [pool, ...(cronPool !== null ? [cronPool] : []), ...(signupPool !== null ? [signupPool] : [])],
+  pools: [pool, ...(cronPool !== null ? [cronPool] : []), ...(signupPool !== null ? [signupPool] : []), ...(platform.pool !== null ? [platform.pool] : [])],
   log: (msg, extra) => logger.info(extra ?? {}, msg),
   exit: (code) => process.exit(code),
 });

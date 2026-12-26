@@ -27,6 +27,8 @@
  *   - purgeAccountLinkTokens → account_link_tokens WHERE expires_at geçmiş (ADR-061)
  *   - purgeLoginChallenges → login_challenges 24 saatten eski · purgeTrustedDevices →
  *                        trusted_devices WHERE expires_at geçmiş (ADR-062)
+ *   - purgePlatform    → platform_purge(): olaylar 2 yıl, başarısız giriş sayaçları
+ *                        90 gün, biten oturumlar (ADR-065 K8; ekran kapalıyken de koşar)
  *
  * Tasarım kuralları (§13.2):
  *   - Tenant döngüsü: her tenant'a ayrı DELETE (cross-tenant impact yok).
@@ -909,7 +911,7 @@ export function monthsAgoIso(months: number, now: Date = new Date()): string {
 
 interface SignupPurgeSpec {
   readonly task: string;
-  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints' | 'account_link_tokens' | 'login_challenges' | 'trusted_devices';
+  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints' | 'account_link_tokens' | 'login_challenges' | 'trusted_devices' | 'platform_events';
   readonly lockId: bigint;
   readonly cutoff: string;
   readonly operation?: 'anonymize';
@@ -1114,6 +1116,25 @@ export async function anonymizeSignupFingerprintIps(deps: TtlCleanupDeps): Promi
   });
 }
 
+/**
+ * ADR-065 K8 — the periods live inside `platform_purge()`: cron_purger holds no
+ * privilege on the platform tables, so it cannot delete a fresh trace. One call does
+ * everything; `deleted_count` is the sum over the three tables.
+ */
+export async function purgePlatform(deps: TtlCleanupDeps): Promise<void> {
+  await runSignupPurge(deps, {
+    task: 'platform',
+    table: 'platform_events',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_PLATFORM,
+    cutoff: new Date().toISOString(),
+    batch: async (db) => {
+      const result = await sql<{ n: number }>`
+        SELECT events_deleted + failures_deleted + sessions_deleted AS n FROM public.platform_purge()`.execute(db);
+      return result.rows[0]?.n ?? 0;
+    },
+  });
+}
+
 /** ADR-055 K6.3 — fingerprint rows (email digest) deleted after 24 months. */
 export async function purgeSignupFingerprints(deps: TtlCleanupDeps): Promise<void> {
   await runSignupPurge(deps, {
@@ -1179,6 +1200,7 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
           ['purgeAccountLinkTokens', purgeAccountLinkTokens],
           ['purgeLoginChallenges', purgeLoginChallenges],
           ['purgeTrustedDevices', purgeTrustedDevices],
+          ['purgePlatform', purgePlatform],
         ] as const) {
           try {
             await task(deps);

@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 /**
  * ADR-056 K1.1 — the CLOSED list of transactional email templates. Adding one is
- * an amendment to ADR-056. The last five belong to ADR-061 (S3, reserved slots)
- * and ADR-062 K6 (S9).
+ * an amendment to ADR-056. The last six belong to ADR-061 (S3, reserved slots),
+ * ADR-062 K6 (S9) and ADR-065 K1.3 (S6).
  */
 export const EmailTemplateSchema = z.enum([
   'signup.verify',
@@ -17,6 +17,7 @@ export const EmailTemplateSchema = z.enum([
   'email.changedNotice',
   'login.code',
   'account.twoStepOff',
+  'platform.operatorEnrolled',
 ]);
 export type EmailTemplate = z.infer<typeof EmailTemplateSchema>;
 
@@ -69,6 +70,8 @@ export const EmailTemplateVarsSchemas = {
   // ADR-062 K2.2 / K6.
   'login.code': z.object({ tenantName: TenantNameSchema, code: z.string().regex(/^\d{6}$/) }).strict(),
   'account.twoStepOff': z.object({ tenantName: TenantNameSchema }).strict(),
+  // ADR-065 K1.3 — to the platform operator; no business is involved.
+  'platform.operatorEnrolled': z.object({}).strict(),
 } as const satisfies Record<EmailTemplate, z.ZodTypeAny>;
 
 export type EmailTemplateVars<T extends EmailTemplate> = z.infer<

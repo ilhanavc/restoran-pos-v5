@@ -95,13 +95,15 @@ export const NOT_COUNTED_ERROR_CODE: EmailErrorCode = 'queue_full';
  * able to silence it by using up the victim's daily quota first. ADR-062 K6: sign-in
  * codes have their own limits (`LOGIN_CODE_CAPS`, `auth/two-step.ts`) — whoever knows the password
  * must not block the owner's password-reset mail — and the "switched off" warning
- * follows the same reasoning as the address one.
+ * follows the same reasoning as the address one. ADR-065 K1.3: the operator's inbox
+ * may be the one that receives `owner.newSignup`.
  */
 export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = [
   'owner.newSignup',
   'email.changedNotice',
   'login.code',
   'account.twoStepOff',
+  'platform.operatorEnrolled',
 ];
 
 export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {

@@ -17,6 +17,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Şema (PR-1):** migration `087` (additive) — hiçbir tabloya yetkisi olmayan `app_platform` rolü, dört `platform_*` tablosu ve on iki fonksiyon. Ekran henüz yok, kullanıcı bir değişiklik görmez.
 - **Ödeme kanıtı korunuyor:** restoran tarafındaki uygulama rolü denetim kaydına artık `subscription.*` olayı yazamaz.
 - **Servis (PR-2):** ödeme, deneme uzatma ve kilit açma kuralları ops betiği ile gelecekteki ekran için tek kopya; ekran yolu iç hesaba ödeme yazmaz ve süren denemeyi kısaltmaz. Betiğin çıktısı değişmedi.
+- **Kimlik (PR-3):** yönetim hesabı (`scripts/platform-operator.ts`), doğrulama uygulamasıyla kurulum, giriş ve çıkış uçları (`/platform/*`) ve gece temizliği. `PLATFORM_ENABLED` kapalıyken hepsi 404 döner.
 
 ### Eklendi — iade defteri (ADR-063, 2026-12-25)
 

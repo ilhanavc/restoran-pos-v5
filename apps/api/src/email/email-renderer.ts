@@ -204,6 +204,17 @@ export const EMAIL_TEMPLATE_LAYOUTS: Readonly<
     button: null,
     footer: "email.account.twoStepOff.footer",
   },
+  "platform.operatorEnrolled": {
+    subject: "email.platform.operatorEnrolled.subject",
+    heading: "email.platform.operatorEnrolled.heading",
+    paragraphs: [
+      "email.platform.operatorEnrolled.intro",
+      "email.platform.operatorEnrolled.action",
+    ],
+    facts: [],
+    button: null,
+    footer: "email.platform.operatorEnrolled.footer",
+  },
 };
 
 /** The line under a fact: what the business code is for, what to do about an unasked code. */
