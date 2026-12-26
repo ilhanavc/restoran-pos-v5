@@ -39,6 +39,16 @@ describe('bill totals (ADR-064)', () => {
     }
   });
 
+  // A price lowered by hand and then a cheaper portion: the row goes below zero until the
+  // server refuses it on save. The screen must show that, not crash.
+  it('🔴 an edit that goes below zero is shown as it is and never throws', () => {
+    for (const rule of [null, TEN, { type: 'amount', value: 5000 } as const]) {
+      expect(
+        previewTotals({ order: row(500, rule), editedItemsCents: -500, cartSubtotalCents: 0 }),
+      ).toEqual({ subtotalCents: -500, totalCents: -500, discount: null });
+    }
+  });
+
   it('no order yet: only the cart', () => {
     expect(previewTotals({ order: null, editedItemsCents: null, cartSubtotalCents: 700 })).toEqual({
       subtotalCents: 700,

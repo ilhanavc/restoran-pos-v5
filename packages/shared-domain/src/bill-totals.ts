@@ -66,6 +66,9 @@ export function previewTotals(input: {
   const saved = savedTotals(order);
   if (editedItemsCents === null && cartSubtotalCents === 0) return saved;
   const subtotalCents = cartSubtotalCents + (editedItemsCents ?? saved.subtotalCents);
+  // Below zero: a lowered price plus a cheaper portion, not saved yet. The server refuses
+  // it on save; until then the screen shows it and there is nothing to take a discount from.
+  if (subtotalCents < 0) return { subtotalCents, totalCents: subtotalCents, discount: null };
   const rule = ruleOf(order);
   const { discountCents, totalCents } = applyDiscount(subtotalCents, rule);
   return { subtotalCents, totalCents, discount: shown(rule, discountCents) };
