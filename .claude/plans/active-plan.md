@@ -22,7 +22,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 |---|---|---|---|
 | 0 | Bilinen dört küçük hata | — | ✅ canlıda 26 Ara (#975) |
 | 1 | **İade** (ADR-063, 5 PR) | — | ✅ canlıda 26 Ara, web + telefon (#978, #979, #982) |
-| 2 | **İndirim** (ADR-064, 8 PR) | — | ✅ canlıda 26 Ara, düğme dâhil (#984, #986, #988–#991, #993, #995) + OTA; kasaya kasiyer hesabı [USER] |
+| 2 | **İndirim** (ADR-064, 8 PR) | — | ✅ canlıda 26 Ara, düğme dâhil (#984, #986, #988–#991, #993, #995; Kaydet'i bekler #997) + OTA |
 | 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | |
 | 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | |
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | |

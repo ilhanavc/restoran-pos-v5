@@ -15,7 +15,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi, 25 Ara):** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın. Sıra, kararlar ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261226T152719Z-23a26ec`** (26 Ara 18:27, servis içinde; indirim ADR-064 tamamı, düğme dâhil; migration yok, DB head `086`). Geri dönüş hedefi: `20261226T144452Z-070143e` (düğme ve uç gider, verilmiş indirimler doğru işler; 🔴 ondan eskisine dönmeden `deploy.md` §11 indirim notunu oku). Telefonlarda OTA `d804706a` (`güncelleme 01a2b2d3`).
+- Canlı **`20261226T162953Z-67d2a59`** (26 Ara 19:30; indirim ADR-064 tamamı + Amd 1: indirim **Kaydet**'i bekler; migration yok, DB head `086`). Geri dönüş hedefi: `20261226T152719Z-23a26ec` (indirim hemen yazılır). 🔴 `070143e`'den eskisine dönmeden `deploy.md` §11 indirim notunu oku. Telefonlarda OTA `d804706a` (`güncelleme 01a2b2d3`, ürün sahibi telefonda gördü).
 - Ana dalda yayın bekleyen iş yok.
 - **Bu yayınla inen gerçek düzeltmeler:** ayrı ayrı ödemede cevabı kaybolan ödemenin ikinci kez yazılabilmesi (#990) · kapanmış hesap penceresinde ikramın ara toplama girmesi (#990) · telefonda düzenleme sırasında ikramın toplama girmesi (#991).
 
@@ -38,8 +38,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - 2026-12-26 · Ürün sahibi yayını servis sürerken istedi; sunucu, web ve telefon birlikte yayınlandı.
 
 ### Bekleyen (sırayla)
-1. **Yayın sonrası gözlem:** canlıda ilk gerçek indirimi `ops` ile doğrula (toplam + indirim = kalemler, denetim kaydı, fiş) · telefonda `güncelleme 01a2b2d3` göründü mü [USER].
-2. **İndirim bitti** (8 PR, 26 Ara canlıda). Kalan [USER]: kasaya kasiyer hesabı (canlıda kasiyer rolünde kimse yok) · mali müşavire fişteki indirim satırı sorusu.
+1. **Yemek platformları, cevap bekleniyor:** 26 Ara'da ürün sahibinin Gmail'inden Yemeksepeti'ne (talep alındı, `pos-tr-support@deliveryhero.com`) ve Uber Eats Trendyol Go'ya soruldu; Migros'u ürün sahibi arayacak. Cevap gelince `docs/research/yemek-platformlari.md`'ye işle. NDA, anahtar, şifre depoya ve sohbete girmez.
+2. **İndirim bitti** (8 PR + Amd 1, canlıda; ilk gerçek indirim doğru yazıldı, kasiyer hesabı açıldı). Kalan [USER]: mali müşavire fişteki indirim satırı sorusu.
 3. **Platform yönetim ekranı** (S6) → **veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
 4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
 5. **Küçük işler:** telefonda kayıtlı ikram kalemi "İkram" yazısı olmadan fiyatıyla görünüyor (`AdisyonSheet.tsx`) · ödeme tekrarında geri alınmış ödeme sunucuda ayrı hata kodu dönmeli (web tarafı #990'da kapandı).

@@ -2319,6 +2319,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-26 | Yayın `20261226T073123Z-9294b3e` (iade ADR-063, #974, #975; mig 085 + 086, additive; 0 açık sipariş) | ürün sahibi | §11.2, `--servis-icinde` |
 | 2026-12-26 | Yayın `20261226T144452Z-070143e` (ADR-064 PR-2…PR-6, #986 #988–#991; migration yok; **servis içinde**, 3 açık sipariş; geçiş 13 sn) + OTA `d804706a` | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-26 | Yayın `20261226T152719Z-23a26ec` (indirim düğmesi ve ucu, ADR-064 PR-7 + PR-8, #993 #995; migration yok; **servis içinde**, 2 açık paket; geçiş 13 sn) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
+| 2026-12-26 | Yayın `20261226T162953Z-67d2a59` (indirim Kaydet'i bekler, ADR-064 Amd 1, #997; migration yok; servis içinde, 0 açık sipariş; geçiş 13 sn) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
