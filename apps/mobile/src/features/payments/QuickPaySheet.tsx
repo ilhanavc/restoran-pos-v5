@@ -19,6 +19,9 @@ import { colors, buttonHeight, minTouchTarget, radius, spacing } from '../../the
 import { buildQuickPayRequest } from './paymentRequest';
 import { useQuickPay, useSplitState } from './queries';
 
+const wasTakenBack = (err: unknown): boolean =>
+  isApiError(err) && err.code === PAYMENT_REPLAY_VOIDED;
+
 interface QuickPaySheetProps {
   visible: boolean;
   onClose: () => void;
@@ -96,9 +99,7 @@ export function QuickPaySheet({
       onSuccess: () => onPaid(),
       onError: (err) => {
         // Written, then taken back: the next try is a new payment.
-        if (isApiError(err) && err.code === PAYMENT_REPLAY_VOIDED) {
-          idempotencyKeyRef.current = null;
-        }
+        if (wasTakenBack(err)) idempotencyKeyRef.current = null;
       },
     });
   }
@@ -216,7 +217,11 @@ export function QuickPaySheet({
                     })}
                   </Text>
                   {payMutation.isError ? (
-                    <Text style={styles.errorText}>{t('payment.confirm.error')}</Text>
+                    <Text style={styles.errorText}>
+                      {wasTakenBack(payMutation.error)
+                        ? t('payment.confirm.takenBack')
+                        : t('payment.confirm.error')}
+                    </Text>
                   ) : null}
                   <View style={styles.confirmRow}>
                     <Pressable

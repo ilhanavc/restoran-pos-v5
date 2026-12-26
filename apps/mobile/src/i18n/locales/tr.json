@@ -441,7 +441,8 @@
       "confirm": "Onayla",
       "back": "Geri",
       "processing": "İşleniyor…",
-      "error": "Ödeme alınamadı, tekrar dene"
+      "error": "Ödeme alınamadı, tekrar dene",
+      "takenBack": "Önceki ödeme geri alınmış, şimdi tahsilat yapılmadı. Ödeme alınacaksa tekrar dene."
     },
     "result": {
       "paidClosed": "Ödeme alındı, masa kapatıldı"
