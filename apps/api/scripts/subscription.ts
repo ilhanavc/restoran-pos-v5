@@ -1,6 +1,6 @@
 /**
- * ADR-053 K6 — subscription ops script: the ONLY manual way to change a
- * tenant's subscription until the platform screen (S6) exists.
+ * ADR-053 K6 — subscription ops script: the manual way to change a tenant's
+ * subscription; it stays as the fallback of the platform screen (ADR-065 K8).
  *
  * Modes (target tenant is always explicit, `--operator` always required):
  *   status            --tenant-id <uuid>                                  read-only
@@ -35,6 +35,7 @@ import process from 'node:process';
 import { sql } from 'kysely';
 import { createPool, createKysely } from '@restoran-pos/db';
 import {
+  directStore,
   extendTrial,
   readSubscription,
   recordPayment,
@@ -71,7 +72,7 @@ export type SubscriptionCommand =
   | { mode: 'set-complimentary'; tenantId: string; operator: string; reason: string; dryRun: boolean };
 
 function refuse(message: string): never {
-  throw new SubscriptionRefusedError(message);
+  throw new SubscriptionRefusedError('INVALID_ARGUMENT', message);
 }
 
 /** Integer-only parse: "1500.00" / "1e3" / "15,5" are refused (K6.2). */
@@ -187,13 +188,14 @@ export async function runSubscriptionCommand(
         result = await readSubscription(trx, cmd.tenantId, liveTenantId);
       } else {
         const ctx: ChangeContext = { operator: cmd.operator, via: 'ops_script', liveTenantId, now };
+        const store = directStore(trx, ctx);
         switch (cmd.mode) {
           case 'extend-trial':
-            result = await extendTrial(trx, cmd.tenantId, cmd.days, ctx);
+            result = await extendTrial(store, cmd.tenantId, cmd.days, ctx);
             break;
           case 'record-payment':
             result = await recordPayment(
-              trx,
+              store,
               cmd.tenantId,
               { until: cmd.until, amountCents: cmd.amountCents, method: cmd.method, reference: cmd.reference },
               ctx,
@@ -201,7 +203,7 @@ export async function runSubscriptionCommand(
             break;
           case 'unlock':
             result = await unlock(
-              trx,
+              store,
               cmd.tenantId,
               cmd.to === 'trial' ? { to: 'trial', days: cmd.days } : { to: 'active', until: cmd.until },
               ctx,
