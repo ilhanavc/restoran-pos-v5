@@ -129,8 +129,8 @@ Denetim raporu 73 bulgu getirdi; Kova A **25/25** kapandı, Kova B'nin 4 kritiğ
 | **Abonelik / tahsilat** | DD'nin bakmadığı boşluk | — | `plan_id` · `trial_ends` · `subscription_status` → **hepsi 0 eşleşme** · → ADR-053 Accepted (2026-11-28; S1-S5 öneriler kabul): S4 → ön koşul ADR-054 Accepted (2026-11-29): ✅ PR-1 #852 (mig 074 + katalog bekçisi) · ✅ PR-2 #854 (bootstrap yalnız `migrator` + M6) birleşti · ✅ PR-3 runbook #855 · **ADR-053 kendi PR'ları:** ✅ PR-1 #858 (mig 075 `tenant_subscriptions` + `lock_subscription()`) · ✅ PR-2 #859 (kapı: kilitli yazamaz, 30 sn önbellek, `GET /subscription`) · ✅ PR-3 #861 (saatlik süpürme) · ✅ PR-4 #862 (ops betiği `scripts/subscription.ts` + `bootstrap --subscription` + `deploy.md` §13) · ✅ PR-4b #863 (deneme yazma kotası 50/dk, prod ölçümüyle) · ✅ PR-5 #867 web abonelik şeridi + Türkçe hata metinleri (canlıda 1 Ara 09:38) · 🔜 PR-5b mobil hata metni · 🚀 hepsi **canlıda** (2026-12-01 08:03, `20261201T050325Z-5836a7c`) |
 | **Self-servis kayıt** (işletme açma) | DD'nin bakmadığı + ürün sahibi | 🔗 abonelik (yoksa bedava kayıt) · 🔗 Dalga C/D'nin anahtar makinesi (yeni şubeye yazıcı anahtarı üretilmeli) | Yeni işletme yalnız **root SSH** + `bootstrap-prod.ts` · → ADR-055 Accepted (2026-12-01) · ön koşul **sözleşme onayı kaydı (S8) → ADR-057 Accepted (2026-12-03)**: mig 078 S8'e, ADR-055 PR-1 → 079 · kayıt avukat onaylı metinler gelmeden **tamamlanamaz** · ✅ kod bitti ve canlıda **kapalı** (PR-1…PR-7); açılış avukat onaylı metinleri bekliyor |
 | **Giriş/kayıt gövdesi** (şifre sıfırlama · e-posta doğrulama · 2FA) | ürün sahibi, 14 Kas | 🔗 self-servis kayıt | ✅ **KAPANDI:** e-posta altyapısı ADR-056 · şifre yenileme ADR-061 (canlıda 24 Ara) · iki adımlı giriş ADR-062 (canlıda 25 Ara, isteğe bağlı, e-posta koduyla) |
-| **İndirim** (`discount_cents`) | DD'nin bakmadığı boşluk | — | **0 eşleşme** (saf domain fonksiyonu + 6 test var; kolon/uç/UI yok) · → **ADR-064 Accepted** (8 PR). Ürün sahibi 2026-12-25: hesabın tamamına yüzde/TL; yönetici ve kasiyer sınırsız, garson yapamaz, her indirim kayda geçer |
-| **İade ucu** | DD'nin bakmadığı boşluk | — | `payments.ts`'te "refund" yalnız bir **yorum** satırı; izin tanımlı, uç yok · → **ADR-063 Accepted** (5 PR, sırada PR-1). Ürün sahibi 2026-12-25: yalnız yönetici, tam veya kısmi; yapıldığı günün raporuna eksi yazılır |
+| **İndirim** (`discount_cents`) | DD'nin bakmadığı boşluk | — | ✅ **CANLIDA 2026-12-26** (ADR-064, 8 PR + Amd 1). Hesabın tamamına yüzde/TL; yönetici ve kasiyer sınırsız, garson yapamaz; Kaydet ile yazılır, her indirim kayda geçer |
+| **İade ucu** | DD'nin bakmadığı boşluk | — | ✅ **CANLIDA 2026-12-26** (ADR-063, 5 PR). Yalnız yönetici, tam veya kısmi; yapıldığı günün raporuna eksi yazılır |
 | **Platform yönetim ekranı** (S6) | ADR-046 K3 | — | Bugün yalnız ops betikleri (`subscription.ts`). Satış havaleyle başlayacağı için "ödeme alındı" işaretleme burada (ürün sahibi 2026-12-25) |
 | **Veri yaşam döngüsü** (S7) | ADR-046 K3 | saklama süresi avukattan | Sakla → indirilebilir → süre sonunda sil (K9-AS3) |
 | **Kartla otomatik tahsilat** (S5) | ADR-046 K3 | ödeme kuruluşu sözleşmesi [USER] | Satışı bekletmez; havale önce (ürün sahibi 2026-12-25) |
@@ -289,11 +289,12 @@ Karar noktaları: grace penceresi · yeni anahtarın operatöre gösterimi · `a
 
 **Bugün ölçülmüş ön koşullar** (hiçbiri tahmin değil, 2026-11-14 taraması):
 
-- **İndirim altyapısı yok.** `discount_cents` → **0 eşleşme** (saf domain fonksiyonu + 6 test var, kolon/uç/UI yok). Platform siparişleri kampanyalı gelir; indirim taşınamayan bir sipariş modeline platform siparişi yazılamaz.
-- **İade ucu yok.** `payments.ts`'te "refund" yalnız bir **yorum** satırı; izin tanımlı, uç yok. Platform iptalleri/iadeleri bu ucu ister.
+- ✅ **İndirim altyapısı** — 2026-12-26'da kapandı (ADR-064). Eksik kalan: platformun karşıladığı pay ayrı tutulmuyor.
+- ✅ **İade ucu** — 2026-12-26'da kapandı (ADR-063).
 - **Sipariş kanalı alanı yok.** `order_type` yalnız `dine_in`/`takeaway`/`delivery`; "hangi platformdan geldi" + platform sipariş kimliği + kurye durumu için şema kararı gerekir.
-- **`OPS-3` (CD + versiyonlu release + rollback) açık.** Bugün deploy elle. Dış bir tarafın siparişi akarken hatayı geri alma süresi kritikleşir.
+- ✅ **`OPS-3`** — sürümlü yayın ve geri alma 2026-11-24'ten beri canlıda (ADR-047).
 - **Üç platform = üç ayrı sözleşme.** Her biri kendi webhook'u, menü senkronu, dükkan aç/kapa durumu ve mutabakatı demek; tek bir "entegrasyon" işi değil.
+- **Güncel durum (2026-12-26):** [docs/research/yemek-platformlari.md](research/yemek-platformlari.md) — üç kapı: Uber Eats Trendyol Go (GetirYemek dâhil), Yemeksepeti, Migros Yemek.
 
 **Zorunlu kapılar:** `architect` (ADR) · `security-reviewer` (**yeni dış-gelen güven sınırı — zorunlu**) · `db-migration-guard` (kanal + platform kimliği şeması) · `hci-reviewer` + `turkish-ux-reviewer` (yeni sipariş kaynağı mutfak/kasa ekranlarında görünür).
 
