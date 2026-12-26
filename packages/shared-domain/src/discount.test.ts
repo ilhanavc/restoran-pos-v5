@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDiscount, discountedShare, type DiscountRule } from './discount.js';
+import { applyDiscount, discountedShare, openItemTotals, type DiscountRule } from './discount.js';
 
 const pct = (value: number): DiscountRule => ({ type: 'percent', value });
 const tl = (value: number): DiscountRule => ({ type: 'amount', value });
@@ -107,5 +107,31 @@ describe('discountedShare (ADR-064 K4)', () => {
     expect(() => discountedShare(2, 1, 1)).toThrow(RangeError);
     expect(() => discountedShare(1, 2, -1)).toThrow(RangeError);
     expect(discountedShare(0, 0, 0)).toBe(0);
+  });
+});
+
+describe('openItemTotals', () => {
+  it('without a discount and by-item payments both are the total', () => {
+    expect(
+      openItemTotals({ totalCents: 6_765, discountCents: 0 }, { lineTotalCents: 0, amountCents: 0 }),
+    ).toEqual({ remainingGrossCents: 6_765, remainingNetCents: 6_765 });
+  });
+
+  it('takes the list price from the gross and the paid amount from the net', () => {
+    expect(
+      openItemTotals(
+        { totalCents: 9_000, discountCents: 1_000 },
+        { lineTotalCents: 5_000, amountCents: 4_500 },
+      ),
+    ).toEqual({ remainingGrossCents: 5_000, remainingNetCents: 4_500 });
+  });
+
+  it('never goes below 0', () => {
+    expect(
+      openItemTotals(
+        { totalCents: 100, discountCents: 0 },
+        { lineTotalCents: 200, amountCents: 200 },
+      ),
+    ).toEqual({ remainingGrossCents: 0, remainingNetCents: 0 });
   });
 });

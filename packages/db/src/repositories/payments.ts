@@ -8,7 +8,7 @@ import type {
 } from '../generated.js';
 import { mapPgError, RepositoryError } from '../errors.js';
 import { TERMINAL_ORDER_STATUSES } from './order-status.js';
-import { canCloseOrder } from '@restoran-pos/shared-domain';
+import { canCloseOrder, discountedShare, openItemTotals } from '@restoran-pos/shared-domain';
 
 export type PaymentRow = Selectable<Payments>;
 /** ADR-033 — void sonrası dönen order satırı (orders.ts `OrderRow` ile aynı
@@ -177,6 +177,55 @@ function assertSamePayment(
   }
 }
 
+/**
+ * ADR-064 K4 — the discounted price of the chosen items, under the order lock.
+ *
+ * `newPaymentId` is already inserted (without its items) and must stay out of the sums,
+ * otherwise every share would be computed as if this guest had paid before.
+ */
+async function shareOfDiscountedBill(
+  trx: Transaction<DB>,
+  tenantId: string,
+  order: { id: string; totalCents: number; discountCents: number },
+  newPaymentId: string,
+  selectedGrossCents: number,
+): Promise<number> {
+  // Two queries: joined, an amount would be counted once per item.
+  const amounts = await trx
+    .selectFrom('payments')
+    .select(({ fn, lit }) => fn.coalesce(fn.sum<string>('amount_cents'), lit(0)).as('sum'))
+    .where('tenant_id', '=', tenantId)
+    .where('order_id', '=', order.id)
+    .where('payment_scope', '=', 'item')
+    .where('id', '!=', newPaymentId)
+    .where('voided_at', 'is', null)
+    .executeTakeFirstOrThrow();
+  const lines = await trx
+    .selectFrom('payment_items')
+    .innerJoin('payments', 'payments.id', 'payment_items.payment_id')
+    .select(({ fn, lit }) =>
+      fn.coalesce(fn.sum<string>('payment_items.line_total_cents'), lit(0)).as('sum'),
+    )
+    .where('payment_items.tenant_id', '=', tenantId)
+    .where('payments.order_id', '=', order.id)
+    .where('payments.id', '!=', newPaymentId)
+    .where('payments.voided_at', 'is', null)
+    .executeTakeFirstOrThrow();
+  const open = openItemTotals(order, {
+    amountCents: Number(amounts.sum),
+    lineTotalCents: Number(lines.sum),
+  });
+  // A comped item was chosen: it is in no total, so less is open than was chosen.
+  if (selectedGrossCents > open.remainingGrossCents) {
+    throw new RepositoryError(
+      'check',
+      'PAYMENT_EXCEEDS_TOTAL',
+      `selected=${selectedGrossCents} open=${open.remainingGrossCents}`,
+    );
+  }
+  return discountedShare(selectedGrossCents, open.remainingGrossCents, open.remainingNetCents);
+}
+
 export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
   return {
     async findByIdempotencyKey(tenantId, idempotencyKey) {
@@ -243,6 +292,7 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
           'order_type',
           'tenant_id',
           'total_cents',
+          'discount_cents',
           'is_fully_comped',
         ])
         .where('id', '=', params.orderId)
@@ -421,17 +471,32 @@ export function createPaymentsRepository(db: Kysely<DB>): PaymentsRepository {
         }
 
         // Denetim N-01 — tutar, seçilen kalemlerin sunucudaki bedeline eşit
-        // olmalı (bayat ekran kişiye yanlış tutar yazamaz).
+        // olmalı (bayat ekran kişiye yanlış tutar yazamaz). İndirimli hesapta
+        // bedel, liste fiyatının indirimden düşen payıdır (ADR-064 K4).
         const allocatedCents = allocations.reduce(
           (sum, a) =>
             sum + a.quantity * itemMap.get(a.orderItemId)!.unit_price_cents,
           0,
         );
-        if (allocatedCents !== params.amountCents) {
+        const expectedCents =
+          order.discount_cents === 0
+            ? allocatedCents
+            : await shareOfDiscountedBill(
+                trx,
+                tenantId,
+                {
+                  id: order.id,
+                  totalCents: order.total_cents,
+                  discountCents: order.discount_cents,
+                },
+                inserted.id,
+                allocatedCents,
+              );
+        if (expectedCents !== params.amountCents) {
           throw new RepositoryError(
             'check',
             'PAYMENT_ITEMS_MISMATCH',
-            `allocated=${allocatedCents} amount=${params.amountCents}`,
+            `allocated=${expectedCents} amount=${params.amountCents}`,
           );
         }
 

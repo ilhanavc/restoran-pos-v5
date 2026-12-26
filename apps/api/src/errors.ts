@@ -127,6 +127,8 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   MERGE_SAME_ORDER: 'error.order.mergeSameOrder',
   MERGE_TARGET_NOT_OCCUPIED: 'error.order.mergeTargetNotOccupied',
   ORDER_HAS_PAYMENTS: 'error.order.hasPayments',
+  // ADR-064 K7 — merge and item move, a discount on either bill.
+  ORDER_HAS_DISCOUNT: 'error.order.hasDiscount',
   // ADR-035 — POST /orders/:orderId/items/:itemId/move (Ürün-Bazlı Adisyon
   // Taşıma). Reuse: ORDER_NOT_FOUND · ORDER_ITEM_NOT_FOUND (S12 ikinci istek) ·
   // ORDER_NOT_DINE_IN (S1) · ORDER_ALREADY_CLOSED · ORDER_ITEM_ALREADY_PAID

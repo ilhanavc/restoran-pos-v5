@@ -17,6 +17,7 @@ import {
   withTenant,
   type DB,
 } from '@restoran-pos/db';
+import { openItemTotals } from '@restoran-pos/shared-domain';
 import {
   OrderStatusChangedPayloadSchema,
   PaymentCreateRequestSchema,
@@ -510,6 +511,15 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           (sum, p) => sum + p.amount_cents,
           0,
         );
+        // ADR-064 K4 — the screen computes a guest's share from these two with the
+        // same function as the server (`discountedShare`).
+        const openItems = openItemTotals(
+          { totalCents: order.total_cents, discountCents: order.discount_cents },
+          {
+            amountCents: allocations.reduce((sum, a) => sum + a.amount_cents, 0),
+            lineTotalCents: paymentItemRows.reduce((sum, pi) => sum + pi.line_total_cents, 0),
+          },
+        );
         const hasUnallocatedPayments = activePayments.some(
           (p) => p.payment_scope !== 'item',
         );
@@ -521,6 +531,7 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
               status: order.status,
               table_id: order.table_id,
               total_cents: order.total_cents,
+              discount_cents: order.discount_cents,
             },
             items: itemsWithRemaining,
             allocations,
@@ -529,6 +540,8 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
               paid_total_cents: paidTotal,
               remaining_total_cents: Math.max(0, order.total_cents - paidTotal),
               has_unallocated_payments: hasUnallocatedPayments,
+              items_remaining_gross_cents: openItems.remainingGrossCents,
+              items_remaining_net_cents: openItems.remainingNetCents,
             },
           },
         });

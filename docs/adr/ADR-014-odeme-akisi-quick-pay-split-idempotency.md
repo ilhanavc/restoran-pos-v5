@@ -1,5 +1,7 @@
 ## ADR-014 — Ödeme Akışı (Quick Pay + Split + Idempotency)
 
+> **İleri not (ADR-064, 2026-12-25):** indirimli hesapta kalem bazlı ödemenin tutarı liste bedeli değil, indirimden düşen paydır (ADR-064 K4). `payment_items.line_total_cents` liste bedeli kalır. İndirimsiz hesapta kural aynıdır.
+
 **Bağlam:** Ödeme POS'un kalbi. v3'te `QuickPaymentModal` (4-op + Nakit/Kart) + `SplitPaymentModal` (kalem/tutar/eşit pay) + idempotent replay. v5'te aynı mental model, modern revamp + zod schema sıkılaştırması. Ekran görüntüleri 6-7 doğruluyor.
 
 ### Karar 1 — Hızlı Öde 4-operation modal

@@ -365,6 +365,8 @@ Satırları elle birleştirme düğmesi · sepette ürün-bazlı gruplama/katlam
 
 ## ADR-013 Amendment 3 — Kalem Detay Ekranı + Satır-İçi Birim Fiyat Override
 
+> **İleri not (ADR-064, 2026-12-25):** K5'teki toplam hesabı artık tek yerde (`recalcOrderTotalTx`) yapılır ve hesaptaki indirimi de uygular: `total_cents` = iptal ve ikram hariç kalemler − indirim.
+
 - **Durum**: Accepted (2026-07-23, Session 104 — ürün sahibi 3 kararı onayladı). **KOD YAZILMADI**; cutover (24-26 Tem) sonrası sevk edilir.
 - **İlişki**: **ADR-013 §2** (server-side fiyat otoritesi — bu amendment ona DAR bir istisna açar) · ADR-013 §11 (porsiyon) · **ADR-027 Amd2 K1/K5** (S104'te kalem-düzeyi sahiplik + gönderilmiş-durum kapıları kaldırıldı — bu ekranın ön-koşuluydu) · ADR-004 Amd6 + ADR-032 Amd1 K14 (iptal fişi istasyon yönlendirmesi) · ADR-014 Amd1 K3 (ödemeli siparişte kalem iptali serbest).
 - **Kapsam (dosya, planlanan)**: `packages/shared-types/src/order.ts` (`OrderItemUpdateSchema`) · `apps/api/src/routes/orders.ts` (PATCH item) · `packages/db/src/repositories/orders.ts` (`updateItemTx` + recalc) · `apps/web/.../AdisyonPanel.tsx` (+ yeni detay modal) · `apps/mobile/.../LineDetailSheet.tsx` (mevcut sheet yeniden kullanılır).
