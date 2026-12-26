@@ -7,6 +7,7 @@ import { Skeleton } from '../components/ui/skeleton';
 import { eventTypeLabel } from '../features/admin/audit-logs/labels';
 import { formatTryFromCents } from '../features/dashboard/lib/format';
 import { getErrorMessage } from '../lib/error';
+import { Notice } from './ActionDialog';
 import { actionsOf, hasVersion, type ActionKind, type ActionTenant } from './actions';
 import { getHistory } from './api';
 import { formatDay, formatTime } from './format';
@@ -24,11 +25,13 @@ const COLUMNS = ['date', 'event', 'amount', 'reference', 'performedBy'] as const
 
 interface TenantDetailProps {
   tenant: PlatformTenant;
+  /** The answer to the last action was lost and the dialog closed. */
+  isUnsure: boolean;
   onAction: (kind: ActionKind, tenant: ActionTenant) => void;
 }
 
 /** Opened row: what can be done with one business (K6) and its subscription history (K5). */
-export function TenantDetail({ tenant, onAction }: TenantDetailProps): JSX.Element {
+export function TenantDetail({ tenant, isUnsure, onAction }: TenantDetailProps): JSX.Element {
   const { t } = useTranslation();
   const history = useQuery({
     queryKey: ['history', tenant.id],
@@ -62,6 +65,7 @@ export function TenantDetail({ tenant, onAction }: TenantDetailProps): JSX.Eleme
           {t(tenant.status === 'complimentary' ? 'platform.actions.noneComplimentary' : 'platform.actions.noneMissing')}
         </p>
       )}
+      {isUnsure && <Notice>{t('platform.change.checkHistory')}</Notice>}
       <h2 className="text-[14px] font-semibold">{t('platform.history.title')}</h2>
       {history.isPending && (
         <div role="status" aria-label={t('common.loading')} className="space-y-2">

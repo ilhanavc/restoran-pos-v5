@@ -83,7 +83,7 @@ export function ExtendTrialDialog({ tenant, onClose, onStale }: DialogProps): JS
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         <DaysField value={text} onChange={setText} isWrong={days === null} />
         <EndChange before={tenant.trialLastDay} after={days === null ? null : trialEndAfter(tenant, days, today)} />
-        <FailureNotice failure={change.failure} />
+        <FailureNotice change={change} />
         <ConfirmButton isPending={change.isPending}>
           {days === null ? t('platform.actions.extendTrial') : t('platform.period.confirmExtend', { days })}
         </ConfirmButton>
@@ -148,7 +148,7 @@ export function UnlockDialog({ tenant, onClose, onStale }: DialogProps): JSX.Ele
           />
         )}
         <EndChange before={periodOf(tenant)?.lastDay ?? null} after={after} />
-        <FailureNotice failure={change.failure} />
+        <FailureNotice change={change} />
         <ConfirmButton isPending={change.isPending}>{t('platform.period.confirmUnlock')}</ConfirmButton>
       </form>
     </ActionDialog>

@@ -33,9 +33,17 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
+/** The confirm button wakes up after 600 ms; only the test of that waits for it. */
+function skipReadingTime(): void {
+  const wait = globalThis.setTimeout;
+  vi.stubGlobal('setTimeout', (run: () => void, ms?: number) => wait(run, ms === 600 ? 0 : ms));
+}
+
 async function openAction(business: string, action: string): Promise<void> {
+  skipReadingTime();
   await open();
   await click(business);
   await click(action);
@@ -66,14 +74,14 @@ describe('payment', () => {
   it('fills in the last day from the days left and says how', async () => {
     await openAction('Uzun Pide', 'Ödeme alındı');
     expect(input('until').value).toBe('2027-02-26');
-    expect(dialog()).toContain('Şu anki son gün 26.01.2027. Üstüne bir ay eklendi: 26.02.2027.');
+    expect(dialog()).toContain('Şu anki son gün 26.01.2027. Önerilen tarih bir ay sonrası: 26.02.2027.');
     expect(input('amount').value).toBe('');
   });
 
   it('a locked account starts today, the Istanbul day', async () => {
     await openAction('Kilitli Kebap', 'Ödeme alındı');
     expect(input('until').value).toBe('2027-01-27');
-    expect(dialog()).toContain('Bugünden başlayarak bir ay verildi: 27.01.2027.');
+    expect(dialog()).toContain('Bugünden bir ay sonrası önerildi: 27.01.2027.');
   });
 
   it('shows everything on the summary, puts the focus on "Geri dön" and sends integer kuruş', async () => {
@@ -93,6 +101,7 @@ describe('payment', () => {
     ]);
     expect(dialog()).toContain('Kaydedildi. Son gün: 26 Şubat 2027');
     expect(dialog()).toContain('30 saniye');
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe(t('platform.change.recordedTitle'));
     // The row and its history are read again.
     expect([requests('/tenants').length, requests(`${ACTIVE}/history`).length]).toEqual([2, 2]);
     await click(t('platform.change.done'));
@@ -145,6 +154,25 @@ describe('payment', () => {
     expect(alerts()).toEqual([t('platform.payment.warning.unchecked')]);
   });
 
+  it('the second half of a double click on "Devam et" cannot record the payment', async () => {
+    answers[`POST ${ACTIVE}/payments`] = recorded('2027-02-26');
+    await openAction('Uzun Pide', 'Ödeme alındı');
+    vi.unstubAllGlobals();
+    await toSummary();
+    await click(CONFIRM);
+    expect(sent(`${ACTIVE}/payments`)).toEqual([]);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
+    await click(CONFIRM);
+    expect(sent(`${ACTIVE}/payments`)).toHaveLength(1);
+  });
+
+  it('"Geri dön" leads to the amount', async () => {
+    await openAction('Uzun Pide', 'Ödeme alındı');
+    await toSummary();
+    await click('Geri dön');
+    expect(document.activeElement).toBe(input('amount'));
+  });
+
   it('two clicks at once send one request', async () => {
     answers[`POST ${ACTIVE}/payments`] = recorded('2027-02-26');
     await openAction('Uzun Pide', 'Ödeme alındı');
@@ -181,8 +209,10 @@ describe('payment', () => {
     await toSummary();
     await click(CONFIRM);
     await click('Geri dön');
+    // Still unknown whether the first one was recorded: said on every page.
+    expect(alerts()).toEqual([t('platform.change.lost')]);
     await toSummary('1.300');
-    expect(alerts()).toEqual([]);
+    expect(alerts()).toEqual([t('platform.change.lost')]);
     await click('Evet, 1.300,00 TL alındı');
     await click('Geri dön');
     await toSummary('1.250,00');
@@ -192,18 +222,37 @@ describe('payment', () => {
     expect(c).toBe(a);
   });
 
-  it('closing after a lost answer reads the list again', async () => {
+  it.each(['Escape', 'X'])('closing with %s after a lost answer reads the list again and leaves a sentence in the row', async (way) => {
     answers[`POST ${ACTIVE}/payments`] = 'offline';
     await openAction('Uzun Pide', 'Ödeme alındı');
     await toSummary();
     await click(CONFIRM);
     expect(requests('/tenants')).toHaveLength(1);
     await act(async () => {
-      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (way === 'X') document.querySelector<HTMLButtonElement>(`[role="dialog"] [aria-label="${t('common.close')}"]`)?.click();
+      else document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     await flush();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(requests('/tenants')).toHaveLength(2);
+    expect(document.querySelector('section [role="alert"]')?.textContent).toBe(t('platform.change.checkHistory'));
+
+    // A recorded action answers the question.
+    answers[`POST ${ACTIVE}/payments`] = recorded('2027-02-26');
+    await click('Ödeme alındı');
+    await toSummary();
+    await click(CONFIRM);
+    await click(t('platform.change.done'));
+    expect(document.querySelector('section [role="alert"]')).toBeNull();
+  });
+
+  it('closing without a lost answer leaves nothing in the row', async () => {
+    await openAction('Uzun Pide', 'Ödeme alındı');
+    await act(async () => {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await flush();
+    expect(document.querySelector('section [role="alert"]')).toBeNull();
   });
 });
 
@@ -286,6 +335,14 @@ describe('refusals of the server', () => {
 
 describe('without a payment', () => {
   const newEnd = (): string => document.querySelector('[data-testid="new-end"]')?.textContent ?? '';
+
+  it.each([
+    ['Yakın Çorba', 'Denemeyi uzat'],
+    ['Kilitli Kebap', 'Ödemesiz aç'],
+  ])('%s, %s: the focus starts on the dialog, so one Enter writes nothing', async (business, action) => {
+    await openAction(business, action);
+    expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+  });
 
   it('extends a trial and shows the old and the new end', async () => {
     answers[`POST ${TRIAL}/trial-extension`] = recorded('2027-01-12');

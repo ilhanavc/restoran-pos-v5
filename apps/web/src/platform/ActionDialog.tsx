@@ -18,12 +18,14 @@ function Shell({
   title,
   tenant,
   isBusy,
+  startsOnField,
   onClose,
   children,
 }: {
   title: string;
   tenant: ActionTenant;
   isBusy: boolean;
+  startsOnField: boolean;
   onClose: () => void;
   children: ReactNode;
 }): JSX.Element {
@@ -42,6 +44,11 @@ function Shell({
             aria-describedby={undefined}
             // A click beside the dialog must not throw away what was typed.
             onInteractOutside={(event) => event.preventDefault()}
+            onOpenAutoFocus={(event) => {
+              if (startsOnField) return;
+              event.preventDefault();
+              if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+            }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               if (opener.current instanceof HTMLElement) opener.current.focus();
@@ -68,22 +75,43 @@ function Shell({
   );
 }
 
+/** `unsure`: an answer was lost and nobody knows yet whether something was written. */
+export type DialogOutcome = 'recorded' | 'unsure' | 'cancelled';
+
+interface ChangeState {
+  isPending: boolean;
+  failure: ChangeFailure | null;
+  wasLost: boolean;
+  result: PlatformChangeResponse | null;
+}
+
 interface ActionDialogProps {
   title: string;
   tenant: ActionTenant;
-  change: { isPending: boolean; failure: ChangeFailure | null; wasLost: boolean; result: PlatformChangeResponse | null };
-  onClose: () => void;
+  change: ChangeState;
+  /** Only where Enter in the first field writes nothing; else the dialog itself takes the focus. */
+  startsOnField?: boolean;
+  onClose: (outcome: DialogOutcome) => void;
   onStale: () => void;
   children: ReactNode;
 }
 
 /** The dialog with its two possible ends; `children` is everything before them. */
-export function ActionDialog({ title, tenant, change, onClose, onStale, children }: ActionDialogProps): JSX.Element {
+export function ActionDialog({
+  title,
+  tenant,
+  change,
+  startsOnField = false,
+  onClose,
+  onStale,
+  children,
+}: ActionDialogProps): JSX.Element {
   const { t } = useTranslation();
   const { result, failure } = change;
   const close = (): void => {
-    if (change.wasLost && result === null) onStale();
-    onClose();
+    const outcome = result !== null ? 'recorded' : change.wasLost ? 'unsure' : 'cancelled';
+    if (outcome === 'unsure') onStale();
+    onClose(outcome);
   };
   const end = (text: ReactNode): JSX.Element => (
     <>
@@ -110,7 +138,13 @@ export function ActionDialog({ title, tenant, change, onClose, onStale, children
     body = end(<Notice>{failure.message}</Notice>);
   }
   return (
-    <Shell title={title} tenant={tenant} isBusy={change.isPending} onClose={close}>
+    <Shell
+      title={result === null ? title : t('platform.change.recordedTitle')}
+      tenant={tenant}
+      isBusy={change.isPending}
+      startsOnField={startsOnField}
+      onClose={close}
+    >
       {body}
     </Shell>
   );
@@ -126,9 +160,16 @@ export function Notice({ children }: { children: ReactNode }): JSX.Element {
   );
 }
 
-/** Stands above the buttons of a dialog; a `final` failure is shown by `ActionDialog`. */
-export function FailureNotice({ failure }: { failure: ChangeFailure | null }): JSX.Element | null {
+/**
+ * Stands above the buttons on every page of a dialog; a `final` failure is shown by
+ * `ActionDialog`. A lost answer stays in view until one arrives, whatever is pressed.
+ */
+export function FailureNotice({ change }: { change: Pick<ChangeState, 'failure' | 'wasLost'> }): JSX.Element {
   const { t } = useTranslation();
-  if (failure === null) return null;
-  return <Notice>{failure.kind === 'lost' ? t('platform.change.lost') : failure.message}</Notice>;
+  return (
+    <>
+      {change.wasLost && <Notice>{t('platform.change.lost')}</Notice>}
+      {change.failure?.kind === 'refused' && <Notice>{change.failure.message}</Notice>}
+    </>
+  );
 }

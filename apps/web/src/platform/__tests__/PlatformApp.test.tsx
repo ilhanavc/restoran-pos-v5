@@ -233,7 +233,7 @@ describe('business list', () => {
     expect([...container.querySelectorAll('[data-testid="tenant-row"]')].map(cellsOf)).toEqual([
       ['Kilitli Kebapkilitli', 'Kilitli', '—', '02.01.2027Deneme bitişi', '02.12.2026', '20.12.2026Deneme süresi bitti'],
       ['Yakın Çorbayakin', 'Deneme', '5 günYakında bitiyor', '02.01.2027Deneme bitişi', '02.12.2026', '—'],
-      ['Uzun Pideuzun-pide', 'Aktif', '31 gün', '26.01.2027Ödenen son gün', '02.12.2026', '—'],
+      ['Uzun Pideuzun-pide', 'Aktif', '31 gün', '26.01.2027Abonelik bitişi', '02.12.2026', '—'],
       ['Bedava Lokantabedava', 'Ücretsiz hesap', 'Süresiz', '—', '02.12.2026', '—'],
     ]);
   });

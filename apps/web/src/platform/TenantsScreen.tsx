@@ -11,6 +11,7 @@ import { Input } from '../components/ui/input';
 import { Skeleton } from '../components/ui/skeleton';
 import { getErrorMessage } from '../lib/error';
 import { useRefreshFeedback } from '../lib/useRefreshFeedback';
+import type { DialogOutcome } from './ActionDialog';
 import type { ActionKind, ActionTenant } from './actions';
 import { listTenants, signOut } from './api';
 import { formatDay, formatLocalDate, formatTime } from './format';
@@ -53,6 +54,13 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
   const { isRefreshing, refresh } = useRefreshFeedback(reload);
   /** Holds the business as it was seen, also while the list behind the dialog reloads. */
   const [action, setAction] = useState<{ kind: ActionKind; tenant: ActionTenant } | null>(null);
+  /** Businesses whose last action got no answer; until one is recorded for them. */
+  const [unsureIds, setUnsureIds] = useState<ReadonlySet<string>>(new Set());
+  const closeDialog = (tenantId: string, outcome: DialogOutcome): void => {
+    setAction(null);
+    if (outcome === 'unsure') setUnsureIds(new Set(unsureIds).add(tenantId));
+    if (outcome === 'recorded') setUnsureIds(new Set([...unsureIds].filter((id) => id !== tenantId)));
+  };
   const Dialog = action === null ? null : DIALOG[action.kind];
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
@@ -160,7 +168,11 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
                         {openId === tenant.id && (
                           <tr id={`detail-${tenant.id}`} className="border-b border-border bg-stone-50">
                             <td colSpan={COLUMNS.length} className="p-0">
-                              <TenantDetail tenant={tenant} onAction={(kind, seen) => setAction({ kind, tenant: seen })} />
+                              <TenantDetail
+                                tenant={tenant}
+                                isUnsure={unsureIds.has(tenant.id)}
+                                onAction={(kind, seen) => setAction({ kind, tenant: seen })}
+                              />
                             </td>
                           </tr>
                         )}
@@ -175,7 +187,11 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
       </main>
 
       {action !== null && Dialog !== null && (
-        <Dialog tenant={action.tenant} onClose={() => setAction(null)} onStale={() => void reload()} />
+        <Dialog
+          tenant={action.tenant}
+          onClose={(outcome) => closeDialog(action.tenant.id, outcome)}
+          onStale={() => void reload()}
+        />
       )}
     </div>
   );

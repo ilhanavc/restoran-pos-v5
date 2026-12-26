@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { parsePriceInput } from '@restoran-pos/shared-domain';
 import { Button } from '../components/ui/button';
-import { ActionDialog, FailureNotice, Notice } from './ActionDialog';
+import { ActionDialog, FailureNotice, Notice, type DialogOutcome } from './ActionDialog';
 import { paymentPeriod, paymentWarnings, untilProblem, type ActionTenant, type PaymentWarning } from './actions';
 import { getHistory, recordPayment } from './api';
 import { daysBetween, istanbulDay } from './days';
@@ -30,9 +30,11 @@ const FIELD_OF_CODE: Readonly<Record<string, FieldId>> = {
 
 export interface DialogProps {
   tenant: ActionTenant;
-  onClose: () => void;
+  onClose: (outcome: DialogOutcome) => void;
   onStale: () => void;
 }
+
+const READING_MS = 600;
 
 interface Payment {
   amountCents: number;
@@ -64,11 +66,22 @@ export function PaymentDialog({ tenant, onClose, onStale }: DialogProps): JSX.El
       const field = FIELD_OF_CODE[code];
       if (field !== undefined) backToForm({ [field]: message });
     });
-  // The first wrong field; also after the way back from the summary.
+  // The first wrong field; the amount when "Geri dön" was pressed without an error.
   useEffect(() => {
     const first = (['amount', 'reference', 'until'] as const).find((id) => errors[id] !== undefined);
-    if (first !== undefined) document.getElementById(first)?.focus();
+    document.getElementById(first ?? 'amount')?.focus();
   }, [errors]);
+  // The summary puts this button where "Devam et" was: the second half of a double click
+  // must not record a payment nobody has read. Counts from when the warnings are complete.
+  const [isReadable, setReadable] = useState(false);
+  useEffect(() => {
+    if (payment === null || history.isPending) return;
+    const timer = setTimeout(() => setReadable(true), READING_MS);
+    return () => {
+      clearTimeout(timer);
+      setReadable(false);
+    };
+  }, [payment, history.isPending]);
 
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
@@ -122,6 +135,7 @@ export function PaymentDialog({ tenant, onClose, onStale }: DialogProps): JSX.El
             : t('platform.payment.untilFromToday', { until: formatLocalDate(period.until) })
         }
       />
+      <FailureNotice change={change} />
       <Button type="submit" className="h-11 w-full">
         {t('platform.payment.toSummary')}
       </Button>
@@ -162,13 +176,13 @@ export function PaymentDialog({ tenant, onClose, onStale }: DialogProps): JSX.El
           <Notice>{t(history.isError ? 'platform.payment.warning.unchecked' : 'platform.payment.warning.checking')}</Notice>
         )}
         <p className="text-sm font-semibold">{t('platform.payment.irreversible')}</p>
-        <FailureNotice failure={change.failure} />
+        <FailureNotice change={change} />
         <div className="flex flex-col gap-2 sm:flex-row">
           {/* First focus: Enter must not record a payment by itself (K6.1). */}
           <Button autoFocus type="button" variant="outline" className="h-11" disabled={change.isPending} onClick={() => backToForm({})}>
             {t('platform.payment.back')}
           </Button>
-          <Button type="button" className="h-11 sm:flex-1" disabled={change.isPending || history.isPending} onClick={() => confirm(payment)}>
+          <Button type="button" className="h-11 sm:flex-1" disabled={change.isPending || !isReadable} onClick={() => confirm(payment)}>
             {change.isPending && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
             {t('platform.payment.confirm', { amount: lira })}
           </Button>
@@ -182,6 +196,7 @@ export function PaymentDialog({ tenant, onClose, onStale }: DialogProps): JSX.El
       title={t(payment === null ? 'platform.payment.title' : 'platform.payment.summaryTitle')}
       tenant={tenant}
       change={change}
+      startsOnField
       onClose={onClose}
       onStale={onStale}
     >
