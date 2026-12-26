@@ -1,50 +1,32 @@
 /**
  * @vitest-environment jsdom
  *
- * ADR-065 PR-5 — the platform page from the browser's side: everything below the HTTP
- * call is real (axios, zod, react-query), only the network is replaced.
+ * ADR-065 PR-5 — set-up, sign-in, list and history from the browser's side.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { act, StrictMode } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import {
+  answers,
+  calls,
+  cellsOf,
+  click,
+  container,
+  ENDED,
+  ID,
+  input,
+  flush,
+  open,
+  refusal,
+  reopen,
+  requests,
+  rowNames,
+  SESSION,
+  t,
+  TENANTS,
+  text,
+  type,
+} from './harness';
 
-interface Call {
-  readonly method: string;
-  readonly path: string;
-  readonly body: unknown;
-}
-type Answer = { status: number; data?: unknown } | 'offline';
-
-let calls: Call[] = [];
-let answers: Record<string, Answer | ((call: Call) => Answer)> = {};
-
-axios.defaults.adapter = (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
-  const body: unknown = typeof config.data === 'string' ? JSON.parse(config.data) : undefined;
-  const call = { method: (config.method ?? '').toUpperCase(), path: `${config.baseURL ?? ''}${config.url ?? ''}`, body };
-  calls.push(call);
-  const found = answers[`${call.method} ${call.path.replace('/api/platform', '')}`];
-  const answer = typeof found === 'function' ? found(call) : (found ?? { status: 404 });
-  if (answer === 'offline') return Promise.reject(new AxiosError('Network Error', 'ERR_NETWORK', config));
-  const response: AxiosResponse = { status: answer.status, statusText: '', headers: {}, config, data: answer.data ?? '' };
-  return config.validateStatus?.(answer.status) === false
-    ? Promise.reject(new AxiosError('refused', 'ERR_BAD_REQUEST', config, undefined, response))
-    : Promise.resolve(response);
-};
-
-const i18n = (await import('../i18n')).default;
-const { PlatformApp } = await import('../PlatformApp');
-const { takeSetupToken } = await import('../setupToken');
-
-declare global {
-  var IS_REACT_ACT_ENVIRONMENT: boolean;
-}
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const t = (key: string, vars: Record<string, unknown> = {}): string => i18n.t(key, vars);
-const refusal = (status: number, code: string): Answer => ({ status, data: { error: { code } } });
-const ENDED = refusal(401, 'PLATFORM_SESSION_INVALID');
-const SESSION: Answer = { status: 200, data: { handle: 'ilk', expiresAt: '2026-12-27T18:00:00.000Z' } };
 const TOKEN = 'T'.repeat(43);
 const SETUP = {
   handle: 'ilk',
@@ -52,67 +34,6 @@ const SETUP = {
   secret: 'ABCDEFGHIJKLMNOP',
   sealedSecret: 'sealed-1',
 };
-const ID = (n: number): string => `00000000-0000-4000-8000-00000000000${n}`;
-const BASE = {
-  createdAt: '2026-12-01T22:30:00.000Z', // 2 December in Istanbul
-  trialLastDay: '2027-01-02',
-  paidLastDay: null,
-  lockedAt: null,
-  lockReason: null,
-  version: '1',
-};
-const TENANTS = [
-  { ...BASE, id: ID(1), name: 'Bedava Lokanta', slug: 'bedava', status: 'complimentary', trialLastDay: null, daysLeft: null },
-  { ...BASE, id: ID(2), name: 'Uzun Pide', slug: 'uzun-pide', status: 'active', paidLastDay: '2027-01-26', daysLeft: 31 },
-  { ...BASE, id: ID(3), name: 'Kilitli Kebap', slug: 'kilitli', status: 'locked', daysLeft: null, lockedAt: '2026-12-20T01:00:00.000Z', lockReason: 'trial_expired' },
-  { ...BASE, id: ID(4), name: 'Yakın Çorba', slug: 'yakin', status: 'trial', daysLeft: 5 },
-];
-
-let container: HTMLDivElement;
-let root: Root;
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-}
-async function open(url = '/'): Promise<void> {
-  window.history.replaceState(null, '', url);
-  const token = takeSetupToken();
-  await act(async () => {
-    root.render(
-      <StrictMode>
-        <PlatformApp initialSetupToken={token} />
-      </StrictMode>,
-    );
-  });
-  await flush();
-}
-const text = (): string => container.textContent ?? '';
-function input(id: string): HTMLInputElement {
-  const found = container.querySelector<HTMLInputElement>(`input[id="${id}"], input[type="${id}"]`);
-  if (found === null) throw new Error(`no input ${id}`);
-  return found;
-}
-async function type(id: string, value: string): Promise<void> {
-  const element = input(id);
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value);
-    element.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
-async function click(label: string): Promise<void> {
-  const button = [...container.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes(label));
-  if (button === undefined) throw new Error(`no button "${label}" in: ${text()}`);
-  await act(async () => button.click());
-  await flush();
-}
-const cellsOf = (row: Element): string[] => [...row.children].map((cell) => cell.textContent ?? '');
-const rowNames = (): string[] =>
-  [...container.querySelectorAll('[data-testid="tenant-row"] button .font-semibold')].map((e) => e.textContent ?? '');
-const requests = (path: string): Call[] => calls.filter((call) => call.path === `/api/platform${path}`);
 
 async function signIn(): Promise<void> {
   await type('email', 'ali@example.com');
@@ -120,19 +41,6 @@ async function signIn(): Promise<void> {
   await type('code', '123 456');
   await click(t('auth.login.submit'));
 }
-
-beforeEach(() => {
-  calls = [];
-  answers = { 'GET /me': SESSION, 'GET /tenants': { status: 200, data: { tenants: TENANTS } } };
-  container = document.createElement('div');
-  document.body.appendChild(container);
-  root = createRoot(container);
-});
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  window.history.replaceState(null, '', '/');
-});
 
 describe('set-up from the link', () => {
   beforeEach(() => {
@@ -238,10 +146,7 @@ describe('set-up from the link', () => {
     await open(`/#kurulum=${TOKEN}`);
     expect(text()).toContain(t('error.PLATFORM_LINK_INVALID'));
 
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    calls = [];
-    await open('/#kurulum=short');
+    await reopen('/#kurulum=short');
     expect(text()).toContain(t('platform.setup.invalidTitle'));
     expect(calls).toEqual([]);
   });

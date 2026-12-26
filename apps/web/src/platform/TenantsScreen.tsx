@@ -11,8 +11,11 @@ import { Input } from '../components/ui/input';
 import { Skeleton } from '../components/ui/skeleton';
 import { getErrorMessage } from '../lib/error';
 import { useRefreshFeedback } from '../lib/useRefreshFeedback';
+import type { ActionKind, ActionTenant } from './actions';
 import { listTenants, signOut } from './api';
 import { formatDay, formatLocalDate, formatTime } from './format';
+import { PaymentDialog } from './PaymentDialog';
+import { ExtendTrialDialog, UnlockDialog } from './PeriodDialogs';
 import { TenantDetail } from './TenantDetail';
 import {
   DEFAULT_SORT,
@@ -35,6 +38,8 @@ const STATUS_CLASS = {
   none: 'bg-stone-200 text-stone-800',
 } as const;
 
+const DIALOG = { payment: PaymentDialog, extendTrial: ExtendTrialDialog, unlock: UnlockDialog } as const;
+
 const BADGE_CLASS = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-semibold';
 const BOX_CLASS = 'rounded-md border border-dashed border-border p-12 text-center text-sm text-muted-foreground';
 
@@ -43,9 +48,12 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
   const client = useQueryClient();
   const tenants = useQuery({ queryKey: ['tenants'], queryFn: listTenants });
   const leave = useMutation({ mutationFn: signOut, onSuccess: onSignedOut });
-  const { isRefreshing, refresh } = useRefreshFeedback(() =>
-    Promise.all([tenants.refetch(), client.invalidateQueries({ queryKey: ['history'] })]),
-  );
+  const reload = (): Promise<unknown> =>
+    Promise.all([tenants.refetch(), client.invalidateQueries({ queryKey: ['history'] })]);
+  const { isRefreshing, refresh } = useRefreshFeedback(reload);
+  /** Holds the business as it was seen, also while the list behind the dialog reloads. */
+  const [action, setAction] = useState<{ kind: ActionKind; tenant: ActionTenant } | null>(null);
+  const Dialog = action === null ? null : DIALOG[action.kind];
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -152,7 +160,7 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
                         {openId === tenant.id && (
                           <tr id={`detail-${tenant.id}`} className="border-b border-border bg-stone-50">
                             <td colSpan={COLUMNS.length} className="p-0">
-                              <TenantDetail tenant={tenant} />
+                              <TenantDetail tenant={tenant} onAction={(kind, seen) => setAction({ kind, tenant: seen })} />
                             </td>
                           </tr>
                         )}
@@ -165,6 +173,10 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
           </>
         )}
       </main>
+
+      {action !== null && Dialog !== null && (
+        <Dialog tenant={action.tenant} onClose={() => setAction(null)} onStale={() => void reload()} />
+      )}
     </div>
   );
 }

@@ -78,6 +78,11 @@ export default defineConfig({
     assetsDir: 'static',
     // `font-src` and `script-src` allow no data: URL.
     assetsInlineLimit: 0,
-    rollupOptions: { input: 'platform.html' },
+    rollupOptions: {
+      input: 'platform.html',
+      // Only the price parser is used of shared-domain; without this its list of
+      // throw-away mail domains (150 kB) would come along.
+      treeshake: { moduleSideEffects: (id) => !id.includes('/packages/shared-domain/') },
+    },
   },
 });

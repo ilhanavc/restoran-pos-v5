@@ -1,17 +1,23 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import axios, { AxiosError } from 'axios';
 import {
+  PlatformChangeResponseSchema,
   PlatformHistoryResponseSchema,
   PlatformSessionResponseSchema,
   PlatformSetupStartResponseSchema,
   PlatformTenantListResponseSchema,
+  type PlatformChangeResponse,
   type PlatformHistoryResponse,
+  type PlatformPaymentRequest,
   type PlatformSessionResponse,
   type PlatformSetupCompleteRequest,
   type PlatformSetupStartResponse,
   type PlatformSignInRequest,
   type PlatformTenant,
+  type PlatformTrialExtensionRequest,
+  type PlatformUnlockRequest,
 } from '@restoran-pos/shared-types';
+import { z } from 'zod';
 
 /** Same origin, session in an HttpOnly cookie: this page never holds a token (ADR-065 K2). */
 const http = axios.create({ baseURL: '/api/platform', timeout: 20_000 });
@@ -41,14 +47,25 @@ export async function getHistory(tenantId: string): Promise<PlatformHistoryRespo
   return PlatformHistoryResponseSchema.parse((await http.get(`/tenants/${tenantId}/history`)).data).events;
 }
 
-/** `error.code` of the API's error envelope, or null. */
+export async function recordPayment(tenantId: string, input: PlatformPaymentRequest): Promise<PlatformChangeResponse> {
+  return PlatformChangeResponseSchema.parse((await http.post(`/tenants/${tenantId}/payments`, input)).data);
+}
+export async function extendTrial(tenantId: string, input: PlatformTrialExtensionRequest): Promise<PlatformChangeResponse> {
+  return PlatformChangeResponseSchema.parse((await http.post(`/tenants/${tenantId}/trial-extension`, input)).data);
+}
+export async function unlockTenant(tenantId: string, input: PlatformUnlockRequest): Promise<PlatformChangeResponse> {
+  return PlatformChangeResponseSchema.parse((await http.post(`/tenants/${tenantId}/unlock`, input)).data);
+}
+
+const ErrorEnvelopeSchema = z.object({ error: z.object({ code: z.string(), details: z.unknown() }) });
+
+/** Code and details of the API's error envelope, or null. */
+export function errorOf(error: unknown): { code: string; details?: unknown } | null {
+  const envelope = ErrorEnvelopeSchema.safeParse(error instanceof AxiosError ? error.response?.data : undefined);
+  return envelope.success ? envelope.data.error : null;
+}
 export function errorCodeOf(error: unknown): string | null {
-  if (!(error instanceof AxiosError)) return null;
-  const data: unknown = error.response?.data;
-  if (typeof data !== 'object' || data === null || !('error' in data)) return null;
-  const envelope: unknown = data.error;
-  if (typeof envelope !== 'object' || envelope === null || !('code' in envelope)) return null;
-  return typeof envelope.code === 'string' ? envelope.code : null;
+  return errorOf(error)?.code ?? null;
 }
 
 /** Any 401 except a refused sign-in. */

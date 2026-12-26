@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { PlatformTenant } from '@restoran-pos/shared-types';
 import { ErrorState } from '../components/ErrorState';
+import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { eventTypeLabel } from '../features/admin/audit-logs/labels';
 import { formatTryFromCents } from '../features/dashboard/lib/format';
 import { getErrorMessage } from '../lib/error';
+import { actionsOf, hasVersion, type ActionKind, type ActionTenant } from './actions';
 import { getHistory } from './api';
 import { formatDay, formatTime } from './format';
 
@@ -20,8 +22,13 @@ const CHANNEL_KEY: ReadonlyMap<string | null, string> = new Map([
 
 const COLUMNS = ['date', 'event', 'amount', 'reference', 'performedBy'] as const;
 
-/** Opened row: the subscription history of one business (ADR-065 K5). */
-export function TenantDetail({ tenant }: { tenant: PlatformTenant }): JSX.Element {
+interface TenantDetailProps {
+  tenant: PlatformTenant;
+  onAction: (kind: ActionKind, tenant: ActionTenant) => void;
+}
+
+/** Opened row: what can be done with one business (K6) and its subscription history (K5). */
+export function TenantDetail({ tenant, onAction }: TenantDetailProps): JSX.Element {
   const { t } = useTranslation();
   const history = useQuery({
     queryKey: ['history', tenant.id],
@@ -33,9 +40,28 @@ export function TenantDetail({ tenant }: { tenant: PlatformTenant }): JSX.Elemen
   return (
     // On a phone the list scrolls sideways; the detail stays as wide as the screen.
     <section
-      aria-label={t('platform.history.title')}
+      aria-label={tenant.name}
       className="sticky left-0 max-w-[calc(100vw-2rem)] space-y-3 px-4 py-4"
     >
+      {hasVersion(tenant) && actionsOf(tenant).length > 0 ? (
+        <div className="flex flex-wrap gap-2 pb-2">
+          {actionsOf(tenant).map((kind) => (
+            <Button
+              key={kind}
+              type="button"
+              variant={kind === 'payment' ? 'default' : 'outline'}
+              className="h-11"
+              onClick={() => onAction(kind, tenant)}
+            >
+              {t(`platform.actions.${kind}`)}
+            </Button>
+          ))}
+        </div>
+      ) : (
+        <p className="pb-2 text-sm">
+          {t(tenant.status === 'complimentary' ? 'platform.actions.noneComplimentary' : 'platform.actions.noneMissing')}
+        </p>
+      )}
       <h2 className="text-[14px] font-semibold">{t('platform.history.title')}</h2>
       {history.isPending && (
         <div role="status" aria-label={t('common.loading')} className="space-y-2">
