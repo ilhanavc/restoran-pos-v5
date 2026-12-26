@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // The platform page has its own build and its own list (vite.platform.config.ts).
+  content: ['./index.html', './src/**/*.{ts,tsx}', '!./src/platform/**'],
   theme: {
     extend: {
       colors: {

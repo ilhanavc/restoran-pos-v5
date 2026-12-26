@@ -249,7 +249,10 @@ Sıra: 1 → 2 → 3 → 4 → 5 → 6 → 7.
 
 - Canlı nginx'in `Host` başlığını aynen ilettiği ve bugün hangi başlıkları eklediği; `deploy.md`'de tam yazılı değil. PR-7'de ölçülür.
 - `certbot`'un yeni alt alanı mevcut kurulumla sorunsuz eklediği.
-- Ortak arayüz bileşenlerinin kısıtlı CSP altında satır içi stil isteyip istemediği (PR-5).
+- ~~Ortak arayüz bileşenlerinin kısıtlı CSP altında satır içi stil isteyip istemediği (PR-5).~~ **Ölçüldü (2026-12-27, PR-5; derlenmiş sayfa, Chromium):** `unsafe-inline` gerekmiyor. Nginx'in göndereceği tam değer (`apps/web/vite.platform.config.ts` `PAGE_HEADERS`; `e2e/tests/s13-platform-page.spec.ts` derlenmiş sayfayı bununla açar):
+  `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
+  - K4.2'deki en az listeye eklenenler: `style-src 'self'` ve `font-src 'self'` (yazı tipleri sayfanın kendi derlemesinde).
+  - React'in `style={{…}}` kullanımı, açılır kutu ve ipucu bileşenleri engellenmiyor. **`sonner` (bildirim) kullanılamaz:** içe aktarılınca `<style>` ekliyor, engelleniyor. **Ortak `Dialog` açılıyor ve çalışıyor**, yalnız arkadaki sayfanın kaymasını durduran `<style>` engelleniyor; PR-6 bunu hesaba katar.
 
 ### Kapsam dışı
 
