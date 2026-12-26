@@ -8,8 +8,9 @@
 
 import { describe, it, expect, vi, afterAll } from 'vitest';
 import type { QueryExecutorProvider } from 'kysely';
-import { createKysely, type CatalogSnapshot, type OpsReadonlyFacts } from '@restoran-pos/db';
+import { CATALOG_GUARD_POLICY, createKysely, type CatalogSnapshot, type OpsReadonlyFacts } from '@restoran-pos/db';
 import { runOpsReadonlyCheck, runStartupCatalogCheck, type CatalogCheckLogger } from './catalogStartupCheck.js';
+import { createAppPlatformPool } from '../__tests__/helpers/appPlatformPool.js';
 import { createAppTenantPool } from '../__tests__/helpers/appTenantPool.js';
 import { createCronPurgerPool } from '../__tests__/helpers/cronPurgerPool.js';
 
@@ -102,6 +103,20 @@ function cleanSnapshot(role: string): CatalogSnapshot {
                 : (['SELECT'] as const),
         },
       })),
+      ...[
+        'public.platform_operators',
+        'public.platform_sessions',
+        'public.platform_events',
+        'public.platform_sign_in_failures',
+      ].map((name) => ({
+        // ADR-065 mig 087 — platform admin tables; no pool role has any grant.
+        name,
+        rowSecurity: false,
+        forceRowSecurity: false,
+        policies: [],
+        privileges: { [role]: [] },
+        columnPrivileges: { [role]: [] },
+      })),
       {
         name: 'public.orders',
         rowSecurity: true,
@@ -130,6 +145,15 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         publicExecute: false,
         executeRoles: ['app_signup'],
       })),
+      // ADR-065 mig 087 — the only access path of the platform admin screen.
+      ...Object.entries(CATALOG_GUARD_POLICY.securityDefinerFunctions)
+        .filter(([signature]) => signature.startsWith('public.platform_'))
+        .map(([signature, executeRoles]) => ({
+          signature,
+          config: ['search_path=pg_catalog, public, pg_temp'],
+          publicExecute: false,
+          executeRoles,
+        })),
     ],
   };
 }
@@ -278,10 +302,19 @@ const DATABASE_URL = process.env['DATABASE_URL'];
 describe.skipIf(DATABASE_URL === undefined)('runStartupCatalogCheck (entegrasyon, gerçek roller)', () => {
   const appDb = createKysely(createAppTenantPool(DATABASE_URL ?? ''));
   const cronDb = createKysely(createCronPurgerPool(DATABASE_URL ?? ''));
+  const platformDb = createKysely(createAppPlatformPool(DATABASE_URL ?? ''));
 
   afterAll(async () => {
     await appDb.destroy();
     await cronDb.destroy();
+    await platformDb.destroy();
+  });
+
+  it('app_platform havuzu (ADR-065) → rol tanınıyor, sıfır ihlal', async () => {
+    const logger = fakeLogger();
+    await runStartupCatalogCheck([{ name: 'platform', db: platformDb }], { logger, captureError: vi.fn() });
+    expect(logger.error.mock.calls).toEqual([]);
+    expect(logger.info.mock.calls[0]?.[0]).toEqual({ checked: [{ pool: 'platform', role: 'app_platform' }] });
   });
 
   it('app_tenant + cron_purger havuzları, bütün migration\'lardan sonra → sıfır ihlal', async () => {

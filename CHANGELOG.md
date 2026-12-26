@@ -8,6 +8,11 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — platform yönetim ekranı şeması (ADR-065, 2026-12-26)
+
+- **Şema (PR-1):** migration `087` (additive) — hiçbir tabloya yetkisi olmayan `app_platform` rolü, dört `platform_*` tablosu ve on iki fonksiyon. Ekran henüz yok, kullanıcı bir değişiklik görmez.
+- **Ödeme kanıtı korunuyor:** restoran tarafındaki uygulama rolü denetim kaydına artık `subscription.*` olayı yazamaz.
+
 ### Eklendi — iade defteri (ADR-063, 2026-12-25)
 
 - **Şema (PR-1):** migration `085` (additive) — `refunds`. Günü geçmiş ya da "Geri Al"ın çalışmadığı ödemelerin iadesi için; satır eklenir, değiştirilemez ve silinemez. Henüz ekranı yok, kullanıcı bir değişiklik görmez.

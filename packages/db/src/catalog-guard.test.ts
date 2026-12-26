@@ -53,10 +53,44 @@ const SIGNUP_FUNCTIONS = [
   'public.signup_complete(text, timestamp with time zone)',
 ];
 
+/** ADR-065 mig 087 — nobody holds a table privilege; functions are the only path. */
+const PLATFORM_TABLES = [
+  'public.platform_operators',
+  'public.platform_sessions',
+  'public.platform_events',
+  'public.platform_sign_in_failures',
+];
+const PLATFORM_FUNCTIONS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['public.platform_operator_credentials(text)', ['app_platform']],
+  ['public.platform_operator_enroll(text, text, text, bigint)', ['app_platform']],
+  ['public.platform_session_open(uuid, text, bigint)', ['app_platform']],
+  ['public.platform_session_touch(text)', ['app_platform']],
+  ['public.platform_session_close(text)', ['app_platform']],
+  ['public.platform_sign_in_failed(text, uuid)', ['app_platform']],
+  ['public.platform_list_tenants()', ['app_platform']],
+  ['public.platform_subscription_history(uuid)', ['app_platform']],
+  ['public.platform_subscription_lock(uuid)', ['app_platform']],
+  [
+    'public.platform_subscription_apply(text, uuid, uuid, text, text, timestamp with time zone, integer, integer, text)',
+    ['app_platform'],
+  ],
+  ['public.platform_payment_reference_owner(text)', []],
+  ['public.platform_purge()', ['cron_purger']],
+];
+
+const AUDIT_INSERT_CHECK = `(${TENANT_MATCH} AND (tenant_id IS NOT NULL) AND (event_type !~~ 'subscription.%'::text))`;
+const auditLogs = (): CatalogTableRow => ({
+  ...rlsTable('public.audit_logs'),
+  policies: [
+    { name: 'audit_logs_tenant_insert', command: 'a', using: null, check: AUDIT_INSERT_CHECK },
+    { name: 'audit_logs_tenant_select', command: 'r', using: TENANT_MATCH, check: null },
+  ],
+});
+
 function cleanSnapshot(): CatalogSnapshot {
   return {
-    // app_signup (ADR-055) holds no table privilege: missing map entries = empty set.
-    roles: ['app_tenant', 'cron_purger', 'app_admin', 'app_signup'],
+    // app_signup (ADR-055) and app_platform (ADR-065) hold no table privilege: missing map entries = empty set.
+    roles: ['app_tenant', 'cron_purger', 'app_admin', 'app_signup', 'app_platform'],
     schemas: [{ name: 'public', createRoles: [] }],
     tables: [
       {
@@ -122,6 +156,15 @@ function cleanSnapshot(): CatalogSnapshot {
         columnPrivileges: { cron_purger: ['SELECT', 'UPDATE'] },
       },
       signupTable('public.signup_invites'),
+      ...PLATFORM_TABLES.map((name) => ({
+        name,
+        rowSecurity: false,
+        forceRowSecurity: false,
+        policies: [],
+        privileges: {},
+        columnPrivileges: {},
+      })),
+      auditLogs(),
       rlsTable('public.orders'),
     ],
     sequences: [
@@ -140,6 +183,12 @@ function cleanSnapshot(): CatalogSnapshot {
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['app_signup'],
+      })),
+      ...PLATFORM_FUNCTIONS.map(([signature, executeRoles]) => ({
+        signature,
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles,
       })),
     ],
   };
@@ -351,6 +400,47 @@ describe('checkCatalog (ADR-054 K2.3)', () => {
           rule: 'security-definer-execute-roles',
           object: 'public.signup_complete(text, timestamp with time zone)',
         }),
+      ]);
+    });
+  });
+
+  describe('ADR-065 (mig 087): app_platform + audit_logs INSERT policy', () => {
+    const withPolicies = (policies: CatalogTableRow['policies']): CatalogSnapshot => {
+      const s = cleanSnapshot();
+      return { ...s, tables: s.tables.map((t) => (t.name === 'public.audit_logs' ? { ...t, policies } : t)) };
+    };
+    const [insert, select] = auditLogs().policies;
+    if (insert === undefined || select === undefined) throw new Error('fixture');
+
+    it.each([
+      ['the former expression', [{ ...insert, check: `(${TENANT_MATCH} AND (tenant_id IS NOT NULL))` }, select]],
+      ['no INSERT policy', [select]],
+      ['a second, looser INSERT policy', [insert, { ...insert, name: 'x', check: TENANT_MATCH }, select]],
+      ['an extra policy for all commands', [insert, { ...TENANT_POLICY }, select]],
+      ['an UPDATE policy that could rewrite the event type', [insert, { ...TENANT_POLICY, command: 'w' }, select]],
+    ])('%s → rls-insert-policy', (_name, policies) => {
+      expect(checkCatalog(withPolicies(policies))).toEqual([
+        expect.objectContaining({ rule: 'rls-insert-policy', object: 'public.audit_logs' }),
+      ]);
+    });
+
+    it('the audit_logs expression is NOT accepted on any other table', () => {
+      const s = cleanSnapshot();
+      const tables = s.tables.map((t) => (t.name === 'public.orders' ? { ...t, policies: [insert, select] } : t));
+      expect(checkCatalog({ ...s, tables })).toEqual([
+        expect.objectContaining({ rule: 'rls-policy', object: 'public.orders' }),
+      ]);
+    });
+
+    it('app_platform holding even a column privilege on an RLS table → no-table-access-role', () => {
+      const s = cleanSnapshot();
+      const tables = s.tables.map((t) =>
+        t.name === 'public.orders'
+          ? { ...t, columnPrivileges: { ...t.columnPrivileges, app_platform: ['SELECT' as const] } }
+          : t,
+      );
+      expect(checkCatalog({ ...s, tables })).toEqual([
+        expect.objectContaining({ rule: 'no-table-access-role', object: 'public.orders', role: 'app_platform' }),
       ]);
     });
   });

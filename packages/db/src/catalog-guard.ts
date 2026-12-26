@@ -119,14 +119,32 @@ export interface CatalogGuardPolicy {
   readonly sequences: Readonly<Record<string, PrivilegesByRole<SequencePrivilege>>>;
   /** SECURITY DEFINER functions (signature → roles allowed to EXECUTE) (K2.3 f). */
   readonly securityDefinerFunctions: Readonly<Record<string, readonly string[]>>;
+  /** Roles that may only call functions: any privilege on an RLS table is a violation. */
+  readonly noTableAccessRoles: readonly string[];
+  /**
+   * RLS tables whose INSERT policy must carry EXACTLY this CHECK. Kept apart from
+   * `POLICY_EXPRESSIONS`: there it would be merely allowed, and the guard would stay
+   * green when the policy fell back to the plain tenant match (ADR-065 K3.6).
+   */
+  readonly requiredInsertChecks: Readonly<Record<string, string>>;
 }
+
+const TENANT_MATCH =
+  "(tenant_id = (NULLIF(current_setting('app.current_tenant_id'::text, true), ''::text))::uuid)";
 
 /**
  * Roles the CI test reads: the application roles plus `app_admin` (K2.3 c).
  * `app_signup` (ADR-055 K3, mig 079) holds EXECUTE on two functions and no table
  * privilege at all — every RLS-free table expects the empty set for it.
+ * `app_platform` (ADR-065 K3, mig 087) likewise: EXECUTE on ten functions only.
  */
-export const CATALOG_GUARD_ROLES: readonly string[] = ['app_tenant', 'cron_purger', 'app_admin', 'app_signup'];
+export const CATALOG_GUARD_ROLES: readonly string[] = [
+  'app_tenant',
+  'cron_purger',
+  'app_admin',
+  'app_signup',
+  'app_platform',
+];
 
 /**
  * The allowlist. A new RLS-free table, sequence, schema or SECURITY DEFINER
@@ -134,7 +152,7 @@ export const CATALOG_GUARD_ROLES: readonly string[] = ['app_tenant', 'cron_purge
  * + `security-reviewer` gate).
  */
 export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
-  restrictedRoles: ['app_tenant', 'cron_purger', 'app_signup'],
+  restrictedRoles: ['app_tenant', 'cron_purger', 'app_signup', 'app_platform'],
   schemas: ['public'],
   rlsFreeTables: {
     // Tenant resolution reads `tenants` before any tenant context (ADR-042/044).
@@ -163,6 +181,12 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.signup_requests': { app_tenant: [], cron_purger: ['SELECT', 'DELETE'], app_admin: [] },
     'public.signup_fingerprints': { app_tenant: [], cron_purger: ['SELECT', 'DELETE'], app_admin: [] },
     'public.signup_invites': { app_tenant: [], cron_purger: ['SELECT', 'DELETE'], app_admin: [] },
+    // ADR-065 K3.2 (mig 087): platform admin screen. No role at all, not even
+    // app_platform — every access goes through the platform_* functions below.
+    'public.platform_operators': { app_tenant: [], cron_purger: [], app_admin: [] },
+    'public.platform_sessions': { app_tenant: [], cron_purger: [], app_admin: [] },
+    'public.platform_events': { app_tenant: [], cron_purger: [], app_admin: [] },
+    'public.platform_sign_in_failures': { app_tenant: [], cron_purger: [], app_admin: [] },
   },
   rlsFreeColumnGrants: {
     // ADR-055 K6.3 (mig 079): the IP fingerprint is NULLed after 30 days while the
@@ -179,6 +203,26 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // ADR-055 K3.2/K3.3 (mig 079): the only write path of self-service signup.
     'public.signup_request_create(text, text, text, jsonb, text, text, text, text)': ['app_signup'],
     'public.signup_complete(text, timestamp with time zone)': ['app_signup'],
+    // ADR-065 K3.3 (mig 087): the only access path of the platform admin screen.
+    'public.platform_operator_credentials(text)': ['app_platform'],
+    'public.platform_operator_enroll(text, text, text, bigint)': ['app_platform'],
+    'public.platform_session_open(uuid, text, bigint)': ['app_platform'],
+    'public.platform_session_touch(text)': ['app_platform'],
+    'public.platform_session_close(text)': ['app_platform'],
+    'public.platform_sign_in_failed(text, uuid)': ['app_platform'],
+    'public.platform_list_tenants()': ['app_platform'],
+    'public.platform_subscription_history(uuid)': ['app_platform'],
+    'public.platform_subscription_lock(uuid)': ['app_platform'],
+    'public.platform_subscription_apply(text, uuid, uuid, text, text, timestamp with time zone, integer, integer, text)':
+      ['app_platform'],
+    // Called by `platform_subscription_apply` (as owner) and by migrator only.
+    'public.platform_payment_reference_owner(text)': [],
+    'public.platform_purge()': ['cron_purger'],
+  },
+  noTableAccessRoles: ['app_platform'],
+  requiredInsertChecks: {
+    // ADR-065 K3.6 (mig 087): app_tenant cannot forge payment evidence.
+    'public.audit_logs': `(${TENANT_MATCH} AND (tenant_id IS NOT NULL) AND (event_type !~~ 'subscription.%'::text))`,
   },
 };
 
@@ -188,9 +232,11 @@ export type CatalogViolationRule =
   | 'schema-create'
   | 'table-without-rls'
   | 'rls-policy'
+  | 'rls-insert-policy'
   | 'rls-free-table-privileges'
   | 'rls-free-table-column-privilege'
   | 'table-dangerous-privilege'
+  | 'no-table-access-role'
   | 'sequence-privileges'
   | 'view-present'
   | 'security-definer-not-allowlisted'
@@ -276,8 +322,6 @@ function checkSchemas(
   return out;
 }
 
-const TENANT_MATCH =
-  "(tenant_id = (NULLIF(current_setting('app.current_tenant_id'::text, true), ''::text))::uuid)";
 /** The only two conditions a policy may carry (audit N-23). */
 const POLICY_EXPRESSIONS: readonly string[] = [
   TENANT_MATCH,
@@ -286,8 +330,20 @@ const POLICY_EXPRESSIONS: readonly string[] = [
 
 // Audit N-23 — RLS switched on says nothing about WHAT it lets through: `USING (true)`
 // would expose every tenant while the flags stay green.
-function checkRlsPolicies(table: CatalogTableRow): CatalogViolation[] {
+function checkRlsPolicies(table: CatalogTableRow, requiredInsertCheck: string | undefined): CatalogViolation[] {
   const out: CatalogViolation[] = [];
+  if (requiredInsertCheck !== undefined) {
+    // Policies are OR-ed: one looser write policy (`*`, a second INSERT, an UPDATE
+    // that rewrites the row) would undo the restriction, so none may exist.
+    const writes = table.policies.filter((p) => p.command !== 'r');
+    if (writes.length !== 1 || writes[0]?.command !== 'a' || writes[0].check !== requiredInsertCheck) {
+      out.push({
+        rule: 'rls-insert-policy',
+        object: table.name,
+        message: `${table.name} ekleme politikası zorunlu ifadeyi taşımıyor ya da ikinci bir yazma politikası var (uygulama rolü sahte kayıt ekleyebilir)`,
+      });
+    }
+  }
   if (!table.policies.some((p) => p.command === '*' || p.command === 'r')) {
     out.push({
       rule: 'rls-policy',
@@ -296,6 +352,7 @@ function checkRlsPolicies(table: CatalogTableRow): CatalogViolation[] {
     });
   }
   for (const p of table.policies) {
+    if (requiredInsertCheck !== undefined && p.command !== 'r') continue; // checked above
     // INSERT has only CHECK; for the others a missing CHECK falls back to USING.
     const main = p.command === 'a' ? p.check : p.using;
     const extra = p.command === 'a' ? p.using : p.check;
@@ -334,9 +391,27 @@ function checkTables(
         message: `${table.name} force-RLS değil (ENABLE + FORCE) ve RLS'siz tablo beyaz listesinde değil`,
       });
     } else {
-      out.push(...checkRlsPolicies(table));
+      out.push(...checkRlsPolicies(table, policy.requiredInsertChecks[table.name]));
+      out.push(...checkNoTableAccess(table, snapshot.roles.filter((r) => policy.noTableAccessRoles.includes(r))));
     }
     out.push(...checkDangerousPrivileges(table, restricted));
+  }
+  return out;
+}
+
+// ADR-065 K3.2 — on RLS-free tables the exact set already covers these roles.
+function checkNoTableAccess(table: CatalogTableRow, roles: readonly string[]): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const role of roles) {
+    const held = [...new Set<string>([...(table.privileges[role] ?? []), ...(table.columnPrivileges[role] ?? [])])];
+    if (held.length > 0) {
+      out.push({
+        rule: 'no-table-access-role',
+        object: table.name,
+        role,
+        message: `${role} ${table.name} üzerinde ${formatSet(held)} yetkisine sahip (bu rol hiçbir tabloya dokunamaz, yalnız fonksiyon çağırır)`,
+      });
+    }
   }
   return out;
 }

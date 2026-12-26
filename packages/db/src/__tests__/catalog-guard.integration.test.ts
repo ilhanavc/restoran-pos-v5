@@ -65,6 +65,15 @@ const MIGRATION_079 = join(
   'migrations',
   '079_create_signup_schema.sql',
 );
+const MIGRATION_087 = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+  '087_create_platform_admin_schema.sql',
+);
+const PLATFORM_APPLY =
+  'public.platform_subscription_apply(text, uuid, uuid, text, text, timestamp with time zone, integer, integer, text)';
 const SIGNUP_COMPLETE = 'public.signup_complete(text, timestamp with time zone)';
 const SIGNUP_REQUEST_CREATE = 'public.signup_request_create(text, text, text, jsonb, text, text, text, text)';
 
@@ -155,6 +164,16 @@ function migration079SelfCheck(): string {
   return last;
 }
 
+/** Migration 087's self-check = its LAST `DO` block (earlier ones create the role / transfer ownership). */
+function migration087SelfCheck(): string {
+  const blocks = readFileSync(MIGRATION_087, 'utf8').match(/^DO \$\$[\s\S]*?^\$\$;/gm) ?? [];
+  const last = blocks.at(-1);
+  if (last === undefined || !last.includes('ADR-065')) {
+    throw new Error('self-check DO block not found in migration 087');
+  }
+  return last;
+}
+
 async function runSelfCheckAfter(
   statements: readonly string[],
   selfCheck: () => string = migrationSelfCheck,
@@ -193,7 +212,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
   it('migrated catalog has zero violations', async () => {
     const snapshot = await readCatalogSnapshot(db(), CATALOG_GUARD_ROLES);
     // Not vacuous: the snapshot really covers the schema, the tables and the roles.
-    expect(snapshot.roles).toEqual(['app_tenant', 'cron_purger', 'app_admin', 'app_signup']);
+    expect(snapshot.roles).toEqual(['app_tenant', 'cron_purger', 'app_admin', 'app_signup', 'app_platform']);
     expect(snapshot.schemas.map((s) => s.name)).toContain('public');
     expect(snapshot.tables.length).toBeGreaterThan(20);
     expect(snapshot.tables.map((t) => t.name)).toEqual(
@@ -223,8 +242,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     const subs = snapshot.tables.find((t) => t.name === 'public.tenant_subscriptions');
     expect(subs?.rowSecurity).toBe(false);
     for (const role of CATALOG_GUARD_ROLES) {
-      // app_signup (ADR-055) has no table privilege anywhere.
-      const expected = role === 'app_signup' ? [] : ['SELECT'];
+      // app_signup (ADR-055) and app_platform (ADR-065) have no table privilege anywhere.
+      const expected = role === 'app_signup' || role === 'app_platform' ? [] : ['SELECT'];
       expect(subs?.privileges[role], role).toEqual(expected);
       expect(subs?.columnPrivileges[role], role).toEqual(expected);
     }
@@ -373,6 +392,25 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     await expect(
       runSelfCheckAfter(['ALTER TABLE public.signup_invites ENABLE ROW LEVEL SECURITY'], migration079SelfCheck),
     ).rejects.toThrow(/public\.signup_invites RLS açık/);
+  });
+
+  it('migration 087 self-check passes, and RAISEs on every drift it is there for', async () => {
+    await expect(runSelfCheckAfter([], migration087SelfCheck)).resolves.toBeUndefined();
+    const cases: ReadonlyArray<[string, RegExp]> = [
+      ['GRANT SELECT ON public.platform_events TO ops_readonly', /ADR-065: platform şeması.*ops_readonly public\.platform_events üzerinde SELECT/],
+      ['GRANT INSERT (event_type) ON public.platform_events TO app_platform', /app_platform public\.platform_events üzerinde kolon düzeyi INSERT/],
+      ['GRANT SELECT (id) ON public.orders TO app_platform', /app_platform orders üzerinde SELECT yetkisine sahip/],
+      ['GRANT EXECUTE ON FUNCTION public.platform_list_tenants() TO PUBLIC', /platform_list_tenants\(\) PUBLIC'e EXECUTE açık/],
+      ['GRANT EXECUTE ON FUNCTION public.platform_purge() TO app_platform', /app_platform platform_purge\(\) çağırabiliyor/],
+      ['ALTER FUNCTION public.platform_purge() SET search_path = pg_temp, public', /platform_purge\(\) SECURITY DEFINER değil ya da search_path/],
+      ['ALTER FUNCTION public.platform_purge() OWNER TO app_admin', /platform_purge\(\) sahibi RLS'i aşamıyor/],
+      ['ALTER ROLE app_platform BYPASSRLS', /app_platform LOGIN\/BYPASSRLS/],
+      ['GRANT app_admin TO app_platform', /app_platform başka bir rolün üyesi/],
+      ['CREATE POLICY nc_extra ON public.audit_logs FOR INSERT WITH CHECK (true)', /audit_logs ekleme politikası subscription\.\* olaylarını reddetmiyor/],
+    ];
+    for (const [statement, message] of cases) {
+      await expect(runSelfCheckAfter([statement], migration087SelfCheck), statement).rejects.toThrow(message);
+    }
   });
 
   describe('K6.4 negative controls (rolled back)', () => {
@@ -613,6 +651,49 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
           object: 'public.email_deliveries',
           role: 'app_tenant',
           message: expect.stringContaining('beklenen birebir {INSERT, SELECT, UPDATE}'),
+        }),
+      ]);
+    });
+
+    it('ADR-065: audit_logs INSERT policy back to its former expression → rls-insert-policy', async () => {
+      const v = await violationsAfter([
+        `ALTER POLICY audit_logs_tenant_insert ON public.audit_logs
+           WITH CHECK (tenant_id = nullif(current_setting('app.current_tenant_id', true), '')::uuid AND tenant_id IS NOT NULL)`,
+      ]);
+      expect(v).toEqual([
+        expect.objectContaining({
+          rule: 'rls-insert-policy',
+          object: 'public.audit_logs',
+          message: expect.stringContaining('zorunlu ifadeyi taşımıyor'),
+        }),
+      ]);
+    });
+
+    it('ADR-065: PUBLIC EXECUTE / pg_temp not last on platform_subscription_apply → caught', async () => {
+      expect(await violationsAfter([`GRANT EXECUTE ON FUNCTION ${PLATFORM_APPLY} TO PUBLIC`])).toEqual([
+        expect.objectContaining({ rule: 'security-definer-public-execute', object: PLATFORM_APPLY }),
+      ]);
+      expect(
+        await violationsAfter([`ALTER FUNCTION ${PLATFORM_APPLY} SET search_path = pg_catalog, pg_temp, public`]),
+      ).toEqual([expect.objectContaining({ rule: 'security-definer-search-path', object: PLATFORM_APPLY })]);
+    });
+
+    it('ADR-065: any table privilege for app_platform → caught on its own table and on an RLS table', async () => {
+      expect(await violationsAfter(['GRANT INSERT ON public.platform_events TO app_platform'])).toEqual([
+        expect.objectContaining({
+          rule: 'rls-free-table-privileges',
+          object: 'public.platform_events',
+          role: 'app_platform',
+          message: expect.stringContaining('{INSERT}, beklenen birebir {}'),
+        }),
+        expect.objectContaining({ rule: 'rls-free-table-column-privilege', object: 'public.platform_events' }),
+      ]);
+      expect(await violationsAfter(['GRANT SELECT ON public.orders TO app_platform'])).toEqual([
+        expect.objectContaining({
+          rule: 'no-table-access-role',
+          object: 'public.orders',
+          role: 'app_platform',
+          message: expect.stringContaining('{SELECT}'),
         }),
       ]);
     });

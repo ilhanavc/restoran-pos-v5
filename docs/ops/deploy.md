@@ -1257,6 +1257,8 @@ SELECT o.id, o.order_no, o.total_cents, o.discount_cents, COALESCE(SUM(i.total_c
 HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 ```
 
+**Beklenen alarm — 087'yi (ADR-065 platform şeması) aşan geri alma:** eski sürümün bekçisi (M6) dört `platform_*` tablosunu, on iki `platform_*` fonksiyonunu ve `audit_logs` ekleme politikasının yeni ifadesini tanımaz → her havuz için `table-without-rls` + `security-definer-not-allowlisted` + `rls-policy` Sentry alarmı. Kesinti değildir; tablolar ve politika **kalır**, ileri deploy ile alarm kalkar.
+
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 
 ```nginx
