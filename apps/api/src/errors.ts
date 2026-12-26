@@ -401,6 +401,23 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PLATFORM_RATE_LIMITED: 'error.platform.rateLimited',
   // 413 — body over the router's own 8 KB limit.
   PLATFORM_BODY_TOO_LARGE: 'error.platform.bodyTooLarge',
+  // ADR-065 PR-4 — `PLATFORM_` + refusal code of `subscriptions/service.ts` (K6.6).
+  PLATFORM_INVALID_REFERENCE: 'error.platform.invalidReference',
+  PLATFORM_REFERENCE_IS_IBAN: 'error.platform.referenceIsIban',
+  PLATFORM_INVALID_AMOUNT: 'error.platform.invalidAmount',
+  PLATFORM_INVALID_DAYS: 'error.platform.invalidDays',
+  PLATFORM_INVALID_DATE: 'error.platform.invalidDate',
+  PLATFORM_PERIOD_IN_PAST: 'error.platform.periodInPast',
+  PLATFORM_PERIOD_TOO_FAR: 'error.platform.periodTooFar',
+  PLATFORM_TENANT_NOT_FOUND: 'error.platform.tenantNotFound',
+  PLATFORM_LIVE_TENANT: 'error.platform.liveTenant',
+  PLATFORM_COMPLIMENTARY: 'error.platform.complimentary',
+  PLATFORM_ACTION_NOT_ALLOWED: 'error.platform.actionNotAllowed',
+  PLATFORM_PERIOD_SHORTENED: 'error.platform.periodShortened',
+  PLATFORM_TRIAL_SHORTENED: 'error.platform.trialShortened',
+  PLATFORM_REFERENCE_USED: 'error.platform.referenceUsed',
+  PLATFORM_STATE_CHANGED: 'error.platform.stateChanged',
+  PLATFORM_REQUEST_MISMATCH: 'error.platform.requestMismatch',
 };
 
 /**

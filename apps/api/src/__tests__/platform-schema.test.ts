@@ -502,7 +502,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-065 PR-1 — p
       ['trial extension of a paid lock', { status: 'locked', lockReason: 'paid_period_expired' }, 'extend_trial', {}, 'action_not_allowed'],
       ['trial extension of a paying customer', { status: 'active', paidUntil: inDays(3) }, 'extend_trial', {}, 'action_not_allowed'],
     ];
-    it.each(refusals)('%s → %5$s, nothing written', async (_name, sub, action, overrides, outcome) => {
+    it.each(refusals)('%s → refused, nothing written', async (_name, sub, action, overrides, outcome) => {
       const input = await buildApply(await makeTenant(sub), action, overrides);
       const before = await subRow(input.tenantId);
       expect((await apply(input)).outcome).toBe(outcome);
