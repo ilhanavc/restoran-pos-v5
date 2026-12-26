@@ -32,6 +32,8 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Web gösterimi (PR-5):** sipariş ekranı, ödeme penceresi ve kapanmış hesap "Ara toplam / İndirim (%10) / Toplam" gösterir; kaydedilmemiş ürün eklenince toplam indirimli hesaplanır. Ayrı ayrı ödemede her kişinin "İndirim payı" yazar. Sunucunun cevabı kaybolursa aynı tutar aynı kimlikle yeniden gönderilir, iki kez tahsilat olmaz. İndirimli adisyon birleştirilmek ya da ürünü taşınmak istenirse sebebi Türkçe söylenir.
 - Kapanmış hesap penceresinde ikram edilen ürün artık ara toplama girmez.
 - Ayrı ayrı ödemede, cevabı kaybolan bir ödemeden sonra araya başka kişinin ödemesi girerse ya da ürünler çıkarılıp geri eklenirse ilk ödeme ikinci kez yazılabiliyordu; kapatıldı. Geri alınmış ödeme de artık "alındı" diye görünmez.
+- **Garson uygulaması (PR-6):** adisyonda indirim varsa "Ara Toplam / İndirim (%10) / Toplam Tutar" görünür; kaydedilmemiş değişiklikte toplam indirimli hesaplanır. Telefondan indirim yapılamaz. İndirimli adisyon aktarılmak ya da ürünü taşınmak istenirse sebebi söylenir. Telefon güncellemesiyle gelir.
+- Garson uygulamasında adisyon düzenlenirken ikram edilmiş ürün toplama eklenmiyor artık.
 
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 
