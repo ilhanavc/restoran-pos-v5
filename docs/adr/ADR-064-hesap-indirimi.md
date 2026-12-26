@@ -134,7 +134,7 @@ pay       =  yuvarla(seçilenBrüt × kalanNet / kalanBrüt)
 ### K9 — Fiş ve ekranlar
 
 - **Kasa ve paket fişi:** indirim varsa TUTAR'ın üstünde `Ara Toplam` ve `İndirim (%10)` / `İndirim` satırı. İndirim yoksa çizim kaydı **birebir bugünkü**; altın testler değişmez. Yapanın adı müşteri fişine basılmaz. Mutfak fişinde ve mutfak ekranında değişiklik yok (fiyat göstermiyorlar).
-- **Web:** tek `DiscountDialog` (yüzde/TL, eski ve yeni toplam önizlemesi, "İndirimi Kaldır"); girişi sipariş ekranının toplam alanında ve Detaylı Ödeme penceresinde. Kaydedilmemiş değişiklik varken kapalı (ödeme kapısıyla aynı, ADR-013 Amd4 K7). Garson düğmeyi görmez, indirimi görür. %100'de onay cümlesi: "Hesap ücretsiz kapanacak."
+- *(Amendment 1 değiştirdi: indirim Kaydet'i bekler, ödeme penceresindeki giriş kalktı.)* **Web:** tek `DiscountDialog` (yüzde/TL, eski ve yeni toplam önizlemesi, "İndirimi Kaldır"); girişi sipariş ekranının toplam alanında ve Detaylı Ödeme penceresinde. Kaydedilmemiş değişiklik varken kapalı (ödeme kapısıyla aynı, ADR-013 Amd4 K7). Garson düğmeyi görmez, indirimi görür. %100'de onay cümlesi: "Hesap ücretsiz kapanacak."
 - **Telefon: yalnız gösterir, indirim yaptırmaz.** Kaydedilmiş toplam eski sürümde de doğrudur; kaydedilmemiş değişiklik önizlemesi (bulgu i) düzeltilir. Yeni alanlar varsayılan 0 ile okunur.
 
 ### Amendment 1 (2026-12-26, ürün sahibi, ilk canlı kullanım) — indirim "Kaydet" ile yazılır

@@ -131,50 +131,13 @@ interface FiscalReceipt {
 
 ## Yemek platform entegrasyonları
 
-### Yemeksepeti (Delivery Hero)
+> **Tek kaynak:** `docs/research/yemek-platformlari.md` (2026-12-26, resmî belgelerden). Burada yalnız sık yapılan yanlışlar durur. Kod yok; iş PUSULA'da en sonda ve kendi ADR'sini ister (ADR-046 K10).
 
-- API: [Yemeksepeti Integration Portal](https://integration.yemeksepeti.com/) (partner başvuru gerekli)
-- Kanal: REST webhook
-- Model:
-  - Menü sync (POS → Yemeksepeti)
-  - Sipariş alma (Yemeksepeti → POS webhook)
-  - Sipariş durum güncelleme (hazırlanıyor, yolda, teslim edildi)
-  - Stok durumu
-
-### Getir Yemek
-
-- API: Getir Merchant Platform
-- Benzer akış: menu sync + order webhook + status update
-
-### Trendyol Yemek
-
-- Daha yeni, partnership API'si gelişiyor
-- Webhook bazlı
-
-### Migros Yemek (Getir Food kapsamında)
-
-- Getir Yemek API'si ile birleşik
-
-### Platform abstract layer
-
-```typescript
-interface DeliveryPlatform {
-  syncMenu(menu: Menu): Promise<void>;
-  receiveOrder(webhookPayload: unknown): Promise<PlatformOrder>;
-  updateStatus(orderId: string, status: OrderStatus): Promise<void>;
-  setAvailability(productId: string, available: boolean): Promise<void>;
-}
-
-class YemekSepetiAdapter implements DeliveryPlatform { /* ... */ }
-class GetirYemekAdapter implements DeliveryPlatform { /* ... */ }
-class TrendyolYemekAdapter implements DeliveryPlatform { /* ... */ }
-```
-
-Orchestration:
-- Yemek platformundan gelen sipariş → POS'a aktarılır
-- Mutfak adisyonu basılır (platform logosu ile)
-- Hazır olunca → platform API ile "hazırlandı" durumu
-- Kurye atanır, teslim edildi → "teslim edildi"
+- **Üç kapı var:** Uber Eats Trendyol Go · Yemeksepeti · Migros Yemek. **GetirYemek ayrı bağlantı vermiyor**, Uber Eats Trendyol Go'dan yürüyor. **Migros Yemek Getir'in parçası değildir.**
+- Yemeksepeti restoran belgesi `integration.yemeksepeti.com`; `developer.yemeksepeti.com` **market** tarafıdır.
+- Sipariş bize webhook ile gelir; Trendyol Go yalnız 3 kez dener → listeden çekmek de şart.
+- İndirimin **restoran** ve **platform** payı ayrı gelir; ürün indirimi üst toplama dâhildir, iki kez düşülmez.
+- İnternetten ödenen siparişte kasaya para girmez.
 
 ## Personel hiyerarşisi ve yetkiler
 

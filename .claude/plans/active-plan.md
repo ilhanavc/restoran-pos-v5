@@ -28,17 +28,17 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4) | 1, 2 + sipariş kanalı alanı + ortaklık başvuruları [USER] | araştırma yazıldı 26 Ara → `docs/research/yemek-platformlari.md`: önce Uber Eats Trendyol Go, sonra Yemeksepeti (GetirYemek yeni bağlantı vermiyor); kod yok |
+| 8 | **Yemek platformları** (Katman 4) | sipariş kanalı alanı + platform izinleri [USER] | araştırma tamam → `docs/research/yemek-platformlari.md`: sıra Uber Eats Trendyol Go → Yemeksepeti → Migros Yemek; 26 Ara'da ilk ikisine soruldu, cevap bekleniyor; kod yok |
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
 Bekleme süresi uzun olanlar önce başlamalı; kod bunları beklerken durmaz.
 
 1. Avukat (sözleşme, aydınlatma metni, kilitli hesabın saklama süresi) ve mali müşavir → kayıt ekranı bunlarsız açılamaz.
-2. Yemek platformları: Yemeksepeti'ne ve Uber Eats Trendyol Go'ya sorulacaklar `docs/research/yemek-platformlari.md` "Kim, ne zaman" bölümünde.
+2. Yemek platformları: Yemeksepeti ve Uber Eats Trendyol Go'nun cevabı bekleniyor (26 Ara'da mail atıldı); Migros aranacak (0850 319 29 29). Sözleşme imzadan önce avukata.
 3. Ödeme kuruluşu başvurusu (kart tahsilatı).
 4. İmza sertifikası (fiyat ve sağlayıcı karşılaştırması 5. işin başında hazırlanır).
-5. Dükkân ziyareti: yazıcı programı 0.0.8, arayan numara köprüsü, kasaya kasiyer hesabı.
+5. Dükkân ziyareti: yazıcı programı 0.0.8, arayan numara köprüsü.
 6. İki adımlı girişin gerçek kutuyla denenmesi · Sentry geçmişine birlikte bakış.
 
 ## Bitiş ölçütü
