@@ -270,6 +270,14 @@ export function platformRouter(deps: PlatformRouterDeps): ExpressRouter {
         throw refused;
       }
 
+      // Reset and set up again since the password was read: `openSession` knows only the
+      // account, so what was checked above may be the old credentials. A reset after this
+      // line deletes the session itself.
+      const current = await identity.credentials(input.email);
+      if (current?.password_hash !== account.password_hash) {
+        await identity.closeSession(tokenHash);
+        throw refused;
+      }
       const opened = await identity.touchSession(tokenHash);
       if (opened === undefined) throw refused; // reset or disabled in this very moment
       logger.info({ event: 'platform.signed_in' }, 'platform.signed_in');
