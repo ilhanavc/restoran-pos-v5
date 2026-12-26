@@ -22,6 +22,8 @@ interface AdisyonPanelProps {
   totalCents: number;
   /** ADR-064 — ara toplam ile toplam arasındaki indirim; yoksa satır da yok. */
   discount?: ShownDiscount | null;
+  /** ADR-064 K9 — opens the discount window; managers and cashiers only. */
+  discountAction?: React.ReactNode;
   /**
    * Bu siparişte şu ana kadar tahsil edilmiş toplam (kısmi/ayrı-ayrı ödeme) —
    * masa kapanmadan önce alınan tutar (2026-07-30 kullanıcı isteği). 0 →
@@ -88,6 +90,7 @@ export function AdisyonPanel({
   subtotalCents,
   totalCents,
   discount,
+  discountAction,
   paidTotalCents,
   actionsSlot,
   hint,
@@ -315,6 +318,7 @@ export function AdisyonPanel({
         subtotalCents={subtotalCents}
         totalCents={totalCents}
         discount={discount ?? null}
+        discountAction={discountAction}
         {...(paidTotalCents !== undefined ? { paidTotalCents } : {})}
         actionsSlot={actionsSlot}
         hint={hint ?? null}

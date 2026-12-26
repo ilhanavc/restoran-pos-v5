@@ -97,6 +97,7 @@ vi.mock('./api', () => ({
   useAddOrderItems: () => h.addItems,
   useUpdateOrderItem: () => h.updateItem,
   useUpdateOrderNote: () => h.updateNote,
+  useSetOrderDiscount: () => ({ mutate: () => undefined, isPending: false }),
   useAssignCustomer: () => h.assignCustomer,
   useOrderById: (id: string | null) => ({
     data: id === null ? undefined : h.ordersById.get(id),
@@ -140,8 +141,10 @@ vi.mock('./components/AdisyonPanel', () => ({
     subtotalCents: number;
     totalCents: number;
     discount: unknown;
+    discountAction?: ReactNode;
   }) => (
     <div>
+      <div data-testid="discount-action">{p.discountAction}</div>
       <div data-testid="totals">{JSON.stringify([p.subtotalCents, p.discount, p.totalCents])}</div>
       <button type="button" data-testid="transfer" onClick={p.onTransferTable} />
       <button type="button" data-testid="merge" onClick={p.onMergeTable} />
@@ -697,8 +700,13 @@ describe('discounted bill', () => {
     h.tables = [table('order-1')];
     await mount(`/tables/${TABLE_ID}/order`);
     const totals = (): unknown => JSON.parse(byTestId('totals')!.textContent!);
+    const button = (): HTMLButtonElement => byTestId('discount-action')!.querySelector('button')!;
     expect(totals()).toEqual([1000, { cents: 100, percent: 10 }, 900]);
+    expect(button().disabled).toBe(false);
     await click(byTestId('add-prod-q'));
     expect(totals()).toEqual([3000, { cents: 300, percent: 10 }, 2700]);
+    // Like paying: closed until the new item is saved (ADR-064 K9).
+    expect(button().disabled).toBe(true);
+    expect(button().title).toBe('order.discount.saveFirst');
   });
 });
