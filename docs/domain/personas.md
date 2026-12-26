@@ -110,7 +110,7 @@
 | Siparişi mutfağa gönderme | ✅ | ✅ | ✅ | ❌ |
 | Sipariş "hazır" işaretleme | ✅ | ❌ | ❌ | ✅ |
 | Ödeme alma | ✅ | ✅ | ❌ | ❌ |
-| İkram / iskonto | ✅ | ✅ (limit altında) | ❌ | ❌ |
+| İkram / indirim | ✅ | ✅ (sınırsız, ADR-064) | ❌ | ❌ |
 | Masa silme (yanlışlıkla açıldı) | ✅ | ✅ | ❌ | ❌ |
 | Günlük kapanış raporu (POS) | ✅ | ✅ (vardiya sonu) | ❌ | ❌ |
 
