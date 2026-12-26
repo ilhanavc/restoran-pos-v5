@@ -46,6 +46,12 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 6. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
 7. **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
 
+### Boşluklarda: yemek platformları araştırması (ürün sahibi isteği, 26 Ara)
+- Test, CI ya da onay beklerken yapılır; asıl işi (yayın, PR-7, PR-8) yavaşlatmaz. **Yalnız araştırma: kod, şema ve başvuru yok** (Katman 4 sırası en sonda, kendi ADR'si şart).
+- Platformlar: Yemeksepeti, Getir, Trendyol Yemek, Uber Eats. Her biri için: entegrasyon yolu (doğrudan mı, aracı firma mı) · kim başvurabilir, hangi belge ve şirket türü, süre, ücret/komisyon · API belgesi açık mı, test ortamı var mı · sipariş nasıl gelir (webhook / çekme), onay süresi, iptal ve iade · menü/fiyat senkronu, dükkân aç-kapa · kampanya kimin cebinden, mutabakat · müşteri verisi ve KVKK.
+- Çıktı: `docs/research/yemek-platformlari.md` (kaynak linki + erişim tarihi; doğrulanamayan "Doğrulanmamış" etiketli) ve ürün sahibine sade özet: **neler yapmamız gerekiyor, hangisi önce, hangi başvuruyu o yapacak**. Hazır zemin: `docs/roadmap-v51-coklu-sube.md` "Faz 6" (indirim ve iade ön koşulları o günden beri büyük ölçüde kapandı; açık olan: sipariş kanalı alanı) + ADR-046 K5, K6, K10.
+- Platformlara üye olma, form doldurma, mesaj gönderme yok; başvuruyu ürün sahibi yapar.
+
 ### Açık riskler
 - **Kasa yönetici hesabıyla çalışıyor** (90 günde 1510/1528 ödeme tek hesap) → indirim düğmesi yayınlanmadan kasiyer hesabı açılmalı, yoksa indirimi kimin yaptığı anlaşılmaz. İade için kasada yönetici girişi gerekir.
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.

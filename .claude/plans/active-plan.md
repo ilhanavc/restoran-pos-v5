@@ -28,7 +28,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4) | 1, 2 + sipariş kanalı alanı + ortaklık başvuruları [USER] | |
+| 8 | **Yemek platformları** (Katman 4) | 1, 2 + sipariş kanalı alanı + ortaklık başvuruları [USER] | araştırma boşluklarda yapılır (ürün sahibi, 26 Ara) → `docs/research/yemek-platformlari.md`; kod yok |
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
