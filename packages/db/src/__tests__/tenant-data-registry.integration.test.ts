@@ -55,6 +55,31 @@ async function readBlockingForeignKeys(db: Kysely<DB>): Promise<BlockingForeignK
   return rows;
 }
 
+/** ON DELETE CASCADE / SET NULL from a kept table to a deleted one: the purge would change the evidence. */
+async function readEvidenceLosses(db: Kysely<DB>): Promise<string[]> {
+  const rules: Readonly<Record<string, { purge: string }>> = TENANT_DATA_REGISTRY;
+  const { rows } = await sql<{ child: string; parent: string; name: string }>`
+    SELECT child.relname::text AS child, parent.relname::text AS parent, con.conname::text AS name
+    FROM pg_constraint con
+    JOIN pg_class child ON child.oid = con.conrelid
+    JOIN pg_class parent ON parent.oid = con.confrelid
+    WHERE con.contype = 'f' AND con.confdeltype IN ('c', 'n', 'd')
+      AND parent.relnamespace = 'public'::regnamespace
+    ORDER BY child.relname, con.conname`.execute(db);
+  return rows
+    .filter(({ child, parent }) => rules[child]?.purge === 'keep' && rules[parent]?.purge === 'delete')
+    .map(({ child, parent, name }) => `${child} kalacak, ama ${parent} silinince satırı değişir ya da gider (${name}) (ADR-066 K5)`);
+}
+
+/** Events that only a database function writes (as in migration 087) are in no TypeScript list. */
+async function readEventsInFunctions(db: Kysely<DB>): Promise<string[]> {
+  const { rows } = await sql<{ event: string }>`
+    SELECT DISTINCT m[1] AS event
+    FROM pg_proc p, regexp_matches(p.prosrc, '''((?:subscription|tenant)\\.[a-z_]+)''', 'g') AS m
+    WHERE p.pronamespace = 'public'::regnamespace`.execute(db);
+  return rows.map((row) => row.event);
+}
+
 function completenessProblems(catalog: TenantCatalog): string[] {
   const registered = Object.keys(TENANT_DATA_REGISTRY);
   return [
@@ -104,7 +129,7 @@ function orderProblems(foreignKeys: readonly BlockingForeignKey[], order: readon
 }
 
 class RollbackSignal extends Error {
-  constructor(readonly catalog: TenantCatalog) {
+  constructor() {
     super('negative control rollback');
   }
 }
@@ -146,19 +171,22 @@ describe.skipIf(!DB_URL)('tenant data registry (ADR-066 K7)', () => {
     await db.destroy();
   });
 
-  /** Runs `statement`, reads the catalog in the SAME transaction, always rolls back. */
-  async function catalogAfter(statement: string): Promise<TenantCatalog> {
+  /** Runs `statement`, reads in the SAME transaction, always rolls back. */
+  async function readAfter<T>(statement: string, read: (trx: Kysely<DB>) => Promise<T>): Promise<T> {
+    let result: T | undefined;
     try {
       await db.transaction().execute(async (trx) => {
         await sql.raw(statement).execute(trx);
-        throw new RollbackSignal(await readTenantCatalog(trx));
+        result = await read(trx);
+        throw new RollbackSignal();
       });
     } catch (err) {
-      if (err instanceof RollbackSignal) return err.catalog;
+      if (err instanceof RollbackSignal && result !== undefined) return result;
       throw err;
     }
     throw new Error('transaction unexpectedly committed');
   }
+  const catalogAfter = (statement: string): Promise<TenantCatalog> => readAfter(statement, readTenantCatalog);
 
   describe('1. completeness', () => {
     it('registers exactly the tenant-bound tables of the database', async () => {
@@ -186,6 +214,33 @@ describe.skipIf(!DB_URL)('tenant data registry (ADR-066 K7)', () => {
         'areas.zz_new kolonu indirme kaydında yok; `tenant-data-registry.ts`\'te "dosyada" ya da "dosyada değil, sebebi" yazın (ADR-066 K7)',
       ]);
     });
+  });
+
+  describe('what is kept', () => {
+    it('no kept table changes when a deleted one goes', async () => {
+      expect(await readEvidenceLosses(db)).toEqual([]);
+    });
+
+    it('names a kept table that would lose its rows', async () => {
+      const losses = await readAfter(
+        'ALTER TABLE public.legal_acceptances ADD CONSTRAINT zz_fk FOREIGN KEY (id) REFERENCES public.orders (id) ON DELETE CASCADE NOT VALID',
+        readEvidenceLosses,
+      );
+      expect(losses).toEqual(['legal_acceptances kalacak, ama orders silinince satırı değişir ya da gider (zz_fk) (ADR-066 K5)']);
+    });
+
+    it('decides every event that a database function writes', async () => {
+      const events = await readEventsInFunctions(db);
+      expect(events).toContain('subscription.payment_recorded'); // the reading itself works
+      expect(auditEventProblems(events)).toEqual([]);
+    });
+
+    it.each(Object.entries(TENANT_DATA_REGISTRY).flatMap(([table, rule]) => ('keepWhen' in rule ? [[table, rule.keepWhen] as const] : [])))(
+      '%s: the condition is valid SQL on the real table',
+      async (table, keepWhen) => {
+        await sql`SELECT 1 FROM ${sql.table(table)} WHERE ${sql.raw(keepWhen)} LIMIT 0`.execute(db);
+      },
+    );
   });
 
   describe('4. deletion order (foreign keys)', () => {
