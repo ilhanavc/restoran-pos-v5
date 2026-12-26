@@ -266,6 +266,19 @@ describe.skipIf(SKIP)('audit: money and orders', () => {
     expect([other.status, other.body.error.code]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
   });
 
+  it('a payment that was taken back is not replayed as paid', async () => {
+    const o = await open(tableId, [{ productId: PIDE, quantity: 2 }]);
+    const idempotencyKey = randomUUID();
+    const first = await pay({ orderId: o.id, amountCents: 500, idempotencyKey });
+    await auth(request(app).post(`/payments/${first.body.data.payment.id as string}/void`))
+      .send({ reasonCode: 'wrong_amount' })
+      .expect(200);
+    const again = await pay({ orderId: o.id, amountCents: 500, idempotencyKey });
+    expect([again.status, again.body.error?.code]).toEqual([409, 'PAYMENT_REPLAY_VOIDED']);
+    // A new key is a new payment.
+    expect((await pay({ orderId: o.id, amountCents: 500 })).status).toBe(201);
+  });
+
   it('N-04: the change does not include the tip', async () => {
     const o = await open(tableId, [{ productId: PIDE, quantity: 1 }]);
     const res = await pay({

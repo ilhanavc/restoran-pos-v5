@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { AxiosError } from 'axios';
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -67,6 +68,25 @@ it('holds the payment buttons until the balance is known, then charges the balan
   expect(cashButton().disabled).toBe(false);
   await act(async () => cashButton().click());
   expect(h.pay).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 6000 }));
+});
+
+it('a payment that was taken back meanwhile: the next try uses a new key', async () => {
+  h.split = {
+    ...h.split,
+    data: { totals: { remaining_total_cents: 6000 } },
+    isFetching: false,
+  };
+  await render();
+  h.pay.mockRejectedValue(
+    new AxiosError('refused', 'ERR', undefined, undefined, {
+      status: 409,
+      data: { error: { code: 'PAYMENT_REPLAY_VOIDED' } },
+    } as never),
+  );
+  await act(async () => cashButton().click());
+  await act(async () => cashButton().click());
+  const [first, second] = h.pay.mock.calls.map((c) => (c[0] as { idempotencyKey: string }).idempotencyKey);
+  expect(second).not.toBe(first);
 });
 
 it('opens the buttons again when the balance cannot be loaded (the server still refuses an excess)', async () => {

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, parsePriceInput } from '@restoran-pos/shared-domain';
 import {
   Dialog,
   DialogContent,
@@ -271,6 +271,11 @@ export function DetailedPaymentModal({
       toast.error(t('payment.detailed.amountMustBePositive'));
       return;
     }
+    // Unreadable text counts as 0: the payment would go through without the tip.
+    if (tipInput.trim() !== '' && parsePriceInput(tipInput) === null) {
+      toast.error(t('payment.detailed.tipUnreadable'));
+      return;
+    }
     if (selectedAction.closeOrder && payAmountCents < totalDue) {
       toast.error(t('payment.detailed.closeRequiresFullPayment'));
       return;
@@ -316,11 +321,10 @@ export function DetailedPaymentModal({
       toast.error(extractError(err, t('payment.paymentError')));
       // Audit N-02 — the earlier attempt with this key was written: start a new
       // attempt and show what is really left to pay.
-      if (
-        isAxiosError(err) &&
-        (err.response?.data as { error?: { code?: string } } | undefined)?.error
-          ?.code === 'IDEMPOTENCY_KEY_REUSED'
-      ) {
+      const code = isAxiosError(err)
+        ? (err.response?.data as { error?: { code?: string } } | undefined)?.error?.code
+        : undefined;
+      if (code === 'IDEMPOTENCY_KEY_REUSED' || code === 'PAYMENT_REPLAY_VOIDED') {
         setIdempotencyKey(crypto.randomUUID());
         void splitStateQuery.refetch();
         void orderQuery.refetch();
@@ -756,9 +760,9 @@ export function DetailedPaymentModal({
                       }}
                     >
                       <input
-                        type="number"
-                        min="0"
-                        step="0.01"
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
                         value={amountInput}
                         onChange={(e) => setAmountInput(e.target.value)}
                         placeholder={centsToAmountInput(totalDue)}
@@ -836,9 +840,9 @@ export function DetailedPaymentModal({
                       {t('payment.detailed.tip')}
                     </label>
                     <input
-                      type="number"
-                      min="0"
-                      step="0.01"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
                       value={tipInput}
                       onChange={(e) => setTipInput(e.target.value)}
                       placeholder="0,00"

@@ -165,7 +165,12 @@ export interface PaymentsRepository {
  * different order, amount or type must not report the old payment as success.
  */
 function assertSamePayment(
-  existing: { order_id: string; amount_cents: number; payment_type: string },
+  existing: {
+    order_id: string;
+    amount_cents: number;
+    payment_type: string;
+    voided_at: Date | string | null;
+  },
   params: { orderId: string; amountCents: number; paymentType: string },
 ): void {
   if (
@@ -174,6 +179,10 @@ function assertSamePayment(
     existing.payment_type !== params.paymentType
   ) {
     throw new RepositoryError('check', 'IDEMPOTENCY_KEY_REUSED');
+  }
+  // Taken back since (ADR-033): answering "paid" would close a bill nobody paid.
+  if (existing.voided_at !== null) {
+    throw new RepositoryError('check', 'PAYMENT_REPLAY_VOIDED');
   }
 }
 

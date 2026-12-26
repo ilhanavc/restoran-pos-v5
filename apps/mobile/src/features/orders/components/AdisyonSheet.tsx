@@ -235,6 +235,11 @@ export function AdisyonSheet({
                               : t('order.adisyon.stagedEditBadge')}
                           </Text>
                         ) : null}
+                        {item.is_comped ? (
+                          <Text style={[styles.stagedBadge, styles.compBadge]}>
+                            {t('order.adisyon.compBadge')}
+                          </Text>
+                        ) : null}
                         {/* K6: porsiyon (web `?? 'Tam'` paritesi) + özellik özeti
                             + not — kayıtlı satırda read-only. */}
                         <Text style={styles.rowVariant}>
@@ -566,6 +571,10 @@ const styles = StyleSheet.create({
   stagedBadgeVoid: {
     color: colors.danger,
     backgroundColor: colors.dangerSoft,
+  },
+  compBadge: {
+    color: colors.occupiedText,
+    backgroundColor: colors.occupiedBg,
   },
   // hci gate: POS dokunma tabanı (pos-checklist §4). Satırın sağ ucunda, ana
   // "detayı aç" bandından ayrık; yanlış dokunuş değişikliği sıfırlıyordu.

@@ -31,6 +31,8 @@ export const LOGIN_CODE_INVALID = 'LOGIN_CODE_INVALID';
 export const LOGIN_CHALLENGE_EXPIRED = 'LOGIN_CHALLENGE_EXPIRED';
 export const LOGIN_CODE_RATE_LIMITED = 'LOGIN_CODE_RATE_LIMITED';
 export const EMAIL_UNAVAILABLE = 'EMAIL_UNAVAILABLE';
+/** The payment of this idempotency key was taken back; the key is spent. */
+export const PAYMENT_REPLAY_VOIDED = 'PAYMENT_REPLAY_VOIDED';
 
 /** Carries a backend/domain error code instead of a user-facing string. */
 export class ApiError extends Error {

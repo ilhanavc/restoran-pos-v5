@@ -12,11 +12,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isApiError, PAYMENT_REPLAY_VOIDED } from '../../api/errors';
 import type { PaymentMethod } from '../../api/payments';
 import { genIdempotencyKey } from '../../api/uuid';
 import { colors, buttonHeight, minTouchTarget, radius, spacing } from '../../theme';
 import { buildQuickPayRequest } from './paymentRequest';
 import { useQuickPay, useSplitState } from './queries';
+
+const wasTakenBack = (err: unknown): boolean =>
+  isApiError(err) && err.code === PAYMENT_REPLAY_VOIDED;
 
 interface QuickPaySheetProps {
   visible: boolean;
@@ -91,7 +95,13 @@ export function QuickPaySheet({
       idempotencyKey: idempotencyKeyRef.current ?? undefined,
     });
     idempotencyKeyRef.current = request.idempotencyKey;
-    payMutation.mutate(request, { onSuccess: () => onPaid() });
+    payMutation.mutate(request, {
+      onSuccess: () => onPaid(),
+      onError: (err) => {
+        // Written, then taken back: the next try is a new payment.
+        if (wasTakenBack(err)) idempotencyKeyRef.current = null;
+      },
+    });
   }
 
   // Ödeme işlenirken sheet'i HİÇBİR yoldan kapatma (backdrop / X / Android geri):
@@ -207,7 +217,11 @@ export function QuickPaySheet({
                     })}
                   </Text>
                   {payMutation.isError ? (
-                    <Text style={styles.errorText}>{t('payment.confirm.error')}</Text>
+                    <Text style={styles.errorText}>
+                      {wasTakenBack(payMutation.error)
+                        ? t('payment.confirm.takenBack')
+                        : t('payment.confirm.error')}
+                    </Text>
                   ) : null}
                   <View style={styles.confirmRow}>
                     <Pressable

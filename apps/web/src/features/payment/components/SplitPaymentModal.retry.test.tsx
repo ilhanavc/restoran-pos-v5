@@ -301,3 +301,14 @@ it('🔴 a payment that was written and then taken back is not reported as paid 
   await payNow();
   expect(key(1)).not.toBe(key(0));
 });
+
+it('the server says the payment was taken back: the next try is a new payment', async () => {
+  await addItem();
+  h.pay.mockRejectedValueOnce(lost());
+  await payNow();
+  h.pay.mockRejectedValue(refusal(409, 'PAYMENT_REPLAY_VOIDED'));
+  await payNow();
+  await payNow();
+  expect(key(1)).toBe(key(0));
+  expect(key(2)).not.toBe(key(0));
+});

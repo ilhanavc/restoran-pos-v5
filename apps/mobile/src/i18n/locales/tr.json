@@ -357,6 +357,7 @@
       "editLine": "{{name}} — porsiyon ve özellikleri düzenle",
       "stagedEditBadge": "Değişti",
       "stagedVoidBadge": "Silinecek",
+      "compBadge": "İkram",
       "unstage": "Değişikliği geri al",
       "unstageShort": "Geri al",
       "partialSaveError_one": "{{count}} kalem kaydedilemedi, adisyonda bekliyor",
@@ -440,7 +441,8 @@
       "confirm": "Onayla",
       "back": "Geri",
       "processing": "İşleniyor…",
-      "error": "Ödeme alınamadı, tekrar dene"
+      "error": "Ödeme alınamadı, tekrar dene",
+      "takenBack": "Önceki ödeme geri alınmış, şimdi tahsilat yapılmadı. Ödeme alınacaksa tekrar dene."
     },
     "result": {
       "paidClosed": "Ödeme alındı, masa kapatıldı"

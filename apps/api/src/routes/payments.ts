@@ -115,6 +115,9 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
         ) {
           return next(domainError('IDEMPOTENCY_KEY_REUSED', 409));
         }
+        if (existing !== null && existing.voided_at !== null) {
+          return next(domainError('PAYMENT_REPLAY_VOIDED', 409));
+        }
         if (existing !== null) {
           res.status(200).json({ data: { payment: existing, replay: true } });
           return;
@@ -315,6 +318,9 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
           }
           if (err.cause === 'check' && err.messageKey === 'IDEMPOTENCY_KEY_REUSED') {
             return next(domainError('IDEMPOTENCY_KEY_REUSED', 409));
+          }
+          if (err.cause === 'check' && err.messageKey === 'PAYMENT_REPLAY_VOIDED') {
+            return next(domainError('PAYMENT_REPLAY_VOIDED', 409));
           }
           if (err.cause === 'check' && err.messageKey === 'COMP_ITEM_IN_PAYMENT') {
             return next(domainError('COMP_ITEM_IN_PAYMENT', 409));
