@@ -451,6 +451,19 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         'operation',
         'order_closed',
       ]);
+      // ADR-064 K6 — no PII: who gave it is the actor of the record.
+      for (const event of ['order.discount_applied', 'order.discount_removed'] as const) {
+        expect(ALLOWED_KEYS[event]).toEqual([
+          'order_id',
+          'discount_type',
+          'discount_value',
+          'discount_cents',
+          'discount_type_before',
+          'discount_value_before',
+          'discount_cents_before',
+          'total_cents',
+        ]);
+      }
       // ADR-063 K5
       expect(ALLOWED_KEYS['payment.refunded']).toEqual([
         'order_id',

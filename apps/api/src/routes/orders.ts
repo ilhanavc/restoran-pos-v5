@@ -18,11 +18,13 @@ import {
   withTenant,
   type DB,
   type OrderItemSnapshot,
+  type OrderRow,
   type OrderWithItems,
 } from '@restoran-pos/db';
 import {
   CreateOrderRequestSchema,
   OrderAssignCustomerSchema,
+  OrderDiscountRequestSchema,
   OrderNoteUpdateSchema,
   OrderMoveTableRequestSchema,
   OrderMergeRequestSchema,
@@ -42,6 +44,7 @@ import {
   TablesChangedPayloadSchema,
   KitchenOrderSentPayloadSchema,
   KitchenItemStatusChangedPayloadSchema,
+  type OrderDiscountRequest,
   type OrderMoveTableRequest,
   type OrderMergeRequest,
   type OrderItemMoveRequest,
@@ -97,6 +100,29 @@ import { tableLabel } from '@restoran-pos/shared-domain';
 const cancelOrderBodySchema = z.object({
   reason: OrderCancelReasonSchema.optional(),
 });
+
+/** ADR-064 K6 — refusals of `setDiscountTx`, passed on as 409 with their own code. */
+const DISCOUNT_CONFLICTS: ReadonlySet<string> = new Set([
+  'ORDER_ALREADY_CLOSED',
+  'ORDER_TOTAL_CHANGED',
+  'DISCOUNT_EXCEEDS_TOTAL',
+  'ORDER_HAS_PAYMENTS',
+  'ORDER_TOTAL_BELOW_PAID',
+]);
+
+/** ADR-064 K6 — one audit shape for giving, changing and removing a discount. */
+function discountAuditPayload(before: OrderRow, after: OrderRow): Record<string, unknown> {
+  return {
+    order_id: after.id,
+    discount_type: after.discount_type,
+    discount_value: after.discount_value,
+    discount_cents: after.discount_cents,
+    discount_type_before: before.discount_type,
+    discount_value_before: before.discount_value,
+    discount_cents_before: before.discount_cents,
+    total_cents: after.total_cents,
+  };
+}
 
 export interface OrdersRouterDeps {
   db: Kysely<DB>;
@@ -722,6 +748,11 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         return next(parsed.error);
       }
       const input = parsed.data as CreateTakeawayOrderInput;
+      // ADR-064 K7 — the route is open to waiters, giving a discount is not.
+      const mayDiscount = req.user!.role === 'admin' || req.user!.role === 'cashier';
+      if (input.discount !== undefined && !mayDiscount) {
+        return next(domainError('AUTH_FORBIDDEN', 403));
+      }
 
       try {
         const tenantId = req.user!.tenantId;
@@ -857,6 +888,8 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         // Tip `string` (randomUUID()'in template-literal daraltması DEĞİL):
         // replay dalında değer DB'den gelir, bir literal-UUID değildir.
         let orderId: string = newOrderId;
+        // ADR-064 K3 — what the guest pays, as the database computed it.
+        let payableCents = totalCents;
         // ADR-041 F3a — orders RLS'li → withTenant context (tenant izolasyonu).
         await withTenant(deps.db, tenantId, async (trx) => {
           const created = await repo.createTakeawayOrder(trx, {
@@ -880,6 +913,24 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           replayed = created.replayed;
           orderId = created.id;
           if (replayed) return;
+          payableCents = (
+            await trx
+              .selectFrom('orders')
+              .select('total_cents')
+              .where('id', '=', orderId)
+              .where('tenant_id', '=', tenantId)
+              .executeTakeFirstOrThrow()
+          ).total_cents;
+          const discounted =
+            input.discount === undefined
+              ? null
+              : await repo.setDiscountTx(trx, tenantId, orderId, {
+                  rule: input.discount,
+                  expectedTotalCents: payableCents,
+                  actorUserId,
+                  actorName,
+                });
+          if (discounted !== null) payableCents = discounted.order.total_cents;
           await writeAudit(trx, {
             tenantId,
             eventType: 'order.created',
@@ -890,13 +941,23 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               order_id: orderId,
               type: 'takeaway',
               customer_id: input.customerId,
-              total_cents: totalCents,
+              total_cents: payableCents,
               item_count: itemsResolved.length,
               planned_payment_type: input.plannedPaymentType,
               // ADR-013 Amendment 5 K6 — yalnız en az bir override varsa eklenir.
               ...(priceOverrides.length > 0 ? { price_overrides: priceOverrides } : {}),
             },
           });
+          if (discounted !== null) {
+            await writeAudit(trx, {
+              tenantId,
+              eventType: 'order.discount_applied',
+              actorUserId,
+              entityType: 'order',
+              entityId: orderId,
+              rawPayload: discountAuditPayload(discounted.before, discounted.order),
+            });
+          }
         });
 
         // 5.1 ADR-013 Amd1 K7 / ADR-039 K1 — REPLAY: aynı key ile ikinci
@@ -914,7 +975,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           orderId,
           type: 'takeaway',
           takeawayStage: 'preparing',
-          total_cents: totalCents,
+          total_cents: payableCents,
         });
 
         // 6.1 KDS hook (ADR-020 K2 + K12): kitchen_print=true kategori
@@ -991,6 +1052,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         if (err instanceof RepositoryError) {
           if (err.cause === 'foreign_key' && err.messageKey === 'CUSTOMER_NOT_FOUND') {
             return next(domainError('CUSTOMER_NOT_FOUND', 404));
+          }
+          if (err.cause === 'check' && err.messageKey === 'DISCOUNT_EXCEEDS_TOTAL') {
+            return next(domainError('DISCOUNT_EXCEEDS_TOTAL', 409));
           }
           if (err.cause === 'check') {
             return next(domainError('ORDER_INVARIANT_VIOLATED', 409));
@@ -2511,6 +2575,93 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             if (err.messageKey === 'ORDER_HAS_DISCOUNT') {
               return next(domainError('ORDER_HAS_DISCOUNT', 409));
             }
+          }
+        }
+        return next(err);
+      }
+    },
+  );
+
+  /**
+   * PUT /orders/:id/discount — ADR-064 K5, K6, K7. Discount on the whole bill, percent
+   * or kuruş; `discount: null` removes it. Admin and cashier, no limit; no reason asked,
+   * the giver is recorded. Closed while the subscription is locked.
+   *
+   * 200 with the order. The same rule again → 200, nothing written: no retry key needed.
+   * A package gets its receipt printed again with the new total.
+   *
+   * 404 ORDER_NOT_FOUND · 409 ORDER_ALREADY_CLOSED / ORDER_TOTAL_CHANGED (the bill is not
+   * what the screen showed) / DISCOUNT_EXCEEDS_TOTAL / ORDER_HAS_PAYMENTS (less discount
+   * after a payment) / ORDER_TOTAL_BELOW_PAID.
+   */
+  router.put(
+    '/:id/discount',
+    authenticate(deps.accessSecret),
+    authorize(['admin', 'cashier']),
+    validateParams(idParamSchema),
+    validateBody(OrderDiscountRequestSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const tenantId = req.user!.tenantId;
+        const actorUserId = req.user!.userId;
+        const orderId = req.params.id as string;
+        const body = req.body as OrderDiscountRequest;
+        const repo = createOrdersRepository(deps.db);
+
+        const result = await withTenant(deps.db, tenantId, async (trx) => {
+          const actor = await createUsersRepository(trx).findById(tenantId, actorUserId);
+          if (actor === null) return null;
+          const r = await repo.setDiscountTx(trx, tenantId, orderId, {
+            rule: body.discount,
+            expectedTotalCents: body.expectedTotalCents,
+            actorUserId,
+            actorName: actor.username,
+          });
+          if (r.changed) {
+            await writeAudit(trx, {
+              tenantId,
+              eventType:
+                body.discount === null ? 'order.discount_removed' : 'order.discount_applied',
+              actorUserId,
+              entityType: 'order',
+              entityId: orderId,
+              rawPayload: discountAuditPayload(r.before, r.order),
+            });
+          }
+          return r;
+        });
+        if (result === null) return next(domainError('USER_NOT_FOUND', 401));
+
+        if (result.changed) {
+          // The receipt on the package shows the old total. Best effort, as after a
+          // change of quantity: the discount stands even if nothing can be printed.
+          if (result.order.order_type !== 'dine_in') {
+            try {
+              await withTenant(deps.db, tenantId, (trx) =>
+                enqueuePackingJob(trx, { orderId, tenantId, actorUserId, trigger: 'auto' }),
+              );
+            } catch (err) {
+              logger.error({ err, orderId }, '[packing-receipt] discount re-enqueue failed');
+            }
+          }
+          emitTenant(tenantId, 'orders.statusChanged', {
+            orderId,
+            takeawayStage: result.order.takeaway_stage,
+            paid: false,
+          });
+        }
+
+        const detail = await withTenant(deps.db, tenantId, (trx) =>
+          repo.findOrderById(trx, tenantId, orderId),
+        );
+        if (detail === null) return next(domainError('ORDER_NOT_FOUND', 404));
+        res.status(200).json({ data: toOrderResponseDto(detail) });
+        return;
+      } catch (err) {
+        if (err instanceof RepositoryError) {
+          if (err.cause === 'not_found') return next(domainError('ORDER_NOT_FOUND', 404));
+          if (err.cause === 'check' && DISCOUNT_CONFLICTS.has(err.messageKey ?? '')) {
+            return next(domainError(err.messageKey!, 409));
           }
         }
         return next(err);

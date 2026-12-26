@@ -133,6 +133,7 @@ const ENUMERATED: readonly EnumeratedFamily[] = [
       { method: 'PATCH', path: '/:id/note', roles: ['admin', 'cashier', 'waiter'], action: 'orders.update' },
       { method: 'PATCH', path: '/:orderId/table', roles: ['admin', 'cashier', 'waiter'], action: 'orders.move' },
       { method: 'POST', path: '/:sourceOrderId/merge', roles: ['admin', 'cashier', 'waiter'], action: 'orders.merge' },
+      { method: 'PUT', path: '/:id/discount', roles: ['admin', 'cashier'], action: 'orders.discount', note: 'ADR-064 K6 — waiter excluded; the takeaway create route refuses its `discount` inline (orders-discount-endpoint.test.ts)' },
       // ADR-035 S9 — kalem taşıma: rol-gate'i `orders.move` (Masayı Değiştir)
       // ile BİREBİR aynı; ayrı matris eylemi AÇILMADI (yeni Action = ADR-034
       // matris değişikliği). Koruma rolde değil ödeme kuralında (S5) + audit.

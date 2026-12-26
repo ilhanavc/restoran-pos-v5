@@ -203,4 +203,6 @@ PR-1 `db-migration-guard` · PR-2 `security-reviewer` + `qa-engineer` · PR-3 ve
 - [x] `shared-domain/payment.ts` "GROSS" yorumu (PR-2) · `deploy.md` §11 (PR-2)
 - [x] ADR-015 **Amd16** (PR-4)
 - [x] `ORDER_HAS_DISCOUNT` metni (birleştirme ve ürün taşıma): web PR-5, telefon PR-6. PR-2 yalnız sunucu kodunu ekledi
-- [ ] Paket oluşturmada denetim ve soket tutarı DB'den okunur (`rotalar/orders.ts`, K3 tablosu): PR-7, oluşturma isteği `discount` alınca
+- [x] Paket oluşturmada denetim ve soket tutarı DB'den okunur (`rotalar/orders.ts`, K3 tablosu): PR-7
+- [ ] Web metinleri: `DISCOUNT_EXCEEDS_TOTAL`, `ORDER_TOTAL_CHANGED` ve indirim penceresine özel `ORDER_TOTAL_BELOW_PAID`, `ORDER_HAS_PAYMENTS`: PR-8
+- [ ] Paket kaydetme denemesi **indirimi de** tekrar anahtarıyla birlikte dondurur: cevap kaybolup kasiyer indirimi değiştirirse aynı anahtar ilk siparişi döndürür ve yeni indirim sessizce düşer (PR-7 güvenlik incelemesi): PR-8

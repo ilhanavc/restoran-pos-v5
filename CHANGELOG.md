@@ -34,6 +34,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - Ayrı ayrı ödemede, cevabı kaybolan bir ödemeden sonra araya başka kişinin ödemesi girerse ya da ürünler çıkarılıp geri eklenirse ilk ödeme ikinci kez yazılabiliyordu; kapatıldı. Geri alınmış ödeme de artık "alındı" diye görünmez.
 - **Garson uygulaması (PR-6):** adisyonda indirim varsa "Ara Toplam / İndirim (%10) / Toplam Tutar" görünür; kaydedilmemiş değişiklikte toplam indirimli hesaplanır. Telefondan indirim yapılamaz. İndirimli adisyon aktarılmak ya da ürünü taşınmak istenirse sebebi söylenir. Telefon güncellemesiyle gelir.
 - Garson uygulamasında adisyon düzenlenirken ikram edilmiş ürün toplama eklenmiyor artık.
+- **İndirim ucu (PR-7):** yönetici ve kasiyer açık hesaba yüzde ya da TL indirim verebilir, değiştirebilir, kaldırabilir; paket siparişi indirimli de açılabilir. Her işlem yapanın adıyla denetim kaydına yazılır. Ödeme alındıktan sonra indirim azaltılamaz ve kaldırılamaz; hesap ekrandakinden farklıysa indirim yazılmaz. Paketin fişi yeni tutarla yeniden basılır. Ekranda düğmesi henüz yok (PR-8).
 
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 
