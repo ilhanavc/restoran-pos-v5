@@ -564,6 +564,19 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         expect(await countOf('print_jobs')).toBe(jobs + 2);
       });
 
+      it('printPacking: false leaves the receipt to a later request of the same save', async () => {
+        const orderId = await newPackage();
+        const jobs = await countOf('print_jobs');
+        const res = await call('put', `/orders/${orderId}/discount`, {
+          discount: TEN,
+          expectedTotalCents: 10_000,
+          printPacking: false,
+        });
+        expect(res.status).toBe(200);
+        expect((await rowOf(orderId)).total_cents).toBe(9_000);
+        expect(await countOf('print_jobs')).toBe(jobs);
+      });
+
       it('a discount on a table prints nothing', async () => {
         const orderId = await newBill();
         const jobs = await countOf('print_jobs');

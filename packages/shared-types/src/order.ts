@@ -416,6 +416,8 @@ export type DiscountRuleInput = z.infer<typeof DiscountRuleSchema>;
 export const OrderDiscountRequestSchema = z.object({
   discount: DiscountRuleSchema.nullable(),
   expectedTotalCents: MoneyCentsSchema,
+  /** `false` = a later request of the same save prints the package receipt (Amd 1). */
+  printPacking: z.boolean().optional(),
 });
 export type OrderDiscountRequest = z.infer<typeof OrderDiscountRequestSchema>;
 

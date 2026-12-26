@@ -11,9 +11,10 @@ import { isAxiosError } from 'axios';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { formatMoney, planTakeawaySave } from '@restoran-pos/shared-domain';
+import { formatMoney, planTakeawaySave, type DiscountRule } from '@restoran-pos/shared-domain';
 import { useSocketEvent } from '../../lib/socket';
 import { CONFIRM_TOAST_MS } from '../../lib/toast-duration';
+import { getErrorMessage } from '../../lib/error';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useTables, useAreas } from '../tables/api';
 import { tableDisplayNumber } from '../tables/utils/tableLabel';
@@ -58,6 +59,7 @@ import {
   useAddOrderItems,
   useAssignCustomer,
   useCreateOrder,
+  useSetOrderDiscount,
   useCreateTakeawayOrder,
   useOrderById,
   useUpdateOrderItem,
@@ -66,7 +68,8 @@ import {
   type OrderItemPatch,
 } from './api';
 import { OrderNoteModal } from './components/OrderNoteModal';
-import { DiscountButton, DiscountDialog } from './components/DiscountDialog';
+import { DiscountControls, DiscountDialog } from './components/DiscountDialog';
+import { useStagedDiscount } from './useStagedDiscount';
 
 /** What one save attempt left behind (ADR-013 Amd7 K4/K5). */
 interface SaveOutcome {
@@ -195,7 +198,7 @@ export default function OrderScreenPage() {
   // Amd4 K8 — "kaydedilmemiş değişiklik var" tek yerden: yeni ürün VEYA kayıtlı
   // kalem düzenlemesi/silmesi. Kaydet butonu, ödeme kapısı ve Yazdır kilidi
   // bunu okur.
-  const isDirty = cart.isDirty || stagedEdits.isDirty;
+  const hasUnsavedItems = cart.isDirty || stagedEdits.isDirty;
 
   // Açık sipariş id'si — useTables baseQuery active_order_id projection'undan
   // gelir (storeDate filter'ı YOK; eski tarihli aktif sipariş de görünür).
@@ -209,6 +212,10 @@ export default function OrderScreenPage() {
     : table?.active_order_id ?? null;
   const persistedQuery = useOrderById(persistedOrderId);
   const persistedItems = persistedQuery.data?.items ?? [];
+  // ADR-064 Amd 1 — indirim de "Kaydet"i bekler (ürün düzenlemesiyle aynı düzen).
+  const stagedDiscount = useStagedDiscount(persistedQuery.data?.order);
+  const pendingDiscount = stagedDiscount.pending;
+  const isDirty = hasUnsavedItems || pendingDiscount !== null;
   // Kısmi/ayrı-ayrı ödeme sonrası masa AÇIK kalabilir (ADR-014 §12 — split
   // payment_scope='item' closeOrder göndermez); adisyon ekranında alınan
   // tutarın kaybolmaması için split-state'ten okunur (2026-07-30 kullanıcı
@@ -234,6 +241,7 @@ export default function OrderScreenPage() {
 
   const createOrder = useCreateOrder();
   const createTakeaway = useCreateTakeawayOrder();
+  const setDiscount = useSetOrderDiscount();
   const addItems = useAddOrderItems();
   const updateItem = useUpdateOrderItem();
   // Amd4 K5: commit artık kalem yamalarını da içeriyor → updateItem de sayılır
@@ -242,7 +250,8 @@ export default function OrderScreenPage() {
     createOrder.isPending ||
     addItems.isPending ||
     createTakeaway.isPending ||
-    updateItem.isPending;
+    updateItem.isPending ||
+    setDiscount.isPending;
 
   // ADR-013 Amendment 1 K9 + Amendment 7 K4 — attempt-sabit idempotency key
   // VE bu key'in taşıdığı sepet satırları (snapshot). Aynı Kaydet denemesinin
@@ -500,7 +509,7 @@ export default function OrderScreenPage() {
   // "silinecek" işareti) sessiz kayıp riskli — silme kararı onaydan geçmiştir,
   // düzeltilen kalem zaten mutfağa gitmiştir → yalnız bu durumda onay sorulur.
   const handleBack = () => {
-    if (stagedEdits.isDirty) {
+    if (stagedEdits.isDirty || pendingDiscount !== null) {
       setLeaveConfirmOpen(true);
       return;
     }
@@ -853,6 +862,42 @@ export default function OrderScreenPage() {
     };
   };
 
+  /**
+   * ADR-064 Amd 1 — writes the waiting discount. `false` = it failed and the person was
+   * told; the caller then sends nothing else.
+   *
+   * After a success the choice is not cleared here: it goes by itself when the order, read
+   * again, has it (`useStagedDiscount`). A definite refusal drops it, like a refused item
+   * edit — except when only the bill had changed: the new total is on the screen now and
+   * the same choice can be saved again.
+   */
+  const commitDiscount = async (
+    orderId: string,
+    rule: DiscountRule | null,
+    expectedTotalCents: number,
+    printPacking: boolean,
+    productsHeldBack: boolean,
+  ): Promise<boolean> => {
+    try {
+      await setDiscount.mutateAsync({ orderId, discount: rule, expectedTotalCents, printPacking });
+      return true;
+    } catch (err) {
+      const code = isAxiosError(err)
+        ? (err.response?.data as { error?: { code?: string } } | undefined)?.error?.code
+        : undefined;
+      if (isDefiniteRejection(err) && code !== 'ORDER_TOTAL_CHANGED') stagedDiscount.clear();
+      const reason = t(`order.discount.errors.${code ?? '_'}`, {
+        defaultValue: getErrorMessage(err),
+      });
+      // Without this the person would think the products went to the kitchen.
+      toast.error(
+        productsHeldBack ? `${reason} ${t('order.discount.productsNotSaved')}` : reason,
+        lossToastOpts,
+      );
+      return false;
+    }
+  };
+
   /** Amd7 K4 — start (or resume, on retry) the attempt for the current cart. */
   const beginSaveAttempt = (): SaveAttempt<CartItem> => {
     const attempt = resolveSaveAttempt(pendingSaveRef.current, cart.items, () =>
@@ -906,6 +951,30 @@ export default function OrderScreenPage() {
   const handleSave = async () => {
     if (!isDirty || isSaving) return;
 
+    // The discount goes first, against the saved total it was chosen on; the server applies
+    // the rule to the products that follow. Nothing else is sent if it is refused.
+    // Exception: on a package whose other edits print nothing (price, note), the discount
+    // prints the receipt, so it goes after them.
+    const packagePlan = isTakeawayEdit ? planTakeawaySave(stagedEntries()) : null;
+    const receiptFollows =
+      packagePlan !== null && (cart.items.length > 0 || packagePlan.afterAdd.length > 0);
+    const discountLast =
+      packagePlan !== null && !receiptFollows && packagePlan.beforeAdd.length > 0;
+    if (pendingDiscount !== null && persistedOrderId !== null && !discountLast) {
+      const written = await commitDiscount(
+        persistedOrderId,
+        pendingDiscount.rule,
+        persistedTotalCents,
+        !receiptFollows,
+        hasUnsavedItems,
+      );
+      if (!written) return;
+    }
+    // The discount is written and left its receipt to a request that then failed: the
+    // courier could be holding the old total.
+    const receiptUnsure =
+      pendingDiscount !== null && receiptFollows ? ` ${t('order.discount.receiptUnsure')}` : '';
+
     if (isTakeaway) {
       // Düzenleme modu: mevcut sipariş — pending kalemleri ekle (POST
       // /orders/:id/items). Müşteri ve ödeme tipi zaten siparişe bağlı,
@@ -919,6 +988,16 @@ export default function OrderScreenPage() {
           // ürünler (K5 (a): silmelerden önce) → silme/adet yamaları.
           const { beforeAdd, afterAdd } = planTakeawaySave(stagedEntries());
           const early = await commitStagedEdits(persistedOrderId, beforeAdd, false);
+          if (pendingDiscount !== null && discountLast && early.failed === 0) {
+            const written = await commitDiscount(
+              persistedOrderId,
+              pendingDiscount.rule,
+              totalWithoutPendingDiscountCents,
+              true,
+              false,
+            );
+            if (!written) return;
+          }
           if (attempt !== null) {
             await addItems.mutateAsync({
               orderId: persistedOrderId,
@@ -941,9 +1020,9 @@ export default function OrderScreenPage() {
             }
             if (failed > 0) {
               toast.error(
-                errorMessage ??
-                  t('order.adisyon.partialSaveError', { count: failed }),
-                toastOpts,
+                (errorMessage ??
+                  t('order.adisyon.partialSaveError', { count: failed })) + receiptUnsure,
+                receiptUnsure === '' ? toastOpts : lossToastOpts,
               );
               return;
             }
@@ -954,7 +1033,10 @@ export default function OrderScreenPage() {
           if (complete) navigate('/tables');
         } catch (err) {
           dropSaveAttemptIfRejected(err);
-          toast.error(extractError(err, t('order.adisyon.saveError')), toastOpts);
+          toast.error(
+            extractError(err, t('order.adisyon.saveError')) + receiptUnsure,
+            receiptUnsure === '' ? toastOpts : lossToastOpts,
+          );
         }
         return;
       }
@@ -1135,27 +1217,31 @@ export default function OrderScreenPage() {
   // davranış). Bekleyen varken toplam merged satırlardan ön-gösterilir —
   // saf domain fonksiyonuyla (mergeStagedItem → calculateItemSubtotal), indirim
   // kuralı yeni ara toplama uygulanarak (ADR-064 K2).
-  const { subtotalCents, totalCents, discount } = adisyonTotals({
+  const totalsInput = {
     order: persistedQuery.data?.order,
     mergedItems: mergedPersistedItems,
     hasStagedEdits: stagedEdits.isDirty,
     cartSubtotalCents: cart.subtotalCents,
-  });
+  };
+  const { subtotalCents, totalCents, discount } = adisyonTotals({ ...totalsInput, pendingDiscount });
+  const totalWithoutPendingDiscountCents = adisyonTotals(totalsInput).totalCents;
   const hint = isDirty ? t('order.adisyon.saveHint') : null;
   // ADR-064 K9 — indirim yönetici ve kasiyerde (canComp ile aynı roller); kaydedilmemiş
-  // değişiklik varken ödeme gibi kapalı: indirim kayıtlı hesaba verilir.
+  // ürün varken kapalı: indirim kayıtlı hesaba verilir.
   const discountAction =
     canComp && (activePersistedCount > 0 || cart.items.length > 0) ? (
-      <DiscountButton
+      <DiscountControls
         order={persistedQuery.data?.order}
+        pending={pendingDiscount}
         disabledReason={
-          isDirty
+          hasUnsavedItems
             ? t('order.discount.saveFirst')
             : persistedQuery.data === undefined
               ? t('order.discount.wait')
               : null
         }
-        onClick={() => setDiscountOpen(true)}
+        onOpen={() => setDiscountOpen(true)}
+        onUndo={stagedDiscount.clear}
       />
     ) : null;
 
@@ -1512,8 +1598,9 @@ export default function OrderScreenPage() {
         open={discountOpen}
         onOpenChange={setDiscountOpen}
         order={persistedQuery.data?.order}
+        pending={pendingDiscount}
         paidCents={paidTotalCents}
-        toastOptions={confirmToastOpts}
+        onChoose={stagedDiscount.stage}
       />
 
       <QuickPaymentModal

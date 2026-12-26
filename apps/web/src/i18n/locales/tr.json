@@ -1381,7 +1381,7 @@
       "change": "Değiştir",
       "giveTitle": "İndirim yap",
       "changeTitle": "İndirimi değiştir",
-      "description": "Hesabın tamamına uygulanır.",
+      "description": "Hesabın tamamına uygulanır. Adisyonda Kaydet'e basınca geçerli olur.",
       "typeLabel": "İndirim türü",
       "type": {
         "percent": "Yüzde (%)",
@@ -1390,16 +1390,16 @@
       "quickPercent": "%{{percent}}",
       "currentTotal": "Toplam",
       "newTotal": "Yeni toplam",
-      "apply": "İndirimi uygula",
-      "saving": "Kaydediliyor…",
+      "choose": "Tamam",
       "remove": "İndirimi kaldır",
       "dismiss": "Vazgeç",
-      "saved": "İndirim uygulandı",
-      "removed": "İndirim kaldırıldı",
+      "willBeRemoved": "İndirim kaldırılacak",
+      "undo": "Geri Al",
+      "undoLabel": "Kaydedilmemiş indirim değişikliğini geri al",
       "saveFirst": "Önce değişiklikleri kaydedin",
-      "wait": "İşlem sürüyor, bekleyin",
+      "wait": "Adisyon yükleniyor, bekleyin",
       "freeNotice": "Hesap ücretsiz kapanacak.",
-      "onTheWay": "Kurye yolda, yeni tutarı kuryeye bildirin.",
+      "onTheWay": "Kurye yolda. Kaydettikten sonra yeni tutarı kuryeye bildirin.",
       "cannotRemove": "Ödeme alındığı için indirim kaldırılamaz. Önce ödemeyi geri alın.",
       "invalid": {
         "percent": "1 ile 100 arasında bir tam sayı yazın.",
@@ -1411,12 +1411,14 @@
         "belowPaid": "Yeni toplam, alınan ödemeden az olamaz. Daha küçük bir indirim yazın.",
         "cannotShrink": "Ödeme alındığı için indirim azaltılamaz. Önce ödemeyi geri alın."
       },
+      "receiptUnsure": "İndirim kaydedildi ama paket fişi basılmamış olabilir; ürünleri tekrar kaydedin.",
+      "productsNotSaved": "Ürünler de kaydedilmedi; Kaydet'e tekrar basın.",
       "errors": {
-        "ORDER_TOTAL_CHANGED": "Bu sırada hesap değişti, işlem yapılmadı. Toplamı kontrol edip tekrar deneyin.",
-        "DISCOUNT_EXCEEDS_TOTAL": "İndirim hesaptan büyük olamaz. Daha küçük bir tutar yazın.",
-        "ORDER_TOTAL_BELOW_PAID": "Yeni toplam, alınan ödemeden az olamaz. Daha küçük bir indirim yazın.",
-        "ORDER_HAS_PAYMENTS": "Ödeme alındığı için indirim azaltılamaz ya da kaldırılamaz. Önce ödemeyi geri alın.",
-        "ORDER_ALREADY_CLOSED": "Bu adisyon kapanmış, indirim değiştirilemez. Pencereyi kapatın."
+        "ORDER_TOTAL_CHANGED": "Hesap değişti, indirim kaydedilmedi. Toplamı kontrol edip Kaydet'e tekrar basın.",
+        "DISCOUNT_EXCEEDS_TOTAL": "İndirim kaydedilmedi: hesaptan büyük olamaz. Daha küçük bir indirim girin.",
+        "ORDER_TOTAL_BELOW_PAID": "İndirim kaydedilmedi: yeni toplam alınan ödemeden az olamaz. Daha küçük bir indirim girin.",
+        "ORDER_HAS_PAYMENTS": "İndirim kaydedilmedi: ödeme alındığı için azaltılamaz ya da kaldırılamaz. Önce ödemeyi geri alın.",
+        "ORDER_ALREADY_CLOSED": "Adisyon kapanmış, indirim kaydedilmedi. Ekrandan çıkıp kontrol edin."
       }
     },
     "bottomBar": {
