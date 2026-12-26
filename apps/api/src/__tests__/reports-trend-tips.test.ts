@@ -678,6 +678,8 @@ describe.skipIf(SKIP)('ADR-015 Amd8 — trend/bahşiş ana veri kümesi', () => 
         'refund_count',
         'refund_cents',
         'net_revenue_cents',
+        'discount_count',
+        'discount_cents',
       ],
       '/reports/trend/payment-mix': [
         'date',

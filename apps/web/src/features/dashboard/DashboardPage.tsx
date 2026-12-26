@@ -74,6 +74,7 @@ export default function DashboardPage() {
       ? netOfRefunds(t, {
           grossCents: todayRevenue.data.totalRevenueCents,
           refundCents: todayRevenue.data.refundCents,
+          discountCents: todayRevenue.data.discountCents,
         })
       : { value: '—' };
   /**
@@ -160,7 +161,12 @@ export default function DashboardPage() {
           <SectionCard title={t('dashboard.panels.paymentDistribution')}>
             <PaymentDistributionPanel />
           </SectionCard>
-          <SectionCard title={t('dashboard.panels.topSelling')}>
+          <SectionCard
+            title={t('dashboard.panels.topSelling')}
+            {...((todayRevenue.data?.discountCents ?? 0) > 0
+              ? { description: t('reports.beforeDiscounts') }
+              : {})}
+          >
             <TopSellingPanel />
           </SectionCard>
         </div>

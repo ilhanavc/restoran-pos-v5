@@ -85,6 +85,8 @@ export function snapshotRoute(deps: {
           'refund_count',
           'refund_cents',
           'net_revenue_cents',
+          'discount_count',
+          'discount_cents',
         ],
         rows: [
           {
@@ -100,6 +102,8 @@ export function snapshotRoute(deps: {
             refund_count: data.refundCount,
             refund_cents: data.refundCents,
             net_revenue_cents: data.netRevenueCents,
+            discount_count: data.discountCount,
+            discount_cents: data.discountCents,
           },
         ],
       };

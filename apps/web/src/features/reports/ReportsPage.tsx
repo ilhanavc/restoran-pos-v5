@@ -176,8 +176,14 @@ export default function ReportsPage(): JSX.Element {
     ? netOfRefunds(t, {
         grossCents: todayRevenue.data.totalRevenueCents,
         refundCents: todayRevenue.data.refundCents,
+        discountCents: todayRevenue.data.discountCents,
       })
     : { value: VALUE_FALLBACK };
+  // ADR-064 K8 — lists made of items show list prices; said only when it matters.
+  const itemListNote =
+    (todayRevenue.data?.discountCents ?? 0) > 0
+      ? { description: t('reports.beforeDiscounts') }
+      : {};
   const orderCountValue = orderCount.data
     ? String(orderCount.data.totalOrders)
     : VALUE_FALLBACK;
@@ -309,6 +315,7 @@ export default function ReportsPage(): JSX.Element {
           </SectionCard>
           <SectionCard
             title={t('dashboard.panels.topSelling')}
+            {...itemListNote}
             rightSlot={
               <CsvDownloadButton
                 endpoint="/reports/top-selling"
@@ -327,6 +334,7 @@ export default function ReportsPage(): JSX.Element {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <SectionCard
             title={t('reports.tables.categorySales.title')}
+            {...itemListNote}
             rightSlot={
               <CsvDownloadButton
                 endpoint="/reports/category-sales"

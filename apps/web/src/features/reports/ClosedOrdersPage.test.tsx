@@ -64,6 +64,7 @@ function makeOrders(n: number, startIdx = 0) {
       tableDisplayNo: isTakeaway ? null : idx,
       customerName: isTakeaway ? `Müşteri ${idx}` : null,
       totalCents: 12300 + i,
+      discountCents: 0,
       paidAt: '2026-09-03T11:30:00.000Z',
       paymentTypeMix: ['cash'],
       paymentVoidAllowed: !isTakeaway,
@@ -266,6 +267,17 @@ describe('ClosedOrdersPage — ADR-015 Amd10', () => {
     await flush();
     expect(labels()).toEqual([[t('payment.void.action')], []]);
     expect(container.textContent).toContain(refunded);
+  });
+
+  // ADR-064 K8
+  it('indirimli adisyonda indirim tutarı yazar, indirimsizde yazmaz', async () => {
+    const [table, takeaway] = makeOrders(2, 0);
+    resolveWith([table!, { ...takeaway!, discountCents: 2333 }], 2);
+    render();
+    await flush();
+    const rows = Array.from(container.querySelectorAll('li')).map((li) => li.textContent ?? '');
+    expect(rows[0]).not.toContain('İndirim');
+    expect(rows[1]).toContain(`İndirim: ${formatTryFromCents(2333)}`);
   });
 
   // ADR-015 Amd11 — satıra tıklama adisyon detay modalını açar (GET /orders/:id).

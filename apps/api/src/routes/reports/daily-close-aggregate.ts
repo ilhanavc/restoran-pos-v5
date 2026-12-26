@@ -1,6 +1,11 @@
 import { sql, type Kysely } from 'kysely';
 import { withTenant, type DB } from '@restoran-pos/db';
 import {
+  discountTotalColumns,
+  summarizeDiscounts,
+  type DiscountSummary,
+} from './discount-totals';
+import {
   loadRefundTotals,
   refundsByType,
   summarizeRefunds,
@@ -55,7 +60,7 @@ export interface DailyCloseAggregateInput {
   sqlRef?: typeof sql;
 }
 
-export interface DailyCloseAggregateResult extends RefundSummary {
+export interface DailyCloseAggregateResult extends RefundSummary, DiscountSummary {
   /** ADR-063 K8 — by the way the money went back. */
   refundBreakdown: RefundsByType[];
   totalRevenueCents: number;
@@ -108,6 +113,7 @@ export async function computeDailyCloseAggregate(
             .coalesce(eb.fn.sum<number>('total_cents'), sql<number>`0`)
             .as('total'),
           eb.fn.countAll<number>().as('order_count'),
+          ...discountTotalColumns,
         ])
         .where('tenant_id', '=', tenantId)
         .where('status', '=', 'paid')
@@ -360,6 +366,7 @@ export async function computeDailyCloseAggregate(
     anomalySummary,
     hourlyBuckets,
     ...summarizeRefunds(refunds, totalRevenueCents),
+    ...summarizeDiscounts(revenueRow),
     refundBreakdown: refundsByType(refunds),
   };
 }

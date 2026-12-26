@@ -8,6 +8,7 @@ import {
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { resolveRangeWindow, storeDateBound } from '../../utils/business-day';
+import { discountTotalColumns, summarizeDiscounts, type DiscountSummary } from './discount-totals';
 import { loadRefundTotals, summarizeRefunds, type RefundSummary } from './refund-totals';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
@@ -25,7 +26,7 @@ import { parseResponse } from '../../utils/parse-response.js';
  * İptal hariç. Bahşiş orders.total_cents'e dahil değil.
  */
 
-type TodayRevenueData = RefundSummary & {
+type TodayRevenueData = RefundSummary & DiscountSummary & {
   totalRevenueCents: number;
   paidOrderCount: number;
   asOf: string;
@@ -64,6 +65,7 @@ export function todayRevenueRoute(deps: {
         .select((eb) => [
           eb.fn.coalesce(eb.fn.sum<number>('total_cents'), sql<number>`0`).as('total'),
           eb.fn.countAll<number>().as('paid_orders'),
+          ...discountTotalColumns,
         ])
         .where('tenant_id', '=', tenantId)
         // Session 53c (Amendment v2 — 2026-05-05): paid-only.
@@ -84,6 +86,7 @@ export function todayRevenueRoute(deps: {
       totalRevenueCents: Number(row.total),
       paidOrderCount: Number(row.paid_orders),
       ...summarizeRefunds(refunds, Number(row.total)),
+      ...summarizeDiscounts(row),
       asOf: new Date().toISOString(),
       windowStart: startUtc.toISOString(),
       windowEnd: endUtc.toISOString(),
@@ -104,6 +107,8 @@ export function todayRevenueRoute(deps: {
         'refund_count',
         'refund_cents',
         'net_revenue_cents',
+        'discount_count',
+        'discount_cents',
       ],
       rows: [
         {
@@ -115,6 +120,8 @@ export function todayRevenueRoute(deps: {
           refund_count: data.refundCount,
           refund_cents: data.refundCents,
           net_revenue_cents: data.netRevenueCents,
+          discount_count: data.discountCount,
+          discount_cents: data.discountCents,
         },
       ],
     }),

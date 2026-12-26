@@ -1146,3 +1146,17 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 - **K4.** İade, paranın **geri verildiği** türden düşer. Yalnız iadesi olan tür `payment-distribution` CSV'sinde kendi satırını alır.
 - **K5.** "İptal ve Düzeltmeler" iadeyi `refund` türüyle listeler; `totalLossCents`'e katılmaz (Amd13 K3 ile aynı gerekçe).
 - **K6.** Ekranda iade varsa büyük rakam nettir, altında "İade düşüldü: ₺…" yazar, brüt kalan grafikler "İadeler düşülmeden" der; iade yoksa ekran değişmez.
+
+---
+
+## Amendment 16 — İndirim raporda ayrıca görünür, cirodan ikinci kez düşülmez (2026-12-26)
+
+**Durum:** Accepted (ADR-064 K8'in rapor karşılığı)
+
+- **K1.** Ciro alanları indirim **sonrası** satıştır; `orders.total_cents` zaten ödenecek tutardır. `today-revenue`, `daily-close` (Z), `snapshot` (X) ve `trend/daily` yanıtına `discountCents` ve `discountCount` eklenir; ciroyla **aynı sorguda, aynı satırlardan** okunur. Hiçbir net alan indirimi yeniden düşmez.
+- **K2.** `discountCount`, `discount_cents > 0` olan ödenmiş siparişlerin sayısıdır. Tutarı sıfıra inmiş kural (tamamı ikram) ve açık ya da iptal hesap sayılmaz.
+- **K3.** Tek tanım: `apps/api/src/routes/reports/discount-totals.ts`. Yeni bir ciro raporu indirimi buradan okur ve `discount-reports.test.ts` listesine eklenir.
+- **K4.** `closed-orders` satırına `discountCents` eklenir.
+- **K5.** "İptal ve Düzeltmeler" indirimi `discount` türüyle listeler: tutar, indirimin yapıldığı saat ve yapanın adı (`actorName`, diğer türlerde `null`). Pencere siparişin iş günüdür. `totalLossCents`'e katılmaz; toplamı `today-revenue.discountCents`'e eşittir. Ad, siparişte saklanan addır; kullanıcı silinse de kalır.
+- **K6.** Kalemden toplanan raporlar (`top-selling`, `category-sales`, `trend/product-mix`, Z'deki ilk 5 kategori) liste fiyatıyla kalır. İndirim olan dönemde ekranda "İndirimler düşülmeden" yazar.
+- **K7.** CSV'de yeni kolonlar **en sondadır** (Amd15 kolonlarının arkasında). Geçmiş günlerin rakamı değişmez, yalnız sıfır dolu kolon eklenir. İndirim yoksa ekran da değişmez.

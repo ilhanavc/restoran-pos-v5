@@ -18,6 +18,8 @@ export interface TodayRevenue {
   /** Gross; refunds are beside it, not inside (ADR-063 K8). */
   totalRevenueCents: number;
   refundCents: number;
+  /** ADR-064 K8 — already out of the revenue; shown beside it. */
+  discountCents: number;
   paidOrderCount: number;
   asOf: string;
   windowStart: string;
@@ -111,6 +113,8 @@ export interface ClosedOrderSummary {
   tableDisplayNo: number | null;
   customerName: string | null;
   totalCents: number;
+  /** ADR-064 K8 — came off this bill; `totalCents` is already after it. */
+  discountCents: number;
   paidAt: string;
   paymentTypeMix: PaymentType[];
   /** Audit N-54 — server's ADR-033 K2/K5 verdict (today's dine-in bill). */

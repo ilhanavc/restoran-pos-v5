@@ -42,12 +42,14 @@ import { parseResponse } from '../../utils/parse-response.js';
  */
 
 type AnomalyDetail = {
-  type: 'cancel' | 'void' | 'comp' | 'item_void' | 'payment_void' | 'refund';
+  type: 'cancel' | 'void' | 'comp' | 'item_void' | 'payment_void' | 'refund' | 'discount';
   orderId: string;
   amountCents: number;
   reason: string | null;
   occurredAt: string;
   actorUserId: string | null;
+  /** Only for `discount`: the name kept on the order. */
+  actorName: string | null;
 };
 
 type AnomaliesData = {
@@ -59,6 +61,8 @@ type AnomaliesData = {
     paymentVoidCount: number;
     refundCount: number;
     refundCents: number;
+    discountCount: number;
+    discountCents: number;
     totalLossCents: number;
   };
   details: AnomalyDetail[];
@@ -335,6 +339,28 @@ export function anomaliesRoute(deps: {
       reason: r.reason_code,
       occurredAt: toIsoString(r.occurred_at),
       actorUserId: r.actor_user_id,
+      actorName: null,
+    }));
+
+    // ADR-064 K8 — discounts on paid bills: the same orders `today-revenue` counts, so
+    // the sums agree. Not a loss: giving a discount is a decision, not a mistake.
+    const discountRows = await trx
+      .selectFrom('orders')
+      .select(['id', 'discount_cents', 'discounted_at', 'discount_by_user_id', 'discount_by_name'])
+      .where('tenant_id', '=', tenantId)
+      .where('status', '=', 'paid')
+      .where('discount_cents', '>', 0)
+      .where('store_date', '>=', storeDateBound(startDate))
+      .where('store_date', '<=', storeDateBound(endDate))
+      .execute();
+    const discountDetails: AnomalyDetail[] = discountRows.map((r) => ({
+      type: 'discount',
+      orderId: r.id,
+      amountCents: r.discount_cents,
+      reason: null,
+      occurredAt: toIsoString(r.discounted_at),
+      actorUserId: r.discount_by_user_id,
+      actorName: r.discount_by_name,
     }));
 
     const itemVoidDetails: AnomalyDetail[] = itemVoidRows.map((r) => ({
@@ -344,6 +370,7 @@ export function anomaliesRoute(deps: {
       reason: r.product_name,
       occurredAt: toIsoString(r.occurred_at),
       actorUserId: r.actor_user_id,
+      actorName: null,
     }));
     const paymentVoidDetails: AnomalyDetail[] = paymentVoidRows.map((r) => ({
       type: 'payment_void',
@@ -352,6 +379,7 @@ export function anomaliesRoute(deps: {
       reason: null,
       occurredAt: toIsoString(r.occurred_at),
       actorUserId: r.actor_user_id,
+      actorName: null,
     }));
     const totalLossCents =
       cancelVoidLoss +
@@ -365,6 +393,7 @@ export function anomaliesRoute(deps: {
       reason: r.reason ?? null,
       occurredAt: toIsoString(r.occurred_at),
       actorUserId: r.actor_user_id,
+      actorName: null,
     }));
 
     const voidDetails: AnomalyDetail[] = voidRows.map((r) => ({
@@ -374,6 +403,7 @@ export function anomaliesRoute(deps: {
       reason: null,
       occurredAt: toIsoString(r.occurred_at),
       actorUserId: null,
+      actorName: null,
     }));
 
     const compDetails: AnomalyDetail[] = compRows.map((r) => ({
@@ -383,6 +413,7 @@ export function anomaliesRoute(deps: {
       reason: null,
       occurredAt: toIsoString(r.occurred_at),
       actorUserId: null,
+      actorName: null,
     }));
 
     const details = [
@@ -392,6 +423,7 @@ export function anomaliesRoute(deps: {
       ...itemVoidDetails,
       ...paymentVoidDetails,
       ...refundDetails,
+      ...discountDetails,
     ].sort(
       (a, b) =>
         new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
@@ -406,6 +438,8 @@ export function anomaliesRoute(deps: {
         paymentVoidCount: paymentVoidDetails.length,
         refundCount: refundDetails.length,
         refundCents: refundDetails.reduce((sum, d) => sum + d.amountCents, 0),
+        discountCount: discountDetails.length,
+        discountCents: discountDetails.reduce((sum, d) => sum + d.amountCents, 0),
         totalLossCents,
       },
       details,
@@ -427,6 +461,7 @@ export function anomaliesRoute(deps: {
         'actor_user_id',
         'window_start',
         'window_end',
+        'actor_name',
       ],
       rows: data.details.map((d) => ({
         type: d.type,
@@ -437,6 +472,7 @@ export function anomaliesRoute(deps: {
         actor_user_id: d.actorUserId,
         window_start: data.windowStart,
         window_end: data.windowEnd,
+        actor_name: d.actorName,
       })),
     }),
   };

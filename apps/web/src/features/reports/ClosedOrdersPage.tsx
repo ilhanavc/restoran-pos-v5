@@ -178,6 +178,13 @@ export default function ClosedOrdersPage(): JSX.Element {
                       <span className="block text-sm font-semibold">
                         {formatTryFromCents(o.totalCents)}
                       </span>
+                      {o.discountCents > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          {t('closedOrdersPage.discount', {
+                            amount: formatTryFromCents(o.discountCents),
+                          })}
+                        </span>
+                      )}
                       {o.refundedCents > 0 && (
                         <span className="block text-xs text-muted-foreground">
                           {t('payment.refund.refunded', {

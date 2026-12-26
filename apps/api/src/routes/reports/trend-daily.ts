@@ -14,6 +14,7 @@ import {
   resolveRangeWindow,
   storeDateBound,
 } from '../../utils/business-day';
+import { discountTotalColumns, summarizeDiscounts } from './discount-totals';
 import { loadRefundTotals, summarizeRefunds } from './refund-totals';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
@@ -49,6 +50,8 @@ interface DailyRow {
   readonly takeaway_count: number;
   readonly delivery_revenue: number;
   readonly delivery_count: number;
+  readonly discount_total: string;
+  readonly discount_count: string;
 }
 
 export function trendDailyRoute(deps: {
@@ -89,6 +92,7 @@ export function trendDailyRoute(deps: {
         sql<number>`COUNT(*) FILTER (WHERE "o"."order_type" = 'takeaway')`.as('takeaway_count'),
         sql<number>`COALESCE(SUM("o"."total_cents") FILTER (WHERE "o"."order_type" = 'delivery'), 0)`.as('delivery_revenue'),
         sql<number>`COUNT(*) FILTER (WHERE "o"."order_type" = 'delivery')`.as('delivery_count'),
+        ...discountTotalColumns,
       ])
       .where('o.tenant_id', '=', tenantId)
       // Amd v2 paid-only matrisi — mevcut ciro raporlarıyla AYNI küme (K6).
@@ -123,6 +127,7 @@ export function trendDailyRoute(deps: {
           orderCount === 0 ? 0 : Math.floor(revenueCents / orderCount),
         // ADR-063 K8 — the day the refund was made; bars and channels stay gross.
         ...summarizeRefunds(refunds.filter((r) => r.day === date), revenueCents),
+        ...summarizeDiscounts(row),
         channels: CHANNELS.map((orderType) => ({
           orderType,
           revenueCents: row === undefined ? 0 : channelRevenue(row, orderType),
@@ -136,6 +141,8 @@ export function trendDailyRoute(deps: {
       points,
       totalRevenueCents,
       ...summarizeRefunds(refunds, totalRevenueCents),
+      discountCents: points.reduce((s, p) => s + p.discountCents, 0),
+      discountCount: points.reduce((s, p) => s + p.discountCount, 0),
       totalOrderCount: points.reduce((s, p) => s + p.orderCount, 0),
       asOf: new Date().toISOString(),
       timezone: tz,
@@ -166,6 +173,8 @@ export function trendDailyRoute(deps: {
         'refund_count',
         'refund_cents',
         'net_revenue_cents',
+        'discount_count',
+        'discount_cents',
       ],
       rows: data.points.map((p) => {
         const ch = (type: OrderType): { revenueCents: number; orderCount: number } =>
@@ -189,6 +198,8 @@ export function trendDailyRoute(deps: {
           refund_count: p.refundCount,
           refund_cents: p.refundCents,
           net_revenue_cents: p.netRevenueCents,
+          discount_count: p.discountCount,
+          discount_cents: p.discountCents,
         };
       }),
     }),
