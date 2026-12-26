@@ -3,7 +3,7 @@
 > Üzerinde çalışılan işin tek kaynağı. Faz değişince **tamamen yenilenir**; önceki içerik git geçmişindedir.
 > Oturum durumu: `docs/context-anchor.md` §2 · Yol haritası: `docs/roadmap-v51-coklu-sube.md` (PUSULA) · Kararlar: `.claude/memory/decisions.md`.
 
-**Son güncelleme:** 2026-12-25 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
+**Son güncelleme:** 2026-12-26 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
 
 ## Ürün sahibi kararları (2026-12-25)
 
@@ -20,9 +20,9 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 
 | # | İş | Beklediği | Durum |
 |---|---|---|---|
-| 0 | Bilinen dört küçük hata | yayın onayı | ✅ ana dalda (#975) |
-| 1 | **İade** (ADR-063, 5 PR) | web + telefon birlikte yayın onayı | ✅ ana dalda (#978, #979, #982); yayınlanmadı |
-| 2 | **İndirim** (ADR-064 Accepted, 8 PR) | — | PR-1 ✅ #984; PR-2 (toplam) dalda, PR açılıyor; sırada PR-3 (fişler) |
+| 0 | Bilinen dört küçük hata | — | ✅ canlıda 26 Ara (#975) |
+| 1 | **İade** (ADR-063, 5 PR) | — | ✅ canlıda 26 Ara, web + telefon (#978, #979, #982) |
+| 2 | **İndirim** (ADR-064 Accepted, 8 PR) | — | PR-1 ✅ #984 (canlıda, kullanılmıyor); PR-2 (toplam) ✅ #986 ana dalda, yayınlanmadı; sırada PR-3 (fişler) |
 | 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | |
 | 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | |
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | |
