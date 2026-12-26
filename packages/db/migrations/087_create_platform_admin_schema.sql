@@ -10,6 +10,8 @@
 -- `app_tenant` (ADR-065 finding g): the writers are `migrator` and SECURITY
 -- DEFINER functions, which bypass RLS. No down file (ADR-049 K3). Forward-only
 -- (ADR-003 §15), idempotent (§16). Rollback = code only; everything here stays.
+-- Like 079, a rerun fails in a cluster where `app_platform` already has LOGIN: the
+-- verification at the end expects the role as it is created here (NOLOGIN).
 --
 -- PRIVILEGES (K3): `app_platform` holds NO table privilege, not even on its own
 -- four tables; it may only call ten functions. New tables are BORN with default
@@ -530,6 +532,11 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'platform_payment_reference_owner: fonksiyon sahibi (%) RLS''i aşamıyor — kullanılmış dekont görünmezdi', current_user;
   END IF;
+  -- Under a later isolation level the reads after the locks would use the snapshot
+  -- taken before them and miss what the lock holder just committed.
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'platform_payment_reference_owner: yalnız READ COMMITTED işlemde çalışır — kullanılmış dekont görünmezdi' USING ERRCODE = '25000';
+  END IF;
   IF v_reference IS NULL OR v_reference = '' THEN
     RAISE EXCEPTION 'platform_payment_reference_owner: dekont numarası boş' USING ERRCODE = '22023';
   END IF;
@@ -597,6 +604,11 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'platform_subscription_apply: fonksiyon sahibi (%) RLS''i aşamıyor — hiçbir şey yazılmadı', current_user;
   END IF;
+  -- Under a later isolation level the reads after the locks would use the snapshot
+  -- taken before them and miss what the lock holder just committed.
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'platform_subscription_apply: yalnız READ COMMITTED işlemde çalışır — hiçbir şey yazılmadı' USING ERRCODE = '25000';
+  END IF;
   IF p_session_hash IS NULL OR p_request_id IS NULL OR p_tenant_id IS NULL OR p_expected_version IS NULL
      OR p_action IS NULL
      OR p_action NOT IN ('record_payment', 'extend_trial', 'unlock_trial', 'unlock_active') THEN
@@ -631,7 +643,8 @@ BEGIN
   )::text, 'UTF8')), 'hex');
   SELECT * INTO v_event FROM public.platform_events e WHERE e.request_id = p_request_id;
   IF FOUND THEN
-    IF v_event.request_hash <> v_hash THEN
+    -- The first result belongs to the operator who asked for it.
+    IF v_event.request_hash <> v_hash OR v_event.operator_id <> v_operator_id THEN
       RETURN QUERY SELECT 'request_mismatch'::text, false, NULL::text, NULL::text,
         NULL::timestamptz, NULL::timestamptz, NULL::text, NULL::uuid, NULL::timestamptz;
     ELSE
@@ -671,13 +684,16 @@ BEGIN
   v_new_status := CASE WHEN v_to_trial THEN 'trial' ELSE 'active' END;
   v_before := CASE WHEN v_to_trial THEN v_sub.trial_ends_at ELSE v_sub.paid_until END;
   IF p_ends_at IS NULL OR p_ends_at <= v_now
-     OR p_ends_at > (CASE WHEN v_to_trial THEN greatest(v_before, v_now) + interval '31 days'
+     -- One day of slack for local midnight; more would contradict the `days` in the trail.
+     OR p_ends_at > (CASE WHEN v_to_trial THEN greatest(v_before, v_now) + make_interval(days => p_days + 1)
                           ELSE v_now + interval '401 days' END) THEN
     RAISE EXCEPTION 'platform_subscription_apply: yeni bitiş izin verilen aralıkta değil' USING ERRCODE = '22023';
   END IF;
   -- A running period is never shortened: an end one minute ahead would hand the
   -- customer to the next lock sweep, and the screen must not be able to lock.
-  IF v_sub.status = v_new_status AND p_ends_at <= v_before THEN
+  -- That includes a payment that would end before the free days still left.
+  IF (v_sub.status = v_new_status AND p_ends_at <= v_before)
+     OR (v_sub.status = 'trial' AND v_new_status = 'active' AND p_ends_at < v_sub.trial_ends_at) THEN
     RAISE EXCEPTION 'platform_subscription_apply: süren dönem kısaltılamaz' USING ERRCODE = '22023';
   END IF;
 

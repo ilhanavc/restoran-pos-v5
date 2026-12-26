@@ -225,6 +225,7 @@ const newReference = (): string => `EFT-${randomUUID().slice(0, 13)}`;
 
 const ACTION_DEFAULTS: Record<Action, () => Pick<ApplyInput, 'endsAt' | 'days' | 'amountCents' | 'reference'>> = {
   record_payment: () => ({ endsAt: inDays(31), days: null, amountCents: 150_000, reference: newReference() }),
+  // 7 days after the 5 left by `makeTenant`; from a lock, pass `endsAt: inDays(7)`.
   extend_trial: () => ({ endsAt: inDays(12), days: 7, amountCents: null, reference: null }),
   unlock_trial: () => ({ endsAt: inDays(7), days: 7, amountCents: null, reference: null }),
   unlock_active: () => ({ endsAt: inDays(10), days: null, amountCents: null, reference: null }),
@@ -462,7 +463,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-065 PR-1 — p
       ['record_payment', 'active', 'subscription.payment_recorded'],
     ] as const)('%s lifts a trial lock → %s, audit keys match the allow-list', async (action, status, eventType) => {
       const tenantId = await makeTenant({ status: 'locked', trialEndsAt: inDays(-2) });
-      const input = await buildApply(tenantId, action);
+      const input = await buildApply(tenantId, action, { endsAt: inDays(7) });
       expect(await apply(input)).toMatchObject({ outcome: 'ok', status_before: 'locked', status });
       const row = await subRow(tenantId);
       expect(row).toMatchObject({ status, locked_at: null, lock_reason: null });
@@ -519,10 +520,11 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-065 PR-1 — p
       ['reference of 65 characters', {}, 'record_payment', { reference: 'A'.repeat(65) }, /dekont/],
       ['paid period in the past', {}, 'record_payment', { endsAt: inDays(-1) }, /yeni bitiş/],
       ['paid period over 401 days ahead', {}, 'record_payment', { endsAt: inDays(401.1) }, /yeni bitiş/],
-      ['trial over old end + 31 days', { trialEndsAt: inDays(5) }, 'extend_trial', { endsAt: inDays(36.1) }, /yeni bitiş/],
-      ['trial over today + 31 days after a lock', { status: 'locked', trialEndsAt: inDays(-9) }, 'unlock_trial', { endsAt: inDays(31.1) }, /yeni bitiş/],
+      ['trial end over old end + days + 1', { trialEndsAt: inDays(5) }, 'extend_trial', { days: 7, endsAt: inDays(13.1) }, /yeni bitiş/],
+      ['trial end over today + days + 1 after a lock', { status: 'locked', trialEndsAt: inDays(-9) }, 'unlock_trial', { days: 1, endsAt: inDays(2.1) }, /yeni bitiş/],
       ['31 days', {}, 'extend_trial', { days: 31 }, /gün sayısı/],
       ['running paid period shortened', { status: 'active', paidUntil: inDays(20) }, 'record_payment', { endsAt: inDays(1) }, /kısaltılamaz/],
+      ['running trial cut short by a payment', { trialEndsAt: inDays(10) }, 'record_payment', { endsAt: new Date(Date.now() + 60_000) }, /kısaltılamaz/],
       ['running trial shortened', { trialEndsAt: inDays(9) }, 'extend_trial', { endsAt: inDays(1) }, /kısaltılamaz/],
     ];
     it.each(invalid)('%s → 22023, nothing written', async (_name, sub, action, overrides, message) => {
@@ -536,11 +538,34 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-065 PR-1 — p
       await expectUntouched(input, before);
     });
 
-    it('just inside the limits is accepted: 400.9 days paid, old trial end + 30.9 days', async () => {
+    it('just inside the limits is accepted: 400.9 days paid, trial end + 30.9 days, payment ending with the trial', async () => {
+      const trialEndsAt = inDays(10);
+      const sameEnd = await buildApply(await makeTenant({ trialEndsAt }), 'record_payment', { endsAt: trialEndsAt });
+      expect((await apply(sameEnd)).outcome).toBe('ok');
       const paid = await buildApply(await makeTenant(), 'record_payment', { endsAt: inDays(400.9), amountCents: 100_000_000 });
       const trial = await buildApply(await makeTenant({ trialEndsAt: inDays(5) }), 'extend_trial', { endsAt: inDays(35.9), days: 30 });
       expect((await apply(paid)).outcome).toBe('ok');
       expect((await apply(trial)).outcome).toBe('ok');
+    });
+
+    it.each(['REPEATABLE READ', 'SERIALIZABLE'])('%s: apply and the receipt search refuse to run on an old snapshot', async (level) => {
+      const input = await buildApply(await makeTenant(), 'record_payment');
+      const before = await subRow(input.tenantId);
+      const calls: ReadonlyArray<['platform' | 'pool', string, unknown[]]> = [
+        ['platform', APPLY_SQL, applyParams(input)],
+        ['pool', 'SELECT * FROM platform_payment_reference_owner($1)', [newReference()]],
+      ];
+      for (const [pool, text, values] of calls) {
+        const client = await must(pool).connect();
+        try {
+          await client.query(`BEGIN ISOLATION LEVEL ${level}`);
+          expect(await pgError(() => client.query(text, values))).toMatch(/^25000 .*READ COMMITTED/);
+        } finally {
+          await client.query('ROLLBACK');
+          client.release();
+        }
+      }
+      await expectUntouched(input, before);
     });
 
     it('session: unknown, 31 min idle, over 8 h, or of a disabled account → session_invalid', async () => {
@@ -628,6 +653,14 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-065 PR-1 — p
       for (const change of [{ amountCents: 1 }, { endsAt: inDays(60) }, { reference: newReference() }]) {
         expect((await apply({ ...input, ...change })).outcome).toBe('request_mismatch');
       }
+      expect(await eventCount(input.tenantId)).toBe(1);
+    });
+
+    it('the same id from another operator → request_mismatch, not the first operator\'s result', async () => {
+      const input = await buildApply(await makeTenant(), 'record_payment');
+      await apply(input);
+      const other = await makeSession((await makeOperator()).id);
+      expect(await apply({ ...input, session: other })).toMatchObject({ outcome: 'request_mismatch', ends_after: null });
       expect(await eventCount(input.tenantId)).toBe(1);
     });
 

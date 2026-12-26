@@ -137,6 +137,9 @@ const TENANT_MATCH =
  * `app_signup` (ADR-055 K3, mig 079) holds EXECUTE on two functions and no table
  * privilege at all — every RLS-free table expects the empty set for it.
  * `app_platform` (ADR-065 K3, mig 087) likewise: EXECUTE on ten functions only.
+ * `ops_readonly` is not here on purpose: this list applies to EVERY RLS-free table,
+ * so its column grants would have to be repeated. `ops-readonly.ts` is their only
+ * list and already reports any other access, the platform_* tables included.
  */
 export const CATALOG_GUARD_ROLES: readonly string[] = [
   'app_tenant',
