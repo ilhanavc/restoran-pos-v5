@@ -15,8 +15,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi, 25 Ara):** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın. Sıra, kararlar ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı hâlâ **`20261225T090230Z-3e3eefe`** (DB head `084`). Geri dönüş hedefi: `20261224T163723Z-8a71bf6`. Telefonlarda OTA `19355fc3` (`güncelleme 01a2ac74`).
-- **Ana dalda, YAYIN BEKLİYOR:**
+- **26 Ara 10:32 yayını (S167):** canlı **`20261226T073123Z-9294b3e`** (DB head `086`). Geri dönüş hedefi: `20261225T090230Z-3e3eefe`. Telefonlarda OTA `f30e203b` (`güncelleme 01a2b145`). Telefon güncellemesi **gerçek cihazda denenmeden** çıktı (ürün sahibi kararı); ekran aynı koddan tarayıcıda çizdirilerek denendi.
+- **Ana dalda, YAYIN BEKLİYOR:** indirim ADR-064 PR-2 (#986, toplam tek yerden; migration yok, indirim düğmesi yok).
+- **26 Ara'da canlıya çıkanlar:**
   - #974 iki adımlı giriş destek betiği.
   - #975 dört küçük hata: eksik mutfak fişi tekrarda tamamlanır (ADR-013 Amd9), işletme kodu hız sınırı, "Kullanıcılar" menüsü yalnız yönetici, okunamayan istek 400.
   - **İade, ADR-063'ün tamamı:** #978 (mig **085**), #979 (sunucu), #982 (raporlar + web penceresi + telefon; #980 ve #981 bunun içinde). ADR-015 Amd15.
@@ -28,9 +29,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - `feat/adr-057-owner-approved-publish` — push'lu, PR yok; hukuki metinler kesinleşince aynı dala.
 
 ### Son test / CI
-- #982 ve #984 birleşmeden önce zorunlu kontrollerde yeşildi; ana dalın kendi koşusu kapanışta sürüyordu → **yayından önce bak**.
+- `9294b3e` (canlı) ve #986 GitHub'da bütün kontrollerde yeşil.
 - İade web'de yerel tarayıcıda baştan sona denendi (yanlış şifre, bölünmüş hesapta kart iadesi, liste, ana sayfa rakamları).
-- **Denenmedi:** telefondaki yeni Satış ekranı gerçek cihazda · iki adımlı giriş gerçek kutuda · ajan 0.0.8 ve köprü gerçek donanımda.
+- **Denenmedi:** canlıda ilk gerçek iade · telefondaki yeni Satış ekranı gerçek cihazda · iki adımlı giriş gerçek kutuda · ajan 0.0.8 ve köprü gerçek donanımda.
 - Yalnız yerelde düşen test: `catalog-guard` 075 öz-denetimi. Sebep `pos_test`'te kalmış 11 eski deneme işletmesi; GitHub'da yeşil.
 
 ### Onaylanan kararlar (2026-12-25, yeniden sorma)
@@ -40,8 +41,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - 2026-12-23 · Yeşil + incelemesi onaylı paketler sorulmadan birleştirilir; **canlı yayın, sunucu ayarı ve OTA her seferinde onay ister**.
 
 ### Bekleyen (sırayla)
-1. **İadenin yayını** [USER onayı]: (a) Satış ekranını Android'de Expo Go ile dene (`config.ts` override'a LAN IP, sonra geri al) → (b) dükkân kapandıktan sonra sunucu + web (mig 085 + 086) → (c) hemen ardından OTA. **Web ve telefon birlikte çıkar**, yoksa iade olan günde telefon daha yüksek ciro gösterir. Yayın Auto kipinde reddedilir; kipi ürün sahibi değiştirir.
-2. **İndirim PR-2…PR-8** (ADR-064 sırasıyla; düğme en son). PR-2 en riskli parça: toplam tek yerden yazılır, bölünmüş ödemede pay kalan üzerinden.
+1. ~~İadenin yayını~~ ✅ 26 Ara. Kalan: ilk gerçek iade ve ilk siparişler `ops` ile doğrulanır; Satış ekranına gerçek telefonda bakılır [USER].
+2. **İndirim PR-3…PR-8** (ADR-064 sırasıyla; düğme en son). PR-2 birleşti (#986), sonraki yayınla iner.
 3. **Platform yönetim ekranı** (S6) → **veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
 4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
 5. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
@@ -54,7 +55,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- "Bekleyen 1": ürün sahibine sor — önce telefonda deneme mi, doğrudan akşam yayını mı. Cevap beklerken "Bekleyen 2"ye başlanabilir.
+- İndirim **PR-3 (fişler)**, ADR-064 sırasıyla.
 
 ### [USER] işleri
 - Avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · yemek platformlarına ortaklık başvurusu · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene (önce telefonda `güncelleme 01a2ac74`) · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kasaya kasiyer hesabı · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
