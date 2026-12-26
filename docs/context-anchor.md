@@ -15,9 +15,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi, 25 Ara):** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın. Sıra, kararlar ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261226T073123Z-9294b3e`** (26 Ara 10:32, iade ADR-063 + #974 + #975; DB head `086`). Geri dönüş hedefi: `20261225T090230Z-3e3eefe`. Telefonlarda OTA `f30e203b` (`güncelleme 01a2b145`). O gün 17:20'ye dek 8 hesap kapandı, sunucuda hata kaydı yok, henüz iade yapılmadı.
-- **Ana dalda, YAYIN BEKLİYOR (`070143e5`, migration YOK):** indirim ADR-064 PR-2 (#986 toplam), PR-3 (#988 fişler), PR-4 (#989 raporlar, ADR-015 Amd16), PR-5 (#990 web), PR-6 (#991 telefon). İndirim yapacak uç ve düğme yok → indirim tarafında kullanan için değişiklik yok.
-- **Bu yayınla inecek gerçek düzeltmeler:** ayrı ayrı ödemede cevabı kaybolan ödemenin ikinci kez yazılabilmesi (#990) · kapanmış hesap penceresinde ikramın ara toplama girmesi (#990) · telefonda düzenleme sırasında ikramın toplama girmesi (#991).
+- Canlı **`20261226T144452Z-070143e`** (26 Ara 17:45, servis içinde; indirim ADR-064 PR-2…PR-6, migration yok, DB head `086`). Geri dönüş hedefi: `20261226T073123Z-9294b3e` (indirim düğmesi açılmadığı sürece güvenli). Telefonlarda OTA `d804706a` (`güncelleme 01a2b2d3`).
+- **Ana dalda, yayın bekleyen:** yalnız indirim PR-7 (#993, uç; düğme yok → kullanan için değişiklik yok). Tek başına yayınlanmasına gerek yok, PR-8 ile iner.
+- **Bu yayınla inen gerçek düzeltmeler:** ayrı ayrı ödemede cevabı kaybolan ödemenin ikinci kez yazılabilmesi (#990) · kapanmış hesap penceresinde ikramın ara toplama girmesi (#990) · telefonda düzenleme sırasında ikramın toplama girmesi (#991).
 
 ### Aktif dal / PR
 - Açık kod PR'ı yok. #822 (ADR-048 imza) — karar verildi: sertifika **ilk müşteriden önce**; o iş açılınca tamamlanır.
@@ -35,10 +35,10 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **İndirim:** yönetici ve kasiyer **sınırsız**, garson yapamaz, sebep sorulmaz, yapan kaydedilir. Garson ürün fiyatını düşürmeye devam eder. İndirimli hesap birleştirilemez. **Telefonda düğme yok**, yalnız gösterir.
 - **Abonelik ücreti:** önce havale, kart sözleşme hazır olunca. **İmza sertifikası:** ilk müşteriden önce.
 - 2026-12-23 · Yeşil + incelemesi onaylı paketler sorulmadan birleştirilir; **canlı yayın, sunucu ayarı ve OTA her seferinde onay ister**.
-- 2026-12-26 · Ürün sahibi bu yayını (sunucu + web + telefon birlikte) istedi; açık masa olduğu için yapılmadı, zamanı soruldu, cevap gelmedi.
+- 2026-12-26 · Ürün sahibi yayını servis sürerken istedi; sunucu, web ve telefon birlikte yayınlandı.
 
 ### Bekleyen (sırayla)
-1. **Yayın** [zamanı ürün sahibine sor]: `ops` ile açık siparişe bak → `pos-release deploy 070143e5…` (servis saatinde `--servis-icinde`) → doğrula → hemen ardından OTA (`eas update`, sonra `channel:view`) → `deploy.md` §18.4'e satır.
+1. **Yayın sonrası gözlem:** yeni sürümle kapanan ilk hesapları `ops` ile doğrula · telefonda `güncelleme 01a2b2d3` göründü mü [USER].
 2. **İndirim PR-7 (uç)** → #993, incelemeleri tamam; yeşilse birleştir, yayına o da girer. Sonra **PR-8 (düğme)**: ADR-064 checklist'inde iki şartı var (hata metinleri; paket kaydetme denemesi indirimi de dondurur). 🔴 PR-8, telefon güncellemesi indikten sonra yayınlanır.
 3. **Platform yönetim ekranı** (S6) → **veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
 4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
@@ -59,10 +59,10 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- "Bekleyen 1": yayının zamanını sor. Cevap beklerken PR-7'ye başlanabilir.
+- İndirim PR-8 (düğme ve pencere).
 
 ### [USER] işleri
-- Avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · **mali müşavire: müşteri fişinde indirim satırının bir şartı var mı** (düğmeden önce) · yemek platformlarına ortaklık başvurusu · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene · telefonda `güncelleme 01a2b145` ve Satış ekranına bak · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kasaya kasiyer hesabı · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
+- Avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · **mali müşavire: müşteri fişinde indirim satırının bir şartı var mı** (düğmeden önce) · yemek platformlarına ortaklık başvurusu · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene · telefonda `güncelleme 01a2b2d3` ve Satış ekranına bak · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kasaya kasiyer hesabı · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
 
 ## 3. Senin rolün (Claude.ai)
 
