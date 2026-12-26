@@ -15,10 +15,12 @@ describe('centsToAmountInput', () => {
     expect(amountInputToCents(' 12,5 ')).toBe(1250);
     expect(amountInputToCents('12.50')).toBe(1250);
     expect(amountInputToCents('0,1')).toBe(10);
-    expect(amountInputToCents('1,005')).toBe(100); // sub-kuruş input is rounded
     expect(amountInputToCents('-5')).toBe(0);
     expect(amountInputToCents('abc')).toBe(0);
-    expect(amountInputToCents('1.234,50')).toBe(0); // thousands separator: refused, not guessed
+    expect(amountInputToCents('1,005')).toBe(0); // no such amount in kuruş
+    // A dot before three digits separates thousands, as people write it.
+    expect(amountInputToCents('1.250')).toBe(125000);
+    expect(amountInputToCents('1.234,50')).toBe(123450);
   });
 
   it('round-trips through the modal parser to the same cents', () => {

@@ -1527,6 +1527,7 @@
       "PAYMENT_INSUFFICIENT_FOR_CLOSE": "Sipariş kapatılamaz — ödenen tutar sipariş toplamından az",
       "PAYMENT_ITEMS_MISMATCH": "Tutar değişmiş, ödeme alınmadı. Yeni tutarı kontrol edip tekrar deneyin.",
       "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
+      "PAYMENT_REPLAY_VOIDED": "Önceki ödeme geri alınmış, şimdi tahsilat yapılmadı. Ödeme alınacaksa tekrar deneyin.",
       "PAYMENT_VOID_TABLE_DELETED": "Bu adisyonun masası silinmiş, ödemesi geri alınamaz. Yönetici, Kapanan Siparişler'den iade kaydedebilir.",
       "PAYMENT_EXCEEDS_TOTAL": "Sipariş kapatılamaz — ödenen tutar sipariş toplamını aşıyor",
       "VALIDATION_ERROR": "Geçersiz ödeme bilgisi"
@@ -1570,6 +1571,7 @@
       "tip": "Bahşiş",
       "totalCollection": "Toplam tahsilat",
       "amountMustBePositive": "Ödeme tutarı sıfırdan büyük olmalıdır",
+      "tipUnreadable": "Bahşiş tutarı okunamadı. Yalnız rakam girin (örnek: 50,00).",
       "closeRequiresFullPayment": "Masa kapatmak için kalan tutarın tamamı ödenmelidir",
       "action": {
         "save": "Kaydet",
@@ -1760,6 +1762,7 @@
     "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin.",
     "PAYMENT_ITEMS_MISMATCH": "Tutar değişmiş, ödeme alınmadı. Yeni tutarı kontrol edip tekrar deneyin.",
     "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
+    "PAYMENT_REPLAY_VOIDED": "Önceki ödeme geri alınmış, şimdi tahsilat yapılmadı. Ödeme alınacaksa tekrar deneyin.",
     "PAYMENT_VOID_TABLE_DELETED": "Bu adisyonun masası silinmiş, ödemesi geri alınamaz. Yönetici, Kapanan Siparişler'den iade kaydedebilir.",
     "PAYMENT_EXCEEDS_TOTAL": "Bu tutar adisyon toplamını aşıyor. Adisyonun bir kısmı zaten ödenmiş olabilir — kalan tutarı kontrol edin.",
     "ORDER_TOTAL_BELOW_PAID": "Bu adisyonda tahsilat yapılmış. Ürünü ikram etmek veya silmek için önce ödemeyi iptal edin (Ödeme İptali), sonra tekrar deneyin.",

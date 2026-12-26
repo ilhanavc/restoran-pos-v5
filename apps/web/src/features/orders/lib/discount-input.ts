@@ -4,8 +4,8 @@ import { applyDiscount, type DiscountRule } from '@restoran-pos/shared-domain';
  * What was typed into the discount field: percent 1..100, or kuruş.
  * `null` = empty, `'invalid'` = not usable.
  *
- * Not `amountInputToCents`: that one reads "1.250" as 1,25 ₺. Here a dot before exactly
- * three digits separates thousands, as people write it; "10.50" is still ten and a half.
+ * A dot before exactly three digits separates thousands, as people write it; "10.50" is
+ * still ten and a half.
  */
 export function parseDiscountInput(
   type: DiscountRule['type'],

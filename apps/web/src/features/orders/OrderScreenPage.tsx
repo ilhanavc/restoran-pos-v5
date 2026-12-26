@@ -1496,7 +1496,10 @@ export default function OrderScreenPage() {
             <DialogPrimitive.Portal>
               <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
               <DialogPrimitive.Content
-                className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88vh] flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl"
+                className="fixed inset-x-0 bottom-0 z-50 grid max-h-[88vh] overflow-hidden rounded-t-2xl bg-white shadow-xl"
+                // The panel is `h-full`: without a track that may shrink it grows with the
+                // list and pushes the total and Kaydet out of the sheet.
+                style={{ gridTemplate: 'minmax(0, 1fr) / minmax(0, 1fr)' }}
                 aria-describedby={undefined}
               >
                 <DialogPrimitive.Title className="sr-only">

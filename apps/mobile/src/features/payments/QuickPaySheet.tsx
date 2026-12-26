@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isApiError, PAYMENT_REPLAY_VOIDED } from '../../api/errors';
 import type { PaymentMethod } from '../../api/payments';
 import { genIdempotencyKey } from '../../api/uuid';
 import { colors, buttonHeight, minTouchTarget, radius, spacing } from '../../theme';
@@ -91,7 +92,15 @@ export function QuickPaySheet({
       idempotencyKey: idempotencyKeyRef.current ?? undefined,
     });
     idempotencyKeyRef.current = request.idempotencyKey;
-    payMutation.mutate(request, { onSuccess: () => onPaid() });
+    payMutation.mutate(request, {
+      onSuccess: () => onPaid(),
+      onError: (err) => {
+        // Written, then taken back: the next try is a new payment.
+        if (isApiError(err) && err.code === PAYMENT_REPLAY_VOIDED) {
+          idempotencyKeyRef.current = null;
+        }
+      },
+    });
   }
 
   // Ödeme işlenirken sheet'i HİÇBİR yoldan kapatma (backdrop / X / Android geri):

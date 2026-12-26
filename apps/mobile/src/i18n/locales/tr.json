@@ -357,6 +357,7 @@
       "editLine": "{{name}} — porsiyon ve özellikleri düzenle",
       "stagedEditBadge": "Değişti",
       "stagedVoidBadge": "Silinecek",
+      "compBadge": "İkram",
       "unstage": "Değişikliği geri al",
       "unstageShort": "Geri al",
       "partialSaveError_one": "{{count}} kalem kaydedilemedi, adisyonda bekliyor",
