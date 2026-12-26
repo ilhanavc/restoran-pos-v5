@@ -197,6 +197,7 @@ describe('the buttons on the discount line', () => {
         order={order}
         pending={pending}
         disabledReason={disabledReason}
+        saving={false}
         onOpen={() => undefined}
         onUndo={() => undefined}
       />,

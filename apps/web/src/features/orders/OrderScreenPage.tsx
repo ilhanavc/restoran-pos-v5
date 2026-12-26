@@ -384,6 +384,8 @@ export default function OrderScreenPage() {
   // PATCH /orders/:id/note akışı (anında sunucuya yazar) kullanılır.
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [discountOpen, setDiscountOpen] = useState(false);
+  /** From the click on Kaydet to its end, also between two requests. */
+  const [saveRunning, setSaveRunning] = useState(false);
   const [pendingNote, setPendingNote] = useState<string | null>(null);
   const updateOrderNote = useUpdateOrderNote();
   const effectiveOrderNote =
@@ -949,6 +951,14 @@ export default function OrderScreenPage() {
   };
 
   const handleSave = async () => {
+    setSaveRunning(true);
+    try {
+      await runSave();
+    } finally {
+      setSaveRunning(false);
+    }
+  };
+  const runSave = async () => {
     if (!isDirty || isSaving) return;
 
     // The discount goes first, against the saved total it was chosen on; the server applies
@@ -1240,6 +1250,7 @@ export default function OrderScreenPage() {
               ? t('order.discount.wait')
               : null
         }
+        saving={saveRunning}
         onOpen={() => setDiscountOpen(true)}
         onUndo={stagedDiscount.clear}
       />

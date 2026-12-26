@@ -931,6 +931,29 @@ describe('a discount waits for "Kaydet" (ADR-064 Amd 1)', () => {
     expect(line()).not.toContain('order.adisyon.pendingBadge');
   });
 
+  it('while Kaydet runs the discount cannot be changed or taken back', async () => {
+    const url = bill('dine_in');
+    let answer = (): void => undefined;
+    h.setDiscount.mutateAsync.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+    await mount(url);
+    await choose('choose-20');
+    await click(saveButton());
+    expect(discountButton('order.discount.change')!.disabled).toBe(true);
+    expect(discountButton('order.discount.undo')!.disabled).toBe(true);
+    answer();
+    await flush();
+    expect(byTestId('tables-page')).not.toBeNull();
+  });
+
+  it('after a failed Kaydet they open again', async () => {
+    const url = bill('dine_in');
+    h.setDiscount.mutateAsync.mockRejectedValue(networkError());
+    await mount(url);
+    await choose('choose-20');
+    await click(saveButton());
+    expect(discountButton('order.discount.undo')!.disabled).toBe(false);
+  });
+
   it('Geri Al keeps the keyboard on the line', async () => {
     await mount(bill('dine_in'));
     await choose('choose-20');

@@ -30,6 +30,7 @@ export function DiscountControls({
   order,
   pending,
   disabledReason,
+  saving,
   onOpen,
   onUndo,
 }: {
@@ -37,6 +38,8 @@ export function DiscountControls({
   pending: StagedDiscount['pending'];
   /** Set → the window cannot be opened, and why. */
   disabledReason: string | null;
+  /** "Kaydet" is running: a new choice would be lost when the screen closes. */
+  saving: boolean;
   onOpen: () => void;
   onUndo: () => void;
 }) {
@@ -51,7 +54,7 @@ export function DiscountControls({
         ref={openRef}
         type="button"
         onClick={onOpen}
-        disabled={disabledReason !== null}
+        disabled={saving || disabledReason !== null}
         title={disabledReason ?? undefined}
         aria-label={rule !== null ? t('order.discount.changeTitle') : undefined}
         className={CHIP}
@@ -69,6 +72,7 @@ export function DiscountControls({
           </span>
           <button
             type="button"
+            disabled={saving}
             onClick={() => {
               // This button is about to go; keep the keyboard on the line.
               openRef.current?.focus();
