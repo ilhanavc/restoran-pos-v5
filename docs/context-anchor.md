@@ -55,7 +55,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- İndirim **PR-3 (fişler)**, ADR-064 sırasıyla.
+- İndirim PR-3 (fişler) birleşince **PR-4 (raporlar, ADR-015 Amd16)**.
 
 ### [USER] işleri
 - Avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · yemek platformlarına ortaklık başvurusu · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene (önce telefonda `güncelleme 01a2ac74`) · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kasaya kasiyer hesabı · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
