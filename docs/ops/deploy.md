@@ -2317,6 +2317,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-24 | Yayın `20261224T163723Z-8a71bf6` (acil güvenlik düzeltmesi #968; migration yok, 0 açık sipariş) | ürün sahibi | §11.2, `--servis-icinde` |
 | 2026-12-25 | Yayın `20261225T090230Z-3e3eefe` (ADR-062, #971 + #972; mig 084, additive; geçiş anında 1 açık sipariş) | ürün sahibi | §11.2, `--servis-icinde` |
 | 2026-12-26 | Yayın `20261226T073123Z-9294b3e` (iade ADR-063, #974, #975; mig 085 + 086, additive; 0 açık sipariş) | ürün sahibi | §11.2, `--servis-icinde` |
+| 2026-12-26 | Yayın `20261226T144452Z-070143e` (ADR-064 PR-2…PR-6, #986 #988–#991; migration yok; **servis içinde**, 3 açık sipariş; geçiş 13 sn) + OTA `d804706a` | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
