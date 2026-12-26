@@ -201,6 +201,8 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PAYMENT_ITEMS_MISMATCH: 'error.payment.itemsMismatch',
   // Denetim N-02 — aynı tekrar anahtarı farklı bir ödemeyle geldi.
   IDEMPOTENCY_KEY_REUSED: 'error.payment.idempotencyKeyReused',
+  // The payment of this key was taken back (ADR-033): not a success, and not a new payment.
+  PAYMENT_REPLAY_VOIDED: 'error.payment.replayVoided',
   // Denetim N-16 — masası silinmiş adisyon yeniden açılamaz.
   PAYMENT_VOID_TABLE_DELETED: 'error.payment.voidTableDeleted',
   // S105 (ADR-014 Amd1 K3 revizyonu) — kalem ikram/silme adisyon toplamını

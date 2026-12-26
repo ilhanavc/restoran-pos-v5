@@ -16,6 +16,14 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **İade penceresi (PR-4):** Kapanan Siparişler'de yönetici "İade Et" ile tutarı, paranın nasıl geri verildiğini ve sebebi seçer; özet ekranında kendi şifresiyle kaydeder. Program para göndermez, kart iadesi POS cihazından yapılır. İade edilen tutar satırda görünür.
 - **Garson uygulaması (PR-5):** Satış ekranı o gün iade edilen tutarı ayrı satırda gösterir ve toplamdan düşer. OTA ile, web ile birlikte gönderilir.
 
+### Düzeltildi — ödeme kutuları ve küçük ekran hataları (2026-12-26)
+
+- Ödeme ekranının tutar, bahşiş ve alınan nakit kutuları "1.250" yazınca 1,25 ₺ yerine 1.250 ₺ okur. Okunamayan tutar "kalanın tamamı" sayılmaz, ödeme alınmaz; okunamayan bahşişte de ödeme durur.
+- "Kalanı Al" ve "Tam" düğmeleri tutarı kutuda gösterir; önceden kutu boş görünüyordu.
+- Cevabı kaybolan bir ödeme bu arada geri alındıysa tekrar denemesi "ödendi" demez: sunucu `PAYMENT_REPLAY_VOIDED` (409) döner, sonraki deneme yeni ödeme olur.
+- Telefon genişliğindeki tarayıcıda uzun adisyonda toplam ve Kaydet düğmesi ekranda kalır.
+- Garson uygulamasında kayıtlı ikram kalemi "İkram" yazısıyla görünür (OTA ile iner).
+
 ### Düzeltildi — bilinen dört küçük hata (2026-12-25)
 
 - Sipariş yazıldıktan hemen sonra sunucu durursa, aynı isteğin tekrarı eksik kalan mutfak fişini bir kez üretir; önceden kasiyer "gitti" görüyor, mutfağa fiş çıkmıyordu (ADR-013 Amd 9).

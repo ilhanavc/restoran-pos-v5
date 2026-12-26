@@ -253,6 +253,7 @@ function attemptSignature(orderId: string | null, payer: Payer): string {
  * The server looked the key up, found nothing and refused THIS amount or these items →
  * nothing was written, and the next try needs a fresh amount. Everything else (no answer,
  * 5xx, 401, 429 …) says nothing about an earlier try with the same key.
+ * PAYMENT_REPLAY_VOIDED: it was written and then taken back, so that key is spent.
  */
 const REFUSED_FOR_GOOD: ReadonlySet<string> = new Set([
   'PAYMENT_ITEMS_MISMATCH',
@@ -260,6 +261,7 @@ const REFUSED_FOR_GOOD: ReadonlySet<string> = new Set([
   'PAYMENT_QTY_EXCEEDS_ORDER_ITEM',
   'COMP_ITEM_IN_PAYMENT',
   'ORDER_ITEM_NOT_FOUND',
+  'PAYMENT_REPLAY_VOIDED',
 ]);
 
 const initialPayer = makePayer(1);
@@ -1401,9 +1403,9 @@ function DraftPayerCard({
                   (küçük native input ıskalanıyordu). Ortak durum "Tam" butonuyla
                   sıfır-tuşla çözülür; elle giriş için hedef büyütüldü. */}
               <input
-                type="number"
-                step="0.01"
+                type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 value={payer.cashReceivedInput}
                 onChange={(e) => onSetCash(e.target.value)}
                 placeholder={centsToAmountInput(amountCents)}

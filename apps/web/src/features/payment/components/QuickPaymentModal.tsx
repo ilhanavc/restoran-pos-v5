@@ -232,7 +232,7 @@ export function QuickPaymentModal({
         localized !== '' ? localized : t('payment.paymentError'),
       );
       // Audit N-02 — the earlier attempt was written: start a new one.
-      if (message === 'IDEMPOTENCY_KEY_REUSED') {
+      if (message === 'IDEMPOTENCY_KEY_REUSED' || message === 'PAYMENT_REPLAY_VOIDED') {
         setIdempotencyKey(crypto.randomUUID());
         void splitStateQuery.refetch();
       }
