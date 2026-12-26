@@ -88,6 +88,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ops_readonly', () 
 
   it.each([
     ['GRANT SELECT (full_name) ON customers TO ops_readonly', 'izinsiz okuma: customers.full_name'],
+    ['GRANT SELECT (event_type) ON platform_events TO ops_readonly', 'izinsiz okuma: platform_events.event_type'],
     ['GRANT INSERT ON orders TO ops_readonly', 'yazma yetkisi: orders: INSERT'],
     ['GRANT CREATE ON SCHEMA public TO ops_readonly', 'yazma yetkisi: schema public: CREATE'],
     ['GRANT UPDATE ON SEQUENCE pgmigrations_id_seq TO ops_readonly', 'yazma yetkisi: sequence pgmigrations_id_seq: UPDATE'],

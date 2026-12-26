@@ -518,6 +518,50 @@ export interface Pgmigrations {
   run_on: Timestamp;
 }
 
+export interface PlatformEvents {
+  amount_cents: number | null;
+  created_at: Generated<Timestamp>;
+  ends_after: Timestamp | null;
+  ends_before: Timestamp | null;
+  event_type: string;
+  id: Generated<string>;
+  operator_id: string;
+  reference: string | null;
+  request_hash: string | null;
+  request_id: string | null;
+  result: Json | null;
+  tenant_id: string | null;
+}
+
+export interface PlatformOperators {
+  code_fail_count: Generated<number>;
+  code_fail_since: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  disabled_at: Timestamp | null;
+  email: string;
+  enroll_expires_at: Timestamp | null;
+  enroll_token_hash: string | null;
+  handle: string;
+  id: Generated<string>;
+  last_totp_step: Int8 | null;
+  password_hash: string | null;
+  totp_secret_enc: string | null;
+}
+
+export interface PlatformSessions {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  last_seen_at: Generated<Timestamp>;
+  operator_id: string;
+  token_hash: string;
+}
+
+export interface PlatformSignInFailures {
+  failure_count: number;
+  hour: Timestamp;
+  kind: string;
+}
+
 export interface PrintJobs {
   /**
    * ADR-004 Amendment 15: basılamayan iş uyarısının kapatıldığı an ("Gördüm" ya da "Tekrar bas"). NULL = uyarı açık (yalnız status=cancelled işler için anlamlı).
@@ -786,6 +830,10 @@ export interface DB {
   payment_items: PaymentItems;
   payments: Payments;
   pgmigrations: Pgmigrations;
+  platform_events: PlatformEvents;
+  platform_operators: PlatformOperators;
+  platform_sessions: PlatformSessions;
+  platform_sign_in_failures: PlatformSignInFailures;
   print_jobs: PrintJobs;
   product_attribute_groups: ProductAttributeGroups;
   product_variants: ProductVariants;

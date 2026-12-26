@@ -47,6 +47,7 @@ Müşteri havale yaptığında hesabını açmanın tek yolu sunucuda, `migrator
    - **Aynı kod ikinci kez kullanılamaz, çıkıştan sonra da:** kullanılan son adım **hesap satırındadır** ve oturum açılırken tek UPDATE ile ilerletilir (`… WHERE last_totp_step IS NULL OR last_totp_step < yeni`). Satır etkilenmediyse giriş reddedilir. İz oturum satırında dursaydı çıkış yapınca silinir, omuz üstünden görülen kod geçerlilik süresi bitene dek yeniden kullanılabilirdi.
    - Yedek kod listesi yok; telefon kaybında yol `reset`'tir.
 5. **Giriş tek istektir:** e-posta + şifre + kod. Hangisi yanlış olursa olsun aynı hata; hesap yoksa da şifre özeti hesaplanır (`auth.ts:285` deseni). IP başına 15 dakikada 5 deneme. Şifre doğruysa deneme hakkı, kod karşılaştırılmadan **önce** hesap satırı kilitlenerek tek işlemde düşülür; başarılı giriş sayacı sıfırlar. `platform_session_open` kilitli hesabı kendisi de reddeder.
+   - 🔴 **Deneme hakkını düşen işlem, kod karşılaştırılmadan önce COMMIT edilmiş olmalıdır.** Karşılaştırma aynı işlemin içinde yapılırsa geri alınan işlem hakkı iade eder ve 5 deneme sınırı kalmaz.
    - **Yanlış kod sınırı yalnız şifre doğruysa sayılır:** 15 dakikada 5 yanlış kodda o hesap 15 dakika giremez (sayaç veritabanında) ve alarm düşer, çünkü şifrenin bilindiği anlaşılmıştır. Yanlış şifre hesabı **asla** kapatmaz; yoksa adresi bilen herkes ürün sahibini dışarıda bırakabilirdi.
 
 ### K2 — Oturum: JWT değil, geri alınabilir satır
@@ -83,9 +84,11 @@ Müşteri havale yaptığında hesabını açmanın tek yolu sunucuda, `migrator
    - **Kapanan işletme dirilmez (bulgu s):** abonelik satırını kilitler, `tenants.deleted_at`'e **kilitten sonra**, ayrı bir sorguyla yeniden bakar; doluysa ret. ADR-066'nın kapanışı da aynı satırı kilitlediği için biri mutlaka ötekinin sonucunu görür. Yalnız önce bakmak yetmez: bekleyen işlem eski cevapla devam ederdi.
    - Kaynak durum `complimentary` ise **ret**. Referans restoran `complimentary` olduğundan ekran yolu onu veritabanı düzeyinde de değiştiremez; `TENANT_ID` bariyeri (`service.ts:220`) ayrıca durur.
    - Hedef yalnız `trial` ya da `active`: **ekran hiçbir müşteriyi kilitleyemez**, iç hesap yapamaz.
-   - Bitiş gelecekte olmalı; ödenmiş dönem en çok 401 gün ileride, deneme en çok (eski bitiş ile bugünden geç olanı) + 31 gün.
+   - Bitiş gelecekte olmalı; ödenmiş dönem en çok 401 gün ileride, deneme en çok (eski bitiş ile bugünden geç olanı) + **istenen gün sayısı + 1** gün (en çok 31); böylece kayıttaki gün sayısından uzun bir bitiş yazılamaz.
+   - **Süren dönem kısaltılamaz:** ödenmiş dönem ve deneme yalnız ileri gider; denemesi süren işletmeye ödeme yazılırken yeni bitiş deneme bitişinden önce olamaz. Yoksa bir dakika sonrasına yazılan bitiş, işletmeyi bir sonraki süpürmede kilitletirdi.
+   - **Yalnız `READ COMMITTED` işlemde çalışır** (`reference_owner` da): daha katı düzeyde kilitten sonraki okuma eski görüntüye bakar; o sırada yazılmış dekontu ve kapatılmış hesabı görmezdi.
    - **Ödemede:** tutar 1 – 100.000.000 kuruş, dekont biçimi (1-64 karakter, izinli işaretler, `TR` + 24 rakam değil) ve **dekontun daha önce kullanılmamış olması burada da denetlenir**. IBAN'ın sağlama hesabı `service.ts`'te kalır.
-   - Sürüm uyuşmazsa ret (K6). `request_id` tekrarında ilk sonucu döner.
+   - Sürüm uyuşmazsa ret (K6). `request_id` tekrarında ilk sonucu döner; aynı kimlik **başka bir hesaptan** gelirse sonuç dönmez, uyuşmazlık sayılır (`request_mismatch`).
    - Durum + restoranın denetim kaydı + `platform_events` satırı **aynı işlemde** yazılır. `app_platform`'un `platform_events`'e doğrudan yazma yolu yoktur.
 5. **`service.ts` de düzelir (bulgu s):** `loadForUpdate` önce abonelik satırını kilitler, işletmenin silinmediğini **sonra** okur. Betik yolu da aynı açığı taşıdığı için bu, ekrandan bağımsız olarak ve ADR-066'nın kapanış adımından **önce** canlıda olmalıdır.
 6. **Ödeme kanıtı restoran tarafından uydurulamaz (bulgu f):** `audit_logs`'un ekleme politikasına `AND event_type NOT LIKE 'subscription.%'` eklenir (`ALTER POLICY`, aynı migration). Bugünkü yazanların hepsi RLS'i aştığı için (bulgu g) hiçbiri etkilenmez. Bekçi bu ifadeyi **yalnız `public.audit_logs` ekleme politikası için ve zorunlu** olarak tanır: genel `POLICY_EXPRESSIONS` listesine eklemek yetmez, politika eski hâline dönerse bekçi yeşil kalırdı.
@@ -96,6 +99,7 @@ Müşteri havale yaptığında hesabını açmanın tek yolu sunucuda, `migrator
 - Platform uçlarındaki bir SQL enjeksiyonu ya da ele geçirilmiş API süreci oturum açma fonksiyonunu çağırıp **ürün sahibinin adıyla** süre uzatabilir, sahte ödeme kaydı yazabilir, hesabın şifre özetini okuyabilir. Yani `platform_events`'teki "kim" bilgisi bu durumda kanıt değildir.
 - Yapamayacakları: restoran verisi okumak, birini kilitlemek, iç hesaplara dokunmak, kapanmış işletmeyi açmak, iz bırakmadan yazmak, yazılmış izi değiştirmek.
 - Restoran uçlarındaki enjeksiyon (`app_tenant`) bunların hiçbirine ulaşamaz.
+- **`cron_purger` bu korumanın dışındadır:** RLS'i aşar ve `audit_logs`'ta ekleme ile silme yetkisi vardır; o kimliği ele geçiren sahte `subscription.*` satırı ekleyebilir, ödeme satırını süresi dolmadan silebilir. Bunu kapatan tetikleyici **PR-7'den önce** eklenir.
 
 ### K4 — Yer: aynı depo ve API süreci, ayrı adres ve ayrı sayfa
 
@@ -226,7 +230,7 @@ Kurallar **yalnız `service.ts`'te**. Modül, veriye erişimini bir arabirimden 
 4. **PR-4 Abonelik uçları:** liste, geçmiş, üç işlem, `request_id`. `security-reviewer`.
 5. **PR-5 Web, salt okunur:** ayrı derleme, kurulum ve giriş ekranı, liste, geçmiş; CSP altında çalıştığı ölçülür. `hci-reviewer` + `turkish-ux-reviewer`.
 6. **PR-6 Web, işlemler:** iki sayfalı ödeme onayı ve iki pencere. Aynı kapılar.
-7. **PR-7 Belgeler ve açılış:** `deploy.md` (nginx bloğu ve başlıkları, rol parolası, kurulum, kapatma sırası, §13 ekran yolu ve K7 düzeltme yordamı), DNS kaydı [USER], sayfa testleri, listenin canlıda okunması. `security-reviewer`; sunucu adımları ürün sahibinin o seferki onayıyla (ADR-060).
+7. **PR-7 Belgeler ve açılış:** ön koşul: `cron_purger`'ın `subscription.*` satırı eklemesini ve süresi dolmamış ödeme satırını silmesini engelleyen tetikleyici canlıda ("Dürüst sınır"). `deploy.md` (nginx bloğu ve başlıkları, rol parolası, kurulum, kapatma sırası, §13 ekran yolu ve K7 düzeltme yordamı), DNS kaydı [USER], sayfa testleri, listenin canlıda okunması. `security-reviewer`; sunucu adımları ürün sahibinin o seferki onayıyla (ADR-060).
 
 Sıra: 1 → 2 → 3 → 4 → 5 → 6 → 7.
 
