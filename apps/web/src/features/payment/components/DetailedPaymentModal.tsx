@@ -27,6 +27,7 @@ import {
   type PaymentType,
 } from '../api';
 import { useOrderById } from '../../orders/api';
+import { discountLabel, savedTotals } from '../../orders/orderTotals';
 import { PrintTargetDialog } from '../../orders/components/PrintTargetDialog';
 import { SplitPaymentModal } from './SplitPaymentModal';
 import { VoidPaymentDialog } from './VoidPaymentDialog';
@@ -147,6 +148,8 @@ export function DetailedPaymentModal({
 
   const orderTotal = totals?.order_total_cents ?? 0;
   const paidTotal = totals?.paid_total_cents ?? 0;
+  // ADR-064 — kalemler liste fiyatıyla listelenir; indirim varsa aradaki fark yazılır.
+  const billTotals = orderQuery.data ? savedTotals(orderQuery.data.order) : null;
   const totalDue = totals?.remaining_total_cents ?? 0;
   // Exact kuruş, same rule as the server (paid === total). A zero-total order
   // has nothing to collect, so it goes straight to the close action too.
@@ -595,6 +598,21 @@ export function DetailedPaymentModal({
                       color={paidTotal > 0 ? 'success' : 'neutral'}
                     />
                   </div>
+                  {billTotals?.discount && (
+                    <dl
+                      className="mb-3 flex flex-col gap-1 text-[13px]"
+                      style={{ color: 'var(--v3-text-secondary)' }}
+                    >
+                      <div className="flex justify-between">
+                        <dt>{t('order.bottomBar.subtotal')}</dt>
+                        <dd className="tabular-nums">{formatMoney(billTotals.subtotalCents)}</dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt>{discountLabel(t, billTotals.discount)}</dt>
+                        <dd className="tabular-nums">{formatMoney(-billTotals.discount.cents)}</dd>
+                      </div>
+                    </dl>
+                  )}
                   <BigRemainingCard
                     label={
                       overpaidCents > 0

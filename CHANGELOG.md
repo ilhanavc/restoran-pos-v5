@@ -29,6 +29,8 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Sipariş toplamı (PR-2):** dört ayrı yerde yazılı toplam hesabı tek yere indi ve indirimi biliyor. Ayrı ayrı ödemede indirimli hesabın kişi payı sunucuda denetlenir; indirimli hesap birleştirilemez, ürünü taşınamaz. İndirim ucu henüz yok: indirimsiz hesaplarda tutarlar aynı kalır.
 - **Fişler (PR-3):** indirimli hesabın kasa ve paket fişinde TUTAR'ın üstünde "Ara Toplam" ve "İndirim (%10)" / "İndirim" satırları basılır. İndirimsiz fiş birebir aynı kalır; mutfak fişi değişmez, indirimi yapanın adı fişe yazılmaz.
 - **Raporlar (PR-4):** ciro indirim sonrası satıştır; indirim olan dönemde yanında "İndirim düşüldü: ₺…" yazar. Gün sonu, anlık rapor, günlük ciro ve kapanan siparişler indirim tutarını da verir (CSV'de en son kolonlar). "İptal ve Düzeltmeler" her indirimi yapanın adıyla listeler, kayba katmaz. Ürün ve kategori listeleri liste fiyatıyla kalır ve "İndirimler düşülmeden" der. İndirim yoksa ekranlar aynı kalır.
+- **Web gösterimi (PR-5):** sipariş ekranı, ödeme penceresi ve kapanmış hesap "Ara toplam / İndirim (%10) / Toplam" gösterir; kaydedilmemiş ürün eklenince toplam indirimli hesaplanır. Ayrı ayrı ödemede her kişinin "İndirim payı" yazar. Sunucunun cevabı kaybolursa aynı tutar aynı kimlikle yeniden gönderilir, iki kez tahsilat olmaz. İndirimli adisyon birleştirilmek ya da ürünü taşınmak istenirse sebebi Türkçe söylenir.
+- Kapanmış hesap penceresinde ikram edilen ürün artık ara toplama girmez.
 
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 

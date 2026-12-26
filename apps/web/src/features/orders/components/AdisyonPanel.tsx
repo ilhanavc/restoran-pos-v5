@@ -2,6 +2,7 @@ import { ClipboardList, Minus, Plus, RotateCcw, StickyNote, Trash2, X } from 'lu
 import { useTranslation } from 'react-i18next';
 import { formatMoney } from '@restoran-pos/shared-domain';
 import { BottomActionBar } from './BottomActionBar';
+import type { ShownDiscount } from '../orderTotals';
 import { effectiveUnitPriceCents, type CartItem } from '../useOrderCart';
 import type { ApiOrderItem, OrderItemPatch } from '../api';
 
@@ -19,6 +20,8 @@ interface AdisyonPanelProps {
   subtotalCents: number;
   /** Toplam (indirim sonrası, vergi dahil) (cent). */
   totalCents: number;
+  /** ADR-064 — ara toplam ile toplam arasındaki indirim; yoksa satır da yok. */
+  discount?: ShownDiscount | null;
   /**
    * Bu siparişte şu ana kadar tahsil edilmiş toplam (kısmi/ayrı-ayrı ödeme) —
    * masa kapanmadan önce alınan tutar (2026-07-30 kullanıcı isteği). 0 →
@@ -84,6 +87,7 @@ export function AdisyonPanel({
   pendingItems,
   subtotalCents,
   totalCents,
+  discount,
   paidTotalCents,
   actionsSlot,
   hint,
@@ -310,6 +314,7 @@ export function AdisyonPanel({
       <BottomActionBar
         subtotalCents={subtotalCents}
         totalCents={totalCents}
+        discount={discount ?? null}
         {...(paidTotalCents !== undefined ? { paidTotalCents } : {})}
         actionsSlot={actionsSlot}
         hint={hint ?? null}

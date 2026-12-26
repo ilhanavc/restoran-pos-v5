@@ -32,6 +32,7 @@ import {
 } from '../api';
 import { VoidPaymentDialog } from './VoidPaymentDialog';
 import { amountInputToCents, centsToAmountInput } from '../lib/amount-input';
+import { payerShare } from '../lib/payer-share';
 
 /**
  * SplitPaymentModal — v3 `client/src/components/payments/SplitPaymentModal.jsx`
@@ -223,6 +224,43 @@ function reducer(state: SplitState, action: Action): SplitState {
   }
 }
 
+/** List price of the chosen items, before any discount. */
+function grossOf(payer: Payer, itemMap: Map<string, SplitStateItem>): number {
+  return Object.entries(payer.items).reduce(
+    (sum, [itemId, qty]) => sum + (itemMap.get(itemId)?.unit_price_cents ?? 0) * qty,
+    0,
+  );
+}
+
+/**
+ * One collection being tried. The amount is FROZEN with the key (ADR-064 K4): on a
+ * discounted bill the share can move by a kuruş when the screen refreshes after a lost
+ * response. A new amount would mean a new key, and the guest would pay twice.
+ */
+interface PaymentAttempt {
+  signature: string;
+  key: string;
+  amountCents: number;
+}
+
+/** Who pays what, and how. NOT the amount: it follows from these. */
+function attemptSignature(orderId: string | null, payer: Payer): string {
+  return JSON.stringify([orderId, payer.id, payer.paymentType, payer.items]);
+}
+
+/**
+ * The server looked the key up, found nothing and refused THIS amount or these items →
+ * nothing was written, and the next try needs a fresh amount. Everything else (no answer,
+ * 5xx, 401, 429 …) says nothing about an earlier try with the same key.
+ */
+const REFUSED_FOR_GOOD: ReadonlySet<string> = new Set([
+  'PAYMENT_ITEMS_MISMATCH',
+  'PAYMENT_EXCEEDS_TOTAL',
+  'PAYMENT_QTY_EXCEEDS_ORDER_ITEM',
+  'COMP_ITEM_IN_PAYMENT',
+  'ORDER_ITEM_NOT_FOUND',
+]);
+
 const initialPayer = makePayer(1);
 const initialState: SplitState = {
   payers: [initialPayer],
@@ -308,28 +346,26 @@ export function SplitPaymentModal({
     return m;
   }, [state.payers]);
 
-  const draftTotalCents = useMemo(() => {
-    let total = 0;
-    for (const p of state.payers) {
-      for (const [itemId, qty] of Object.entries(p.items)) {
-        const oi = itemMap.get(itemId);
-        if (oi !== undefined) total += oi.unit_price_cents * qty;
-      }
-    }
-    return total;
-  }, [state.payers, itemMap]);
+  const draftTotalCents = payerShare(
+    state.payers.reduce((sum, p) => sum + grossOf(p, itemMap), 0),
+    splitData,
+  );
 
   const activePayer =
     state.payers.find((p) => p.id === state.activePayerId) ?? state.payers[0]!;
 
-  const activePayerTotal = useMemo(() => {
-    let total = 0;
-    for (const [itemId, qty] of Object.entries(activePayer.items)) {
-      const oi = itemMap.get(itemId);
-      if (oi !== undefined) total += oi.unit_price_cents * qty;
-    }
-    return total;
-  }, [activePayer, itemMap]);
+  /**
+   * Audit N-02 — one key per payment attempt: a retry after a lost response
+   * re-sends the SAME key, so the server cannot take the payment twice. Any
+   * change to what is being paid starts a new attempt.
+   */
+  const [attempt, setAttempt] = useState<PaymentAttempt | null>(null);
+  /** What this person pays: the frozen amount while an attempt is open. */
+  const amountOf = (payer: Payer): number =>
+    attempt !== null && attempt.signature === attemptSignature(orderId, payer)
+      ? attempt.amountCents
+      : payerShare(grossOf(payer, itemMap), splitData);
+  const activePayerTotal = amountOf(activePayer);
 
   // Cash received & change calc (v3 paritesi)
   const cashReceivedCents = useMemo(() => {
@@ -343,12 +379,6 @@ export function SplitPaymentModal({
       : 0;
 
   const createPayment = useCreatePayment();
-  /**
-   * Audit N-02 — one key per payment attempt: a retry after a lost response
-   * re-sends the SAME key, so the server cannot take the payment twice. Any
-   * change to what is being paid starts a new attempt.
-   */
-  const attemptRef = useRef<{ signature: string; key: string } | null>(null);
   const committingRef = useRef(false);
 
   const handleCommitPayer = async () => {
@@ -377,14 +407,8 @@ export function SplitPaymentModal({
     // ekranı kalemleri hâlâ "ödenmemiş" gösterir, kasiyer hepsini dağıtır.
     // An unchanged retry skips this check: the lost attempt may already be in
     // `remaining`, and the server then answers with the recorded payment.
-    const signature = JSON.stringify([
-      orderId,
-      activePayer.id,
-      activePayer.paymentType,
-      activePayerTotal,
-      allocations,
-    ]);
-    const isRetry = attemptRef.current?.signature === signature;
+    const signature = attemptSignature(orderId, activePayer);
+    const isRetry = attempt?.signature === signature;
     const remainingNow = splitData?.totals.remaining_total_cents ?? 0;
     if (!isRetry && activePayerTotal > remainingNow) {
       toast.error(
@@ -399,10 +423,10 @@ export function SplitPaymentModal({
       .map((a) => a.payer_no ?? 0)
       .reduce((m, n) => Math.max(m, n), 0);
 
-    if (!isRetry) {
-      attemptRef.current = { signature, key: crypto.randomUUID() };
-    }
-    const attempt = attemptRef.current!;
+    const current: PaymentAttempt = isRetry
+      ? attempt!
+      : { signature, key: crypto.randomUUID(), amountCents: activePayerTotal };
+    setAttempt(current);
 
     committingRef.current = true;
     setProcessingPayerId(activePayer.id);
@@ -411,8 +435,8 @@ export function SplitPaymentModal({
         orderId,
         paymentType: activePayer.paymentType,
         paymentScope: 'item',
-        amountCents: activePayerTotal,
-        idempotencyKey: attempt.key,
+        amountCents: current.amountCents,
+        idempotencyKey: current.key,
         operation: 'pay',
         itemAllocations: allocations,
         ...(activePayer.paymentType === 'cash'
@@ -428,7 +452,7 @@ export function SplitPaymentModal({
               label: t('payment.split.payerLabel', { no: activePayer.no }),
             }),
       );
-      attemptRef.current = null;
+      setAttempt(null);
       onPayerCommitted?.();
       void splitStateQuery.refetch();
       dispatch({
@@ -441,6 +465,7 @@ export function SplitPaymentModal({
         ? (err.response?.data as { error?: { code?: string } } | undefined)
             ?.error?.code
         : null;
+      if (code && REFUSED_FOR_GOOD.has(code)) setAttempt(null);
       const localized = code
         ? t(`payment.errors.${code}`, { defaultValue: '' })
         : '';
@@ -535,6 +560,22 @@ export function SplitPaymentModal({
             color="purple"
           />
         </div>
+
+        {/* ADR-064 — kalemler liste fiyatıyla görünür; kişi tutarının neden daha
+            az olduğu burada söylenir. */}
+        {(splitData?.order.discount_cents ?? 0) > 0 && (
+          <div
+            className="border-b px-5 py-2 text-[12px]"
+            style={{
+              color: 'var(--v3-text-secondary)',
+              borderColor: 'var(--v3-border-subtle)',
+            }}
+          >
+            {t('payment.split.discountHint', {
+              amount: formatMoney(splitData!.order.discount_cents),
+            })}
+          </div>
+        )}
 
         {/* has_unallocated_payments uyarı banner */}
         {totals.has_unallocated_payments && (
@@ -723,6 +764,8 @@ export function SplitPaymentModal({
                   <DraftPayerCard
                     key={payer.id}
                     payer={payer}
+                    grossCents={grossOf(payer, itemMap)}
+                    amountCents={amountOf(payer)}
                     isActive={payer.id === activePayer.id}
                     canRemove={state.payers.length > 1}
                     isProcessing={processingPayerId === payer.id}
@@ -1006,6 +1049,11 @@ function PaidGroup({
             </div>
           );
         })}
+        <DiscountShareRow
+          cents={
+            group.items.reduce((sum, it) => sum + it.line_total_cents, 0) - group.amount_cents
+          }
+        />
       </div>
     </div>
   );
@@ -1062,8 +1110,25 @@ function VoidedPaymentCard({ payment }: { payment: ApiPayment }) {
   );
 }
 
+/** ADR-064 K4 — why the amount is below the sum of the items above it. */
+function DiscountShareRow({ cents }: { cents: number }) {
+  const { t } = useTranslation();
+  if (cents <= 0) return null;
+  return (
+    <div
+      className="flex items-center justify-between text-[12px]"
+      style={{ color: 'var(--v3-text-secondary)' }}
+    >
+      <span>{t('payment.split.discountShare')}</span>
+      <span className="tabular-nums">{formatMoney(-cents)}</span>
+    </div>
+  );
+}
+
 function DraftPayerCard({
   payer,
+  grossCents,
+  amountCents,
   isActive,
   canRemove,
   isProcessing,
@@ -1078,6 +1143,10 @@ function DraftPayerCard({
   onCommit,
 }: {
   payer: Payer;
+  /** List price of this person's items. */
+  grossCents: number;
+  /** What this person pays. */
+  amountCents: number;
   isActive: boolean;
   canRemove: boolean;
   isProcessing: boolean;
@@ -1092,10 +1161,6 @@ function DraftPayerCard({
   onCommit: () => void;
 }) {
   const { t } = useTranslation();
-  const total = Object.entries(payer.items).reduce((sum, [itemId, qty]) => {
-    const oi = itemMap.get(itemId);
-    return sum + (oi?.unit_price_cents ?? 0) * qty;
-  }, 0);
 
   return (
     <div
@@ -1141,7 +1206,7 @@ function DraftPayerCard({
               whiteSpace: 'nowrap',
             }}
           >
-            {formatMoney(total)}
+            {formatMoney(amountCents)}
           </span>
           {canRemove && (
             <span
@@ -1246,6 +1311,7 @@ function DraftPayerCard({
               </div>
             );
           })}
+          <DiscountShareRow cents={grossCents - amountCents} />
         </div>
       )}
 
@@ -1308,7 +1374,7 @@ function DraftPayerCard({
           </div>
 
           {/* Cash received + Tam buton + Para üstü (v3 paritesi) */}
-          {payer.paymentType === 'cash' && total > 0 && (
+          {payer.paymentType === 'cash' && amountCents > 0 && (
             <div
               className="flex flex-wrap items-center gap-2"
               onClick={(e) => e.stopPropagation()}
@@ -1322,7 +1388,7 @@ function DraftPayerCard({
                 inputMode="decimal"
                 value={payer.cashReceivedInput}
                 onChange={(e) => onSetCash(e.target.value)}
-                placeholder={centsToAmountInput(total)}
+                placeholder={centsToAmountInput(amountCents)}
                 className="h-11 w-32 rounded-md border px-3 text-base tabular-nums"
                 style={{ borderColor: 'var(--v3-border-subtle)' }}
               />
@@ -1330,7 +1396,7 @@ function DraftPayerCard({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onSetCash(centsToAmountInput(total));
+                  onSetCash(centsToAmountInput(amountCents));
                 }}
                 className="inline-flex h-11 items-center rounded-md border bg-white px-3 text-[13px] font-semibold"
                 style={{ borderColor: 'var(--v3-border-subtle)' }}
@@ -1353,7 +1419,7 @@ function DraftPayerCard({
               e.stopPropagation();
               onCommit();
             }}
-            disabled={isProcessing || total <= 0}
+            disabled={isProcessing || amountCents <= 0}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md text-[13px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
             style={{ background: 'var(--v3-success, #1F9D68)' }}
           >

@@ -7,6 +7,7 @@ import {
   DialogTitle,
 } from '../../../components/ui/dialog';
 import { useOrderById } from '../../orders/api';
+import { savedTotals } from '../../orders/orderTotals';
 import { AdisyonPanel } from '../../orders/components/AdisyonPanel';
 import { OrderIdentityBadge } from '../../dashboard/components/OrderIdentityBadge';
 import { formatDateTimeShort } from '../../dashboard/lib/format';
@@ -41,14 +42,6 @@ export function ClosedOrderDetailModal({
 }: ClosedOrderDetailModalProps): JSX.Element {
   const { t } = useTranslation();
   const { data, isPending, isError } = useOrderById(order?.orderId ?? null);
-
-  // Ara toplam = iptal edilmemiş kalemlerin satır toplamı; toplam = adisyon
-  // total_cents (indirim sonrası). AdisyonPanel ikisini de gösterir.
-  const visibleItems = (data?.items ?? []).filter(
-    (it) => it.status !== 'cancelled',
-  );
-  const subtotalCents = visibleItems.reduce((s, it) => s + it.total_cents, 0);
-  const totalCents = data?.order.total_cents ?? order?.totalCents ?? 0;
 
   const close = (): void => onOpenChange(false);
 
@@ -95,8 +88,8 @@ export function ClosedOrderDetailModal({
             <AdisyonPanel
               persistedItems={data.items}
               pendingItems={[]}
-              subtotalCents={subtotalCents}
-              totalCents={totalCents}
+              // Sunucunun yazdığı tutarlar (ADR-064 K3): ikram ara toplama girmez.
+              {...savedTotals(data.order)}
               hideItemCount
               onPendingIncrement={noop}
               onPendingDecrement={noop}
