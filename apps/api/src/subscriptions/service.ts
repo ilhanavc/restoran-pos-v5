@@ -169,15 +169,6 @@ interface LockedRow {
 }
 
 async function loadForUpdate(trx: Transaction<DB>, tenantId: string): Promise<LockedRow> {
-  const tenant = await trx
-    .selectFrom('tenants')
-    .select(['id'])
-    .where('id', '=', tenantId)
-    .where('deleted_at', 'is', null)
-    .executeTakeFirst();
-  if (tenant === undefined) {
-    throw new SubscriptionRefusedError('Bu kimlikle (silinmemiş) bir işletme yok.');
-  }
   const settings = await trx
     .selectFrom('tenant_settings')
     .select(['timezone'])
@@ -189,6 +180,17 @@ async function loadForUpdate(trx: Transaction<DB>, tenantId: string): Promise<Lo
     .where('tenant_id', '=', tenantId)
     .forUpdate()
     .executeTakeFirst();
+  // After the lock (ADR-065 K3.5): while this waited for the row, the business may have
+  // been closed. An answer read before the lock would bring it back to life.
+  const tenant = await trx
+    .selectFrom('tenants')
+    .select(['id'])
+    .where('id', '=', tenantId)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
+  if (tenant === undefined) {
+    throw new SubscriptionRefusedError('Bu kimlikle (silinmemiş) bir işletme yok.');
+  }
   const timeZone = settings?.timezone ?? 'Europe/Istanbul';
   if (raw === undefined) return { row: null, timeZone };
   return {

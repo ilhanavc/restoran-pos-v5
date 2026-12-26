@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'pg';
 import { createPool, createKysely, type DB } from '@restoran-pos/db';
 import type { Kysely } from 'kysely';
@@ -97,7 +97,8 @@ const T_PLOCK2 = randomUUID(); // locked: paid_period_expired (past-date refusal
 const T_ACTIVE = randomUUID(); // active, 10 days left
 const T_ONCE = randomUUID(); // active, 10 days left (N-76)
 const T_NO_ROW = randomUUID(); // no subscription row
-const ALL = [T_LIVE, T_TRIAL, T_TLOCK, T_PLOCK, T_PLOCK2, T_ACTIVE, T_ONCE, T_NO_ROW];
+const T_CLOSING = randomUUID();
+const ALL = [T_LIVE, T_TRIAL, T_TLOCK, T_PLOCK, T_PLOCK2, T_ACTIVE, T_ONCE, T_NO_ROW, T_CLOSING];
 
 interface SubRow {
   status: string;
@@ -175,6 +176,11 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
         [T_ACTIVE],
       );
       await q(
+        `INSERT INTO tenant_subscriptions (tenant_id, status, trial_ends_at, locked_at, lock_reason)
+         VALUES ($1, 'locked', now() - interval '2 days', now() - interval '1 day', 'trial_expired')`,
+        [T_CLOSING],
+      );
+      await q(
         `INSERT INTO tenant_subscriptions (tenant_id, status, paid_until) VALUES ($1, 'active', now() + interval '10 days')`,
         [T_ONCE],
       );
@@ -213,6 +219,50 @@ describe.skipIf(DATABASE_URL === undefined || DATABASE_URL.length === 0)(
       expect(await audit(T_PLOCK2, 'subscription.unlocked')).toEqual([
         expect.objectContaining({ to: 'active', via: 'ops_script', operator: 'ilhan', trial_ends_at: null }),
       ]);
+    });
+
+    // ── ADR-065 K3.5: a business closed meanwhile stays closed ─────────────
+
+    it.each<[string, SubscriptionCommand]>([
+      [
+        'record-payment',
+        {
+          mode: 'record-payment', tenantId: T_CLOSING, operator: 'ilhan', until: localDate(30),
+          amountCents: 150000, method: 'transfer', reference: 'EFT-CLOSING', dryRun: false,
+        },
+      ],
+      ['extend-trial', { mode: 'extend-trial', tenantId: T_CLOSING, operator: 'ilhan', days: 3, dryRun: false }],
+      ['unlock', { mode: 'unlock', tenantId: T_CLOSING, operator: 'ilhan', to: 'trial', days: 3, dryRun: false }],
+    ])('%s waiting for the row while the business is being closed → refused', async (_name, cmd) => {
+      const before = await row(T_CLOSING);
+      const closing = await pool.connect();
+      try {
+        await closing.query('BEGIN');
+        const pid = (await closing.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid;
+        await closing.query('SELECT 1 FROM tenant_subscriptions WHERE tenant_id = $1 FOR UPDATE', [T_CLOSING]);
+        await closing.query('UPDATE tenants SET deleted_at = now() WHERE id = $1', [T_CLOSING]);
+        const outcome = run(cmd).then(
+          () => 'written',
+          (err: Error) => err.message,
+        );
+        await vi.waitFor(
+          async () => {
+            const res = await pool.query(
+              'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+              [pid],
+            );
+            expect(res.rowCount).toBe(1);
+          },
+          { timeout: 4000, interval: 50 },
+        );
+        await closing.query('COMMIT');
+        expect(await outcome).toContain('(silinmemiş) bir işletme yok');
+        expect(await row(T_CLOSING)).toEqual(before);
+      } finally {
+        await closing.query('ROLLBACK');
+        closing.release();
+        await pool.query('UPDATE tenants SET deleted_at = NULL WHERE id = $1', [T_CLOSING]);
+      }
     });
 
     // ── extend-trial ──────────────────────────────────────────────────────
