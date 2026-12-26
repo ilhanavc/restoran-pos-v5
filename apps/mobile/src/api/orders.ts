@@ -1,3 +1,5 @@
+import type { BillRow } from '@restoran-pos/shared-domain';
+
 /**
  * order_item_status ENUM (Migration 020) — mirrors the web app's local union
  * (apps/web/src/features/orders/api.ts); shared-types has no exported member for
@@ -68,7 +70,7 @@ export interface ApiOrderItem {
  * bill). The mobile app only consumes the open-bill projection; full order meta
  * (order_no, store_date, ...) is out of the waiter's scope.
  */
-export interface ApiActiveOrder {
+export interface ApiActiveOrder extends BillRow {
   id: string;
   /**
    * Masa kimliği — paket (takeaway) siparişinde **NULL** (ADR-039 Amd4 K3).
@@ -79,10 +81,15 @@ export interface ApiActiveOrder {
    * dallar (masa etiketi, 3-nokta menüsü, ADR-035 taşıma) yanlış tetiklenir.
    */
   table_id: string | null;
-  /** Open-bill running total in kuruş (sum of saved item totals). */
-  total_cents: number;
   items: ApiOrderItem[];
 }
+
+/** For orders that are not read from the server (mock mode). */
+export const NO_DISCOUNT = {
+  discount_type: null,
+  discount_value: null,
+  discount_cents: 0,
+} as const;
 
 /**
  * A single line the waiter is saving (ADR-026 K7 + Amendment 3 K5). The backend

@@ -61,6 +61,7 @@ const MOVE_ITEM_ERROR_KEY: Record<string, string> = {
   ORDER_ITEM_NOT_MOVABLE: 'order.moveItem.errors.ORDER_ITEM_NOT_MOVABLE',
   ORDER_ITEM_ALREADY_PAID: 'order.moveItem.errors.ORDER_ITEM_ALREADY_PAID',
   ORDER_TOTAL_BELOW_PAID: 'order.moveItem.errors.ORDER_TOTAL_BELOW_PAID',
+  ORDER_HAS_DISCOUNT: 'order.moveItem.errors.ORDER_HAS_DISCOUNT',
   ORDER_MOVE_CROSS_DAY: 'order.moveItem.errors.ORDER_MOVE_CROSS_DAY',
   MERGE_TARGET_NOT_OCCUPIED: 'order.moveItem.errors.MERGE_TARGET_NOT_OCCUPIED',
   TABLE_ALREADY_OCCUPIED: 'order.moveItem.errors.TABLE_ALREADY_OCCUPIED',

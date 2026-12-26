@@ -43,6 +43,7 @@ import {
   useStagedItemEdits,
   mergeStagedItem,
 } from '../features/orders/useStagedItemEdits';
+import { orderTotals } from '../features/orders/orderTotals';
 import { CategoryGrid } from '../features/orders/components/CategoryGrid';
 import { ProductCard } from '../features/orders/components/ProductCard';
 import { AdisyonSheet } from '../features/orders/components/AdisyonSheet';
@@ -319,13 +320,14 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
   const orderDirty = cart.lines.length > 0 || stagedEdits.isDirty;
 
   // Amd4 K6: bekleyen düzenleme yokken SUNUCU toplamı otoritedir (bugünkü
-  // davranış). Bekleyen varken toplam merged satırlardan ön-gösterilir.
-  const existingTotalCents = stagedEdits.isDirty
-    ? existingItems.reduce(
-        (acc, it) => acc + (it.status === 'cancelled' ? 0 : it.total_cents),
-        0,
-      )
-    : activeOrder?.total_cents ?? 0;
+  // davranış). Bekleyen varken toplam merged satırlardan, indirim kuralı yeni ara
+  // toplama uygulanarak ön-gösterilir (ADR-064 K2).
+  const totals = orderTotals({
+    order: activeOrder,
+    mergedItems: existingItems,
+    hasStagedEdits: stagedEdits.isDirty,
+    cartSubtotalCents: cart.subtotalCents,
+  });
 
   /**
    * Adisyona KAYDEDİLMİŞ adetler, ürün bazında (S104 — ürün sahibi talebi,
@@ -959,7 +961,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
             {cart.isDirty && stagedEdits.isDirty
               ? t('order.bar.summaryWithStaged', {
                   count: cart.totalQuantity,
-                  total: formatMoney(cart.subtotalCents + existingTotalCents),
+                  total: formatMoney(totals.totalCents),
                   changes: stagedEdits.staged.size,
                 })
               : cart.isDirty
@@ -969,7 +971,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
                   })
                 : t('order.bar.stagedSummary', {
                     count: stagedEdits.staged.size,
-                    total: formatMoney(existingTotalCents),
+                    total: formatMoney(totals.totalCents),
                   })}
           </Text>
           <Pressable
@@ -1012,9 +1014,8 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
         existingItems={existingItems}
         stagedItemIds={stagedEdits.staged}
         onUnstageSavedItem={stagedEdits.unstage}
-        existingTotalCents={existingTotalCents}
+        totals={totals}
         cartLines={cart.lines}
-        pendingSubtotalCents={cart.subtotalCents}
         onIncrement={cart.increment}
         onDecrement={cart.decrement}
         onRemove={cart.remove}

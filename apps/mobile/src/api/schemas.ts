@@ -169,6 +169,11 @@ const OrderRowSchema = z.object({
   // the parse; the active filter uses ACTIVE_ORDER_STATUSES above.
   status: z.string(),
   total_cents: z.number(),
+  // ADR-064 — display only. An older server does not send them and a newer one may
+  // know other kinds of discount: neither may break reading the bill.
+  discount_type: z.enum(['percent', 'amount']).nullable().catch(null),
+  discount_value: z.number().nullable().catch(null),
+  discount_cents: z.number().default(0),
 });
 
 /** Saved attribute snapshot — SUBSET (name + extra price for the K6 summary). */
@@ -244,6 +249,9 @@ export function toActiveOrder(
     id: parsed.data.order.id,
     table_id: parsed.data.order.table_id ?? fallbackTableId ?? null,
     total_cents: parsed.data.order.total_cents,
+    discount_type: parsed.data.order.discount_type,
+    discount_value: parsed.data.order.discount_value,
+    discount_cents: parsed.data.order.discount_cents,
     items,
   };
 }
