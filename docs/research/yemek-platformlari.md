@@ -1,87 +1,129 @@
 # Yemek platformları: ne yapmamız gerekiyor
 
 > **Yalnız araştırma.** Kod, şema ve başvuru yok; iş PUSULA'da en sonda ve kendi ADR'sini ister (ADR-046 K10).
-> **Erişim tarihi:** bütün kaynaklar 2026-12-26. Etiketler: **Resmî** = platformun kendi sayfası · **Üçüncü taraf** = POS firması ya da haber · **Doğrulanmamış** = açılamadı ya da tek kaynak.
+> **Erişim tarihi:** 2026-12-26, ikinci tur. Etiketler: **Resmî** = platformun ya da kamunun kendi belgesi · **Üçüncü taraf** = POS firması, haber · **Doğrulanmamış** = açılamadı ya da tek kaynak.
+> **İlk sürümden düzeltilenler:** (1) `developer.yemeksepeti.com` market tarafıdır, restoran için geçerli belge [Y1]'dir. (2) Uber geçişinde iade bilgisi kalkmıyor, akışı değişiyor. (3) Migros Yemek listede yoktu.
 
 ## Kısa sonuç
 
-1. **Dört platform değil, iki kapı var.** Getir ve Trendyol'un yemek işi Uber'de toplanıyor. GetirYemek kendi API başvurularını kapatmış ve işletmeleri Uber Eats Trendyol Go'ya yönlendiriyor (Resmî [1]). Geriye **Uber Eats Trendyol Go** ve **Yemeksepeti** kalıyor.
-2. **Önce Uber Eats Trendyol Go.** Belgeleri herkese açık, anahtarı restoran kendi panelinden alıyor, test ortamı var. Okunan sayfalarda yazılım firmasından ayrı sözleşme istendiğine rastlanmadı (Resmî [2][3]); yokluğu doğrulanmış değil.
-3. **Yemeksepeti'nde süre bizim elimizde değil.** Erişim Delivery Hero temsilcisinden geçiyor (Resmî [8][9]). Bu yüzden başvurusu koddan çok önce başlamalı.
-4. **Kod için beklemek kazançlı.** Uber geçişinde sipariş modeli değişiyor; 2026 sonuna kadar yalnız Bilecik'te uygulanıyor, diğer illerin takvimi açıklanmadı (Resmî [4]). Bugün yazılan kod iki modeli de tanımak zorunda.
+1. **Üç kapı var:** Uber Eats Trendyol Go (GetirYemek de buraya bağlandı), Yemeksepeti, Migros Yemek. GetirYemek yeni API başvurusu almıyor (Resmî [G1]).
+2. **Teknik olarak hepsi yapılabilir** ve birbirine benziyor: sipariş bize gelir, kabul ederiz, durumunu bildiririz. Zor olan izin ve test süreci.
+3. **Yemeksepeti başvurusu en önce başlamalı:** gizlilik sözleşmesi (NDA) imzalanmadan geliştirme başlamıyor, Yemeksepeti ile uçtan uca test ve pilot restoran isteniyor (Resmî [Y1]).
+4. **İlk kod Uber Eats Trendyol Go için yazılmalı:** belgesi açık, anahtarı restoran kendi panelinden alıyor.
+5. **Aracı firma seçeneği var:** tek bağlantıyla birkaç platform, sipariş başına ücretle. Hızlı ama müşteri verisi üçüncü firmadan geçer.
 
-## Platformlar
+## Karşılaştırma
 
-| | Uber Eats Trendyol Go | GetirYemek | Yemeksepeti (Delivery Hero) |
+| | Uber Eats Trendyol Go | Yemeksepeti | Migros Yemek |
 |---|---|---|---|
-| Erişim | Satıcı panelinden `supplierId`, API anahtarı ve gizli anahtar; bütün şubelerde aynı [2] | **Yeni API başvurusu kapalı** [1] | Temsilci üzerinden; doğrudan kabul akışı "duruma göre" [8] |
-| Test ortamı | Var. Sunucu IP'si tanıtılır, talep 0850 210 7555 [3] | — | Var; Partner Portal'dan açılır [10] |
-| Sipariş gelişi | Webhook ya da çekme (sayfa başı en çok 50) [5][6] | Uber Eats Trendyol Go üzerinden | Webhook [8][9] |
-| Kabul | `picked`, hazırlama süresiyle [7] | — | Dolaylı akışta sipariş, tablette kabul edildikten sonra gelir; doğrudan akışta POS kabul eder [8] |
-| İptal | Tam ya da kısmi; sebep numarası zorunlu [11] | — | POS ret sebebi ve teslim süresi gönderir [8] |
-| Menü, aç-kapa | Menü ve Restoran bölümleri var; içerikleri okunmadı [12] | — | Katalog ve uygunluk uçları var [8] |
+| İzin | Anahtar satıcı panelinden [T1]. Yazılım firması için ayrı sözleşme şartına rastlanmadı; yokluğu doğrulanmadı | **NDA + talep formu + onay**; bilgiler PGP ile şifreli gelir [Y1] | Anahtar panelden, ama **"POS firması" listesinden seçilerek** [M1] → önce listeye girmemiz gerekir |
+| Test | Var; sunucu IP'si tanıtılır, 0850 210 7555 [T2] | Test entegrasyonu, uçtan uca test, pilot restoran [Y1] | Bulunamadı; belge entegratörlere veriliyor (Üçüncü taraf [M1]) |
+| Sipariş gelişi | Webhook ya da çekme [T3][T4] | Webhook; ayrıca son 24 saatin siparişleri sorulabilir [Y1] | Doğrulanmamış |
+| Kabul | `picked` + hazırlama süresi [T5] | **Direct:** tamamen bizim ekrandan. **Indirect:** önce Yemeksepeti tabletinden [Y1][Y2] | Doğrulanmamış |
+| **Kabul süresi** | Resmî sayfada yok | Siparişin içinde gelir (`expiryDate`); geçerse sipariş **kendiliğinden iptal** [Y2] | Doğrulanmamış |
+| Dükkân aç-kapa | `OPEN` / `CLOSED` [T6] | Açık, kapalı, yoğun [Y1] | Doğrulanmamış |
+| Menü ve fiyat | Fiyat, ürün ve kategori aç-kapa; toplu işlem sonucu ayrıca sorulur [T7] | Katalog gönderme; istenmezse temsilciyle elle eşleme [Y1] | Doğrulanmamış |
+| Bizim sunucudan beklenen | HTTPS, tekrara dayanıklı, yalnız HTTP 200 [T4] | Geçerli SSL, birkaç saniyede cevap, 3 IP'ye izin [Y1][Y2] | Doğrulanmamış |
+| Canlı sonrası yükümlülük | — | Bakım **24 saat önce** İngilizce e-postayla; ulaşılabilir sorumlu; aksi hâlde sipariş alımı durdurulabilir [Y1] | — |
 
-**Uber Eats'in uluslararası API'si** ayrı bir yol: gizlilik ve lisans sözleşmesi ile Uber'in yazılı onayını istiyor, tam entegrasyon için 4–8 hafta öngörüyor (Resmî [13]). Türkiye'de geçerli yolun Trendyol Go belgeleri olduğu anlaşılıyor.
+**Yemeksepeti'nde Direct akış** bize uygun olan (tablet gerekmez), ama kabul, ret sebebi ve iptali bizim ekranımız karşılamak zorunda.
 
-## Uber Eats Trendyol Go — tasarımı etkileyecek ayrıntılar (Resmî)
+## Para: tasarımı belirleyen bulgular
 
-- **Ödeme:** kapıda ödeme ayrı türde gelir (nakit, kart, yemek kartları) [5]. Bizim nakit/kart ayrımımız yemek kartını karşılamıyor.
-- **Teslimat:** Model 1'de restoranın kuryesi, Model 2'de platformunki. Model 2'de gerçek adres gelmez [5].
-- **İndirim:** promosyon satırında `amount.seller` ve `amount.trendyol` ayrı, yanında `sellerCoverageRatio` var [6]. Örnekten okunan anlam: restoranın ve platformun payı ayrı geliyor. Uber geçişinde kupon alanı boş kalır, hepsi promosyondan okunur [4].
-- **Müşteri telefonu:** gerçek numara değil, çağrı merkezi ve kod. Geçişten sonra numara siparişten siparişe değişir, 8 haneli kod eklenir [4].
-- **Müşteri numarası** geçişte değişir [4] → müşteri eşleştirme anahtarı olarak kullanılamaz.
-- **Durumlar:** `Created → Picking → Invoiced → Shipped → Delivered`; iptalde `Cancelled` (bizden kaynaklanmayan) ya da `UnSupplied` (restoran) [11]. Geçişten sonra platform `Invoiced`'a kendiliğinden geçirebilir [4].
-- **Webhook:** yalnız HTTP 200 kabul edilir [6]; ulaşılamazsa dakikada bir, **yalnız üç kez** denenir [14]. Sunucu birkaç dakika kapalı kalırsa sipariş kaybolur → webhook'un yanında çekme de şart.
-- **Hız sınırı:** aynı uca 10 saniyede en çok 50 istek [2].
-- **İade ve yorum uçları** geçişten sonra desteklenmiyor [4][15] → bu ikisine iş yazılmamalı.
+**İndirimi kimin karşıladığı siparişte ayrı geliyor.**
+- Yemeksepeti altyapısı: her indirimde `PLATFORM` / `VENDOR` / `THIRD_PARTY` payları, ürün düzeyinde de var; ürün indirimleri üstteki toplama dâhil [Y2] → **iki kez düşülmemeli**.
+- Uber Eats Trendyol Go: `amount.seller`, `amount.trendyol`, `sellerCoverageRatio` [T4]. Örnekte platform payı boş gelebiliyor → pay okunamazsa oran kullanılmalı, o da yoksa sipariş elle incelenmeli.
+
+**Ödeme:** internetten ödenmiş, kapıda nakit/kart ve yemek kartları ayrı geliyor [T3][T8]. İnternetten ödenen siparişte **kasaya para girmez**, platform sonra öder: gün sonu nakit/kart toplamına karışmamalı.
+
+**Komisyon kuralı (Resmî, Ticaret Bakanlığı Genelge 2026/1, 13 Mart 2026 [K1]):**
+- İndirim yoksa komisyon ürün bedelinden; yalnız restoran indirim yaptıysa **müşterinin gerçekten ödediği tutardan**; platform da katıldıysa ödenen tutar + platformun karşıladığı pay üzerinden hesaplanır.
+- Platform kesintileri panelde **kalem kalem** göstermek zorunda (1 Nisan 2026'dan beri); siparişi iletmek ve ödemeyi işletmek için ayrıca ücret alamaz.
+- Restoran kampanya, indirim ya da reklama **zorlanamaz**, reddettiği için yaptırım uygulanamaz.
+- *Bizim için anlamı:* indirim payını kaydedersek programımız "komisyon doğru kesilmiş mi" kontrolü yapabilir. Kapsam kararı ADR'ye ve ürün sahibine ait.
+
+## Uber'e geçişte değişecekler (Resmî [T9])
+
+2026 sonuna kadar yalnız **Bilecik**; diğer iller için tarih yok. İnternetteki 2027 tahminleri blog yorumu. Bugün yazılan kod iki hâli de tanımalı:
+- Sipariş kodu 3 → 5 karakter; `appName` = `UberEats`; ek `uberPackageId`.
+- Müşteri telefonu gerçek numara değil: siparişe göre değişen numara + 8 haneli kod.
+- Müşteri numarası değişiyor → eşleştirme anahtarı yapılamaz.
+- Kupon alanı boş kalıyor, bütün indirim `promotions` içinde.
+- Platform siparişi kendiliğinden "hazır" durumuna geçirebilir.
+- **İade:** kabul/ret uçları kalkıyor; iadeler `Accepted` olarak gelir, kimin ödediği `sellerPaid` alanında; itiraz yalnız Uber panelinden.
+
+## Aracı firma seçeneği
+
+| | Doğrudan bağlanmak | Aracı firma |
+|---|---|---|
+| Süre | Platform başına ayrı izin, geliştirme, test | Tek geliştirme |
+| Ücret | Bağlantı ücreti resmî sayfalarda yazmıyor | Örnek: API Merkezi **sipariş başı 1,5 ₺ + KDV, en az 5.000 sipariş** (7.500 ₺ + KDV); iptal ve gel-al sayılmaz [A1] |
+| Kapsam | Seçtiğimiz kadar | API Merkezi: Trendyol, Getir, Yemeksepeti, Migros, Tıkla Gelsin [A2]; Uber geçişini destekleyip desteklemediği yazmıyor |
+| Risk | Bakım bizde | Müşteri adı, adresi, telefonu üçüncü firmadan geçer (KVKK sözleşmesi); o firma durursa bütün platformlar durur |
+
+**Öneri:** ana yol doğrudan bağlantı. Aracı firma, Yemeksepeti izni çok uzarsa ya da Migros listesine giremezsek yedek. Ürün başkalarına da satılacağı için sipariş başına ücret her yeni müşteride büyür.
 
 ## Bizde eksik olan
 
 | Gerekli | Durum |
 |---|---|
-| İndirim (TL, hesabın tamamına) | ADR-064; sunucu tarafı bu hafta tamamlanıyor |
-| İade | ✅ canlıda (ADR-063) |
-| Sürümlü yayın ve geri alma | ✅ (ADR-047) |
-| **Sipariş kanalı:** hangi platform, platform sipariş numarası | Yok; şema kararı |
-| **Platformun ödediği indirim payı:** restoranın alacağı ile müşterinin ödediği ayrı | Yok; ADR-064 K1 tek indirim tutuyor, reddedilen A maddesi bunu bu ADR'ye bıraktı |
-| **Ödeme türü:** çevrimiçi ödendi, yemek kartı | Yok |
-| **Dışarıdan gelen istek kapısı:** kimlik, tekrar gelen olay, işletme eşleme | Yok; `security-reviewer` zorunlu |
-| **Ürün eşleme** ekranı | Yok |
-| Anahtarların işletme başına şifreli saklanması | Yok |
+| İndirim, iade, sürümlü yayın | ✅ canlıda (ADR-064, ADR-063, ADR-047) |
+| **Sipariş kanalı**: platform, platform sipariş numarası, ekranda görünen kod | Yok; şema |
+| **İndirim payları**: restoran / platform / üçüncü taraf | Yok; ADR-064 tek indirim tutuyor, reddedilen A maddesi bunu bu ADR'ye bıraktı |
+| **Ödeme türü**: internetten ödendi, yemek kartı; gün sonunda ayrı satır | Yok; rapor kuralları değişir (ADR-015) |
+| **Dışarıdan gelen istek kapısı**: kimlik, tekrar gelen siparişi tek yazma, işletme eşleme | Yok; `security-reviewer` zorunlu |
+| **Kaybolan siparişi yakalama**: Trendyol Go webhook'u yalnız 3 kez dener [T10] → belirli aralıkla listeden de çekmek | Yok |
+| **Kabul ekranı**: sesli uyarı, geri sayım, ret sebebi, hazırlama süresi | Yok |
+| **Ürün eşleme** ekranı; eşleşmeyen ürün gelirse sipariş yine basılmalı | Yok |
+| Platform anahtarlarının işletme başına şifreli saklanması | Yok |
+| **Kesintisiz sunucu**: yayın sırasındaki ~10 saniyelik kopma ve Yemeksepeti'nin 24 saat bildirimi | Yayınlar bakım saatine alınmalı ya da kopmasız yayın |
 
-## Kim, ne zaman
+## Önerilen sıra
 
-**Ürün sahibi — şimdi başlayabilir (bekleme süresi uzun):**
-1. Yemeksepeti hesap yöneticisine sor: "Kendi adisyon programımı bağlamak istiyorum; POS entegrasyonu için kime ve hangi belgelerle başvurulur, süre ve ücret nedir?"
-2. Uber Eats Trendyol Go panelinde "Hesap Bilgilerim → Entegrasyon Bilgileri" sayfasının açık olduğuna bak. **Anahtarı kimseyle paylaşma, sohbete yazma.**
-3. Aynı firmaya sor: "Yazılımım başka restoranlara da satılacak; entegratör olarak ayrı kayıt ya da sözleşme gerekir mi? Uber geçişi benim ilimde ne zaman?"
-4. GetirYemek'te satış varsa: hesabın Uber Eats Trendyol Go'ya ne zaman taşınacağını sor.
+1. **Şimdi [USER]:** Yemeksepeti NDA ve erişim talebi; Migros'a "POS firması listesine nasıl girilir"; Uber Eats Trendyol Go'ya entegratör sorusu.
+2. ADR: kanal, indirim payları, ödeme türü, gelen istek kapısı, KVKK, kabul ekranı.
+3. Ortak altyapı + **Uber Eats Trendyol Go**, önce kendi restoranında.
+4. **Yemeksepeti** (Direct); izin geldiğinde.
+5. **Migros Yemek**; satış yapıldığı ve listeye girildiği takdirde.
 
-**Biz — sırası gelince:** ADR (kanal, platform indirim payı, ödeme türü, webhook + çekme, müşteri verisi) → önce tek platform, kendi restoranında → sonra Yemeksepeti.
+**Süre:** Yemeksepeti ve Migros izin süreleri resmî belgelerde yok. Uber'in uluslararası belgesi POS bağlantısı için 4–8 hafta diyor [U1]; Türkiye için geçerliliği doğrulanmadı.
+
+## Sorulacaklar (kopyala, gönder)
+
+**Yemeksepeti temsilcisi:** "Kendi restoranımda kullandığım adisyon programını POS sağlayıcı olarak Yemeksepeti'ne bağlamak istiyorum (Direct entegrasyon). NDA ve erişim talebi için kiminle görüşmeliyim, hangi belgeler gerekli, süreç ne kadar sürüyor, ücreti var mı? Aynı programı ileride başka restoranlar da kullanacak; ayrıca bir koşul var mı?"
+
+**Uber Eats Trendyol Go destek:** "Adisyon programımı API ile bağlayacağım. Programımı başka restoranlar da kullanacaksa entegratör olarak kayıt ya da sözleşme gerekiyor mu? Gelen siparişi kaç dakika içinde kabul etmem gerekiyor? İlim Uber Eats altyapısına ne zaman geçecek?"
+
+**Migros Yemek (0850 319 29 29 — Üçüncü taraf [M1], arayınca doğrula):** "Kendi adisyon programımın POS Entegrasyonları listesine eklenmesi için ne yapmam gerekiyor? Teknik belgeyi nereden alabilirim?"
+
+**Avukat:** platformdan gelen müşteri adı, adresi ve telefonunda sorumlu kim; ne kadar saklanabilir; aracı firma kullanılırsa hangi sözleşme gerekir. **Mali müşavir:** internetten ödenen platform siparişinde fiş/fatura ve platform indiriminin gösterimi.
+
+⚠️ API anahtarı, NDA ya da panel şifresi sohbete ve depoya yazılmaz.
 
 ## Cevabı bulunamayanlar
 
-- Ücret, sözleşme koşulları ve onay süresi (hiçbir resmî sayfada yok). Komisyon için internette dolaşan oranlar satıcı bloglarından; **kullanılmamalı**.
-- Siparişin kaç dakika içinde kabul edilmesi gerektiği.
-- Uber–Getir devrinin kapanış günü: Rekabet Kurulu 2026-06-19'da onayladı [16]; tamamlanma tarihi tek ikincil kaynakta geçiyor (Doğrulanmamış).
-- Yemeksepeti sipariş içeriği: indirim payı, ödeme türü, müşteri verisi.
-- KVKK: platformdan gelen müşteri verisinde kimin sorumlu olduğu → avukata sorulacak listeye.
+- Entegrasyon ücreti, NDA koşulları ve onay süreleri. İnternetteki komisyon oranları satıcı bloglarından; **kullanılmamalı**.
+- Uber Eats Trendyol Go'da kabul süresi. Bir POS firmasının "10 dakika" ifadesi kendi ayarıdır, platform kuralı değil.
+- Migros'un teknik belgesi.
+- Trendyol Go cari hesap ekstresinin alanları (sayfa boş açıldı).
+- [Y1] belgesinin güncelliği: canlı site erişim anında kapalıydı (522), 6 Temmuz 2025 arşiv kopyası okundu. Koşullar başvuruda doğrulanmalı.
 
 ## Kaynaklar
 
-1. https://developers.getir.com/food/documentation/giris/entegrasyon-yapisi
-2. https://developers.tgoapps.com/docs/authorization
-3. https://developers.tgoapps.com/docs/canli-test-ortam-bilgileri
-4. https://developers.tgoapps.com/docs/uber-eats-gecisi/ymk-uber-eats-gecisi-degisiklikleri
-5. https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/siparis-entegrasyonu/ymk-siparis-paketlerini.cekme
-6. https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/webhook-entegrasyonu/ymk-webhook-event-tipleri-ve-payloadlar
-7. https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/siparis-entegrasyonu/ymk-siparisi-kabul-etme
-8. https://developers.deliveryhero.com/documentation/pos.html
-9. https://developer.yemeksepeti.com/en/documentation/pos-pelican-picking-how-to-integrate (market toplama akışı; restoran akışı için 8 esas)
-10. https://developer.yemeksepeti.com/en/documentation/sandbox-sandbox-testing
-11. https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/siparis-entegrasyonu/ymk-paket-modelleri ve `…/ymk-siparis-iptali`
-12. https://developers.tgoapps.com/docs/category/8-uber-eats-trendyol-go---yemek-entegrasyonu
-13. https://developer.uber.com/docs/eats/introduction ve https://developer.uber.com/docs/eats/guides/getting-started
-14. https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/webhook-entegrasyonu/ymk-webhook-sss
-15. https://developers.tgoapps.com/docs/uber-eats-gecisi/desteklenmeyecek-endpointler
-16. https://thenextweb.com/news/turkey-clears-ubers-acquisition-of-getirs-delivery-business
+- **G1** https://developers.getir.com/food/documentation/giris/entegrasyon-yapisi
+- **T1** https://developers.tgoapps.com/docs/authorization
+- **T2** https://developers.tgoapps.com/docs/canli-test-ortam-bilgileri
+- **T3** https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/siparis-entegrasyonu/ymk-siparis-paketlerini.cekme
+- **T4** https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/webhook-entegrasyonu/ymk-webhook-event-tipleri-ve-payloadlar
+- **T5** https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/siparis-entegrasyonu/ymk-siparisi-kabul-etme
+- **T6** https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/restoran-entegrasyonu/ymk-restoranin-calisma-durumu-guncellemesi
+- **T7** https://developers.tgoapps.com/docs/category/men%C3%BC-entegrasyonu
+- **T8** https://developers.tgoapps.com/docs/duyurular
+- **T9** https://developers.tgoapps.com/docs/uber-eats-gecisi/ymk-uber-eats-gecisi-degisiklikleri · https://developers.tgoapps.com/docs/uber-eats-gecisi/desteklenmeyecek-endpointler
+- **T10** https://developers.tgoapps.com/docs/trendyol-go-yemek-entegrasyonu/webhook-entegrasyonu/ymk-webhook-sss
+- **Y1** https://integration.yemeksepeti.com/ (okunan kopya: https://web.archive.org/web/20250706200524/https://integration.yemeksepeti.com/)
+- **Y2** https://integration-middleware.stg.restaurant-partners.com/apidocs/pos-plugin-api · https://integration-middleware.stg.restaurant-partners.com/apidocs/pos-middleware-api (Delivery Hero'nun ortak belgesi; Y1 buna bağlantı verir)
+- **M1** https://kitchrest.com/blog/migros-yemek-restoran-paneli · https://bilgibankasi.akinsoft.net/tr/home/makale/3691-migros-yemek-entegrasyonu-yardim-dokumani (Üçüncü taraf)
+- **K1** Genelge metni: https://www.alomaliye.com/2026/03/13/ticaret-bakanligindan-yemek-siparis-platformlarina-seffaflik-genelgesi/ (mevzuat sitesindeki tam metin; Bakanlığın kendi sayfası aranmadı)
+- **A1** https://www.apimerkezi.com/fiyatlandirma.html · **A2** https://www.apimerkezi.com/platformlar.html
+- **U1** https://developer.uber.com/docs/eats/introduction
