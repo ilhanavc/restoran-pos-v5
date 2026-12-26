@@ -33,6 +33,7 @@ import type { PlatformRuntime } from '../platform/startup.js';
 import { base32, generateTotpSecret, matchTotp, otpauthUri } from '../platform/totp.js';
 import { generateVerificationToken, sha256Hex } from '../signup/digests.js';
 import { clientIpKey } from '../utils/client-ip-key.js';
+import { platformSubscriptionsRouter } from './platform-subscriptions.js';
 
 /**
  * ADR-065 PR-3 — identity of the platform admin screen: set-up, sign-in, sign-out,
@@ -59,6 +60,8 @@ export interface PlatformRouterDeps {
   /** null while `PLATFORM_ENABLED` is off or its settings are invalid → always 404. */
   readonly runtime: PlatformRuntime | null;
   readonly emailSender: Pick<EmailSender, 'send'> | null;
+  /** `TENANT_ID`: refused by every change (ADR-053 K6.3). */
+  readonly liveTenantId: string;
   /** Was this mail really delivered? Asked once, `NOTICE_CHECK_MS` after sending. */
   readonly isMailSent?: (idempotencyKey: string) => Promise<boolean>;
   /** Tests only. */
@@ -295,6 +298,11 @@ export function platformRouter(deps: PlatformRouterDeps): ExpressRouter {
       next(err);
     }
   });
+
+  router.use(
+    '/tenants',
+    platformSubscriptionsRouter({ db: runtime.db, origin, identity, liveTenantId: deps.liveTenantId, alarm }),
+  );
 
   router.use((_req, res) => notFound(res));
   const bodyTooLarge: ErrorRequestHandler = (err: unknown, _req, _res, next) => {
