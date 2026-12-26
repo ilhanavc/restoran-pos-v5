@@ -9,6 +9,8 @@ interface BottomActionBarProps {
   totalCents: number;
   /** ADR-064 — verilmezse ya da `null` ise satır render edilmez. */
   discount?: ShownDiscount | null;
+  /** ADR-064 K9 — the button that opens the discount window; managers and cashiers only. */
+  discountAction?: React.ReactNode;
   /**
    * Bu siparişte şimdiye kadar tahsil edilmiş toplam (kısmi/ayrı-ayrı ödeme).
    * 0 veya verilmezse satır render edilmez (2026-07-30 kullanıcı isteği —
@@ -39,6 +41,7 @@ export function BottomActionBar({
   subtotalCents,
   totalCents,
   discount,
+  discountAction,
   paidTotalCents,
   actionsSlot,
   hint,
@@ -67,13 +70,18 @@ export function BottomActionBar({
           <span>{t('order.bottomBar.subtotal')}</span>
           <span className="tabular-nums">{formatMoney(subtotalCents)}</span>
         </div>
-        {discount !== null && discount !== undefined && (
+        {(discount != null || discountAction != null) && (
           <div
             className="flex items-center justify-between"
             style={{ fontSize: 13, color: 'var(--v3-text-muted)', marginBottom: 6 }}
           >
-            <span>{discountLabel(t, discount)}</span>
-            <span className="tabular-nums">{formatMoney(-discount.cents)}</span>
+            <span className="flex items-center gap-2">
+              {discount != null && <span>{discountLabel(t, discount)}</span>}
+              {discountAction}
+            </span>
+            {discount != null && (
+              <span className="tabular-nums">{formatMoney(-discount.cents)}</span>
+            )}
           </div>
         )}
         {/* Toplam — v3: fontSize 20, fontWeight 850, gap 16 */}

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { OrderDiscountRequest } from '@restoran-pos/shared-types';
 import { api } from '../../lib/api';
 
 /**
@@ -51,6 +52,8 @@ export interface ApiOrder {
   discount_value: number | null;
   /** What the rule takes off now. Subtotal = `total_cents + discount_cents`. */
   discount_cents: number;
+  /** `null` on a table order. */
+  takeaway_stage?: 'preparing' | 'out_for_delivery' | 'delivered' | null;
   note: string | null;
   waiter_user_id: string | null;
   created_at: string;
@@ -342,6 +345,29 @@ export function useUpdateOrderNote() {
         order: data.order,
         items: data.items,
       });
+    },
+  });
+}
+
+/**
+ * PUT /orders/:id/discount — gives, changes or (`null`) removes the discount on the whole
+ * bill (ADR-064 K6). The same request twice is one discount, so a retry after a lost
+ * answer is safe. The answer is the flat order DTO, not `{ order, items }`: not cached.
+ *
+ * Refreshes on failure too: a lost answer may have been written, and after
+ * ORDER_TOTAL_CHANGED the window must show the new total.
+ */
+export function useSetOrderDiscount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: OrderDiscountRequest & { orderId: string }): Promise<void> => {
+      const { orderId, ...body } = input;
+      await api.put(`/orders/${orderId}/discount`, body);
+    },
+    onSettled: () => {
+      for (const key of ['orders', 'payments', 'tables']) {
+        void qc.invalidateQueries({ queryKey: [key] });
+      }
     },
   });
 }

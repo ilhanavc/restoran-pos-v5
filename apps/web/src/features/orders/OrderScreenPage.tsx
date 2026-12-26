@@ -66,6 +66,7 @@ import {
   type OrderItemPatch,
 } from './api';
 import { OrderNoteModal } from './components/OrderNoteModal';
+import { DiscountButton, DiscountDialog } from './components/DiscountDialog';
 
 /** What one save attempt left behind (ADR-013 Amd7 K4/K5). */
 interface SaveOutcome {
@@ -373,6 +374,7 @@ export default function OrderScreenPage() {
   // ilk "Kaydet"te oluşturma isteğine eklenir; sipariş zaten kayıtlıysa mevcut
   // PATCH /orders/:id/note akışı (anında sunucuya yazar) kullanılır.
   const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [discountOpen, setDiscountOpen] = useState(false);
   const [pendingNote, setPendingNote] = useState<string | null>(null);
   const updateOrderNote = useUpdateOrderNote();
   const effectiveOrderNote =
@@ -1140,6 +1142,22 @@ export default function OrderScreenPage() {
     cartSubtotalCents: cart.subtotalCents,
   });
   const hint = isDirty ? t('order.adisyon.saveHint') : null;
+  // ADR-064 K9 — indirim yönetici ve kasiyerde (canComp ile aynı roller); kaydedilmemiş
+  // değişiklik varken ödeme gibi kapalı: indirim kayıtlı hesaba verilir.
+  const discountAction =
+    canComp && (activePersistedCount > 0 || cart.items.length > 0) ? (
+      <DiscountButton
+        order={persistedQuery.data?.order}
+        disabledReason={
+          isDirty
+            ? t('order.discount.saveFirst')
+            : persistedQuery.data === undefined
+              ? t('order.discount.wait')
+              : null
+        }
+        onClick={() => setDiscountOpen(true)}
+      />
+    ) : null;
 
   // Bottom action butonları — v3 ekran 5 paritesi state machine:
   //   pending varsa → mor Kaydet (full-width)
@@ -1233,6 +1251,7 @@ export default function OrderScreenPage() {
       subtotalCents={subtotalCents}
       totalCents={totalCents}
       discount={discount}
+      discountAction={discountAction}
       paidTotalCents={paidTotalCents}
       hint={hint}
       actionsSlot={actionsSlot}
@@ -1487,6 +1506,14 @@ export default function OrderScreenPage() {
             },
           );
         }}
+      />
+
+      <DiscountDialog
+        open={discountOpen}
+        onOpenChange={setDiscountOpen}
+        order={persistedQuery.data?.order}
+        paidCents={paidTotalCents}
+        toastOptions={confirmToastOpts}
       />
 
       <QuickPaymentModal

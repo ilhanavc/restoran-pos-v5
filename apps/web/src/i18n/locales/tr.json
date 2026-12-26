@@ -1376,7 +1376,48 @@
     },
     "discount": {
       "label": "İndirim",
-      "labelPercent": "İndirim (%{{percent}})"
+      "labelPercent": "İndirim (%{{percent}})",
+      "give": "İndirim yap",
+      "change": "Değiştir",
+      "giveTitle": "İndirim yap",
+      "changeTitle": "İndirimi değiştir",
+      "description": "Hesabın tamamına uygulanır.",
+      "typeLabel": "İndirim türü",
+      "type": {
+        "percent": "Yüzde (%)",
+        "amount": "Tutar (₺)"
+      },
+      "quickPercent": "%{{percent}}",
+      "currentTotal": "Toplam",
+      "newTotal": "Yeni toplam",
+      "apply": "İndirimi uygula",
+      "saving": "Kaydediliyor…",
+      "remove": "İndirimi kaldır",
+      "dismiss": "Vazgeç",
+      "saved": "İndirim uygulandı",
+      "removed": "İndirim kaldırıldı",
+      "saveFirst": "Önce değişiklikleri kaydedin",
+      "wait": "İşlem sürüyor, bekleyin",
+      "freeNotice": "Hesap ücretsiz kapanacak.",
+      "onTheWay": "Kurye yolda, yeni tutarı kuryeye bildirin.",
+      "cannotRemove": "Ödeme alındığı için indirim kaldırılamaz. Önce ödemeyi geri alın.",
+      "invalid": {
+        "percent": "1 ile 100 arasında bir tam sayı yazın.",
+        "amount": "Geçerli bir tutar yazın. Örnek: 150 veya 150,50"
+      },
+      "problem": {
+        "exceedsTotal": "İndirim hesaptan büyük olamaz. Daha küçük bir tutar yazın.",
+        "nothingToDiscount": "Bu hesapta indirim yapılacak tutar yok.",
+        "belowPaid": "Yeni toplam, alınan ödemeden az olamaz. Daha küçük bir indirim yazın.",
+        "cannotShrink": "Ödeme alındığı için indirim azaltılamaz. Önce ödemeyi geri alın."
+      },
+      "errors": {
+        "ORDER_TOTAL_CHANGED": "Bu sırada hesap değişti, işlem yapılmadı. Toplamı kontrol edip tekrar deneyin.",
+        "DISCOUNT_EXCEEDS_TOTAL": "İndirim hesaptan büyük olamaz. Daha küçük bir tutar yazın.",
+        "ORDER_TOTAL_BELOW_PAID": "Yeni toplam, alınan ödemeden az olamaz. Daha küçük bir indirim yazın.",
+        "ORDER_HAS_PAYMENTS": "Ödeme alındığı için indirim azaltılamaz ya da kaldırılamaz. Önce ödemeyi geri alın.",
+        "ORDER_ALREADY_CLOSED": "Bu adisyon kapanmış, indirim değiştirilemez. Pencereyi kapatın."
+      }
     },
     "bottomBar": {
       "subtotal": "Ara toplam",
@@ -1694,6 +1735,8 @@
     "MERGE_SAME_ORDER": "Adisyon zaten bu masada, başka bir masa seçin",
     "MERGE_TARGET_NOT_OCCUPIED": "Hedef masa boş — Masayı Değiştir'i kullanın",
     "ORDER_HAS_PAYMENTS": "Ödeme alınmış adisyon birleştirilemez",
+    "DISCOUNT_EXCEEDS_TOTAL": "İndirim hesaptan büyük olamaz",
+    "ORDER_TOTAL_CHANGED": "Bu sırada hesap değişti. Toplamı kontrol edip tekrar deneyin.",
     "ORDER_HAS_DISCOUNT": "Adisyonlardan birinde indirim var. Aktarmadan önce kasiyer veya yönetici indirimi kaldırmalı.",
     "ORDER_NOT_DINE_IN": "Yalnızca masaya oturan siparişler birleştirilebilir",
     "ORDER_ALREADY_CLOSED": "Kapanmış adisyon birleştirilemez",
