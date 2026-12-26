@@ -16,13 +16,14 @@
     },
     "setup": {
       "title": "Yönetim hesabı kurulumu",
-      "intro": "Bu sayfayı kapatmadan üç adımı da tamamlayın.",
+      "intro": "Bu sayfayı kapatmadan üç adımı da tamamlayın. Sayfa yenilenirse bağlantıyı yeniden açın, uygulamadaki eski kaydı silip yeni kare kodu okutun.",
       "passwordStep": "1. Şifre belirleyin",
       "password": "Şifre",
       "passwordHelp": "En az 10 karakter",
       "repeat": "Şifre (tekrar)",
       "qrStep": "2. Doğrulama uygulamasına ekleyin",
-      "qrBody": "Telefonunuzdaki doğrulama uygulamasını (örneğin Google Authenticator) açın ve bu kare kodu okutun.",
+      "qrBody": "Telefonunuzda bir doğrulama uygulaması olmalı (örneğin Google Authenticator). Yoksa iPhone'da App Store'dan, Android telefonda Play Store'dan ücretsiz indirin. Uygulamayı açın, + işaretine dokunun ve bu kare kodu okutun.",
+      "openApp": "Bu telefondaki uygulamaya ekle",
       "qrAlt": "Doğrulama uygulaması için kare kod",
       "secretLabel": "Kare kodu okutamıyorsanız uygulamaya bu anahtarı elle yazın:",
       "codeStep": "3. Uygulamadaki kodu yazın",
@@ -48,13 +49,13 @@
         "daysLeft": "Kalan gün",
         "lastDay": "Son gün",
         "createdAt": "Kayıt tarihi",
-        "lockedAt": "Kilit"
+        "lockedAt": "Kilitlenme tarihi"
       },
       "status": {
         "trial": "Deneme",
         "active": "Aktif",
         "locked": "Kilitli",
-        "complimentary": "İç hesap",
+        "complimentary": "Ücretsiz hesap",
         "none": "Abonelik kaydı yok"
       },
       "period": {
@@ -79,7 +80,7 @@
       "empty": "Bu işletme için abonelik kaydı yok.",
       "columns": {
         "date": "Tarih",
-        "event": "Olay",
+        "event": "İşlem",
         "amount": "Tutar",
         "reference": "Dekont numarası",
         "performedBy": "Yapan"

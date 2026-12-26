@@ -7,7 +7,7 @@ export interface Sort {
   readonly column: SortColumn;
   readonly descending: boolean;
 }
-/** Whose time runs out soonest comes first. */
+/** Locked accounts first (their time is over), then whose time runs out soonest. */
 export const DEFAULT_SORT: Sort = { column: 'daysLeft', descending: false };
 
 const SOON_DAYS = 7;
@@ -36,7 +36,7 @@ const rankOf = (tenant: PlatformTenant): number => STATUS_RANK[tenant.status ?? 
 const SORT_KEY: Record<SortColumn, (tenant: PlatformTenant) => string | number | null> = {
   name: (tenant) => tenant.name,
   status: rankOf,
-  daysLeft: (tenant) => tenant.daysLeft,
+  daysLeft: (tenant) => (tenant.status === 'locked' ? -1 : tenant.daysLeft),
   lastDay: (tenant) => periodOf(tenant)?.lastDay ?? null,
   createdAt: (tenant) => tenant.createdAt,
   lockedAt: (tenant) => tenant.lockedAt,

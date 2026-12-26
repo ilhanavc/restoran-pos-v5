@@ -27,8 +27,8 @@ const OVER = tenant('Over', { daysLeft: 0, trialLastDay: '2026-12-26' });
 const ALL = [FREE, PAID, LOCKED, OVER];
 
 describe('order of the business list', () => {
-  it('puts the soonest end first, then locked, then free accounts', () => {
-    expect(names(sortTenants(ALL, DEFAULT_SORT))).toEqual(['Over', 'Paid', 'Locked', 'Free']);
+  it('puts locked accounts first, then the soonest end, free accounts last', () => {
+    expect(names(sortTenants(ALL, DEFAULT_SORT))).toEqual(['Locked', 'Over', 'Paid', 'Free']);
   });
 
   it('keeps rows without a value at the end when the order is turned round', () => {

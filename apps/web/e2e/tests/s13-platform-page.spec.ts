@@ -11,13 +11,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 
-const ORIGIN = 'http://localhost:5174';
+/** Not 5174: a dev server may be running there. */
+const PORT = 4174;
+const ORIGIN = `http://localhost:${PORT}`;
 const TOKEN = 'T'.repeat(43);
 const TENANT_ID = '00000000-0000-4000-8000-000000000001';
 
 let server: PreviewServer;
 test.beforeAll(async () => {
-  server = await preview({ configFile: 'vite.platform.config.ts' });
+  server = await preview({ configFile: 'vite.platform.config.ts', preview: { port: PORT } });
 });
 test.afterAll(async () => {
   await server.close();
@@ -91,6 +93,9 @@ test.describe('S13 — platform page under its Content-Security-Policy', () => {
     // Set-up: the QR code is drawn and the token is gone from the address bar.
     await expect(page.getByRole('img', { name: 'Doğrulama uygulaması için kare kod' })).toBeVisible();
     expect(page.url()).toBe(`${ORIGIN}/`);
+    // On a phone the same secret is a link to the app; following it is not blocked either.
+    await page.setViewportSize({ width: 375, height: 740 });
+    await page.getByRole('link', { name: 'Bu telefondaki uygulamaya ekle' }).click();
     await page.locator('#new-password').fill('uzun-parola-1');
     await page.locator('#new-password-repeat').fill('uzun-parola-1');
     await page.locator('#code').fill('123456');
@@ -109,7 +114,8 @@ test.describe('S13 — platform page under its Content-Security-Policy', () => {
     await expect(page.getByText('Yakında bitiyor')).toHaveCSS('background-color', 'rgb(254, 243, 199)');
     expect(seen.fonts.length).toBeGreaterThan(0);
     expect(seen.blocked).toEqual([]);
-    expect(seen.foreign).toEqual([]);
+    // Nothing leaves the origin but the link handed to the phone's app.
+    expect(seen.foreign).toEqual(['otpauth://totp/Test:ilk?secret=ABCDEFGHIJKLMNOP']);
 
     // Control: the watch above does see a blocked style.
     await page.evaluate(() => document.head.append(Object.assign(document.createElement('style'), { textContent: 'p{}' })));

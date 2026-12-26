@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PlatformSetupCompleteRequestSchema, PlatformSetupStartRequestSchema } from '@restoran-pos/shared-types';
 import { ErrorState } from '../components/ErrorState';
+import { Button } from '../components/ui/button';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
 import { SignupScreen as AuthCard } from '../features/signup/SignupLayout';
 import { getErrorMessage } from '../lib/error';
@@ -78,7 +79,10 @@ export function SetupScreen({ token, onLeave }: { token: string; onLeave: () => 
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
     setTouched(true);
-    if (!isPasswordValid || !isRepeatValid || !isCodeValid || complete.isPending) return;
+    // On a phone the wrong field may be off-screen, above the QR code.
+    const wrong = !isPasswordValid ? 'new-password' : !isRepeatValid ? 'new-password-repeat' : !isCodeValid ? 'code' : null;
+    if (wrong !== null) document.getElementById(wrong)?.focus();
+    if (wrong !== null || complete.isPending) return;
     complete.mutate(
       { token, password, code, sealedSecret },
       {
@@ -130,6 +134,10 @@ export function SetupScreen({ token, onLeave }: { token: string; onLeave: () => 
         <section className="space-y-4">
           <h2 className="text-base font-semibold">{t('platform.setup.qrStep')}</h2>
           <p className="text-sm text-muted-foreground">{t('platform.setup.qrBody')}</p>
+          {/* Nobody can scan the screen of the phone in their hand. */}
+          <Button asChild variant="outline" className="h-11 w-full sm:hidden">
+            <a href={otpauthUri}>{t('platform.setup.openApp')}</a>
+          </Button>
           <QrCode content={otpauthUri} label={t('platform.setup.qrAlt')} />
           <p className="text-sm text-muted-foreground">
             {t('platform.setup.secretLabel')}

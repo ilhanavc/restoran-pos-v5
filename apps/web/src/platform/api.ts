@@ -80,7 +80,8 @@ export function createPlatformQueryClient(onSessionEnd: () => void): QueryClient
         // Offline: fail and say so instead of waiting silently.
         networkMode: 'always',
       },
-      mutations: { retry: false, networkMode: 'always' },
+      // Their input is the password and the code: do not keep it afterwards.
+      mutations: { retry: false, networkMode: 'always', gcTime: 0 },
     },
   });
 }

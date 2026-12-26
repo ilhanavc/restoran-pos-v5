@@ -167,6 +167,7 @@ describe('set-up from the link', () => {
 
   it('sends password, code and sealed secret once and leads to the sign-in', async () => {
     answers['POST /setup/complete'] = { status: 204 };
+    answers['GET /me'] = ENDED;
     await open(`/#kurulum=${TOKEN}`);
     await fill();
     expect(requests('/setup/complete').map((call) => call.body)).toEqual([
@@ -184,6 +185,26 @@ describe('set-up from the link', () => {
     await fill('kisa');
     expect(input('new-password').getAttribute('aria-invalid')).toBe('true');
     expect(requests('/setup/complete')).toEqual([]);
+  });
+
+  it('moves the focus to the first field that is wrong', async () => {
+    await open(`/#kurulum=${TOKEN}`);
+    await click(t('platform.setup.submit'));
+    expect(document.activeElement).toBe(input('new-password'));
+    await fill('uzun-parola-1', 'uzun-parola-2');
+    expect(document.activeElement).toBe(input('new-password-repeat'));
+  });
+
+  it('a signed-in owner who opens a dead link gets back to the list, not to the sign-in', async () => {
+    answers['POST /setup/start'] = refusal(400, 'PLATFORM_LINK_INVALID');
+    await open(`/#kurulum=${TOKEN}`);
+    await click(t('platform.setup.goToSignIn'));
+    expect(rowNames()).toHaveLength(4);
+  });
+
+  it('offers the same secret as a link for the app on this phone', async () => {
+    await open(`/#kurulum=${TOKEN}`);
+    expect(container.querySelector(`a[href="${SETUP.otpauthUri}"]`)?.textContent).toBe(t('platform.setup.openApp'));
   });
 
   it('a page that answers 200 instead of 204 is not a finished set-up', async () => {
@@ -302,13 +323,13 @@ describe('business list', () => {
   it('has exactly the K5 columns and tells the states apart by text', async () => {
     await open();
     expect(cellsOf(container.querySelector('thead tr')!)).toEqual([
-      'İşletme', 'Durum', 'Kalan gün', 'Son gün', 'Kayıt tarihi', 'Kilit',
+      'İşletme', 'Durum', 'Kalan gün', 'Son gün', 'Kayıt tarihi', 'Kilitlenme tarihi',
     ]);
     expect([...container.querySelectorAll('[data-testid="tenant-row"]')].map(cellsOf)).toEqual([
+      ['Kilitli Kebapkilitli', 'Kilitli', '—', '02.01.2027Deneme bitişi', '02.12.2026', '20.12.2026Deneme süresi bitti'],
       ['Yakın Çorbayakin', 'Deneme', '5 günYakında bitiyor', '02.01.2027Deneme bitişi', '02.12.2026', '—'],
       ['Uzun Pideuzun-pide', 'Aktif', '31 gün', '26.01.2027Ödenen son gün', '02.12.2026', '—'],
-      ['Kilitli Kebapkilitli', 'Kilitli', '—', '02.01.2027Deneme bitişi', '02.12.2026', '20.12.2026Deneme süresi bitti'],
-      ['Bedava Lokantabedava', 'İç hesap', 'Süresiz', '—', '02.12.2026', '—'],
+      ['Bedava Lokantabedava', 'Ücretsiz hesap', 'Süresiz', '—', '02.12.2026', '—'],
     ]);
   });
 

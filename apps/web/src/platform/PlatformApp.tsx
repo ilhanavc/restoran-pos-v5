@@ -55,7 +55,8 @@ export function PlatformApp({ initialSetupToken }: { initialSetupToken: string |
           token={setupToken}
           onLeave={() => {
             setSetupToken(null);
-            setView({ name: 'signedOut', reason: null });
+            // The session may still be alive (a dead link opened by a signed-in owner).
+            setView({ name: 'checking' });
           }}
         />
       );
