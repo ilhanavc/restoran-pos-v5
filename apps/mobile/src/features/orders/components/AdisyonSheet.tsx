@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, type BillTotals } from '@restoran-pos/shared-domain';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -24,6 +24,7 @@ import {
   typography,
 } from '../../../theme';
 import type { CartLine } from '../cart';
+import { discountLabel } from '../orderTotals';
 import { QtyStepper } from './QtyStepper';
 
 interface AdisyonSheetProps {
@@ -39,10 +40,10 @@ interface AdisyonSheetProps {
   stagedItemIds?: ReadonlyMap<string, OrderItemPatch>;
   /** ADR-013 Amd4 K4 — bekleyen değişikliği/silmeyi commit ÖNCESİ geri alır. */
   onUnstageSavedItem?: (itemId: string) => void;
-  existingTotalCents: number;
+  /** Kayıtlı + bekleyen, indirim uygulanmış (ADR-064 K9). */
+  totals: BillTotals;
   /** Pending local additions (editable). */
   cartLines: CartLine[];
-  pendingSubtotalCents: number;
   onIncrement: (rowId: string) => void;
   onDecrement: (rowId: string) => void;
   onRemove: (rowId: string) => void;
@@ -93,9 +94,8 @@ export function AdisyonSheet({
   existingItems,
   stagedItemIds,
   onUnstageSavedItem,
-  existingTotalCents,
+  totals,
   cartLines,
-  pendingSubtotalCents,
   onIncrement,
   onDecrement,
   onRemove,
@@ -121,7 +121,6 @@ export function AdisyonSheet({
   // aynısı).
   const hasStagedEdits = (stagedItemIds?.size ?? 0) > 0;
   const canSave = hasPending || hasStagedEdits;
-  const grandTotalCents = existingTotalCents + pendingSubtotalCents;
 
   // ADR-026 Amendment 3 K6 — özellik özeti: virgüllü; ücretli seçenek `+₺x`.
   const attrSummary = (
@@ -367,9 +366,23 @@ export function AdisyonSheet({
             </ScrollView>
           )}
 
-          <View style={styles.footer}>
+          {/* ADR-064 K9 — telefon indirimi yalnız gösterir; indirim yoksa alt bölüm
+              değişmez. */}
+          {totals.discount !== null ? (
+            <View style={styles.breakdown}>
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownText}>{t('order.adisyon.subtotal')}</Text>
+                <Text style={styles.breakdownText}>{formatMoney(totals.subtotalCents)}</Text>
+              </View>
+              <View style={styles.breakdownRow}>
+                <Text style={styles.breakdownText}>{discountLabel(t, totals.discount)}</Text>
+                <Text style={styles.breakdownText}>{formatMoney(-totals.discount.cents)}</Text>
+              </View>
+            </View>
+          ) : null}
+          <View style={[styles.footer, totals.discount !== null && styles.footerAfterBreakdown]}>
             <Text style={styles.totalLabel}>{t('order.adisyon.total')}</Text>
-            <Text style={styles.totalValue}>{formatMoney(grandTotalCents)}</Text>
+            <Text style={styles.totalValue}>{formatMoney(totals.totalCents)}</Text>
           </View>
 
           {/* K7 revize: bekleyen kalem varken sheet'ten de kaydedilebilir.
@@ -592,6 +605,24 @@ const styles = StyleSheet.create({
     fontSize: typography.fontSize.lg,
     fontWeight: '800',
     color: colors.textPrimary,
+  },
+  breakdown: {
+    gap: spacing.xs,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  breakdownText: {
+    fontSize: typography.fontSize.md,
+    color: colors.textSecondary,
+  },
+  footerAfterBreakdown: {
+    paddingTop: spacing.xs,
+    borderTopWidth: 0,
   },
   footer: {
     flexDirection: 'row',

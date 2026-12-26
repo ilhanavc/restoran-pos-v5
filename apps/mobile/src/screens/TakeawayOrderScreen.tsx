@@ -432,9 +432,12 @@ export function TakeawayOrderScreen({
         tableLabel={customer?.fullName ?? t('takeaway.title')}
         // Paket sipariş yeni doğar: kayıtlı kalem yok, bekleyen yama yok.
         existingItems={[]}
-        existingTotalCents={0}
+        totals={{
+          subtotalCents: cart.subtotalCents,
+          totalCents: cart.subtotalCents,
+          discount: null,
+        }}
         cartLines={cart.lines}
-        pendingSubtotalCents={cart.subtotalCents}
         onIncrement={cart.increment}
         onDecrement={cart.decrement}
         onRemove={cart.remove}

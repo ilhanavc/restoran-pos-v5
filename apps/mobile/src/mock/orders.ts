@@ -1,4 +1,4 @@
-import type { ApiActiveOrder, ApiOrderItem } from '../api/orders';
+import { NO_DISCOUNT, type ApiActiveOrder, type ApiOrderItem } from '../api/orders';
 
 /**
  * Mock open-order backend (ADR-026 K2 "Adisyon görüntüleme" + K8).
@@ -74,7 +74,7 @@ function buildOrder(
   tableId: string,
   items: ApiOrderItem[],
 ): ApiActiveOrder {
-  return { id, table_id: tableId, total_cents: sumTotals(items), items };
+  return { id, table_id: tableId, total_cents: sumTotals(items), ...NO_DISCOUNT, items };
 }
 
 const ORDERS_BY_TABLE: Record<string, ApiActiveOrder> = {

@@ -20,6 +20,7 @@ import type {
   CreateOrderInput,
   OrderItemInput,
 } from './orders';
+import { NO_DISCOUNT } from './orders';
 import {
   ACTIVE_ORDER_STATUSES,
   AreasResponseSchema,
@@ -224,6 +225,7 @@ export async function createOrder(
       id: 'mock-order-id',
       table_id: input.tableId,
       total_cents: 0,
+      ...NO_DISCOUNT,
       items: [],
     };
   }
@@ -335,7 +337,7 @@ export async function addOrderItems(
   printPacking = true,
 ): Promise<ApiActiveOrder> {
   if (USE_MOCK) {
-    return { id: orderId, table_id: '', total_cents: 0, items: [] };
+    return { id: orderId, table_id: '', total_cents: 0, ...NO_DISCOUNT, items: [] };
   }
   const json = await apiRequest(`/orders/${orderId}/items`, {
     method: 'POST',
@@ -366,7 +368,7 @@ export async function updateOrderItem(
   printPacking = true,
 ): Promise<ApiActiveOrder> {
   if (USE_MOCK) {
-    return { id: orderId, table_id: '', total_cents: 0, items: [] };
+    return { id: orderId, table_id: '', total_cents: 0, ...NO_DISCOUNT, items: [] };
   }
   const json = await apiRequest(`/orders/${orderId}/items/${itemId}`, {
     method: 'PATCH',
@@ -395,7 +397,7 @@ export async function moveOrderItem(
   targetTableId: string,
 ): Promise<ApiActiveOrder> {
   if (USE_MOCK) {
-    return { id: orderId, table_id: '', total_cents: 0, items: [] };
+    return { id: orderId, table_id: '', total_cents: 0, ...NO_DISCOUNT, items: [] };
   }
   const json = await apiRequest(`/orders/${orderId}/items/${itemId}/move`, {
     method: 'POST',

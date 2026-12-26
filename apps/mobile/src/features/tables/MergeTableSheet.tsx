@@ -45,6 +45,7 @@ interface MergeTableSheetProps {
 const MERGE_ERROR_KEY: Record<string, string> = {
   MERGE_TARGET_NOT_OCCUPIED: 'tables.merge.errors.targetNotOccupied',
   ORDER_HAS_PAYMENTS: 'tables.merge.errors.hasPayments',
+  ORDER_HAS_DISCOUNT: 'tables.merge.errors.hasDiscount',
   MERGE_SAME_ORDER: 'tables.merge.errors.sameOrder',
   ORDER_NOT_DINE_IN: 'tables.merge.errors.notDineIn',
   ORDER_ALREADY_CLOSED: 'tables.merge.errors.alreadyClosed',
