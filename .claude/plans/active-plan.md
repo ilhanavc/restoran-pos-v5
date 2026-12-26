@@ -22,7 +22,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 |---|---|---|---|
 | 0 | Bilinen dört küçük hata | — | ✅ canlıda 26 Ara (#975) |
 | 1 | **İade** (ADR-063, 5 PR) | — | ✅ canlıda 26 Ara, web + telefon (#978, #979, #982) |
-| 2 | **İndirim** (ADR-064 Accepted, 8 PR) | — | PR-1 ✅ #984 (canlıda, kullanılmıyor); PR-2 (toplam) ✅ #986 ana dalda, yayınlanmadı; PR-3 (fişler) ✅ #988; PR-4 (raporlar) #989; PR-5 (web gösterimi) PR açık; sırada PR-6 (telefon gösterimi + OTA, onayla) |
+| 2 | **İndirim** (ADR-064 Accepted, 8 PR) | — | PR-1 ✅ #984 (canlıda, kullanılmıyor); PR-2 (toplam) ✅ #986 ana dalda, yayınlanmadı; PR-3 (fişler) ✅ #988; PR-4 (raporlar) ✅ #989; PR-5 (web gösterimi) PR açık; sırada PR-6 (telefon gösterimi + OTA, onayla) |
 | 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | |
 | 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | |
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | |
