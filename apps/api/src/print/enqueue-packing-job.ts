@@ -26,6 +26,7 @@ import {
   renderPackingReceipt,
   type PackingReceiptItem,
 } from './templates/packing-receipt.js';
+import { receiptDiscount } from './templates/receipt-layout.js';
 import { formatReceiptDateTime } from './format-receipt-datetime.js';
 import { RECEIPT_TEXT_COLUMNS, resolveTenantReceiptText } from './receipt-text-settings.js';
 import { isReceiptTextEnabled } from '../config/receiptTextConfig.js';
@@ -83,6 +84,9 @@ export async function enqueuePackingJob(
       'order_no',
       'order_type',
       'total_cents',
+      'discount_type',
+      'discount_value',
+      'discount_cents',
       'delivery_address_snapshot',
       'delivery_note',
       'planned_payment_type',
@@ -270,6 +274,7 @@ export async function enqueuePackingJob(
     delivery_note: order.delivery_note,
     planned_payment_type: order.planned_payment_type,
     total_cents: order.total_cents,
+    discount: receiptDiscount(order),
     order_note: order.note,
     receipt_text: receiptText,
   });

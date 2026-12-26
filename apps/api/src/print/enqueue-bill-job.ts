@@ -27,6 +27,7 @@ import type { Kysely } from 'kysely';
 import { createPaymentsRepository, type DB } from '@restoran-pos/db';
 import { ESC_POS } from '@restoran-pos/shared-domain';
 import { renderBillReceipt } from './templates/bill-receipt.js';
+import { receiptDiscount } from './templates/receipt-layout.js';
 import { formatReceiptDateTime } from './format-receipt-datetime.js';
 import { RECEIPT_TEXT_COLUMNS, resolveTenantReceiptText } from './receipt-text-settings.js';
 
@@ -65,6 +66,9 @@ export async function enqueueBillJob(
       'table_code_snapshot',
       'area_name_snapshot',
       'total_cents',
+      'discount_type',
+      'discount_value',
+      'discount_cents',
       'note',
     ])
     .where('tenant_id', '=', tenantId)
@@ -178,6 +182,7 @@ export async function enqueueBillJob(
         modifiers: modsByItem.get(it.id) ?? [],
       })),
       totalCents: order.total_cents,
+      discount: receiptDiscount(order),
       // ADR-033 — fiş ödeme dökümü yalnız AKTİF ödemeleri gösterir (void'lenmiş
       // satır fişte GÖRÜNMEZ; koşullu parçalı-ödeme dökümü ADR-027 Amd1).
       payments: activePayments.map((p) => ({

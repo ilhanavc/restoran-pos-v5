@@ -27,6 +27,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 - **Şema ve hesap (PR-1):** migration `086` (additive) — `orders` üzerinde indirim kuralı, tutarı ve yapan. Yüzde/TL hesabı ve bölünmüş ödemede kişi payı saf fonksiyon olarak yazıldı; parçaların toplamı her sırada hesaba kuruşu kuruşuna eşittir. Henüz hiçbir ekran ya da uç kullanmaz.
 - **Sipariş toplamı (PR-2):** dört ayrı yerde yazılı toplam hesabı tek yere indi ve indirimi biliyor. Ayrı ayrı ödemede indirimli hesabın kişi payı sunucuda denetlenir; indirimli hesap birleştirilemez, ürünü taşınamaz. İndirim ucu henüz yok: indirimsiz hesaplarda tutarlar aynı kalır.
+- **Fişler (PR-3):** indirimli hesabın kasa ve paket fişinde TUTAR'ın üstünde "Ara Toplam" ve "İndirim (%10)" / "İndirim" satırları basılır. İndirimsiz fiş birebir aynı kalır; mutfak fişi değişmez, indirimi yapanın adı fişe yazılmaz.
 
 ### Eklendi — isteğe bağlı iki adımlı giriş (ADR-062, 2026-12-24)
 

@@ -20,6 +20,7 @@
  *   ── çizgi ──
  *   kalemler (adet · ad-wrap · fiyat-sağ) + modifiye/not indent alt-satır
  *   ── çizgi ──
+ *   indirim varsa ara toplam + indirim (ADR-064 K9)
  *   TUTAR büyük-bold sağ (₺)
  *   koşullu ödeme dökümü (payments.length > 1 ya da tek kısmi ödeme)
  *   ── çizgi ──
@@ -34,6 +35,8 @@ import {
   ORDER_TYPE_LABELS,
   PAYMENT_TYPE_LABELS,
   moneyDigits,
+  pushDiscountLines,
+  type ReceiptDiscount,
 } from './receipt-layout.js';
 
 /** Input shape for {@link renderBillReceipt}. Money is integer kuruş. */
@@ -73,6 +76,8 @@ export interface BillReceiptParams {
     modifiers: string[];
   }>;
   totalCents: number;
+  /** ADR-064 K9 — verilmezse ya da `null` ise fiş birebir indirimsiz fiştir. */
+  discount?: ReceiptDiscount | null;
   /**
    * Ödeme dökümü kaynağı (`payments`). Yalnız `length > 1` iken tahsil/kalan
    * bloğu basılır (yalın adisyon = tek/ödemesiz senaryoda gürültü eklemez).
@@ -210,7 +215,8 @@ export function renderBillReceipt(
   });
   rc.rule('solid');
 
-  // --- Toplam: TUTAR büyük-bold sağ (₺) ---
+  // --- Toplam: (varsa ara toplam + indirim) TUTAR büyük-bold sağ (₺) ---
+  pushDiscountLines(rc, params.totalCents, params.discount);
   rc.leftRight('TUTAR', moneyLira(params.totalCents), {
     size: SIZES.total,
     bold: true,

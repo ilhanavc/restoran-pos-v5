@@ -34,6 +34,8 @@ import {
   ORDER_TYPE_LABELS,
   PAYMENT_TYPE_LABELS,
   moneyDigits,
+  pushDiscountLines,
+  type ReceiptDiscount,
 } from './receipt-layout.js';
 
 /** Kalem girdisi — mutfak fişinden farkı: tutar BASILIR. */
@@ -70,6 +72,8 @@ export interface PackingReceiptParams {
   planned_payment_type: PaymentType | null;
   /** Sipariş toplamı — "TUTAR" satırı. */
   total_cents: number;
+  /** ADR-064 K9 — verilmezse ya da `null` ise fiş birebir indirimsiz fiştir. */
+  discount?: ReceiptDiscount | null;
   /**
    * Sipariş-seviyesi not (`orders.note`, 2026-08-03 canlı talep) — kalem
    * notundan FARKLI, adisyonun TAMAMINA ait tek not. ÜST BİLGİ bloğunda
@@ -180,6 +184,7 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
   }
 
   rc.rule('solid');
+  pushDiscountLines(rc, params.total_cents, params.discount);
   rc.leftRight('TUTAR', `${moneyDigits(params.total_cents)} ₺`, {
     size: SIZES.total,
     bold: true,
