@@ -581,6 +581,35 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-065 PR-3 — p
       expect((await me(cookie)).status).toBe(401);
     });
 
+    it('a sign-in still running while the account is reset and set up again gets no session', async () => {
+      const op = await enrolledOperator();
+      const resetting = await pool.connect();
+      try {
+        await resetting.query('BEGIN');
+        const pid = (await resetting.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid;
+        // The old password was already checked when the new credentials arrive.
+        await resetting.query('SELECT 1 FROM platform_operators WHERE id = $1 FOR UPDATE', [op.id]);
+        const pending = signIn(op).then((r) => r);
+        await vi.waitFor(async () => {
+          const blocked = await pool.query('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid]);
+          expect(blocked.rowCount).toBe(1);
+        });
+        await resetting.query('UPDATE platform_operators SET password_hash = $2, totp_secret_enc = $3 WHERE id = $1', [
+          op.id,
+          await bcrypt.hash('another password', 10),
+          sealSecret(totpKey, generateTotpSecret(), { use: 'rest', operatorId: op.id }),
+        ]);
+        await resetting.query('COMMIT');
+        const res = await pending;
+        expect([res.status, code(res), setCookie(res)]).toEqual([401, 'PLATFORM_INVALID_CREDENTIALS', '']);
+        const open = await pool.query('SELECT 1 FROM platform_sessions WHERE operator_id = $1', [op.id]);
+        expect(open.rowCount).toBe(0);
+      } finally {
+        await resetting.query('ROLLBACK');
+        resetting.release();
+      }
+    });
+
     it('`reset` and `disable` act at once: session, password and code are dead before the new link is used', async () => {
       for (const mode of ['reset', 'disable'] as const) {
         const op = await enrolledOperator();
