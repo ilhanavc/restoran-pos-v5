@@ -67,6 +67,8 @@ export const AuditEventTypeSchema = z.enum([
   // `payment.refunded` v5.1 cross-day refund'a REZERVE — DOKUNULMAZ (ADR-024 K4).
   'payment.created', 'payment.refunded', 'payment.voided',
   'order.reopened',
+  // ADR-064 K6 — discount on the whole bill given / changed, and taken off again.
+  'order.discount_applied', 'order.discount_removed',
   'user.created', 'user.updated', 'user.deleted',
   // ADR-062 K6 — optional two-step sign-in switched on / off.
   'user.two_step_enabled', 'user.two_step_disabled',

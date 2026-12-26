@@ -2248,6 +2248,8 @@
       "order_table_changed": "Sipariş başka masaya taşındı",
       "order_merged": "Adisyon birleştirildi",
       "order_reopened": "Adisyon yeniden açıldı",
+      "order_discount_applied": "İndirim yapıldı",
+      "order_discount_removed": "İndirim kaldırıldı",
       "order_item_created": "Sipariş kalemi eklendi",
       "order_item_moved": "Sipariş kalemi taşındı",
       "order_item_status_changed": "Kalem durumu değişti",

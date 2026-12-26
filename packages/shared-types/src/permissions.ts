@@ -20,6 +20,7 @@ export type Action =
   | 'orders.comp'
   | 'orders.move' // ADR-028: aktif dine_in siparişi boş masaya taşı (admin/cashier/waiter; kitchen HARİÇ)
   | 'orders.merge' // ADR-029: dolu masanın adisyonunu başka DOLU masaya aktar/merge (admin/cashier/waiter; kitchen HARİÇ)
+  | 'orders.discount' // ADR-064 K6: discount on the whole bill (admin/cashier, no limit; waiter and kitchen excluded)
   | 'orders.read' // ABAC: waiter for own orders; kitchen for kitchen-routed items only
   | 'payments.create'
   // payments.refund: ADR-063 — geri alınamayan ödemenin iadesi (günü geçmiş, paket
@@ -80,6 +81,7 @@ export const PERMISSIONS: PermissionMap = {
     'orders.comp',
     'orders.move',
     'orders.merge',
+    'orders.discount',
     'orders.read',
     'payments.create',
     'payments.refund',
@@ -120,6 +122,7 @@ export const PERMISSIONS: PermissionMap = {
     'orders.comp', // ABAC: item-toggle (orders.update route) + inline; cashier izinli
     'orders.move',
     'orders.merge',
+    'orders.discount', // ADR-064: no limit for the cashier (owner's decision)
     'orders.read',
     'payments.create',
     'payments.void', // ADR-033 K6 / ADR-034 Drift-2a: aynı-gün ödeme düzeltmesi

@@ -129,6 +129,9 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   ORDER_HAS_PAYMENTS: 'error.order.hasPayments',
   // ADR-064 K7 — merge and item move, a discount on either bill.
   ORDER_HAS_DISCOUNT: 'error.order.hasDiscount',
+  // ADR-064 K6 — PUT /orders/:id/discount.
+  DISCOUNT_EXCEEDS_TOTAL: 'error.order.discountExceedsTotal',
+  ORDER_TOTAL_CHANGED: 'error.order.totalChanged',
   // ADR-035 — POST /orders/:orderId/items/:itemId/move (Ürün-Bazlı Adisyon
   // Taşıma). Reuse: ORDER_NOT_FOUND · ORDER_ITEM_NOT_FOUND (S12 ikinci istek) ·
   // ORDER_NOT_DINE_IN (S1) · ORDER_ALREADY_CLOSED · ORDER_ITEM_ALREADY_PAID

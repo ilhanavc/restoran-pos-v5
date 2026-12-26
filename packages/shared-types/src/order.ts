@@ -400,6 +400,25 @@ export type TakeawayStage = z.infer<typeof TakeawayStageSchema>;
 export const PlannedPaymentTypeSchema = PaymentTypeSchema.extract(['cash', 'card']);
 export type PlannedPaymentType = z.infer<typeof PlannedPaymentTypeSchema>;
 
+/** ADR-064 — a discount on the whole bill, as entered: whole percent, or kuruş. */
+export const DiscountRuleSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('percent'), value: z.number().int().min(1).max(100) }),
+  // Upper bound = the int4 column; more than the bill is DISCOUNT_EXCEEDS_TOTAL.
+  z.object({ type: z.literal('amount'), value: z.number().int().min(1).max(2_147_483_647) }),
+]);
+export type DiscountRuleInput = z.infer<typeof DiscountRuleSchema>;
+
+/**
+ * PUT /orders/:id/discount (ADR-064 K6). `null` removes the discount.
+ * `expectedTotalCents` is the total on the cashier's screen: if the bill changed in the
+ * meantime nothing is written (409 ORDER_TOTAL_CHANGED).
+ */
+export const OrderDiscountRequestSchema = z.object({
+  discount: DiscountRuleSchema.nullable(),
+  expectedTotalCents: MoneyCentsSchema,
+});
+export type OrderDiscountRequest = z.infer<typeof OrderDiscountRequestSchema>;
+
 /** ADR-017 §3 — takeaway sipariş oluşturma input'u (POST /orders).
  *  - customerId zorunlu (DB CHECK constraint orders_takeaway_customer_when_takeaway)
  *  - customerAddressId opsiyonel (paketçi gel-al senaryosu için yok); route
@@ -420,6 +439,8 @@ export const CreateTakeawayOrderInputSchema = z.object({
   note: z.string().max(500).optional(),
   plannedPaymentType: PlannedPaymentTypeSchema,
   items: OrderItemCreateInputSchema.array().min(1).max(99),
+  /** ADR-064 K7 — managers and cashiers only; the first receipt already shows it. */
+  discount: DiscountRuleSchema.optional(),
   /**
    * ADR-013 Amd1 / ADR-039 K1 — deneme-başına idempotency token'ı.
    *

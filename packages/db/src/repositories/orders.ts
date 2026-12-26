@@ -10,7 +10,7 @@ import type {
   OrderType,
   TakeawayStage,
 } from '../generated.js';
-import { tableLabel } from '@restoran-pos/shared-domain';
+import { tableLabel, type DiscountRule } from '@restoran-pos/shared-domain';
 import { mapPgError, RepositoryError } from '../errors.js';
 // ADR-029 — `merged` yeni terminal statüsü tüm aktif/terminal türetimlerine
 // sızmalı; kanonik liste ayrı modülde (repository'ler arası circular import
@@ -399,6 +399,29 @@ export interface OrdersRepository {
     tenantId: string,
     orderId: string,
   ): Promise<OrderWithItems & { cancelledItemIds: string[] }>;
+
+  /**
+   * ADR-064 K5, K6 — gives, changes or (`rule: null`) removes the discount on the whole
+   * bill, under the order lock. A rule that is already there → `changed: false`, nothing
+   * written. The caller writes the audit record in the same transaction; a refusal must
+   * roll that transaction back.
+   *
+   * not_found ORDER_NOT_FOUND · check ORDER_ALREADY_CLOSED / ORDER_TOTAL_CHANGED /
+   * DISCOUNT_EXCEEDS_TOTAL / ORDER_HAS_PAYMENTS (less discount after a payment) /
+   * ORDER_TOTAL_BELOW_PAID.
+   */
+  setDiscountTx(
+    trx: Transaction<DB>,
+    tenantId: string,
+    orderId: string,
+    params: {
+      rule: DiscountRule | null;
+      /** The total the person saw when giving the discount. */
+      expectedTotalCents: number;
+      actorUserId: string;
+      actorName: string;
+    },
+  ): Promise<{ order: OrderRow; before: OrderRow; changed: boolean }>;
 
   /**
    * ADR-014 §10 Karar 10.4 — Mod B "Masayı Kapat" (zaten tamamen ödenmiş
@@ -831,6 +854,25 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
     const row = rows[0];
     if (row === undefined) throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
     return { totalCents: row.total_cents, discountCents: row.discount_cents };
+  }
+
+  /** What was really taken for an order: voided payments do not count. */
+  async function sumActivePaymentsTx(
+    trx: Transaction<DB>,
+    tenantId: string,
+    orderId: string,
+  ): Promise<{ count: number; amountCents: number }> {
+    const row = await trx
+      .selectFrom('payments')
+      .select((eb) => [
+        eb.fn.countAll<string>().as('cnt'),
+        eb.fn.coalesce(eb.fn.sum<string>('amount_cents'), eb.lit(0)).as('paid'),
+      ])
+      .where('tenant_id', '=', tenantId)
+      .where('order_id', '=', orderId)
+      .where('voided_at', 'is', null)
+      .executeTakeFirstOrThrow();
+    return { count: Number(row.cnt), amountCents: Number(row.paid) };
   }
 
   /**
@@ -1486,6 +1528,88 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       const itemRows = await fetchItemsWithAttributes(trx, tenantId, orderId);
 
       return { order: refreshed, items: itemRows, itemBefore };
+    },
+
+    async setDiscountTx(trx, tenantId, orderId, params) {
+      // FOR UPDATE — payments, item changes, delivery and reopening lock the same row.
+      const before = await trx
+        .selectFrom('orders')
+        .selectAll()
+        .where('id', '=', orderId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (before === undefined) {
+        throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
+      }
+      if (TERMINAL_ORDER_STATUSES.includes(before.status)) {
+        throw new RepositoryError('check', 'ORDER_ALREADY_CLOSED', `status=${before.status}`);
+      }
+
+      const { rule } = params;
+      // The request says "make it so": a repeat finds it done, and must not trip over
+      // the total its first attempt has changed.
+      if (
+        before.discount_type === (rule?.type ?? null) &&
+        before.discount_value === (rule?.value ?? null)
+      ) {
+        return { order: before, before, changed: false };
+      }
+      if (before.total_cents !== params.expectedTotalCents) {
+        throw new RepositoryError(
+          'check',
+          'ORDER_TOTAL_CHANGED',
+          `expected=${params.expectedTotalCents} total=${before.total_cents}`,
+        );
+      }
+
+      // Write first, then judge the result: the total has one owner
+      // (`recalcOrderTotalTx`). A refusal below rolls the caller's transaction back.
+      await trx
+        .updateTable('orders')
+        .set({
+          discount_type: rule?.type ?? null,
+          discount_value: rule?.value ?? null,
+          discount_by_user_id: rule === null ? null : params.actorUserId,
+          discount_by_name: rule === null ? null : params.actorName,
+          discounted_at: rule === null ? null : new Date(),
+          // The rule and its result go together (CHECK); recalculated right below.
+          discount_cents: 0,
+        })
+        .where('id', '=', orderId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      const { totalCents, discountCents } = await recalcOrderTotalTx(trx, tenantId, orderId);
+
+      const subtotalCents = totalCents + discountCents;
+      if (
+        rule !== null &&
+        (subtotalCents === 0 || (rule.type === 'amount' && rule.value > subtotalCents))
+      ) {
+        throw new RepositoryError('check', 'DISCOUNT_EXCEEDS_TOTAL', `subtotal=${subtotalCents}`);
+      }
+
+      // K5 — less discount after somebody paid would leave the difference to the last
+      // guest; more is fine as long as the bill covers what was taken.
+      const paid = await sumActivePaymentsTx(trx, tenantId, orderId);
+      if (paid.count > 0 && (rule === null || discountCents < before.discount_cents)) {
+        throw new RepositoryError('check', 'ORDER_HAS_PAYMENTS', `activePayments=${paid.count}`);
+      }
+      if (paid.amountCents > totalCents) {
+        throw new RepositoryError(
+          'check',
+          'ORDER_TOTAL_BELOW_PAID',
+          `paid=${paid.amountCents} newTotal=${totalCents}`,
+        );
+      }
+
+      const order = await trx
+        .selectFrom('orders')
+        .selectAll()
+        .where('id', '=', orderId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirstOrThrow();
+      return { order, before, changed: true };
     },
 
     // ADR-024 K1 — public `payOrder` artık tx-variant'ı sarmalayan ince delege.

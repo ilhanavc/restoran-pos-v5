@@ -72,6 +72,28 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
     'old_total_cents',
     'new_total_cents',
   ],
+  // ADR-064 K6 — discount on the whole bill. No PII; who gave it is the actor of the
+  // record. `total_cents` = what is left to pay after the change.
+  'order.discount_applied': [
+    'order_id',
+    'discount_type',
+    'discount_value',
+    'discount_cents',
+    'discount_type_before',
+    'discount_value_before',
+    'discount_cents_before',
+    'total_cents',
+  ],
+  'order.discount_removed': [
+    'order_id',
+    'discount_type',
+    'discount_value',
+    'discount_cents',
+    'discount_type_before',
+    'discount_value_before',
+    'discount_cents_before',
+    'total_cents',
+  ],
   // ADR-035 S11 — ürün-bazlı adisyon taşıma (tek kalem başka masaya). UUID +
   // kanonik masa etiketleri (from/to_table_code, ör. "Masa 5") + integer
   // adet/tutar; müşteri/telefon/adres PII YAZILMAZ. `source_closed` = kaynak
