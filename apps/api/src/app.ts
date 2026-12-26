@@ -32,7 +32,9 @@ import {
   subscriptionRouter,
   signupRouter,
   twoStepRouter,
+  platformRouter,
   type AccountLinkLimits,
+  type PlatformRouterDeps,
   type SignupLimits,
 } from './routes';
 import { createOwnPasswordGuard } from './auth/own-password.js';
@@ -89,6 +91,11 @@ export interface BuildAppOptions {
     config: SignupConfig;
     limits?: Partial<SignupLimits>;
   };
+  /**
+   * ADR-065 — platform admin screen. Its `app_platform` pool reaches this router ONLY.
+   * `undefined` or `runtime: null` → every `/platform` request answers 404.
+   */
+  platform?: Omit<PlatformRouterDeps, 'emailSender'>;
 }
 
 /**
@@ -99,6 +106,14 @@ export function buildApp(opts: BuildAppOptions): Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(helmet());
+  // ADR-065 K4.2 — BEFORE `cors`: that middleware allows the restaurant's origin with
+  // credentials, and this router must never answer it. The router ends every request
+  // itself and brings its own cookie reader and 8 KB parser.
+  mount(
+    app,
+    '/platform',
+    platformRouter({ runtime: null, ...opts.platform, emailSender: opts.emailSender ?? null }),
+  );
   app.use(cors({ origin: opts.webOrigin, credentials: true }));
   app.use(cookieParser());
   // ADR-055 PR-2 — self-service signup (`/signup`, `/signup/verify`). Mounted

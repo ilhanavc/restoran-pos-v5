@@ -18,7 +18,7 @@ import {
   type LoginChallenge,
   type RefreshResponse,
 } from '@restoran-pos/shared-types';
-import { verifyPassword } from '../auth/password';
+import { DUMMY_HASH, verifyPassword } from '../auth/password';
 import { ACCESS_TTL_SECONDS, startSession, toUserPublic } from '../auth/session.js';
 import { isDeviceTrusted, startChallenge } from '../auth/two-step.js';
 import type { EmailSender } from '../email/email-sender.js';
@@ -43,11 +43,6 @@ import {
   resolveTenantFromRefreshToken,
   slugRateLimitKey,
 } from '../auth/tenantResolution.js';
-
-// Timing-safe email enumeration defense — compared when user not found, result discarded.
-// Must be a valid bcrypt hash to avoid bcrypt format errors.
-const DUMMY_HASH =
-  '$2b$12$AAAAAAAAAAAAAAAAAAAAAAuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu';
 
 export interface AuthRouterDeps {
   db: Kysely<DB>;

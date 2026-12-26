@@ -83,6 +83,14 @@ function hasAuthenticate(r: RouteReg): boolean {
 function isAgentAuthed(r: RouteReg): boolean {
   return /\brequireAgentJwt\s*\(/.test(r.call);
 }
+/** ADR-065 K2 — session of the platform admin screen; a class of its own, no restaurant role. */
+function isPlatformAuthed(r: RouteReg): boolean {
+  return /\brequirePlatformSession\s*\(/.test(r.call);
+}
+/** Routes of the platform screen live in `platform*.ts` and nowhere else. */
+function isPlatformFile(r: RouteReg): boolean {
+  return /^platform[^/]*\.ts$/.test(r.file);
+}
 function hasAuthorize(r: RouteReg): boolean {
   return /\bauthorize\s*\(/.test(r.call);
 }
@@ -106,6 +114,11 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   // challenge from a right password, 5 tries per code (DB), per-IP limiter.
   'two-step.ts POST /login/code',
   'two-step.ts POST /login/code/resend',
+  // platform.ts — ADR-065 K1: no session yet. Guard: 256-bit single-use set-up token /
+  // password + code; exact Host, Origin and Sec-Fetch-Site; per-IP limiters; flag (404).
+  'platform.ts POST /setup/start',
+  'platform.ts POST /setup/complete',
+  'platform.ts POST /sign-in',
   // caller-id — Caller Bridge webhook (X-Bridge-Token + X-Tenant-Id middleware)
   'caller-id/index.ts POST /incoming',
   // print-jobs — agent bootstrap: apiKey'in KENDİSİ kimlik kanıtı (register
@@ -192,6 +205,7 @@ describe('route yetkilendirme kapsamı (DD GUV-1)', () => {
 
   it('her route kimlik-doğrulaması içerir: authenticate | requireAgentJwt (public istisnalar hariç)', () => {
     const offenders = routes
+      .filter((r) => !isPlatformFile(r)) // own class, below
       .filter((r) => !PUBLIC_ALLOWLIST.has(id(r)))
       .filter((r) => !hasAuthenticate(r))
       .map(id);
@@ -204,9 +218,20 @@ describe('route yetkilendirme kapsamı (DD GUV-1)', () => {
       .filter((r) => !PUBLIC_ALLOWLIST.has(id(r)))
       .filter((r) => !NO_AUTHORIZE.has(id(r)))
       .filter((r) => !isAgentAuthed(r)) // agent uçları rol-authorize kullanmaz
+      .filter((r) => !isPlatformFile(r)) // ADR-065: no restaurant role, own class below
       .filter((r) => !hasAuthorize(r))
       .map(id);
     expect(offenders).toEqual([]);
+  });
+
+  it('ADR-065: every platform route carries requirePlatformSession, and no other route does', () => {
+    const platform = routes.filter(isPlatformFile);
+    expect(platform.length).toBeGreaterThan(0);
+    const open = platform.filter((r) => !isPlatformAuthed(r)).map(id);
+    expect(open.sort()).toEqual([...PUBLIC_ALLOWLIST].filter((e) => e.startsWith('platform')).sort());
+    // The two kinds of session never meet in one route.
+    expect(platform.filter((r) => hasAuthenticate(r) || hasAuthorize(r)).map(id)).toEqual([]);
+    expect(routes.filter((r) => !isPlatformFile(r)).filter(isPlatformAuthed).map(id)).toEqual([]);
   });
 
   it('allowlist girdileri gerçek route kayıtlarına işaret eder (bayat-istisna guard)', () => {

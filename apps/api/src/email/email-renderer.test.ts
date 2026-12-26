@@ -43,6 +43,7 @@ const SAMPLE_VARS: Record<EmailTemplate, Record<string, string>> = {
   "email.changedNotice": { tenantName: "Lezzet Pide" },
   "login.code": { tenantName: "Lezzet Pide", code: "042917" },
   "account.twoStepOff": { tenantName: "Lezzet Pide" },
+  "platform.operatorEnrolled": {},
 };
 
 function message(
@@ -154,6 +155,7 @@ describe("renderer (K7.2)", () => {
       "Hesabınızın e-posta adresi değişti",
       "Restoran POS giriş kodunuz",
       "İki adımlı giriş kapatıldı",
+      "Yönetim hesabınız kuruldu",
     ]);
   });
 

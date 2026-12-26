@@ -384,6 +384,23 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   LOGIN_CODE_RATE_LIMITED: 'error.auth.loginCodeRateLimited',
   // 403 — K5: this action needs the caller's own password, none was sent.
   USER_CURRENT_PASSWORD_REQUIRED: 'error.user.currentPasswordRequired',
+  // ADR-065 PR-3 — platform admin identity. The web texts arrive with its PR-5.
+  // 401 — wrong e-mail, password or code, a used code, or a locked account: never told apart.
+  PLATFORM_INVALID_CREDENTIALS: 'error.platform.invalidCredentials',
+  // 401 — no session, or it ended (30 min idle, 8 h, signed out, account reset).
+  PLATFORM_SESSION_INVALID: 'error.platform.sessionInvalid',
+  // 403 — the request does not come from the screen's own page (K4.2).
+  PLATFORM_ORIGIN_REJECTED: 'error.platform.originRejected',
+  // 400 — set-up link unknown, used or expired (one code for all).
+  PLATFORM_LINK_INVALID: 'error.platform.linkInvalid',
+  // 400 — the sealed secret does not belong to this link: reload the page.
+  PLATFORM_SETUP_STALE: 'error.platform.setupStale',
+  // 400 — wrong first code during set-up; nothing was written.
+  PLATFORM_CODE_INVALID: 'error.platform.codeInvalid',
+  // 429 — any /platform bucket.
+  PLATFORM_RATE_LIMITED: 'error.platform.rateLimited',
+  // 413 — body over the router's own 8 KB limit.
+  PLATFORM_BODY_TOO_LARGE: 'error.platform.bodyTooLarge',
 };
 
 /**

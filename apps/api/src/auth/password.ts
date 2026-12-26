@@ -5,6 +5,13 @@ import bcrypt from 'bcryptjs';
  */
 const BCRYPT_COST = 12;
 
+/**
+ * Timing-safe email enumeration defense — compared when the account is not found,
+ * result discarded. Must be a valid bcrypt hash to avoid bcrypt format errors.
+ */
+export const DUMMY_HASH =
+  '$2b$12$AAAAAAAAAAAAAAAAAAAAAAuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu';
+
 export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, BCRYPT_COST);
 }
