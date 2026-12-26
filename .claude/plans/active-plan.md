@@ -16,16 +16,16 @@
 
 ## Sıra
 
-Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme → onayla yayın. Bir satır bitmeden sonraki açılmaz; dışarıyı bekleyen satır atlanır, sırası gelince dönülür.
+Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme → onayla yayın. Ürün sahibi 26 Ara'da birden çok işin aynı anda yürümesini istedi: birbirine dokunmayan satırlar birlikte ilerler; dışarıyı bekleyen satır atlanır, sırası gelince dönülür.
 
 | # | İş | Beklediği | Durum |
 |---|---|---|---|
 | 0 | Bilinen dört küçük hata | — | ✅ canlıda 26 Ara (#975) |
 | 1 | **İade** (ADR-063, 5 PR) | — | ✅ canlıda 26 Ara, web + telefon (#978, #979, #982) |
 | 2 | **İndirim** (ADR-064, 8 PR) | — | ✅ canlıda 26 Ara, düğme dâhil (#984, #986, #988–#991, #993, #995; Kaydet'i bekler #997) + OTA |
-| 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | |
-| 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | |
-| 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | |
+| 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | ADR-065 Accepted 26 Ara; 7 PR, sırada PR-1 |
+| 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | ADR-066 Accepted 26 Ara; 8 PR, silme avukatın cevabına kadar kapalı |
+| 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
 | 8 | **Yemek platformları** (Katman 4) | sipariş kanalı alanı + platform izinleri [USER] | araştırma tamam → `docs/research/yemek-platformlari.md`: sıra Uber Eats Trendyol Go → Yemeksepeti → Migros Yemek; 26 Ara'da ilk ikisine soruldu, cevap bekleniyor; kod yok |

@@ -1,6 +1,6 @@
 ## ADR-066: Kilitli işletmenin verisi — sakla, indirt, uyar, onayla, sil; süre ayardan okunur, ayar yoksa hiçbir şey silinmez
 
-- **Durum**: Proposed
+- **Durum**: Accepted (2026-12-26, ürün sahibi; beş soru da önerildiği gibi cevaplandı. Güvenlik incelemesinin şartları işlendi). Saklama süresi avukattan gelene kadar ayar boştur ve **hiçbir şey silinmez**.
 - **Tarih**: 2026-12-26
 - **İlişki**: **ADR-046** K3-S7, K6, K9-AS3, K10-S7 (bu ADR'nin görevi) · **ADR-053** (kilit; K1.4 `deleted` durumunu buraya bıraktı) · ADR-054 (RLS'siz tablo ve `SECURITY DEFINER` bekçisi) · ADR-041 (force-RLS) · ADR-055 K6.4 (tekrar deneme izi) · ADR-056 (e-posta) · **ADR-057** K4 (onay kaydının silinmesi buraya bırakıldı) · ADR-047 K5 ve ADR-049 (geri alma) · ADR-023, ADR-051 (yedekler) · ADR-060 (`ops_readonly`) · ADR-062 K5 (kendi şifresi) · ADR-063, ADR-064 (iade ve indirim verisi) · **ADR-065** (S6 platform ekranı, paralel yazılıyor)
 - **Kapsam kapısı (ADR-046 K4)**: v3'te yok; K3 listesinde **S7** olarak var; "hedef değil"de değil; PUSULA Katman 3 "Veri yaşam döngüsü" satırı (`docs/roadmap-v51-coklu-sube.md:135`).
@@ -116,8 +116,8 @@ Böylece API süreci ele geçse bile saldırgan yalnız zaten onaylanmış ve g�
 | Nerede | Yetki / politika |
 |---|---|
 | K5'teki 32 tablo + `tenant_exports` | `SELECT, DELETE`. Genel işletme politikası (`FOR ALL`) olan tablolarda ve `account_link_tokens`, `login_challenges`, `trusted_devices`'ta politika **zaten yeterli** (rol belirtmezler) |
-| `audit_logs`, `refunds`, `agent_registration_keys`, `caller_bridge_keys` | Silme politikası yok (`063:148`, `085:58-64`, `070:149-162`, `073:101-114`) → dördüne `FOR DELETE **TO tenant_purger** USING (<işletme eşitliği>)`. `app_tenant` için hiçbir şey değişmez, denetim ve iade kaydını yine silemez |
-| `audit_logs` | Ayrıca `UPDATE (actor)` ve `FOR UPDATE TO tenant_purger` politikası (`USING` + `WITH CHECK`), `INSERT` (kapanış ve silme olayı; var olan ekleme politikası yeter) |
+| `audit_logs`, `refunds`, `agent_registration_keys`, `caller_bridge_keys` ve yeni `tenant_exports` | Silme politikası yok (`063:148`, `085:58-64`, `070:149-162`, `073:101-114`; sonuncusunda bilerek açılmaz) → beşine **yalnız bu role** `FOR DELETE TO tenant_purger USING (<işletme eşitliği>)`. `app_tenant` için hiçbir şey değişmez, denetim ve iade kaydını yine silemez |
+| `audit_logs` | Ayrıca `UPDATE (actor)` ve `FOR UPDATE TO tenant_purger` politikası (`USING` + `WITH CHECK`), `INSERT` (kapanış ve silme olayı; var olan ekleme politikası yeter; 087'nin `subscription.*` kısıtı `tenant.*` olaylarına değmez) |
 | `tenants` | `SELECT`, yalnız `UPDATE (name, slug, deleted_at)` |
 | `tenant_closures` | `SELECT`, yalnız `UPDATE (closed_at, purged_at, purged_counts)`. **Onay kolonlarını yazamaz** |
 | `tenant_subscriptions` | `SELECT` + `UPDATE (updated_at)`. Bu satır yazılmaz; PostgreSQL `FOR UPDATE` kilidi için en az bir kolonda UPDATE ister ve en zararsızı budur |
@@ -226,13 +226,13 @@ IF v_foreign > 0 THEN RAISE EXCEPTION 'tenant_purge: % içinde başka işletmeni
 - **Önizleme zorunlu:** `onayla`, önce sayım raporunu basar (tablo başına satır, son sipariş, son indirme ya da "hiç indirmedi", giden uyarılar). `--dry-run` hiçbir şey yazmaz.
 - **Son anda yeniden kontrol:** `close` ve `run` kendi işlemlerinde, satırları kilitleyerek şunları yeniden ölçer: süre parametresi geçerli · korunmuyor · `locked` ve `locked_at` aynı · uyarı damgaları dolu ve süreleri geçmiş · onay var · "beklet" yok · tarih geçmiş · yaşayan veri yok · kapanıştan beri 24 saat geçmiş. Biri tutmazsa tek satır silinmeden hata döner.
 - **Ödemeyle yarış; bugünkü kod yetmez, düzeltilir:** `loadForUpdate` önce `deleted_at`'i okur, sonra kilidi bekler (bulgu c). Kapanış o arada biterse ödeme bayat okumayla **başarılı olur**: abonelik `active`, işletme kapalı, parasını veren müşteri giremez. Kural: **önce abonelik satırı `FOR UPDATE`, sonra ayrı bir sorguyla `tenants.deleted_at`.** Ayrı sorgu şarttır; varsayılan yalıtımda (READ COMMITTED) kilit alındıktan sonraki yeni ifade güncel veriyi görür.
-  - `service.ts` düzeltmesi PR-4'te, kapanış fonksiyonundan **önce** iner; yarışı üreten kırmızı testle.
+  - `service.ts` düzeltmesini ADR-065 PR-2 de istiyor: **hangisi önce gelirse** orada, yarışı üreten kırmızı testle yapılır (burada PR-4). Kapanış fonksiyonundan (PR-6) önce canlıda olması şarttır.
   - Kapanış da önce aynı abonelik satırını kilitler, sonra durumu ölçer.
   - **ADR-065'ten şart:** `platform_subscription_lock` ve `platform_subscription_apply` aynı sırayı uygular: kilit, sonra ayrı ifadeyle `deleted_at`; dolu ise ret. Fonksiyonlar `VOLATILE` kalır (`STABLE` olursa çağıranın eski görüntüsünü okur).
   - Sonuç: ödeme önce gelirse kapanış reddedilir; kapanış önce gelirse ödeme reddedilir ve 24 saatlik "vazgeç" penceresi vardır.
 - **Açık kalmış oturum:** kapanıştan sonra eski giriş anahtarı en çok 30 dakika yaşar, 24 saatlik bekleme bunu örter.
 - **Yarıda kesilme:** işlem bütünüyle geri alınır, işletme "Kapandı" durumunda ve verisi tam kalır, ertesi gece yeniden denenir. Üst üste üç başarısız gece ayrı alarm verir.
-- **Bitiş kontrolü tabloya değil şarta bakar:** aynı işlemin sonunda katalogdaki işletmeye bağlı **her** tabloda, bu işletmenin **kalma şartını sağlamayan** satırları sayılır; biri bile varsa hata ve tam geri alma. Silinen tabloda şart "hiç satır yok"tur; `audit_logs`'ta "olay kapalı listede **ve** `actor` boş"; `tenants`'ta "ad ve kod değiştirilmiş, `deleted_at` dolu". Yalnız "bu tablo kalabilir" demek, içinde kalmaması gereken satırı gizlerdi. Şart K7'deki kayıtta yazılıdır; kayıtta olmayan tablo da hatadır.
+- **Bitiş kontrolü tabloya değil şarta bakar:** aynı işlemin sonunda katalogdaki işletmeye bağlı **her** tabloda, bu işletmenin **kalma şartını sağlamayan** satırları sayılır; biri bile varsa hata ve tam geri alma. Silinen tabloda şart "hiç satır yok"tur; `audit_logs`'ta "olay kapalı listede **ve** `actor` boş"; `tenants`'ta "ad ve kod değiştirilmiş, `deleted_at` dolu". Yalnız "bu tablo kalabilir" demek, içinde kalmaması gereken satırı gizlerdi. Şart K7'deki kayıtta yazılıdır; kayıtta olmayan tablo da hatadır. Şartı `true` olanlar (onay defteri, `platform_events`, e-posta defteri, kayıt izleri, abonelik) sayılmaz; `tenant_purger` bunların ilk dördünü okuyamaz bile. Kontrol RLS içinde koştuğu için bağlam doğrulaması olmadan **hiçbir şey kanıtlamaz** (K4).
 - **Zamanlama ve yük:** görev 04:40'ta (Türkiye saati) başlar, gecede tek işletme siler; 05:30'dan sonra yeni iş başlatmaz. **Abonelik süpürmesi her saatin 10. dakikasında koşar** (`subscription-sweep.ts:40`), yani uzun süren bir silme 05:10 koşusuna denk gelebilir. Zararsızdır: süpürme kilitli işletmeye dokunmaz, bildirim üreticisi `deleted_at` dolu olanı atlar (`subscription-notices.ts:178`), görev havuzunda boş bağlantı kalır. Saat başı yedeği de silmeyi engellemez ve tutarlı tek anı alır. `lock_timeout` 3 sn. İki süreç aynı işi yapmasın diye işlem ömürlü kilit kullanılır; ikinci bağlantı tutulmaz (bulgu k).
 - **Unutulan onay:** tarihi geçmiş ama onaylanmamış işletme varsa haftada bir alarm ve ürün sahibine e-posta. Onay beklemesi gizlice "süresiz sakla"ya dönmesin.
 - **Durdurma düğmesi:** ayarı boşaltıp API'yi yeniden başlatmak bütün süreci durdurur.
@@ -254,7 +254,7 @@ IF v_foreign > 0 THEN RAISE EXCEPTION 'tenant_purge: % içinde başka işletmeni
 orders: { purge: 'delete', export: { sheet: 'Siparişler' } },
 print_jobs: { purge: 'delete', export: { skip: '30 günde silinen teknik kopya' } },
 legal_acceptances: { purge: 'keep', keepWhen: 'true', reason: 'sözleşme kanıtı (ADR-057 K4)', export: { skip: '...' } },
-platform_events: { purge: 'keep', keepWhen: 'tenant_slug IS NULL', reason: 'işlem kanıtı (ADR-065 K8)', export: { skip: '...' } },
+platform_events: { purge: 'keep', keepWhen: 'true', reason: 'işlem kanıtı, 2 yılda platform_purge() siler (ADR-065 K8)', export: { skip: '...' } },
 ```
 
 `keepWhen`, bitiş kontrolünün kullandığı şarttır (K6). 4. test, SQL fonksiyonundaki şartların kayıttakiyle aynı olduğunu da ölçer.
@@ -264,7 +264,7 @@ Dört test, CI'da migration'ları tamamlanmış veritabanında:
 1. **Tamlık:** katalogda `tenant_id` ya da `%_tenant_id` kolonu olan tablolar kümesi, kayıttaki kümeye **birebir eşit**. Yeni tablo eklenince mesaj: "X tablosu silme ve indirme kaydında yok; `tenant-data-registry.ts`'e satır ekleyin (ADR-066 K7)".
 2. **Kolon:** indirilen tablonun kolonları kayıtta "dosyada" ya da "dosyada değil, sebebi" diye geçer. Var olan tabloya eklenen kolon da (086'daki indirim gibi) böylece yakalanır.
 3. **Davranış:** iki işletme doldurulur, kayıttaki her tabloda **en az bir satır** olması şarttır (yoksa test kırmızı). Biri silinir. Silinende yalnız "kalan" satırlar durur; ötekinin **her tablosunda satır sayısı ve içerik özeti aynıdır**.
-4. **Sıra:** SQL fonksiyonundaki tablo listesi ile kayıttaki "delete" kümesi eşit; katalogdaki engelleyen her FK için çocuk ebeveynden önce.
+4. **Sıra ve yetki:** SQL fonksiyonundaki tablo listesi ile kayıttaki "delete" kümesi eşit; katalogdaki engelleyen her FK için çocuk ebeveynden önce; "delete" olan her tabloda `tenant_purger`'ın SELECT ve DELETE yetkisi ile ona uygulanan bir silme politikası **var**, diğer işletme tablolarında silme yetkisi **yok**.
 
 Var olan katalog bekçisi (`catalog-guard.ts`) RLS ve yetkiyi ölçer, bu soruyu sormaz; kural oraya karıştırılmaz.
 
@@ -278,25 +278,23 @@ Hepsi **additive**, down dosyası yazılmaz (ADR-049 K3). Numara: **087 ADR-065'
 |---|---|
 | A (PR-2) | `tenant_exports`: kimlik, isteyen, durum (`queued/running/ready/failed/too_large/expired`), satır, boyut, `expires_at`, indirme sayısı. Force-RLS, komut bazında politika; `app_tenant` SELECT, INSERT, UPDATE. Dosya yolu tutulmaz, ad kimlikten türer |
 | B (PR-4) | `tenant_closures` ve `protected_tenants` (RLS'siz platform tabloları; `tenant_id` **FK'siz**), koruma tetikleyicileri, geriye dönük doldurma, `record_deletion_notice()` |
-| C (PR-6) | Üç silme fonksiyonu + K4'teki iki indeks (ilki kısmi). İndeksler `orders` ve `order_item_batches` üzerinde kısa süre yazmayı durdurur → yayın gece penceresinde |
-| D (PR-7) | `purge_platform_events()` (087'den sonra) |
+| C (PR-6) | `tenant_purger` rolü, K4 tablosundaki yetkiler ve altı yeni politika (beş silme, bir güncelleme), önizleme, `close`, `run`, sahiplik devri + K4'teki iki indeks (ilki kısmi). İndeksler `orders` ve `order_item_batches` üzerinde kısa süre yazmayı durdurur → yayın gece penceresinde. Ön koşul: K4'teki tek seferlik süper kullanıcı adımı |
 
 - Yetki: önce `REVOKE ALL`. İki platform tablosunda `cron_purger` ve `app_admin` yalnız SELECT; hiçbir uygulama rolü yazamaz. `app_tenant`, `protected_tenants`'ta **hiç**, `tenant_closures`'ta yalnız `tenant_id, locked_at, purge_due_at` kolonlarında SELECT alır (şeritteki tarih `GET /subscription`'dan gelir; `tenant_subscriptions` gibi kişisel veri taşımaz). Her migration sonunda öz-denetim. `catalog-guard.ts` ve `ops-readonly.ts` satırları aynı PR'da.
-- **Kod geri alma:** eski sürüm bu tabloları bilmez; açılışta M6 alarmı beklenir, kesinti değildir (079 örneği, `deploy.md` §11.3). Silme görevi eski sürümde yoktur: kapanmış işletme kapalı ve verisi tam bekler, ileri dönünce sürer. Eski sürüm koruma tetikleyicisinden etkilenmez. ⚠️ PR-4 öncesine dönülürse `service.ts` yarış açığı geri gelir → kapanmış (4. aşama) işletme varken o sürüme dönmeden önce "vazgeç" uygulanır.
+- **Kod geri alma:** eski sürüm bu tabloları bilmez; açılışta M6 alarmı beklenir, kesinti değildir (079 örneği, `deploy.md` §11.3). Silme görevi eski sürümde yoktur: kapanmış işletme kapalı ve verisi tam bekler, ileri dönünce sürer. Eski sürüm koruma tetikleyicisinden etkilenmez. ⚠️ `service.ts` kilit sırası düzeltmesinden önceki sürüme dönülürse yarış açığı geri gelir → kapanmış (4. aşama) işletme varken o sürüme dönmeden önce "vazgeç" uygulanır. Yeni politikalar yalnız `tenant_purger` içindir, eski kodun gördüğü ve yazabildiği hiçbir satır değişmez.
 - **Veri geri alma yoktur.** Silinen veri yalnız yedekten döner. Bu, geri alma yolu olmayan ilk özelliktir; K6'nın kat sayısının sebebi budur.
 - `node-pg-migrate down` hiçbir adımda koşulmaz.
 - Olaylar: `tenant.export_requested`, `tenant.export_downloaded`, `tenant.closure_confirmed`, `tenant.closure_cancelled`, `tenant.closure_held`, `tenant.closed`, `tenant.purged` (enum, izinli anahtar, web çevirisi, sayım testleri; api **ve** web).
 
 ### S6'dan (ADR-065) beklenenler
 
-Bu ADR S6'yı tasarlamaz ve ona **bağımlı değildir**. Silmeyle ilgili her karar (onay, beklet, vazgeç, başka yolla bildirdim) **kalıcı olarak ops betiğindedir**; ekranda bunlar için düğme yoktur.
+Bu ADR S6'yı tasarlamaz ve ona **bağımlı değildir**. **Silme onayı ops betiğinde kalır** (ADR-065 K9.3 ile aynı karar); "beklet", "vazgeç" ve "başka yolla bildirdim" de. Ekranda bunlar için düğme yoktur, ileride de eklenmez: eklemek bu ADR'ye amendment ve yeni güvenlik incelemesi ister.
 
-1. **Ekran yalnız gösterir:** silme tarihi, aşama, "onay bekliyor". Liste fonksiyonuna bu kolonlar ayrı migration'la eklenir (ADR-065 K9 yeri bıraktı). İşletme verisi ve satır sayısı gösterilmez.
+1. **Ekran yalnız gösterir:** silme tarihi, aşama, "onay bekliyor". Bu kolonlar, liste fonksiyonunu yenileyen ayrı bir migration'la eklenir. İşletme verisi ve satır sayısı gösterilmez.
 2. **`app_platform` hiçbir yetki almaz:** `tenant_closures` ve `protected_tenants`'ta yazma yok, silme ve önizleme fonksiyonlarında EXECUTE yok.
-3. **Kilit sırası şartı** (K6 "Ödemeyle yarış"): `platform_subscription_lock` ve `platform_subscription_apply`, `deleted_at`'i satır kilidinden **sonra** ayrı ifadeyle okur.
-4. **`platform_events.tenant_slug` boş bırakılabilir olmalı**, `tenant_id` doluyken de (K5).
-
-ADR-065 K9'un sorularına cevap: silinmesi planlanan hesaba ödeme işaretlenirse silme **durur ve süreç sıfırlanır** (K1.5), hesap kapanmışsa ödeme reddedilir · `platform_events` 2 yıl saklanır (K5) · silme ve indirme için ekranda düğme **gerekmez**.
+3. **Kilit sırası şartı** (K6 "Ödemeyle yarış"): `platform_subscription_lock` ve `platform_subscription_apply`, `deleted_at`'i satır kilidinden **sonra** ayrı ifadeyle okur. ADR-065 K3.4 bunu yazdı; kapanışımız da aynı satırı `FOR UPDATE` ile kilitlemeyi sürdürür.
+4. **Ödeme gelirse:** silinmesi planlanan hesapta süreç durur ve sıfırlanır (K1.5); hesap kapanmışsa ödeme reddedilir.
+5. **`tenant.*` denetim olaylarına ekleme kısıtı konmaz** (ADR-065 K9.4 sormuştu): silmenin kanıtı `tenant_closures`'tır ve hiçbir uygulama rolü oraya yazamaz. Denetim satırı yalnız gösterim içindir; restoran uydursa da silme kararını ve kanıtı etkilemez.
 
 ### Uygulama PR'ları
 
@@ -305,10 +303,10 @@ ADR-065 K9'un sorularına cevap: silinmesi planlanan hesaba ödeme işaretlenirs
 | **1** | Kayıt + 1, 2 ve FK sırası testleri. Şema ve davranış yok | Evet | `qa-engineer` |
 | **2** | Migration A + dosya üretici + üç uç + temizlik; yük ölçümü | Evet | `db-migration-guard`, `security-reviewer`, `qa-engineer` |
 | **3** | Web: "Verilerimi indir" (ayarlar ve kilitli şerit) | Evet. **Müşteriye değeri olan ilk adım**, silmeden bağımsız | `hci-reviewer`, `turkish-ux-reviewer` |
-| **4** | `service.ts` kilit sırası düzeltmesi (yarış testiyle) + migration B + ayar okuma + koruma listesi | Evet. Ayar yok, silme tarafı etkisiz | `db-migration-guard`, `security-reviewer` |
+| **4** | `service.ts` kilit sırası düzeltmesi (ADR-065 PR-2 yapmadıysa) + migration B + ayar okuma + koruma listesi | Evet. Ayar yok, silme tarafı etkisiz | `db-migration-guard`, `security-reviewer` |
 | **5** | Uyarı e-postaları + şeritte tarih | Evet. Ayar yokken ileti gitmez | `security-reviewer`, `turkish-ux-reviewer`, `hci-reviewer` |
-| **6** | Migration C + ops betiği + gece görevi + 3. ve 4. test + **K4 ölçümü (kabul şartı)** | Birleşir, canlıda **kapalı** durur. Avukatın "satış kaydını siz de tutun" cevabı K5'i değiştirebilir | `db-migration-guard`, `security-reviewer`, `qa-engineer` |
-| **7** | `purgeAuditLogs` süzgeci · `platform_events` 2 yıl temizliği (ADR-065 PR'ı indikten sonra) · geri yükleme ve yanlış silme reçeteleri + yerel tatbikat · KVKK envanteri, `deploy.md` | Evet | `security-reviewer` |
+| **6** | Migration C + ops betiği + gece görevi + bekçiye fonksiyon sahibi + 3. ve 4. test. **İki kabul şartı:** K4 ölçümü · `tenant_purger` tasarımının PostgreSQL 17'de kanıtı ("Testler", ilk madde) | Birleşir, canlıda **kapalı** durur. Avukatın "satış kaydını siz de tutun" cevabı K5'i değiştirebilir | `db-migration-guard`, `security-reviewer`, `qa-engineer` |
+| **7** | `purgeAuditLogs` süzgeci · geri yükleme ve yanlış silme reçeteleri + yerel tatbikat · KVKK envanteri, `deploy.md` | Evet | `security-reviewer` |
 | **8** | Ayarın canlıya yazılması, müşteri metinleri, `legal_acceptances` silme görevi (ADR-057 amendment'ı) | **Hayır, avukat cevabı şart** | `security-reviewer`, ürün sahibi onayı |
 
 Sıra: 1 → 2 → 3 ve 1 → 4 → 5 → 6 → 7 → 8. İki kol 1'den sonra birbirini beklemez.
@@ -317,15 +315,23 @@ Sıra: 1 → 2 → 3 ve 1 → 4 → 5 → 6 → 7 → 8. İki kol 1'den sonra bi
 
 ### Testler
 
+- **Tasarım kanıtı, PostgreSQL 17 (PR-6 kabul şartı):** migration'lar **canlıdaki gibi süper kullanıcı olmayan `migrator`** ile koşturulur (CI'ın `postgres` bağlantısı sahiplik ve üyelik hatalarını gizler), fonksiyonlar gerçek `cron_purger` ile çağrılır.
+  1. İki işletmeli tam silme: hedef gider, ötekinin her tablosunda sayı ve içerik özeti aynı.
+  2. **Negatif kontrol:** fonksiyonun kopyasında RLS'li bir tablonun `DELETE`'inde `WHERE` kasten kaldırılır → **ikinci işletmeden tek satır silinmez**. Aynı kopyanın sahibi RLS'i aşan role verilip sahip denetimi de çıkarılırsa ikinci işletmenin satırları hedef alınır; böylece korumayı gerçekten RLS'in sağladığı görülür.
+  3. Bağlam kurma satırı çıkarılır → "bağlam hedefe eşit değil" hatası, `purged_at` boş. Bu denetim de çıkarılırsa `tenant_settings` 1 satır şartı yakalar.
+  4. Sahip `migrator` yapılır → fonksiyon reddeder ve katalog bekçisi kırmızı.
+  5. Altı politika: `tenant_purger` siler ve günceller; `app_tenant` aynı beş tabloda yine **silemez** (0 satır ya da 42501).
+  6. `FOR UPDATE` çalışır; `tenant_purger` abonelik durumunu ve onay kolonlarını yazamaz (42501); migration sonrası şemada CREATE yetkisi yok.
+  7. Başka işletmenin denetim satırı hedefin kullanıcısını gösterir → satır kalır, yalnız `actor_user_id` boşalır.
 - **Kapalı kalma:** ayar boş, `0`, `-5`, `90.5`, `abc`, `29` → uyarı yok, kapanış yok, satır sayısı aynı. Negatif kontrol: ayar kontrolü silinince kırmızı. Üç fonksiyon doğrudan `NULL`, `0`, `29`, `3651` ile çağrılınca hata.
-- **Satır koruması:** fonksiyonun kopyasında bir `DELETE`'in `WHERE`'i silinir → "başka işletmenin satırı" hatası, iki işletmede de sıfır kayıp. Negatif kontrol: `RETURNING` denetimi de silinince öteki işletmenin satırları gider ve test kırmızı olur.
+- **Satır koruması, ikinci kat:** RLS'siz `tenants` ve `tenant_closures`'taki `UPDATE`'in `WHERE`'i kaldırılır → "başka işletmenin satırı" (ya da koruma tetikleyicisi) hatası, hiçbir satır değişmemiş. Negatif kontrol: `RETURNING` denetimi ve tetikleyici de çıkarılınca kırmızı.
 - **Uyarı kanıtı:** defterde satır yok, `queued`, `failed`, başka işletmenin ya da **önceki kilit döneminin** `sent` satırı → damga yazılmaz.
 - **Saat:** kilit → öde → yeniden kilit → eski uyarı ve onay geçersiz · ayar ilk kez girilince aylardır kilitli işletme en az 30 gün daha durur · ayar kısalınca tarih oynamaz, uzayınca uzar · 7 gün uyarısı gecikince silme gecikir · `sent` olmayan ileti damga yazmaz.
 - **Koruma, her kat tek başına:** `complimentary` · koruma listesi (diğer katlar açıkken; `migrator` ile `UPDATE tenants SET deleted_at` ve `DELETE` → hata) · `TENANT_ID` listede değil → görev çalışmaz · kilitten 25 saat sonra sipariş · yanlış yazılan işletme kodu.
 - **Yetki:** `cron_purger` ile doğrudan DELETE → 42501; `app_tenant` ve `app_platform` ile fonksiyonların hepsi → 42501; `cron_purger` ve `app_platform` ile onay yazma → 42501.
 - **Yarış:** kapanış kilidi tutarken ödeme beklemeye girer, kapanış biter → ödeme **reddedilir** (bugünkü `service.ts` ile kırmızı) · ters sıra · deneme uzatma, kilit açma ve iç hesap yapma için aynısı · iki görev aynı anda.
 - **Kesilme:** silme ortasında bağlantı öldürülür → işletmenin satır sayıları **başlangıçla aynı**, sonraki koşum tam biter; öteki işletme bayt bayt aynı.
-- **Bitiş kontrolü:** `audit_logs`'ta listede olmayan bir olay ve `actor`'ı dolu bir satır, `platform_events`'te kodu dolu bir satır bırakılır → hata, tam geri alma.
+- **Bitiş kontrolü:** `audit_logs`'ta listede olmayan bir olay ve `actor`'ı dolu bir satır bırakılır → hata, tam geri alma.
 - **Zor veri:** üç halkalı birleştirme zinciri · iadeli ve indirimli sipariş · kullanıcısı silinmiş kayıtlar · bekleyen fiş işi.
 - **Unutulan tablo:** test sırasında `tenant_id`'li geçici tablo açılır → tamlık testi ve bitiş kontrolü **doğru mesajla** kırmızı.
 - **İndirme:** kasiyer, garson, mutfak 403 · yanlış şifre · başka işletmenin dosyası 404 · **kilitli yönetici indirir** · süresi geçmiş dosya diskten silinmiş · silinmiş müşterinin adresi, sipariş ve ödeme notu, "ödeyen" adı dosyada yok · `=1+1` adlı ürün formül olarak açılmıyor · sayfa satır sayısı = veritabanı sayısı · toplam ciro raporla aynı.
@@ -338,8 +344,9 @@ Sıra: 1 → 2 → 3 ve 1 → 4 → 5 → 6 → 7 → 8. İki kol 1'den sonra bi
 - (+) Veri ne süresiz ne habersiz gider; müşteri verisini kilitliyken de alır.
 - (+) Avukat beklenmeden sekiz adımın yedisi yazılabilir; indirme hemen yayınlanır.
 - (+) Yeni tablo ekleyen herkes "silinince ne olacak" sorusuna CI'da cevap vermek zorunda.
-- (−) **Geri dönüşü olmayan ilk özellik.** En riskli nokta `tenant_purge_run`: sahibi RLS'i aşar, hatalı bir `WHERE` bütün işletmelere dokunur. Beş hedef katı ve insan onayı buna **karşı korumaz**; karşılığı satır koruması (yabancı satırda tam geri alma) ve iki işletmeli içerik karşılaştırma testidir.
-- (−) Anayasadaki "restoran verisine RLS delinmeden erişilir" kuralına ilk yazılı istisna (K4'teki ADR-046 metni).
+- (−) **Geri dönüşü olmayan ilk özellik.** En riskli nokta `tenant_purge_run`: doğru koşullarla yanlış hazırlanmış bir silme geri alınamaz. Başka restorana sıçramasını RLS engeller; ama yanlış işletmenin **seçilmesine** karşı yalnız beş hedef katı ve insan onayı, RLS'siz iki tabloda da yalnız `RETURNING`, kolon yetkisi ve tetikleyici vardır.
+- (+) Silme, "restoran verisine RLS delinmeden erişilir" kuralına uyar; ADR-046'nın tek istisnası yalnız sayan önizlemedir.
+- (−) Bunun bedeli: yeni bir rol, altı politika, canlıda bir kez süper kullanıcı adımı ve silme fonksiyonunu yenileyen her migration'da sahiplik kalıbı.
 - (−) Her silme ürün sahibinin elini ister; müşteri sayısı artınca yük olur.
 - (−) Silinen veri yedeklerde 180 güne kadar yaşar. Kısaltmak bütün müşterilerin kurtarma geçmişini kısaltır; burada değiştirilmez.
 - (−) Sunucuda 24 saat düz bir müşteri listesi dosyası durur (klasör yalnız `root`; veritabanı da aynı diskte).
@@ -355,16 +362,18 @@ S6 ekranı (ADR-065) · tahsilat ve ödenmiş dönem kilit iletisi (S5) · müş
 - Sentry ve Brevo'daki saklama süreleri.
 - Sunucuda yerel yedek süresinin hâlâ 3 gün olduğu (belgeden okundu; betiğin varsayılanı 14).
 - Tek işlemde silmenin süresi ve başka işletmeye etkisi **henüz ölçülmedi**; K4'teki sayılar hedeftir, sonuç değildir.
+- `tenant_purger` tasarımı **henüz çalıştırılmadı**: sahiplik devri, SET üyeliği, `FOR UPDATE` için kolon yetkisi ve FK etkilerinin tablo sahibiyle koşması PostgreSQL kurallarından yazıldı, PR-6 kanıtlar.
+- Canlıda `public` şemasının sahibi ve `migrator`'ın oradaki devretme hakkı belgelerden çıkarıldı; PR-6 yayınından önce salt okur bakılır.
 - `audit_logs.actor_user_id` ve `call_logs.opened_order_id` için indeks bulunamadı. İlki kullanıcı başına bir tarama (kullanıcı sayısı az), ikincisi 30 günde boşalan tabloda; önemsiz sayıldı, aynı ölçümde görülür.
 
 ### Kardeş artefakt checklist (Accepted olunca)
 
 - [ ] `decisions.md` satırı · PUSULA satır 135 · `glossary.md` ("veri saklama süresi", "hesap kapanışı")
-- [ ] ADR-053 K1.4 ve K3.3 ileri notu (17. uç) · ADR-057 K4 ileri notu · ADR-046 K10-S7 sapma notu (K3.10) · **ADR-046 K7 amendment metni (K4'te yazılı, aynen)** · ADR-065 K3, K8, K9 (kilit sırası, boş `tenant_slug`, 2 yıl)
+- [ ] ADR-053 K1.4 ve K3.3 ileri notu (17. uç) · ADR-057 K4 ileri notu · ADR-046 K10-S7 sapma notu (K3.10) · **ADR-046 K7 amendment metni (K4'te yazılı, aynen)** · ADR-065 K9.2 ("orada yeni rol yok" cümlesi: artık `tenant_purger` var) · ADR-054 bekçi notu (fonksiyon sahibi) · ADR-041 (rol özel politikalar) · `deploy.md` §6 (şema yetkisi ön adımı)
 - [ ] `kvkk-data-inventory.md` §3, §5, satır 154 · `backup-strategy.md` §7.2 · `deploy.md` §11.3, §13, yeni "hesap kapanışı" bölümü
 - [ ] `ttl-cleanup.ts:422-445` yorumundaki "bilinen boşluk" (PR-7)
 
-### Ürün sahibine sorular
+### Ürün sahibinin cevapları (2026-12-26: beşinde de öneri kabul edildi)
 
 1. **Süresi dolan bir işletmenin verisi kendiliğinden mi silinsin, yoksa her seferinde siz mi onaylayın?** Silinen veri geri gelmez. **Öneri: siz onaylayın.** Program günü gelince size haber verir, siz "sil" demeden hiçbir şey silinmez; unutursanız her hafta hatırlatır.
 2. **Müşteriye silmeden önce ne zaman haber verelim?** **Öneri: 30 gün kala ve 7 gün kala birer e-posta, bir de hesabın kapandığı gün son bir e-posta.** E-posta gitmediyse silme bekler.

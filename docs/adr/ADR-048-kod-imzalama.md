@@ -1,6 +1,6 @@
 ## ADR-048: Restoran PC'sine giden Windows ikili dosyalarının kod imzalaması (OPS-9) — kendi exe/dll'lerimiz + MSI imzalı ve zaman damgalı, imza yalnız korumalı yayın yolunda, PC tarafı "yayıncı kimliği" sözleşmesi; oto-güncelleme (OPS-2b) YOK
 
-- **Durum**: Proposed
+- **Durum**: Accepted (2026-12-26, ürün sahibi; S2 ve S4 önerildiği gibi cevaplandı). Satın alma ve kod **ilk müşteriden önce** yapılır; bugün yalnız belgeler hazırlanır.
 - **Tarih**: 2026-11-24 · **Güncelleme**: 2026-12-26 (K2 yolu satıcı sayfalarından ölçüldü; ürün sahibi 25 Ara'da zamanı kararlaştırdı: sertifika **ilk müşteriden önce** alınır)
 - **İlişki**: PUSULA Katman 2 `OPS-9` (`OPS-2b`'nin ön koşulu — `docs/roadmap-v51-coklu-sube.md:118-119,154`) · ADR-046 K3-**S11** + sıra notu (*"OPS-9 → OPS-2b, self-servis kayıt internete açılmadan önce"*) · ADR-044 K5-(C) RED gerekçesi + K8 (*"OPS-9 açık kalır; Faz 3'te hiçbir bileşen ağdan binary indirip çalıştırmaz"*) · ADR-031 K13 (MSI imzasız, ertelendi) · ADR-004 (print-agent, MSI, nssm) · ADR-004 Amd4 (`spooler-raw.exe`) · ADR-016 (caller-bridge) · ADR-047 (bulut yayını — bu ADR onun PC tarafındaki karşılığı **değildir**, yalnız imzayı çözer) · `docs/audit/dd-scope-triage.md:167` (`OPS-9`)
 - **Bu ADR ne DEĞİL:** oto-güncelleme mekanizması (`OPS-2b`), mobil uygulama imzası (mağazalar zaten imzalıyor), web, tek installer / WiX bundle (ADR-016 v5.1 notu). Hepsi aşağıda "Kapsam dışı"nda adıyla.
@@ -153,7 +153,7 @@ Bir ikili dosya, **aşağıdakilerin HEPSİ** sağlanmadan "bizden geldi" sayıl
 - **`cid.dll`** dağıtımı ve lisansı.
 - **Ajanların çalışma anında kendi imzalarını denetlemesi** (WDAC/AppLocker politikası müşteri PC'sine dayatılmaz).
 
-### Ürün sahibine açık sorular (Accepted için cevap şart)
+### Ürün sahibinin cevapları (2026-12-26: önerilen şıklar kabul edildi)
 
 > 24 Kasım'da S1 ve S2'de tercih belirtilmedi, S4 "daha sonra konuşalım" dendi. 25 Aralık: sertifika ilk müşteriden önce alınacak. S1 ölçümle kapandı (SSL.com), S3 düştü (USB anahtar yok). Cevaba kadar bilinen kusurlar sürer: "Bilinmeyen yayıncı" uyarısı, `nssm.exe` yalnız boyutla doğrulanıyor, `print-agent-msi.yml` her daldan elle tetiklenebiliyor.
 

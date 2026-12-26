@@ -1,6 +1,6 @@
 ## ADR-065: Platform yönetim ekranı (ADR-046 K3-S6) — ayrı adres, ayrı kimlik (`platform_operators` + doğrulama uygulaması), hiçbir tabloya yetkisi olmayan ayrı DB rolü (`app_platform`); kurallar `service.ts`'te kalır, yazma tek dar veritabanı fonksiyonundan geçer
 
-- **Durum**: Proposed (2026-12-26; aynı gün güvenlik incelemesine göre yenilendi, inceleme onayı bekleniyor). Accepted olmadan kod yazılmaz.
+- **Durum**: Accepted (2026-12-26, ürün sahibi; S1–S4 önerildiği gibi cevaplandı. `security-reviewer` onayladı)
 - **Tarih**: 2026-12-26
 - **İlişki**: **ADR-046 K3-S6** (kalem + security-reviewer B1'in beş sınırı) · **K10** S5/S6 ve S9 satırları · **ADR-053** K2, K5.4, K6, K7 (abonelik kuralları) · **ADR-054** (RLS'siz tabloda en az yetki, katalog bekçisi) · **ADR-041** (force-RLS, `audit_logs` politikası) · **ADR-055** K3 (`app_signup` emsali) · **ADR-056** (şablon listesi) · **ADR-060** (canlı erişim) · **ADR-062** bulgu d + Alternatif A (e-posta kodu burada yetmez) · ADR-049/047 (additive, sürümlü yayın) · ADR-050 (sır envanteri) · **ADR-066** (S7; K9)
 - **Bu ADR ne DEĞİL:** kartla tahsilat (S5) · veri saklama, dışa aktarma ve silme (S7) · restoran verisine bakan destek ekranı · rapor/analitik paneli. Tam liste "Kapsam dışı"nda.
@@ -164,7 +164,7 @@ Kurallar **yalnız `service.ts`'te**. Modül, veriye erişimini bir arabirimden 
 ### K9 — ADR-066 (S7) ile sınır
 
 1. **Migration sırası: `087` bu ADR'nindir** (PR-1). ADR-066'nın üç migration'ı sonraki numaraları alır. Kural aynıdır, numara birleşme anında koddan sayılır; ADR-066 PR-1 şema içermediğinden sırayı beklemez.
-2. **Ad çakışması yok** (karşılaştırıldı): burada rol `app_platform`, tablolar `platform_*`, fonksiyonlar `platform_*`. Orada tablolar `tenant_exports`, `tenant_closures`, `protected_tenants`, fonksiyonlar `record_deletion_notice`, `tenant_purge_*`; yeni rol yok, olaylar `tenant.*`.
+2. **Ad çakışması yok** (karşılaştırıldı): burada rol `app_platform`, tablolar `platform_*`, fonksiyonlar `platform_*`. Orada tablolar `tenant_exports`, `tenant_closures`, `protected_tenants`, fonksiyonlar `record_deletion_notice`, `tenant_purge_*`; yeni rol `tenant_purger` (`app_platform` ile ilişkisi yok), olaylar `tenant.*`.
 3. **Silme onayı ops betiğinde kalır.** Bu ekran en çok silme tarihini ve aşamasını **gösterir**; onay, bekletme ve vazgeçme düğmesi yoktur, `app_platform` silmeyle ilgili hiçbir yazma yetkisi almaz. Böylece API sürecindeki hiçbir rol onay yazamaz (ADR-066 K4) ve ekran ele geçirilse bile veri silinemez. Gösterim, ADR-066'nın tabloları gelince liste fonksiyonunu yenileyen ayrı bir migration'dır.
 4. **ADR-066'nın hesaba katması gerekenler:**
    - `platform_events` `tenant_id` taşıdığı için ADR-066 K7 kaydına **"kalır"** (kendi 2 yıllık süresiyle) diye girmelidir; yoksa tamlık testi ve silmenin bitiş kontrolü kırmızı olur. ADR-066'nın tablo sayımı bu ADR'den önceki hâldir.
@@ -255,7 +255,7 @@ Ekrandan ödeme geri alma (K7, sonraki ekleme) · veri silme onayı (ops betiği
 
 `decisions.md` dizin satırı · ADR-053 K5.4 notu · ADR-041 Amd5 notu (ekleme politikası) · ADR-056 şablon listesi · ADR-062 S6 işaretçisi · ADR-066 K7 kaydı ve "S6'dan beklenenler" bölümü (onay ekranda değil, betikte) · PUSULA S6 satırı · `deploy.md` §11.3, §12.2, §13 · `docs/domain/glossary.md` ("platform yöneticisi") · KVKK envanteri (`platform_events` 2 yıl) · `docs/architecture/` container diyagramı.
 
-### Ürün sahibine sorular
+### Ürün sahibinin cevapları (2026-12-26: dördünde de öneri kabul edildi)
 
 **S1 — Listede müşterinin e-posta adresi de görünsün mü?** — **Öneri: hayır.** Yeni müşteri kaydolunca adı ve e-postası size zaten posta ile geliyor. Ekranda ne kadar az kişisel bilgi olursa, bir gün hesabınız ele geçirilse o kadar az şey sızar.
 

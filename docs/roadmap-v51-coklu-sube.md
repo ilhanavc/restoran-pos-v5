@@ -131,8 +131,8 @@ Denetim raporu 73 bulgu getirdi; Kova A **25/25** kapandı, Kova B'nin 4 kritiğ
 | **Giriş/kayıt gövdesi** (şifre sıfırlama · e-posta doğrulama · 2FA) | ürün sahibi, 14 Kas | 🔗 self-servis kayıt | ✅ **KAPANDI:** e-posta altyapısı ADR-056 · şifre yenileme ADR-061 (canlıda 24 Ara) · iki adımlı giriş ADR-062 (canlıda 25 Ara, isteğe bağlı, e-posta koduyla) |
 | **İndirim** (`discount_cents`) | DD'nin bakmadığı boşluk | — | ✅ **CANLIDA 2026-12-26** (ADR-064, 8 PR + Amd 1). Hesabın tamamına yüzde/TL; yönetici ve kasiyer sınırsız, garson yapamaz; Kaydet ile yazılır, her indirim kayda geçer |
 | **İade ucu** | DD'nin bakmadığı boşluk | — | ✅ **CANLIDA 2026-12-26** (ADR-063, 5 PR). Yalnız yönetici, tam veya kısmi; yapıldığı günün raporuna eksi yazılır |
-| **Platform yönetim ekranı** (S6) | ADR-046 K3 | — | Bugün yalnız ops betikleri (`subscription.ts`). Satış havaleyle başlayacağı için "ödeme alındı" işaretleme burada (ürün sahibi 2026-12-25) |
-| **Veri yaşam döngüsü** (S7) | ADR-046 K3 | saklama süresi avukattan | Sakla → indirilebilir → süre sonunda sil (K9-AS3) |
+| **Platform yönetim ekranı** (S6, ADR-065) | ADR-046 K3 | — | Bugün yalnız ops betikleri (`subscription.ts`). Satış havaleyle başlayacağı için "ödeme alındı" işaretleme burada (ürün sahibi 2026-12-25) |
+| **Veri yaşam döngüsü** (S7, ADR-066) | ADR-046 K3 | saklama süresi avukattan | Sakla → indirilebilir → süre sonunda sil (K9-AS3) |
 | **Kartla otomatik tahsilat** (S5) | ADR-046 K3 | ödeme kuruluşu sözleşmesi [USER] | Satışı bekletmez; havale önce (ürün sahibi 2026-12-25) |
 
 ### Katman 4 — PLATFORM ENTEGRASYONLARI (Trendyol · Uber Eats · Getir · Yemeksepeti)
