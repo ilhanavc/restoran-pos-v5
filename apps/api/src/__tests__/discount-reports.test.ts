@@ -27,6 +27,9 @@ const EMAIL = `discount-reports-${TENANT_ID.slice(0, 8)}@example.com`;
 const PASSWORD = 'discountpass1234';
 const TZ = 'Europe/Istanbul';
 const PLAIN_DAY = '2026-01-10';
+/** A bill of this day got its discount only today (past midnight). */
+const LATE_DAY = '2026-01-15';
+const GIVEN_AT = new Date(Date.now() - 60_000);
 const DISCOUNT_REPORTS = ['kpi/today-revenue', 'daily-close', 'trend/daily'];
 
 type Json = Record<string, unknown>;
@@ -187,19 +190,29 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('discounts in the r
       pay: 'cash',
       giver: 'Kasiyer Ayşe',
       giverId: ADMIN_ID,
-      discountedAt: new Date(Date.now() - 60_000),
+      discountedAt: GIVEN_AT,
     });
     // 40.00 with 50.00 off → free; closed without a payment, the giver's account is gone.
     const free = await seedOrder({ itemCents: [4000], rule: { type: 'amount', value: 5000 }, giver: 'Eski Kasiyer' });
     // 50.00 at the list price, card.
     const plain = await seedOrder({ itemCents: [5000], rule: null, pay: 'card' });
-    // Must not count: still open, cancelled.
+    const late = await seedOrder({
+      itemCents: [10000],
+      rule: { type: 'percent', value: 10 },
+      pay: 'cash',
+      at: new Date(`${LATE_DAY}T10:00:00Z`),
+      discountedAt: new Date(),
+    });
+    // Must not count: a rule with nothing left to take off, still open, cancelled.
+    const empty = await seedOrder({ itemCents: [], rule: { type: 'percent', value: 10 } });
     await seedOrder({ itemCents: [9000], rule: { type: 'percent', value: 50 }, status: 'open' });
     await seedOrder({ itemCents: [700], rule: { type: 'percent', value: 10 }, status: 'cancelled' });
     Object.assign(ids, {
       percent: percent.orderId,
       free: free.orderId,
       plain: plain.orderId,
+      late: late.orderId,
+      empty: empty.orderId,
       payment: percent.paymentId!,
     });
   }, 90_000);
@@ -261,6 +274,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('discounts in the r
       [ids['percent']!]: [21000, 2333],
       [ids['free']!]: [0, 4000],
       [ids['plain']!]: [5000, 0],
+      [ids['empty']!]: [0, 0],
     });
   });
 
@@ -273,7 +287,20 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('discounts in the r
       [ids['percent'], 2333, 'Kasiyer Ayşe'],
     ]);
     expect(rows.map((d) => d['actorUserId'])).toEqual([null, ADMIN_ID]);
+    expect(rows[1]!['occurredAt']).toBe(GIVEN_AT.toISOString()); // when it was given, not the order
     expect(data.summary).toMatchObject({ ...DISCOUNT, cancelCount: 1, totalLossCents: 700 });
+  });
+
+  it('a discount belongs to the business day of its bill, not to the day it was given', async () => {
+    const { details } = (await json('anomalies', LATE_DAY)) as { details: Json[] };
+    expect(details.map((d) => [d['type'], d['orderId'], d['amountCents']])).toEqual([
+      ['discount', ids['late'], 1000],
+    ]);
+    expect(await json('kpi/today-revenue', LATE_DAY)).toMatchObject({
+      totalRevenueCents: 9000,
+      discountCents: 1000,
+      discountCount: 1,
+    });
   });
 
   it('reports made of items keep the list price', async () => {
@@ -292,7 +319,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('discounts in the r
     }
     const [closedHead, ...closed] = await csv('closed-orders', dayQuery('closed-orders', today));
     expect(closedHead!.at(-1)).toBe('discount_cents');
-    expect(closed.map((r) => r.at(-1)).sort()).toEqual(['0', '2333', '4000']);
+    expect(closed.map((r) => r.at(-1)).sort()).toEqual(['0', '0', '2333', '4000']);
     const [anomalyHead, ...anomalies] = await csv('anomalies', dayQuery('anomalies', today));
     expect(anomalyHead!.at(-1)).toBe('actor_name');
     expect(anomalies.filter((r) => r[0] === 'discount').map((r) => r.at(-1)).sort()).toEqual([

@@ -435,7 +435,7 @@
         "qty_other": "{{count}} adet",
         "other": "Diğer",
         "empty": "Bu dönemde satış kaydı yok",
-        "note": "Ürün kırılımı toplamı, iptal ve ikram kalemleri nedeniyle dönem cirosundan farklı olabilir."
+        "note": "Kırılım toplamı; indirim, iade, iptal ve ikram nedeniyle dönem cirosundan farklı olabilir."
       },
       "tooltip": {
         "orders_one": "{{count}} sipariş",
