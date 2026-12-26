@@ -339,6 +339,30 @@ Sıra: 1 → 2 → 3 ve 1 → 4 → 5 → 6 → 7 → 8. İki kol 1'den sonra bi
 - **Performans:** K4'teki kabul ölçümü; indeksli ve indekssiz karşılaştırma (iki yeni indeksin gerekçesi sayıyla görülür).
 - **Bekçiler:** `route-auth-coverage`, `subscription-gate`, `rbac-parity`, `audit-coverage`, `catalog-guard`, `ops-readonly`.
 
+### Amendment 1 (2026-12-27): PR-1'de kapanan boşluklar
+
+PR-1 her tablo ve kolonu tek tek sorunca bu ADR'nin cevaplamadığı yerler çıktı. İlke K3.4'ünkidir: eksik vermek veriyi rehin tutmak olur. Ürün sahibi değiştirebilir; henüz hiçbiri yayında değil.
+
+**Dosyaya giren:**
+
+- **İşlemi yapan personel** (sipariş, ürün, ödeme, ödeme iptali, indirim, iade): kullanıcı adı tek kolonda ("Garson", "Kaydeden", "İptal eden", "İndirim yapan"), kimlik numarası asla. Kullanıcı silinmişse boş, o anki adı saklanmışsa o ad. Sebep: "bunu kim yaptı" restoranın kendi kaydıdır.
+- **Silinmiş ürün, porsiyon, kategori, özellik, seçenek, bölge ve masa:** "Silinmiş" (Evet/Hayır) kolonuyla. Sebep: eski siparişler bunları gösterir.
+- **Siparişte müşteri adı** (silinmiş müşteride boş, K3.4) ve **birleşen adisyonun geçtiği sipariş no.** Sebep: bunlar olmadan paket siparişin ve birleşen adisyonun kime, nereye ait olduğu okunamaz.
+- **Kara liste işareti ve sebebi.** Sebep: restoranın kendi tuttuğu kayıttır.
+- **İşletme kodu** ("Özet"te). Sebep: hesabı tanıtan bilgidir.
+- **Hangi ürün ya da kategoride hangi özelliğin sorulduğu** ("Özellikler"de). Sebep: menü bu bağ olmadan yeniden kurulamaz.
+
+**Dosyaya girmeyen:**
+
+- **Silinmiş müşteri ve silinmiş adres:** satırı hiç yazılmaz. Sebep: kişi ya da restoran onu sildirmiştir. Telefonun silinmiş işareti yoktur, silinen telefonun satırı zaten kalmaz.
+- **Müşterinin sipariş sayısı ve son sipariş tarihi.** Sebep: aynı dosyadaki siparişlerden hesaplanır.
+- `order_item_batches`, `order_no_counters`. Sebep: teknik kayıt.
+- `signup_fingerprints`, `signup_invites`. Sebep: platformun kaydı, restoran verisi taşımaz.
+
+**Silmede kalan denetim olayları (K5'in "kapalı liste"si):** bugünkü altı `subscription.*` olayı (`created`, `trial_extended`, `payment_recorded`, `locked`, `unlocked`, `complimentary_set`) ve K8'in yedi `tenant.*` olayı. Sebep: ödeme, indirme ve silme kanıtı. `tenant.created` kalmaz: açılış tarihi `tenant_closures`'ta durur. Restoranın personelinin ya da müşterisinin kişisel verisini taşıyabilen olay listeye giremez. `payment_recorded` dekont numarası taşır; ADR-053 K6.2 oraya ad ve IBAN yazılmasını yasaklar. K8'in olaylarını yazan PR'lar bu şartı kendi alanları için yeniden ölçer. Liste `tenant-data-registry.ts`'tedir; yeni olay orada kararlaştırılmazsa test kırmızı olur.
+
+**Kaydın biçimi (K7):** `tenants` işletme kolonu taşımaz ama kalma şartı olduğu için (K6) kayda girer. `audit_logs` "delete" kümesindedir ve ayrıca kalma şartı taşır: listedeki satırlar kalır, gerisi silinir.
+
 ### Sonuçlar
 
 - (+) Veri ne süresiz ne habersiz gider; müşteri verisini kilitliyken de alır.

@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — veri yaşam döngüsü (ADR-066, 2026-12-27)
+
+- **Kayıt (PR-1):** işletmeye bağlı her tablonun indirme dosyasında ve silmede ne olacağı tek dosyada yazılı; yeni tablo ya da kolon eklenip burada kararlaştırılmazsa CI kırmızı olur. Kullanıcı bir değişiklik görmez.
+
 ### Eklendi — platform yönetim ekranı şeması (ADR-065, 2026-12-26)
 
 - **Şema (PR-1):** migration `087` (additive) — hiçbir tabloya yetkisi olmayan `app_platform` rolü, dört `platform_*` tablosu ve on iki fonksiyon. Ekran henüz yok, kullanıcı bir değişiklik görmez.
