@@ -24,7 +24,7 @@ Deneme ya da ödeme bitince hesap kilitleniyor, ama sonrası yok: veri süresiz 
 | k | API tek süreç, `tsx` ile koşuyor; uygulama havuzu 10 bağlantı, sorgu üst süresi 30 sn; görev havuzu 3 bağlantı | `run-api.sh:13`; `index.ts:97-101`, `:126-131` |
 | l | `exceljs` API'nin bağımlılığı (bugün yalnız içe aktarma betiğinde) | `apps/api/package.json:27` |
 
-**Tablo sayımı (migration 000–086, 2026-12-26'da koddan sayıldı).** 40 tablo açılmış, düşürülen yok.
+**Tablo sayımı (migration 000–086, 2026-12-26'da koddan sayıldı).** 40 tablo açılmış, düşürülen yok. ADR-065'in 087'si işletmeye bağlı bir tablo daha ekler (`platform_events`, kalır); K7 bekçisi onu da ister.
 
 | Küme | Sayı | Tablolar |
 |---|---|---|
@@ -145,11 +145,11 @@ Böylece API süreci ele geçse bile saldırgan yalnız zaten onaylanmış ve g�
 
 **Tutmazsa yedek plan:** 1.000 satırlık parçalar, her parça ayrı işlem, her adım bütün K6 kontrollerini yeniden yapar ve sıradaki dolu tabloyu kendisi bulur. Bu yola yalnız ölçüm sonucuyla ve bu ADR'ye amendment ile geçilir; o zaman "yarım silinmiş" durum K1'e geri eklenir.
 
-**ADR-046 K7'ye gerekli değişiklik.** `ADR-046:107` bugün "hiçbir K3 kalemi (S6 platform yönetimi dahil) restoran verisine RLS'i delerek erişmez" diyor. `tenant_purge_run` ve `tenant_purge_preview` **deler**: sahipleri RLS'i aşar. Bu ADR kabul edilirse ADR-046'ya şu metin aynen eklenir:
+**ADR-046 K7'ye gerekli değişiklik.** `ADR-046:107` bugün "hiçbir K3 kalemi (S6 platform yönetimi dahil) restoran verisine RLS'i delerek erişmez" diyor. Silme bu kurala **uyar**: `close` ve `run` RLS'in içinde çalışır. Yalnız `tenant_purge_preview` deler, sahibi `migrator` RLS'i aşar. Bu ADR kabul edilirse ADR-046'ya şu metin aynen eklenir:
 
-> **ADR-046 Amendment (ADR-066, S7).** K7'nin "hiçbir K3 kalemi restoran verisine RLS'i delerek erişmez" kuralına **tek istisna**: aboneliği biten işletmenin verisini kalıcı silen `tenant_purge_close` ve `tenant_purge_run` ile yalnız satır sayan `tenant_purge_preview`. Bu fonksiyonlar (1) restoran verisinin **içeriğini hiçbir çağırana döndürmez**, yalnız sayı döner; (2) tek işletme üzerinde çalışır ve başka işletmenin satırına dokunan ifadeyi hatayla geri alır; (3) yalnız kilitli, uyarılmış, insan onayı verilmiş ve süresi dolmuş işletmede yazar; (4) yalnız `cron_purger` (önizleme: yalnız `migrator`) tarafından çağrılır. S6 platform ekranı bu istisnanın **dışındadır**: rolü bu fonksiyonları çağıramaz, restoran verisine hiçbir yoldan erişemez. Yeni bir istisna yeni amendment ister.
+> **ADR-046 Amendment (ADR-066, S7).** K7'nin "hiçbir K3 kalemi restoran verisine RLS'i delerek erişmez" kuralına **tek istisna**: silmeden önce satır sayan `tenant_purge_preview`. Tek işletme için çalışır, **yazmaz**, içerik döndürmez (tablo başına sayı, son sipariş ve son indirme tarihi) ve yalnız ops betiğindeki `migrator` çağırabilir. Silmenin kendisi istisna **değildir**: RLS'i aşamayan `tenant_purger` rolüyle, hedef işletmenin bağlamında yapılır. S6 platform ekranı bu fonksiyonların hiçbirini çağıramaz. Yeni bir istisna yeni amendment ister.
 
-**Reddedilenler:** (A) *Tam otomatik silme:* ayardaki bir yazım hatası kimse görmeden geri alınamaz silme üretir. İlk sürümde değil; elle onay yük olursa amendment ile. (B) *Elle SQL:* 32 tablonun sırası ve bütün kontroller insanda kalır. (C) *`app_tenant` + `withTenant`:* `refunds`, `audit_logs` ve anahtar tablolarında silme politikası yok; açmak her restoran oturumuna kendi iade ve denetim kaydını sildirir. (D) *`cron_purger`'a bütün tablolarda DELETE:* `000:483`'ün yasakladığı şey; tek hatalı sorgu herkesi siler. (E) *FK'ları CASCADE yapıp `DELETE FROM tenants`:* yeni tablo sorulmadan silinir, satır satır işletme kontrolü yapılamaz, abonelik satırı ve ödeme izi de gider. (F) *Yalnız `deleted_at` doldurmak:* silme değil dondurma olur (bulgu d). (G) *Giriş yapabilen yeni rol:* yeni parola ve rotasyon satırı getirir, fonksiyon yetkisi aynı daralmayı zaten sağlar. (H) *Fonksiyonun sahibini RLS'i **aşamayan**, giriş yapamayan ayrı bir rol yapmak:* RLS'in kendisi yanlış satırı engellerdi ve ADR-046 değişikliği gerekmezdi. En güçlü seçenek budur; şimdilik seçilmedi, çünkü `audit_logs`, `refunds` ve iki anahtar tablosuna silme politikası, `migrator`'dan sahiplik devri ve 32 tabloda yetki ister. PR-6 incelemesinde `security-reviewer` yeniden tartar.
+**Reddedilenler:** (A) *Tam otomatik silme:* ayardaki bir yazım hatası kimse görmeden geri alınamaz silme üretir. İlk sürümde değil; elle onay yük olursa amendment ile. (B) *Elle SQL:* 32 tablonun sırası ve bütün kontroller insanda kalır. (C) *`app_tenant` + `withTenant`:* `refunds`, `audit_logs` ve anahtar tablolarında silme politikası yok; açmak her restoran oturumuna kendi iade ve denetim kaydını sildirir. (D) *`cron_purger`'a bütün tablolarda DELETE:* `000:483`'ün yasakladığı şey; tek hatalı sorgu herkesi siler. (E) *FK'ları CASCADE yapıp `DELETE FROM tenants`:* yeni tablo sorulmadan silinir, satır satır işletme kontrolü yapılamaz, abonelik satırı ve ödeme izi de gider. (F) *Yalnız `deleted_at` doldurmak:* silme değil dondurma olur (bulgu d). (G) *Giriş yapabilen yeni rol:* yeni parola ve rotasyon satırı getirir; giriş yapamayan sahip rolü aynı daralmayı parolasız sağlar. (H) *Silme fonksiyonlarının sahibini RLS'i aşan `migrator` yapmak* (`lock_subscription()` deseni; bu ADR'nin ilk taslağı): kurulumu daha kolay, ama hatalı tek bir `WHERE` bütün restoranlara ulaşır ve tek engel fonksiyonun kendi yazdığı `RETURNING` denetimi olur. Yanlış satırı veritabanının kendisi engellemelidir.
 
 ### K5 — Silme sırası ve kalanlar
 
@@ -170,7 +170,7 @@ Bu ADR'nin eklediği `tenant_exports` 1. gruba girer; diskteki dosyası da silin
 
 | Kayıt | Ne olur (= bitiş kontrolünün "kalma şartı", K6) | Neden |
 |---|---|---|
-| `platform_events` (ADR-065 K8) | Kalır; bu işletmenin satırlarında `tenant_slug` **NULL** yapılır. Saklama: **2 yıl**, denetim kaydıyla aynı, bütün işletmeler için | "Kim, ne zaman, hangi ödemeyi işaretledi" kanıtı. İşletme kodu işletme adından gelebilir, şahıs işletmesinde kişiyi gösterir. Eşleştirme `tenant_id` ve `tenant_closures` ile sürer |
+| `platform_events` (ADR-065 K8, mig 087) | Kalır, dokunulmaz. 2 yılda kendi `platform_purge()`'u siler | "Kim, ne zaman, hangi ödemeyi işaretledi" kanıtı. İşletmenin adını ve kodunu taşımaz, temizlenecek bir şey yoktur |
 | `tenants` satırı | Kalır; ad "Silinmiş işletme", kod `silinmis-<kimliğin son 12 hanesi>` | Satır giderse abonelik satırı da gider, kapı açılır; kayıtlar sahipsiz kalır |
 | `tenant_subscriptions` | Kalır, `locked` | Kapı kapalı kalsın. Kişisel veri yok (`075:22`) |
 | `tenant_closures`, `protected_tenants` | Kalır (ikincisinde silinen işletme zaten bulunamaz) | Silmenin kanıtı: işletmenin kimliği ve `created_at`'i, tarihler, onaylayan kısa ad, tablo başına sayı. Onay defterinin süresi de buradan işler (bulgu f) |
@@ -178,9 +178,7 @@ Bu ADR'nin eklediği `tenant_exports` 1. gruba girer; diskteki dosyası da silin
 | `legal_acceptances` | Kalır, dokunulmaz | Sözleşme kanıtı (ADR-057 K4). Silinmesi avukatın vereceği süreyle, ayrı migration ve ADR-057 amendment'ı ile (PR-8) |
 | `signup_fingerprints`, `signup_invites`, `email_deliveries` | Kendi süreleriyle silinir (24 ay, 24 ay, 90 gün) | Düz adres yok; tekrar deneme izi işletmeden uzun yaşamalı (ADR-055 K6.4) |
 
-- **Sipariş, ödeme ve iade kayıtları varsayılan olarak SİLİNİR.** Restoranın resmî kaydı kendi yazarkasası ve muhasebesidir (ADR-046 K9-AS1); indirme dosyası elindedir. Bunları bizim tutmamız gerekip gerekmediği **bilinmiyor**, avukata sorulur. Cevap "tutun" olursa bu tablolar kayıtta "anonimleştir"e geçer (boşalanlar: `orders.customer_id`, `delivery_address_snapshot`, `delivery_note`, `note`, `discount_by_name` · `order_items.note`, `created_by_name` · `payments.note`, `payer_label` · `payment_items.payer_label`; tutarlar ve ürün adları kalır) ve fonksiyon bir migration'la yenilenir. Serbest metin ayıklanmaz, **tamamı** boşaltılır: içinde ad ya da telefon olup olmadığı programla bilinemez. Bugünkü kararda bu alanların hepsi satırıyla birlikte silinir.
-- **`platform_events`'in 2 yılı:** ADR-065 K9'un bıraktığı sorunun cevabıdır; uydurma bir hukuki süre değil, aynı ödemenin `audit_logs`'taki eşinin bugünkü süresidir. Avukat ya da mali müşavir uzatırsa ikisi birlikte uzar (7. soru). Silme, süreyi içinde sabit tutan parametresiz `purge_platform_events()` ile yapılır (`SECURITY DEFINER`, EXECUTE yalnız `cron_purger`); hiçbir role tabloda DELETE verilmez. ADR-065 K9'un "silinen işletme sonradan da okunur" amacı bununla **daralır**: işletme kodu değil, kimliği okunur.
-- **Reddedilen: gün başına ciro özetini "ne olur ne olmaz" saklamak.** Amacı yazılamayan veri saklanmaz.
+- **Sipariş, ödeme ve iade kayıtları varsayılan olarak SİLİNİR.** Restoranın resmî kaydı kendi yazarkasası ve muhasebesidir (ADR-046 K9-AS1); indirme dosyası elindedir. Bunları bizim tutmamız gerekip gerekmediği **bilinmiyor**, avukata sorulur. Cevap "tutun" olursa bu tablolar kayıtta "anonimleştir"e geçer (boşalanlar: `orders.customer_id`, `delivery_address_snapshot`, `delivery_note`, `note`, `discount_by_name` · `order_items.note`, `created_by_name` · `payments.note`, `payer_label` · `payment_items.payer_label`; tutarlar ve ürün adları kalır) ve fonksiyon bir migration'la yenilenir. Serbest metin ayıklanmaz, **tamamı** boşaltılır: içinde ad ya da telefon olup olmadığı programla bilinemez. Bugünkü kararda bu alanların hepsi satırıyla birlikte silinir.- **Reddedilen: gün başına ciro özetini "ne olur ne olmaz" saklamak.** Amacı yazılamayan veri saklanmaz.
 - **Bulgu d'nin politikası:** silinen işletmenin kayıtları normal takvimi beklemez, indirme penceresinden sonra bu akışla silinir. Kalan denetim satırları için `purgeAuditLogs` işletme listesinden `deleted_at` süzgeci kaldırılır (PR-7).
 
 **Veritabanı dışındaki kopyalar:**
@@ -205,7 +203,11 @@ Bu ADR'nin eklediği `tenant_exports` 1. gruba girer; diskteki dosyası da silin
 4. **Yaşayan veri kontrolü:** `locked_at` + 24 saatten sonra açılmış sipariş varsa silme reddedilir ve alarm verir. Kilitli işletme sipariş açamaz; varsa kilit bilgisi yanlıştır. Bu kat ayara ve duruma dayanmaz, canlı restoran her gün sipariş açar.
 5. **İnsan:** onay betiği işletme kodunun **elle yazılmasını** ister. `--force` yoktur.
 
-**2. Satır koruması: silinen her satır hedef işletmenin mi?** Yukarıdaki beş kat bunu ölçmez: hedef doğru olsa da eksik ya da hatalı bir `WHERE`, sahibi RLS'i aşan fonksiyonda **canlı restoran dahil herkesin** satırını siler. Bu yüzden fonksiyondaki **her** `DELETE` ve `UPDATE` tek yardımcı kalıptan geçer:
+**2. Satır koruması: silinen her satır hedef işletmenin mi?** Yukarıdaki beş kat bunu ölçmez: hedef doğru olsa da `WHERE` hatalı olabilir. İki kat vardır.
+
+**Birinci kat RLS:** fonksiyonun sahibi `tenant_purger` politikayı aşamaz ve bağlam hedef işletmedir (K4). `WHERE`'i tamamen unutulmuş bir `DELETE` bile yalnız hedefin satırlarını görür; başka restoranın satırı silinemez.
+
+**İkinci kat `RETURNING`:** her `DELETE` ve `UPDATE` aynı kalıptan geçer. RLS'li tablolarda yedek, RLS'siz `tenants` ve `tenant_closures`'ta **asıl** korumadır:
 
 ```sql
 WITH d AS (DELETE FROM public.orders WHERE tenant_id = p_tenant_id RETURNING tenant_id)
@@ -217,7 +219,7 @@ IF v_foreign > 0 THEN RAISE EXCEPTION 'tenant_purge: % içinde başka işletmeni
 - Hata bütün işlemi geri alır; tek satır kaybolmaz. `tenants`'ta kolon `id`'dir, kural aynıdır.
 - Silinen sayı, işlem başında aynı işletme için sayılanla karşılaştırılır; uyuşmazsa hata.
 - `RETURNING` yalnız ifadenin kendi satırlarını görür, FK'nın zincirleme etkisini görmez. Kapsanan bütün FK'lar işletme kimliğini de taşır; **tek istisna** `audit_logs.actor_user_id`'dir (`081:13-14`, bilerek dışarıda). Başka işletmenin satırı bu işletmenin kullanıcısını gösteriyorsa yalnız o bağ boşalır, satır silinmez; bugünkü kullanıcı silmeyle aynıdır.
-- Statik test: fonksiyon metnindeki her `DELETE FROM` ve `UPDATE` bu kalıptadır. Davranış testi: `WHERE` kasten bozulur, hata ve sıfır kayıp beklenir.
+- Statik test: fonksiyon metnindeki her `DELETE FROM` ve `UPDATE` bu kalıptadır. Davranış testi "Testler" bölümündedir ("Satır koruması").
 
 **Diğer korumalar:**
 
@@ -230,7 +232,7 @@ IF v_foreign > 0 THEN RAISE EXCEPTION 'tenant_purge: % içinde başka işletmeni
   - Sonuç: ödeme önce gelirse kapanış reddedilir; kapanış önce gelirse ödeme reddedilir ve 24 saatlik "vazgeç" penceresi vardır.
 - **Açık kalmış oturum:** kapanıştan sonra eski giriş anahtarı en çok 30 dakika yaşar, 24 saatlik bekleme bunu örter.
 - **Yarıda kesilme:** işlem bütünüyle geri alınır, işletme "Kapandı" durumunda ve verisi tam kalır, ertesi gece yeniden denenir. Üst üste üç başarısız gece ayrı alarm verir.
-- **Bitiş kontrolü tabloya değil şarta bakar:** aynı işlemin sonunda katalogdaki işletmeye bağlı **her** tabloda, bu işletmenin **kalma şartını sağlamayan** satırları sayılır; biri bile varsa hata ve tam geri alma. Silinen tabloda şart "hiç satır yok"tur; `audit_logs`'ta "olay kapalı listede **ve** `actor` boş"; `platform_events`'te "`tenant_slug` boş"; `tenants`'ta "ad ve kod değiştirilmiş, `deleted_at` dolu". Yalnız "bu tablo kalabilir" demek, içinde kalmaması gereken satırı gizlerdi. Şart K7'deki kayıtta yazılıdır; kayıtta olmayan tablo da hatadır.
+- **Bitiş kontrolü tabloya değil şarta bakar:** aynı işlemin sonunda katalogdaki işletmeye bağlı **her** tabloda, bu işletmenin **kalma şartını sağlamayan** satırları sayılır; biri bile varsa hata ve tam geri alma. Silinen tabloda şart "hiç satır yok"tur; `audit_logs`'ta "olay kapalı listede **ve** `actor` boş"; `tenants`'ta "ad ve kod değiştirilmiş, `deleted_at` dolu". Yalnız "bu tablo kalabilir" demek, içinde kalmaması gereken satırı gizlerdi. Şart K7'deki kayıtta yazılıdır; kayıtta olmayan tablo da hatadır.
 - **Zamanlama ve yük:** görev 04:40'ta (Türkiye saati) başlar, gecede tek işletme siler; 05:30'dan sonra yeni iş başlatmaz. **Abonelik süpürmesi her saatin 10. dakikasında koşar** (`subscription-sweep.ts:40`), yani uzun süren bir silme 05:10 koşusuna denk gelebilir. Zararsızdır: süpürme kilitli işletmeye dokunmaz, bildirim üreticisi `deleted_at` dolu olanı atlar (`subscription-notices.ts:178`), görev havuzunda boş bağlantı kalır. Saat başı yedeği de silmeyi engellemez ve tutarlı tek anı alır. `lock_timeout` 3 sn. İki süreç aynı işi yapmasın diye işlem ömürlü kilit kullanılır; ikinci bağlantı tutulmaz (bulgu k).
 - **Unutulan onay:** tarihi geçmiş ama onaylanmamış işletme varsa haftada bir alarm ve ürün sahibine e-posta. Onay beklemesi gizlice "süresiz sakla"ya dönmesin.
 - **Durdurma düğmesi:** ayarı boşaltıp API'yi yeniden başlatmak bütün süreci durdurur.

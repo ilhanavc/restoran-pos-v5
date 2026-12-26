@@ -46,7 +46,7 @@ Müşteri havale yaptığında hesabını açmanın tek yolu sunucuda, `migrator
    - Kalıcı sır şifreli durur; anahtar `PLATFORM_TOTP_KEY` yalnız sunucu ayarındadır. Yedeği ele geçiren kod üretemez.
    - **Aynı kod ikinci kez kullanılamaz, çıkıştan sonra da:** kullanılan son adım **hesap satırındadır** ve oturum açılırken tek UPDATE ile ilerletilir (`… WHERE last_totp_step IS NULL OR last_totp_step < yeni`). Satır etkilenmediyse giriş reddedilir. İz oturum satırında dursaydı çıkış yapınca silinir, omuz üstünden görülen kod geçerlilik süresi bitene dek yeniden kullanılabilirdi.
    - Yedek kod listesi yok; telefon kaybında yol `reset`'tir.
-5. **Giriş tek istektir:** e-posta + şifre + kod. Hangisi yanlış olursa olsun aynı hata; hesap yoksa da şifre özeti hesaplanır (`auth.ts:285` deseni). IP başına 15 dakikada 5 deneme.
+5. **Giriş tek istektir:** e-posta + şifre + kod. Hangisi yanlış olursa olsun aynı hata; hesap yoksa da şifre özeti hesaplanır (`auth.ts:285` deseni). IP başına 15 dakikada 5 deneme. Şifre doğruysa deneme hakkı, kod karşılaştırılmadan **önce** hesap satırı kilitlenerek tek işlemde düşülür; başarılı giriş sayacı sıfırlar. `platform_session_open` kilitli hesabı kendisi de reddeder.
    - **Yanlış kod sınırı yalnız şifre doğruysa sayılır:** 15 dakikada 5 yanlış kodda o hesap 15 dakika giremez (sayaç veritabanında) ve alarm düşer, çünkü şifrenin bilindiği anlaşılmıştır. Yanlış şifre hesabı **asla** kapatmaz; yoksa adresi bilen herkes ürün sahibini dışarıda bırakabilirdi.
 
 ### K2 — Oturum: JWT değil, geri alınabilir satır
@@ -174,7 +174,7 @@ Kurallar **yalnız `service.ts`'te**. Modül, veriye erişimini bir arabirimden 
 ### Veri ve geri alma
 
 - Tek migration, **additive** (`-- rollback-compat: additive`): rol (NOLOGIN), dört tablo, on iki fonksiyon, `audit_logs` ekleme politikasının daraltılması, dosya içi yetki doğrulaması (079 deseni).
-- **Politika daraltması neden additive:** hiçbir yayınlanmış sürüm `app_tenant` ile `subscription.*` yazmıyor (bulgu g). Birleşme kapısı ADR-054 K1.5 ile aynıdır: canlıda duran **her** sürüm dizinine karşı `git grep` kanıtı PR açıklamasında. `ALTER POLICY` `audit_logs`'ta çok kısa süreli tam kilit alır; canlı akış bu tabloya sürekli yazdığı için `lock_timeout` 3 sn ve gece yayını. Şifre doğruysa deneme hakkı, kod karşılaştırılmadan **önce** hesap satırı kilitlenerek tek işlemde düşülür; başarılı giriş sayacı sıfırlar. `platform_session_open` kilitli hesabı kendisi de reddeder.
+- **Politika daraltması neden additive:** hiçbir yayınlanmış sürüm `app_tenant` ile `subscription.*` yazmıyor (bulgu g). Birleşme kapısı ADR-054 K1.5 ile aynıdır: canlıda duran **her** sürüm dizinine karşı `git grep` kanıtı PR açıklamasında. `ALTER POLICY` `audit_logs`'ta çok kısa süreli tam kilit alır; canlı akış bu tabloya sürekli yazdığı için `lock_timeout` 3 sn ve gece yayını.
 - Down dosyası yazılmaz ve canlıda hiçbir zaman çalıştırılmaz (ADR-049 K3).
 - **Kapatma sırası:** (1) `PLATFORM_ENABLED` kaldır + yeniden başlat: ekran 404, restoranlar etkilenmez; (2) gerekirse `ALTER ROLE app_platform NOLOGIN`; (3) sürüm geri alma. Tablolar ve politika kalır; eski sürümün M6'sı yeni politika ifadesini tanımadığı için **alarm** verir, kesinti değildir (`deploy.md` §11.3'e yazılır).
 - PR-2'den önceki sürüme dönülürse bulgu s yeniden açılır: ADR-066'nın kapanış görevi canlıdaysa önce o durdurulur.
