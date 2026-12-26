@@ -2,6 +2,58 @@
 
 > ADR-059 (2026-12-05) gereği `docs/context-anchor.md` dosyasından **olduğu gibi** taşındı. En yeni üstte. Yeni oturum kapanışlarında anchor §2 "Şimdi" bloğunun önceki hâli bu başlığın altına, en üste eklenir.
 
+## Anchor §2 "Şimdi" — 2026-12-26 S167 içindeki son hâli (S166 kapanışı + S167 yayın satırları)
+
+> **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
+> **Son güncelleme:** 2026-12-25 · Session 166 KAPANIŞI (iade bitti ve ana dalda, yayınlanmadı; indirimin tasarımı ve ilk parçası ana dalda) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+
+### Aktif görev ve kapsam
+- **Hedef (ürün sahibi, 25 Ara):** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın. Sıra, kararlar ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
+- **26 Ara 10:32 yayını (S167):** canlı **`20261226T073123Z-9294b3e`** (DB head `086`). Geri dönüş hedefi: `20261225T090230Z-3e3eefe`. Telefonlarda OTA `f30e203b` (`güncelleme 01a2b145`). Telefon güncellemesi **gerçek cihazda denenmeden** çıktı (ürün sahibi kararı); ekran aynı koddan tarayıcıda çizdirilerek denendi.
+- **Ana dalda, YAYIN BEKLİYOR:** indirim ADR-064 PR-2 (#986, toplam tek yerden), PR-3 (#988, fişler), PR-4 (#989, raporlar), PR-5 (#990, web); migration yok, indirim düğmesi yok.
+- **26 Ara'da canlıya çıkanlar:**
+  - #974 iki adımlı giriş destek betiği.
+  - #975 dört küçük hata: eksik mutfak fişi tekrarda tamamlanır (ADR-013 Amd9), işletme kodu hız sınırı, "Kullanıcılar" menüsü yalnız yönetici, okunamayan istek 400.
+  - **İade, ADR-063'ün tamamı:** #978 (mig **085**), #979 (sunucu), #982 (raporlar + web penceresi + telefon; #980 ve #981 bunun içinde). ADR-015 Amd15.
+  - **İndirim, ADR-064 PR-1:** #984 (mig **086**, saf hesap). Hiçbir kod yolu kullanmıyor.
+- İki migration da **additive**; geri dönüşte beklenen `ops_readonly` alarmı `deploy.md` §11.3'te.
+
+### Aktif dal / PR
+- Açık kod PR'ı yok. #822 (ADR-048 imza) — karar verildi: sertifika **ilk müşteriden önce**; o iş açılınca tamamlanır.
+- `feat/adr-057-owner-approved-publish` — push'lu, PR yok; hukuki metinler kesinleşince aynı dala.
+
+### Son test / CI
+- `9294b3e` (canlı) ve #986 GitHub'da bütün kontrollerde yeşil.
+- İade web'de yerel tarayıcıda baştan sona denendi (yanlış şifre, bölünmüş hesapta kart iadesi, liste, ana sayfa rakamları).
+- **Denenmedi:** canlıda ilk gerçek iade · telefondaki yeni Satış ekranı gerçek cihazda · iki adımlı giriş gerçek kutuda · ajan 0.0.8 ve köprü gerçek donanımda.
+- Yalnız yerelde düşen test: `catalog-guard` 075 öz-denetimi. Sebep `pos_test`'te kalmış 11 eski deneme işletmesi; GitHub'da yeşil.
+
+### Onaylanan kararlar (2026-12-25, yeniden sorma)
+- **İade:** yalnız yönetici, kendi şifresiyle, tam veya kısmi; yapıldığı günün raporuna eksi. "Geri Al"ın çalışmadığı bugünkü siparişte de. İade iptali ilk sürümde yok.
+- **İndirim:** yönetici ve kasiyer **sınırsız**, garson yapamaz, sebep sorulmaz, yapan kaydedilir. Garson ürün fiyatını düşürmeye devam eder. İndirimli hesap birleştirilemez. **Telefonda düğme yok**, yalnız gösterir (canlı ölçüm: 90 günde 1528 ödemenin 1'i garson hesabından).
+- **Abonelik ücreti:** önce havale, kart sözleşme hazır olunca. **İmza sertifikası:** ilk müşteriden önce.
+- 2026-12-23 · Yeşil + incelemesi onaylı paketler sorulmadan birleştirilir; **canlı yayın, sunucu ayarı ve OTA her seferinde onay ister**.
+
+### Bekleyen (sırayla)
+1. ~~İadenin yayını~~ ✅ 26 Ara. Kalan: ilk gerçek iade ve ilk siparişler `ops` ile doğrulanır; Satış ekranına gerçek telefonda bakılır [USER].
+2. **İndirim PR-6…PR-8** (ADR-064 sırasıyla; düğme en son). PR-2…PR-5 birleşti, sonraki yayınla iner. **PR-8 (düğme), telefon güncellemesi indikten sonra yayınlanır.**
+3. **Platform yönetim ekranı** (S6) → **veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
+4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
+5. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
+6. **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
+
+### Açık riskler
+- **Kasa yönetici hesabıyla çalışıyor** (90 günde 1510/1528 ödeme tek hesap) → indirim yayınlanmadan kasiyer hesabı açılmalı, yoksa indirimi kimin yaptığı anlaşılmaz. İade için kasada yönetici girişi gerekir.
+- **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
+- Eski root anahtarı hâlâ geçerli ve `~/.ssh` anahtarı parolasız.
+- Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
+
+### TEK sonraki adım
+- İndirim PR-6 (telefon gösterimi) birleşince OTA [onay], sonra **PR-7 (indirim ucu)**.
+
+### [USER] işleri
+- Avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · yemek platformlarına ortaklık başvurusu · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene (önce telefonda `güncelleme 01a2ac74`) · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kasaya kasiyer hesabı · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
+
 ## Anchor §2 "Şimdi" — 2026-12-25 S165 kapanış hâli
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
