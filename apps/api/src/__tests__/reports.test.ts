@@ -1153,6 +1153,16 @@ interface AnCtx {
 }
 
 /**
+ * `seconds` before `base`, but never yesterday: in the first minutes after midnight the
+ * gaps shrink in proportion, so "today" still holds every order and the sequence stays.
+ */
+function earlierToday(base: Date, seconds: number): Date {
+  const DAY = 24 * 60 * 60 * 1000;
+  const sinceMidnight = (base.getTime() + 3 * 60 * 60 * 1000) % DAY; // Istanbul is UTC+3 all year
+  return new Date(base.getTime() - seconds * 1000 * Math.min(1, sinceMidnight / 150_000));
+}
+
+/**
  * Helper — direkt DB insert ile cancelled order + order_items + audit_logs
  * yarat. Endpoint izole edilir (HTTP cancel akışı orders.takeaway.test.ts'te
  * test edildi; burada raporu test ediyoruz, akışı değil).
@@ -1657,8 +1667,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const order2 = randomUUID();
       const order3 = randomUUID();
       const t0 = new Date();
-      const t1 = new Date(t0.getTime() - 60_000); // 1 dk önce
-      const t2 = new Date(t0.getTime() - 120_000); // 2 dk önce
+      const t1 = earlierToday(t0, 60); // 1 dk önce
+      const t2 = earlierToday(t0, 120); // 2 dk önce
       await seedCancelledOrder(ctx.db!, {
         tenantId: AN_TENANT_A,
         orderId: order1,
@@ -1884,22 +1894,22 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         tenantId: AN_TENANT_A,
         orderId: cancelId,
         actorUserId: AN_ADMIN_A_ID,
-        createdAt: new Date(base.getTime() - 60_000),
+        createdAt: earlierToday(base, 60),
         itemTotals: [2000, 3000],
         reason: 'cancel test',
       });
       await seedVoidedOrder(ctx.db!, {
         tenantId: AN_TENANT_A,
         orderId: voidId,
-        createdAt: new Date(base.getTime() - 30_000),
-        voidedAt: new Date(base.getTime() - 20_000),
+        createdAt: earlierToday(base, 30),
+        voidedAt: earlierToday(base, 20),
         itemTotals: [5000],
       });
       await seedOrderWithCompItems(ctx.db!, {
         tenantId: AN_TENANT_A,
         orderId: compOrderId,
-        createdAt: new Date(base.getTime() - 10_000),
-        compedAt: new Date(base.getTime() - 5_000),
+        createdAt: earlierToday(base, 10),
+        compedAt: earlierToday(base, 5),
         compItemTotals: [1000, 1500],
       });
 
@@ -1963,8 +1973,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await seedOrderWithCompItems(ctx.db!, {
         tenantId: AN_TENANT_A,
         orderId: compOrderId,
-        createdAt: new Date(base.getTime() - 60_000),
-        compedAt: new Date(base.getTime() - 30_000),
+        createdAt: earlierToday(base, 60),
+        compedAt: earlierToday(base, 30),
         compItemTotals: [750, 1250, 2000],
       });
 
@@ -1998,8 +2008,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await seedVoidedOrder(ctx.db!, {
         tenantId: AN_TENANT_A,
         orderId: voidId,
-        createdAt: new Date(base.getTime() - 60_000),
-        voidedAt: new Date(base.getTime() - 30_000),
+        createdAt: earlierToday(base, 60),
+        voidedAt: earlierToday(base, 30),
         itemTotals: [4200, 800],
       });
 
@@ -2032,8 +2042,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await seedOrderWithCompItems(ctx.db!, {
         tenantId: AN_TENANT_B,
         orderId: compInB,
-        createdAt: new Date(base.getTime() - 60_000),
-        compedAt: new Date(base.getTime() - 30_000),
+        createdAt: earlierToday(base, 60),
+        compedAt: earlierToday(base, 30),
         compItemTotals: [9999],
       });
 
@@ -2105,22 +2115,22 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         tenantId: AN_TENANT_A,
         orderId: cancelId,
         actorUserId: AN_ADMIN_A_ID,
-        createdAt: new Date(base.getTime() - 60_000),
+        createdAt: earlierToday(base, 60),
         itemTotals: [1100],
         reason: 'csv test',
       });
       await seedVoidedOrder(ctx.db!, {
         tenantId: AN_TENANT_A,
         orderId: voidId,
-        createdAt: new Date(base.getTime() - 45_000),
-        voidedAt: new Date(base.getTime() - 30_000),
+        createdAt: earlierToday(base, 45),
+        voidedAt: earlierToday(base, 30),
         itemTotals: [2200],
       });
       await seedOrderWithCompItems(ctx.db!, {
         tenantId: AN_TENANT_A,
         orderId: compOrderId,
-        createdAt: new Date(base.getTime() - 20_000),
-        compedAt: new Date(base.getTime() - 10_000),
+        createdAt: earlierToday(base, 20),
+        compedAt: earlierToday(base, 10),
         compItemTotals: [3300],
       });
 
