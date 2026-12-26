@@ -2,7 +2,11 @@
  * ADR-053 K5.1 — the ONE module that changes a tenant's subscription row by
  * hand (everything except the sweep's lock, which is `lock_subscription()`).
  * Callers: the ops script (`scripts/subscription.ts`, K6), `bootstrap-prod.ts`
- * (K6.4) and later the S1 sign-up / S6 platform screen.
+ * (K6.4) and the platform screen (ADR-065).
+ *
+ * ADR-065 K6 — the rules of `extendTrial`, `recordPayment` and `unlock` exist
+ * once; only the data access differs (`SubscriptionStore`): `directStore` here is
+ * plain SQL as `migrator`, `platform-store.ts` calls the `platform_*` functions.
  *
  * Every function runs inside the CALLER's transaction, takes the row with
  * `FOR UPDATE` (serialises against the sweep and a second operator) and writes
@@ -28,9 +32,49 @@ import { SubscriptionStatusSchema, type SubscriptionStatus } from '@restoran-pos
 import { writeAudit } from '../audit/writeAudit.js';
 import { tenantIdKey } from './cache.js';
 
+/**
+ * Stable reason of a refusal (ADR-065 K6.6). The platform API sends it as
+ * `PLATFORM_<code>` and the screen translates it; the message is for the script.
+ */
+export type SubscriptionRefusalCode =
+  | 'INVALID_ARGUMENT'
+  | 'INVALID_OPERATOR'
+  | 'INVALID_REFERENCE'
+  | 'REFERENCE_IS_IBAN'
+  | 'INVALID_AMOUNT'
+  | 'INVALID_DAYS'
+  | 'INVALID_REASON'
+  | 'INVALID_METHOD'
+  | 'INVALID_DATE'
+  | 'TENANT_NOT_FOUND'
+  | 'NO_SUBSCRIPTION'
+  | 'LIVE_TENANT'
+  | 'COMPLIMENTARY'
+  | 'ALREADY_COMPLIMENTARY'
+  | 'ACTION_NOT_ALLOWED'
+  | 'PERIOD_IN_PAST'
+  | 'PERIOD_TOO_FAR'
+  | 'PERIOD_SHORTENED'
+  | 'TRIAL_SHORTENED'
+  | 'REFERENCE_USED'
+  | 'STATE_CHANGED'
+  | 'REQUEST_MISMATCH'
+  | 'SESSION_INVALID';
+
+/** Where a receipt number was used before; `tenantId` is null when that business was deleted. */
+export interface ReferenceUse {
+  tenantId: string | null;
+  recordedAt: Date;
+}
+
 /** Operator-facing refusal: nothing was written (the caller rolls back). */
 export class SubscriptionRefusedError extends Error {
-  constructor(message: string) {
+  constructor(
+    readonly code: SubscriptionRefusalCode,
+    message: string,
+    /** Only with `REFERENCE_USED`. */
+    readonly referenceUse?: ReferenceUse,
+  ) {
     super(message);
     this.name = 'SubscriptionRefusedError';
   }
@@ -38,17 +82,23 @@ export class SubscriptionRefusedError extends Error {
 
 /**
  * Who made the change (K6.1): `ops_script`, `bootstrap`; `signup` = ADR-055 K3.4
- * (the trial row is written inside the DB function `signup_complete()`, mig 079).
+ * (the trial row is written inside the DB function `signup_complete()`, mig 079);
+ * `platform` = the platform screen (ADR-065, `platform_subscription_apply()`).
  */
-export type SubscriptionVia = 'ops_script' | 'bootstrap' | 'signup';
+export type SubscriptionVia = 'ops_script' | 'bootstrap' | 'signup' | 'platform';
 
-export interface ChangeContext {
-  /** Fixed operator handle (K7: never a person's full name). */
-  operator: string;
-  via: SubscriptionVia;
+/** What the rules need to know, whoever asks. */
+export interface RuleContext {
   /** `TENANT_ID` of the live restaurant (K6.3 barrier). */
   liveTenantId: string;
   now: Date;
+}
+
+export interface ChangeContext extends RuleContext {
+  /** Fixed operator handle (K7: never a person's full name). */
+  operator: string;
+  /** `platform` is missing: there the database writes `via` and `operator` itself. */
+  via: Exclude<SubscriptionVia, 'platform'>;
 }
 
 export const COMPLIMENTARY_REASON_CODES = ['reference_customer', 'demo', 'goodwill', 'other'] as const;
@@ -72,6 +122,7 @@ const OPERATOR_RE = /^[a-z][a-z0-9_-]{1,31}$/;
 export function assertOperatorHandle(operator: string): void {
   if (!OPERATOR_RE.test(operator)) {
     throw new SubscriptionRefusedError(
+      'INVALID_OPERATOR',
       '--operator bir kısa ad olmalı (küçük harf/rakam/-/_ , 2-32 karakter, harfle başlar); kişi adı-soyadı yazılmaz.',
     );
   }
@@ -122,11 +173,13 @@ export function assertReference(reference: string): void {
   const trimmed = reference.trim();
   if (trimmed === '' || trimmed.length > MAX_REFERENCE_LENGTH || !REFERENCE_RE.test(trimmed)) {
     throw new SubscriptionRefusedError(
+      'INVALID_REFERENCE',
       `--reference zorunlu; en çok ${MAX_REFERENCE_LENGTH} karakter, yalnız İngilizce harf/rakam ve . _ / # : - işaretleri (boşluk yok; ör. EFT-20261201-4471).`,
     );
   }
   if (containsIban(trimmed.replace(REFERENCE_SEPARATORS_RE, ''))) {
     throw new SubscriptionRefusedError(
+      'REFERENCE_IS_IBAN',
       '--reference IBAN gibi görünüyor — IBAN/ad gibi kişisel veri yazılmaz, yalnız dekont/işlem numarası (ADR-053 K6.2).',
     );
   }
@@ -136,6 +189,7 @@ export function assertReference(reference: string): void {
 export function assertAmountCents(amountCents: number): void {
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > MAX_AMOUNT_CENTS) {
     throw new SubscriptionRefusedError(
+      'INVALID_AMOUNT',
       `--amount-cents pozitif bir tam sayı (kuruş) olmalı, en çok ${MAX_AMOUNT_CENTS}; ondalık yazılmaz (ör. 1.500,00 TL → 150000).`,
     );
   }
@@ -143,13 +197,13 @@ export function assertAmountCents(amountCents: number): void {
 
 export function assertExtendDays(days: number): void {
   if (!Number.isInteger(days) || days < 1 || days > MAX_EXTEND_DAYS) {
-    throw new SubscriptionRefusedError(`--days 1 ile ${MAX_EXTEND_DAYS} arasında bir tam sayı olmalı.`);
+    throw new SubscriptionRefusedError('INVALID_DAYS', `--days 1 ile ${MAX_EXTEND_DAYS} arasında bir tam sayı olmalı.`);
   }
 }
 
 export function assertReasonCode(code: string): asserts code is ComplimentaryReasonCode {
   if (!(COMPLIMENTARY_REASON_CODES as readonly string[]).includes(code)) {
-    throw new SubscriptionRefusedError(`--reason şunlardan biri olmalı: ${COMPLIMENTARY_REASON_CODES.join(' | ')}.`);
+    throw new SubscriptionRefusedError('INVALID_REASON', `--reason şunlardan biri olmalı: ${COMPLIMENTARY_REASON_CODES.join(' | ')}.`);
   }
 }
 
@@ -163,9 +217,33 @@ export interface SubscriptionRow {
   lockReason: string | null;
 }
 
-interface LockedRow {
+export interface LockedRow {
   row: SubscriptionRow | null;
   timeZone: string;
+  /** The row is not the one the operator saw (platform only, see `rowForRules`). */
+  stale: boolean;
+}
+
+/** What the rules decided to write. `endsAt` is null only for a stale row. */
+export type SubscriptionChange =
+  | { action: 'extend_trial' | 'unlock_trial'; endsAt: Date | null; days: number }
+  | { action: 'record_payment'; endsAt: Date; amountCents: number; reference: string }
+  | { action: 'unlock_active'; endsAt: Date };
+
+export interface ChangeOutcome {
+  statusBefore: SubscriptionStatus;
+  /** End of the period this action moves (trial or paid) before and after. */
+  endsBefore: Date | null;
+  endsAfter: Date;
+}
+
+/** Data access of the three rule functions, inside the caller's transaction. */
+export interface SubscriptionStore {
+  readonly via: SubscriptionVia;
+  /** Locks the row and refuses a closed business. */
+  load(tenantId: string): Promise<LockedRow>;
+  /** Row change + audit row, after the receipt check for a payment. `before` is null for a stale row. */
+  write(tenantId: string, before: SubscriptionRow | null, change: SubscriptionChange): Promise<ChangeOutcome>;
 }
 
 async function loadForUpdate(trx: Transaction<DB>, tenantId: string): Promise<LockedRow> {
@@ -189,10 +267,10 @@ async function loadForUpdate(trx: Transaction<DB>, tenantId: string): Promise<Lo
     .where('deleted_at', 'is', null)
     .executeTakeFirst();
   if (tenant === undefined) {
-    throw new SubscriptionRefusedError('Bu kimlikle (silinmemiş) bir işletme yok.');
+    throw new SubscriptionRefusedError('TENANT_NOT_FOUND', 'Bu kimlikle (silinmemiş) bir işletme yok.');
   }
   const timeZone = settings?.timezone ?? 'Europe/Istanbul';
-  if (raw === undefined) return { row: null, timeZone };
+  if (raw === undefined) return { row: null, timeZone, stale: false };
   return {
     row: {
       status: SubscriptionStatusSchema.parse(raw.status),
@@ -202,45 +280,73 @@ async function loadForUpdate(trx: Transaction<DB>, tenantId: string): Promise<Lo
       lockReason: raw.lock_reason,
     },
     timeZone,
+    stale: false,
   };
+}
+
+/**
+ * The row the rules may judge, or null when the database must answer instead.
+ *
+ * Order on the platform path (ADR-065 K6.2, K6.3): lock → rules → apply. After a
+ * lost answer the same request arrives again and the row has already moved on, so
+ * the rules would refuse it ("not locked", "period shortened") although it was
+ * done. Every write changes the version; a version the operator did not see is
+ * therefore a retry or a stale screen. Both skip the rules and go straight to
+ * `platform_subscription_apply`, which looks for the first result, then compares
+ * the version, and writes nothing in either case.
+ */
+function rowForRules(locked: LockedRow): SubscriptionRow | null {
+  return locked.stale ? null : requireRow(locked);
 }
 
 function requireRow(locked: LockedRow): SubscriptionRow {
   if (locked.row === null) {
     throw new SubscriptionRefusedError(
+      'NO_SUBSCRIPTION',
       'İşletmenin abonelik satırı yok — önce set-complimentary ile oluşturun (kapı bu işletmeyi şu an kilitleyemez).',
     );
   }
   return locked.row;
 }
 
-function isLive(tenantId: string, ctx: ChangeContext): boolean {
+function isLive(tenantId: string, ctx: RuleContext): boolean {
   return tenantIdKey(tenantId) === tenantIdKey(ctx.liveTenantId);
 }
 
 /** K6.3 — the live restaurant never leaves `complimentary`; no override exists. */
-function assertNotLiveTenant(tenantId: string, ctx: ChangeContext): void {
+function assertNotLiveTenant(tenantId: string, ctx: RuleContext): void {
   if (isLive(tenantId, ctx)) {
     throw new SubscriptionRefusedError(
+      'LIVE_TENANT',
       'Hedef canlı işletme (TENANT_ID) — complimentary dışına çıkarılamaz, hiçbir şey yazılmadı (ADR-053 K6.3).',
     );
   }
 }
 
 /** K6.1 — a resulting period that is already over would be re-locked by the next sweep. */
-function assertFuture(end: Date, ctx: ChangeContext, what: string): void {
+function assertFuture(end: Date, ctx: RuleContext, what: string): void {
   if (end.getTime() <= ctx.now.getTime()) {
     throw new SubscriptionRefusedError(
+      'PERIOD_IN_PAST',
       `${what} (${end.toISOString()}) geçmişte kalıyor — bir sonraki süpürme yeniden kilitlerdi; hiçbir şey yazılmadı (ADR-053 K6.1).`,
     );
   }
 }
 
-function assertNotTooFar(end: Date, ctx: ChangeContext): void {
+function assertNotTooFar(end: Date, ctx: RuleContext): void {
   if (end.getTime() > ctx.now.getTime() + MAX_PAID_AHEAD_DAYS * 86_400_000) {
     throw new SubscriptionRefusedError(
+      'PERIOD_TOO_FAR',
       `--until en çok ${MAX_PAID_AHEAD_DAYS} gün ileri olabilir (${end.toISOString()} verildi) — yıl yanlış yazılmış olabilir; hiçbir şey yazılmadı.`,
     );
+  }
+}
+
+function endOfCoveredDay(until: string, timeZone: string): Date {
+  try {
+    return endOfLocalDate(until, timeZone);
+  } catch {
+    throw new SubscriptionRefusedError('INVALID_DATE', '--until YYYY-MM-DD biçiminde geçerli bir tarih olmalı.');
   }
 }
 
@@ -310,7 +416,7 @@ export async function setComplimentary(
     return { created: true, status: 'complimentary' };
   }
   if (locked.row.status === 'complimentary') {
-    throw new SubscriptionRefusedError('İşletme zaten complimentary — hiçbir şey yazılmadı.');
+    throw new SubscriptionRefusedError('ALREADY_COMPLIMENTARY', 'İşletme zaten complimentary — hiçbir şey yazılmadı.');
   }
   await trx
     .updateTable('tenant_subscriptions')
@@ -327,6 +433,94 @@ export async function setComplimentary(
   return { created: false, status: 'complimentary' };
 }
 
+// ── direct store (ops script) ──────────────────────────────────────────────
+
+/** One receipt pays once, over all businesses (audit N-76); also takes the receipt's lock. */
+async function assertReferenceUnused(trx: Transaction<DB>, reference: string): Promise<void> {
+  const { rows } = await sql<{ tenant_id: string | null; recorded_at: Date }>`
+    SELECT tenant_id, recorded_at FROM public.platform_payment_reference_owner(${reference})`.execute(trx);
+  const used = rows[0];
+  if (used !== undefined) throw referenceUsedError({ tenantId: used.tenant_id, recordedAt: used.recorded_at });
+}
+
+export function referenceUsedError(use: ReferenceUse): SubscriptionRefusedError {
+  return new SubscriptionRefusedError(
+    'REFERENCE_USED',
+    `Bu dekont/işlem numarası ${use.recordedAt.toISOString().slice(0, 10)} tarihinde kaydedilmiş (işletme ${String(use.tenantId)}) — aynı ödeme iki kez yazılmaz.`,
+    use,
+  );
+}
+
+/** Plain SQL; the connection must bypass RLS (`migrator`). */
+export function directStore(trx: Transaction<DB>, ctx: ChangeContext): SubscriptionStore {
+  assertOperatorHandle(ctx.operator);
+  const made = { via: ctx.via, operator: ctx.operator };
+  return {
+    via: ctx.via,
+    load: (tenantId) => loadForUpdate(trx, tenantId),
+    async write(tenantId, before, change) {
+      const { endsAt } = change;
+      // Only the platform store returns stale rows.
+      if (before === null || endsAt === null) throw new Error('directStore.write needs the loaded row');
+      if (change.action === 'record_payment') await assertReferenceUnused(trx, change.reference);
+      const toTrial = change.action === 'extend_trial' || change.action === 'unlock_trial';
+      await trx
+        .updateTable('tenant_subscriptions')
+        .set({
+          ...(toTrial ? { status: 'trial', trial_ends_at: endsAt } : { status: 'active', paid_until: endsAt }),
+          locked_at: null,
+          lock_reason: null,
+        })
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      const target = { tenantId, entityType: 'tenant_subscription', entityId: tenantId } as const;
+      switch (change.action) {
+        case 'extend_trial':
+          await writeAudit(trx, {
+            ...target,
+            eventType: 'subscription.trial_extended',
+            rawPayload: { before: iso(before.trialEndsAt), after: iso(endsAt), days: change.days, ...made },
+          });
+          break;
+        case 'record_payment':
+          await writeAudit(trx, {
+            ...target,
+            eventType: 'subscription.payment_recorded',
+            rawPayload: {
+              amount_cents: change.amountCents,
+              method: 'transfer',
+              reference: change.reference,
+              paid_until_before: iso(before.paidUntil),
+              paid_until_after: iso(endsAt),
+              ...made,
+            },
+          });
+          break;
+        case 'unlock_trial':
+        case 'unlock_active':
+          await writeAudit(trx, {
+            ...target,
+            eventType: 'subscription.unlocked',
+            rawPayload: {
+              to: toTrial ? 'trial' : 'active',
+              trial_ends_at: toTrial ? iso(endsAt) : null,
+              paid_until: toTrial ? null : iso(endsAt),
+              ...made,
+            },
+          });
+          break;
+      }
+      return {
+        statusBefore: before.status,
+        endsBefore: toTrial ? before.trialEndsAt : before.paidUntil,
+        endsAfter: endsAt,
+      };
+    },
+  };
+}
+
+// ── rules, one copy for script and screen ──────────────────────────────────
+
 export interface ExtendTrialResult {
   before: Date | null;
   after: Date;
@@ -339,39 +533,30 @@ export interface ExtendTrialResult {
  * starting today, and the lock is lifted. A paid lock is refused (→ record-payment).
  */
 export async function extendTrial(
-  trx: Transaction<DB>,
+  store: SubscriptionStore,
   tenantId: string,
   days: number,
-  ctx: ChangeContext,
+  ctx: RuleContext,
 ): Promise<ExtendTrialResult> {
-  assertOperatorHandle(ctx.operator);
   assertExtendDays(days);
   assertNotLiveTenant(tenantId, ctx);
-  const locked = await loadForUpdate(trx, tenantId);
-  const row = requireRow(locked);
-  const fromTrialLock = row.status === 'locked' && row.lockReason === 'trial_expired';
-  if (row.status !== 'trial' && !fromTrialLock) {
-    throw new SubscriptionRefusedError(
-      `Deneme yalnız 'trial' ya da deneme bitince kilitlenmiş işletmede uzatılır (şu an: ${row.status}${row.lockReason !== null ? `/${row.lockReason}` : ''}).`,
-    );
+  const locked = await store.load(tenantId);
+  const row = rowForRules(locked);
+  let endsAt: Date | null = null;
+  if (row !== null) {
+    if (row.status !== 'trial' && !(row.status === 'locked' && row.lockReason === 'trial_expired')) {
+      throw new SubscriptionRefusedError(
+        'ACTION_NOT_ALLOWED',
+        `Deneme yalnız 'trial' ya da deneme bitince kilitlenmiş işletmede uzatılır (şu an: ${row.status}${row.lockReason !== null ? `/${row.lockReason}` : ''}).`,
+      );
+    }
+    const before = row.trialEndsAt;
+    const base = before !== null && before.getTime() > ctx.now.getTime() ? before : ctx.now;
+    endsAt = endOfLocalDayPeriod(base, days, locked.timeZone);
+    assertFuture(endsAt, ctx, 'Yeni deneme bitişi');
   }
-  const before = row.trialEndsAt;
-  const base = before !== null && before.getTime() > ctx.now.getTime() ? before : ctx.now;
-  const after = endOfLocalDayPeriod(base, days, locked.timeZone);
-  assertFuture(after, ctx, 'Yeni deneme bitişi');
-  await trx
-    .updateTable('tenant_subscriptions')
-    .set({ status: 'trial', trial_ends_at: after, locked_at: null, lock_reason: null })
-    .where('tenant_id', '=', tenantId)
-    .execute();
-  await writeAudit(trx, {
-    tenantId,
-    eventType: 'subscription.trial_extended',
-    entityType: 'tenant_subscription',
-    entityId: tenantId,
-    rawPayload: { before: iso(before), after: after.toISOString(), days, via: ctx.via, operator: ctx.operator },
-  });
-  return { before, after, unlocked: fromTrialLock };
+  const done = await store.write(tenantId, row, { action: 'extend_trial', endsAt, days });
+  return { before: done.endsBefore, after: done.endsAfter, unlocked: done.statusBefore === 'locked' };
 }
 
 export interface RecordPaymentInput {
@@ -388,6 +573,20 @@ export interface RecordPaymentResult {
   paidUntilAfter: Date;
 }
 
+/** ADR-065 — what the screen refuses and the ops script still may do (finding l, K6). */
+function assertPlatformPayment(row: SubscriptionRow, after: Date): void {
+  if (row.status === 'complimentary') {
+    throw new SubscriptionRefusedError('COMPLIMENTARY', 'İç hesaba (complimentary) ekrandan ödeme yazılmaz — hiçbir şey yazılmadı.');
+  }
+  // An earlier end would take free days away, or hand the business to the next sweep.
+  if (row.status === 'trial' && row.trialEndsAt !== null && after.getTime() < row.trialEndsAt.getTime()) {
+    throw new SubscriptionRefusedError(
+      'TRIAL_SHORTENED',
+      `Ödenen dönem, süren denemenin bitişinden (${row.trialEndsAt.toISOString()}) önce bitemez — hiçbir şey yazılmadı.`,
+    );
+  }
+}
+
 /**
  * K6.1 `record-payment` — "havale/EFT alındı" (K9-AS5). Sets `active` with
  * `paid_until` = end of `until` (tenant zone); a `locked` row is unlocked in
@@ -395,70 +594,38 @@ export interface RecordPaymentResult {
  * period, is refused.
  */
 export async function recordPayment(
-  trx: Transaction<DB>,
+  store: SubscriptionStore,
   tenantId: string,
   input: RecordPaymentInput,
-  ctx: ChangeContext,
+  ctx: RuleContext,
 ): Promise<RecordPaymentResult> {
-  assertOperatorHandle(ctx.operator);
   assertAmountCents(input.amountCents);
   assertReference(input.reference);
   if (input.method !== 'transfer') {
-    throw new SubscriptionRefusedError("--method şimdilik yalnız 'transfer' (havale/EFT).");
+    throw new SubscriptionRefusedError('INVALID_METHOD', "--method şimdilik yalnız 'transfer' (havale/EFT).");
   }
   assertNotLiveTenant(tenantId, ctx);
-  const locked = await loadForUpdate(trx, tenantId);
-  const row = requireRow(locked);
-  let after: Date;
-  try {
-    after = endOfLocalDate(input.until, locked.timeZone);
-  } catch {
-    throw new SubscriptionRefusedError('--until YYYY-MM-DD biçiminde geçerli bir tarih olmalı.');
+  const locked = await store.load(tenantId);
+  const row = rowForRules(locked);
+  const after = endOfCoveredDay(input.until, locked.timeZone);
+  if (row !== null) {
+    assertFuture(after, ctx, 'Ödenen dönemin bitişi');
+    assertNotTooFar(after, ctx);
+    if (row.status === 'active' && row.paidUntil !== null && after.getTime() <= row.paidUntil.getTime()) {
+      throw new SubscriptionRefusedError(
+        'PERIOD_SHORTENED',
+        `Yeni dönem sonu mevcut dönem sonundan (${row.paidUntil.toISOString()}) sonra olmalı — dönem kısaltılamaz.`,
+      );
+    }
+    if (store.via === 'platform') assertPlatformPayment(row, after);
   }
-  assertFuture(after, ctx, 'Ödenen dönemin bitişi');
-  assertNotTooFar(after, ctx);
-  if (row.status === 'active' && row.paidUntil !== null && after.getTime() <= row.paidUntil.getTime()) {
-    throw new SubscriptionRefusedError(
-      `Yeni dönem sonu mevcut dönem sonundan (${row.paidUntil.toISOString()}) sonra olmalı — dönem kısaltılamaz.`,
-    );
-  }
-  // Audit N-76 — one bank receipt pays for one period of one business. The ops
-  // role sees every tenant's audit rows.
-  // The advisory lock makes the check atomic across tenants too (two commands at once).
-  const reference = input.reference.trim();
-  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`payment-reference:${reference.toUpperCase()}`}, 0))`.execute(trx);
-  const used = await trx
-    .selectFrom('audit_logs')
-    .select(['tenant_id', 'created_at'])
-    .where('event_type', '=', 'subscription.payment_recorded')
-    .where(sql<string>`upper(payload->>'reference')`, '=', reference.toUpperCase())
-    .executeTakeFirst();
-  if (used !== undefined) {
-    throw new SubscriptionRefusedError(
-      `Bu dekont/işlem numarası ${used.created_at.toISOString().slice(0, 10)} tarihinde kaydedilmiş (işletme ${String(used.tenant_id)}) — aynı ödeme iki kez yazılmaz.`,
-    );
-  }
-  await trx
-    .updateTable('tenant_subscriptions')
-    .set({ status: 'active', paid_until: after, locked_at: null, lock_reason: null })
-    .where('tenant_id', '=', tenantId)
-    .execute();
-  await writeAudit(trx, {
-    tenantId,
-    eventType: 'subscription.payment_recorded',
-    entityType: 'tenant_subscription',
-    entityId: tenantId,
-    rawPayload: {
-      amount_cents: input.amountCents,
-      method: input.method,
-      reference,
-      paid_until_before: iso(row.paidUntil),
-      paid_until_after: after.toISOString(),
-      via: ctx.via,
-      operator: ctx.operator,
-    },
+  const done = await store.write(tenantId, row, {
+    action: 'record_payment',
+    endsAt: after,
+    amountCents: input.amountCents,
+    reference: input.reference.trim(),
   });
-  return { statusBefore: row.status, paidUntilBefore: row.paidUntil, paidUntilAfter: after };
+  return { statusBefore: done.statusBefore, paidUntilBefore: done.endsBefore, paidUntilAfter: done.endsAfter };
 }
 
 export type UnlockInput = { to: 'trial'; days: number } | { to: 'active'; until: string };
@@ -475,56 +642,31 @@ export interface UnlockResult {
  * the resulting period must end in the future.
  */
 export async function unlock(
-  trx: Transaction<DB>,
+  store: SubscriptionStore,
   tenantId: string,
   input: UnlockInput,
-  ctx: ChangeContext,
+  ctx: RuleContext,
 ): Promise<UnlockResult> {
-  assertOperatorHandle(ctx.operator);
   assertNotLiveTenant(tenantId, ctx);
-  const locked = await loadForUpdate(trx, tenantId);
-  const row = requireRow(locked);
-  if (row.status !== 'locked') {
-    throw new SubscriptionRefusedError(`İşletme kilitli değil (şu an: ${row.status}) — hiçbir şey yazılmadı.`);
+  const locked = await store.load(tenantId);
+  const row = rowForRules(locked);
+  if (row !== null && row.status !== 'locked') {
+    throw new SubscriptionRefusedError('ACTION_NOT_ALLOWED', `İşletme kilitli değil (şu an: ${row.status}) — hiçbir şey yazılmadı.`);
   }
-  let trialEnds: Date | null = null;
-  let paidUntil: Date | null = null;
   if (input.to === 'trial') {
     assertExtendDays(input.days);
-    trialEnds = endOfLocalDayPeriod(ctx.now, input.days, locked.timeZone);
-    assertFuture(trialEnds, ctx, 'Yeni deneme bitişi');
-  } else {
-    try {
-      paidUntil = endOfLocalDate(input.until, locked.timeZone);
-    } catch {
-      throw new SubscriptionRefusedError('--until YYYY-MM-DD biçiminde geçerli bir tarih olmalı.');
-    }
-    assertFuture(paidUntil, ctx, 'Dönem sonu');
-    assertNotTooFar(paidUntil, ctx);
+    const endsAt = row === null ? null : endOfLocalDayPeriod(ctx.now, input.days, locked.timeZone);
+    if (endsAt !== null) assertFuture(endsAt, ctx, 'Yeni deneme bitişi');
+    const done = await store.write(tenantId, row, { action: 'unlock_trial', endsAt, days: input.days });
+    return { to: 'trial', trialEndsAt: done.endsAfter, paidUntil: null };
   }
-  await trx
-    .updateTable('tenant_subscriptions')
-    .set(
-      input.to === 'trial'
-        ? { status: 'trial', trial_ends_at: trialEnds, locked_at: null, lock_reason: null }
-        : { status: 'active', paid_until: paidUntil, locked_at: null, lock_reason: null },
-    )
-    .where('tenant_id', '=', tenantId)
-    .execute();
-  await writeAudit(trx, {
-    tenantId,
-    eventType: 'subscription.unlocked',
-    entityType: 'tenant_subscription',
-    entityId: tenantId,
-    rawPayload: {
-      to: input.to,
-      trial_ends_at: iso(trialEnds),
-      paid_until: iso(paidUntil),
-      via: ctx.via,
-      operator: ctx.operator,
-    },
-  });
-  return { to: input.to, trialEndsAt: trialEnds, paidUntil };
+  const endsAt = endOfCoveredDay(input.until, locked.timeZone);
+  if (row !== null) {
+    assertFuture(endsAt, ctx, 'Dönem sonu');
+    assertNotTooFar(endsAt, ctx);
+  }
+  const done = await store.write(tenantId, row, { action: 'unlock_active', endsAt });
+  return { to: 'active', trialEndsAt: null, paidUntil: done.endsAfter };
 }
 
 export interface SubscriptionStatusView {
@@ -547,7 +689,7 @@ export async function readSubscription(
     .where('id', '=', tenantId)
     .where('deleted_at', 'is', null)
     .executeTakeFirst();
-  if (tenant === undefined) throw new SubscriptionRefusedError('Bu kimlikle (silinmemiş) bir işletme yok.');
+  if (tenant === undefined) throw new SubscriptionRefusedError('TENANT_NOT_FOUND', 'Bu kimlikle (silinmemiş) bir işletme yok.');
   const settings = await trx
     .selectFrom('tenant_settings')
     .select(['timezone'])

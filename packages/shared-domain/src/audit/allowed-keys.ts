@@ -459,8 +459,8 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   // ADR-053 K7 — subscription lifecycle. `tenant_id` is the audit row's own
   // column; no personal data (no IBAN, name, e-mail — K6.2 rejects an IBAN-like
   // reference before it gets here). Money only as integer kuruş (`amount_cents`).
-  // `operator` + `via: 'ops_script'` identify the manual change (S6 has no
-  // platform identity yet; `actor_user_id` is NULL). The mig 075 backfill
+  // `operator` + `via` (`ops_script` | `platform`, ADR-065) identify the manual
+  // change; `actor_user_id` is NULL, a platform operator is not a `users` row. The mig 075 backfill
   // writes `created` with `via: 'migration'`.
   //   locked → written INSIDE `lock_subscription()` (mig 075); its keys are
   //            asserted against this list by a DB test.
