@@ -197,9 +197,9 @@ Yemeksepeti'nin üç kimlik bilgisi programa tek olduğu için `api.env`'dedir v
 | 1 | Şema + `payment_type` değeri + istek şemalarının ayrılması ve tetikleyici (K3) + web ve telefonun yeni değeri tanıması | kabul |
 | 2 | Saf fonksiyonlar (`shared-domain`): iki platformun siparişini ortak biçime çevirme, kuruş, indirim payı, sipariş türü. TDD, belgedeki örneklerle | — |
 | 3 | Kapı: kimlik, işletme eşleme, tekrar koruması, `platform_orders` yazımı | 1, 2 |
-| 4 | Kabul (elle ve otomatik), ret, `platform_outbox`, teslimde ödeme, iptal; sahte platform sunucusuyla uçtan uca test | 3 |
+| 4 | Kabul (elle ve otomatik), ret, `platform_outbox`, teslimde ödeme, iptal; `platform` ödemesinin iadesi (iade penceresinde nakit/kart seçimi gizlenir, "iade platform alacağından düşülür" yazar; bugün seçenekler seçilemeden duruyor); sahte platform sunucusuyla uçtan uca test | 3 |
 | 5 | Web ekranı: gelen sipariş, ses, süre, bağlantı ayarları, otomatik kabul anahtarı | 4 |
-| 6 | Raporlar (iade ve eğilim raporundaki sabit tür listeleri dâhil), fişte platform bilgisi, indirme dosyasında platform siparişi (093 kolonları) | 4 |
+| 6 | Raporlar (gün sonunda satırın adı "Platform alacağı"; iade ve eğilim raporundaki sabit tür listeleri dâhil), fişte platform bilgisi, indirme dosyasında platform siparişi (093 kolonları) | 4 |
 | 7 | Trendyol Go çekme görevi, Yemeksepeti kaçmış iptal taraması, 30 günlük temizlik | 4 |
 | 8 | Ürün eşleme ekranı; tek siparişin kişisel bilgisini erken silme düğmesi (K9) | 5 |
 | 9 | Deneme ortamı, sonra kendi restoranında canlı | platform izinleri **[USER]** |
@@ -222,8 +222,8 @@ Yemeksepeti'nin üç kimlik bilgisi programa tek olduğu için `api.env`'dedir v
 
 ### Doğrulanmamış (deneme ortamında ölçülecek)
 
-- Yemeksepeti: `paidPrice` ek malzemeyi içeriyor mu; Türkiye'de `platformKey` değeri; kabul süresinin gerçek uzunluğu (belge "genellikle 15 dk" diyor); 3 IP izni ve 24 saat bakım bildirimi hâlâ geçerli mi.
-- Trendyol Go: `totalPrice` teslimat ücretini ve indirimi içeriyor mu; kabul süresi; programa ayrı sözleşme gerekip gerekmediği.
+- Yemeksepeti: `paidPrice` ek malzemeyi içeriyor mu (belgedeki örnek içerdiğini düşündürüyor); Türkiye'de `platformKey` değeri; kabul süresinin gerçek uzunluğu (belge "genellikle 15 dk" diyor); 3 IP izni ve 24 saat bakım bildirimi hâlâ geçerli mi.
+- Trendyol Go: `totalPrice` indirimden önceki tutar mı (belgedeki iki örnekten hesaplandı: birim fiyat ek malzemeyi içeriyor, `totalPrice` teslimat ücretini içermiyor); kabul süresi; programa ayrı sözleşme gerekip gerekmediği.
 - Migros Yemek: belgesi elimizde yok, bu ADR'nin dışında.
 
 ### Ürün sahibi kararları (2026-12-27)
