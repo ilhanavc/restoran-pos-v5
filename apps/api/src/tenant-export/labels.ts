@@ -2,7 +2,7 @@
  * Turkish words the export file writes instead of a stored code (ADR-066 K3.2),
  * keyed by `table.column`. A test compares them with the database's own lists.
  */
-const PAYMENT_TYPE = { cash: 'Nakit', card: 'Kart', transfer: 'Havale' };
+const PAYMENT_TYPE = { cash: 'Nakit', card: 'Kart', transfer: 'Havale', platform: 'Platform' };
 
 export const EXPORT_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'orders.order_type': { dine_in: 'Salon', takeaway: 'Paket', delivery: 'Adrese teslim' },

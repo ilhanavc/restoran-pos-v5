@@ -8,6 +8,7 @@ const TYPE_COLORS: Record<PaymentType, string> = {
   cash: 'bg-emerald-500',
   card: 'bg-amber-500',
   transfer: 'bg-sky-500',
+  platform: 'bg-fuchsia-500',
 };
 
 interface PaymentDistributionPanelProps {

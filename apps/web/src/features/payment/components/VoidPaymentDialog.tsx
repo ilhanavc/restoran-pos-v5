@@ -19,7 +19,7 @@ import {
   usePaymentsForOrder,
   useVoidPayment,
   type ApiPayment,
-  type PaymentType,
+  type StoredPaymentType,
 } from '../api';
 
 /**
@@ -42,10 +42,11 @@ const VOID_REASONS: readonly PaymentVoidReason[] = [
   'other',
 ] as const;
 
-const TYPE_ICONS: Record<PaymentType, typeof Banknote> = {
+const TYPE_ICONS: Record<StoredPaymentType, typeof Banknote> = {
   cash: Banknote,
   card: CreditCard,
   transfer: Landmark,
+  platform: Landmark,
 };
 
 interface VoidPaymentDialogProps {

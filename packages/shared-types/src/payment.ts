@@ -4,8 +4,16 @@ import { OwnPasswordInputSchema } from './two-step.js';
 
 /** ADR-014 Karar 2 — MVP: cash + card. transfer DB enum'da hazır, MVP'de
  *  UI vermez ama API kabul eder (raporlama uyumu). */
-export const PaymentTypeSchema = z.enum(['cash', 'card', 'transfer']);
+export const PaymentTypeSchema = z.enum(['cash', 'card', 'transfer', 'platform']);
 export type PaymentType = z.infer<typeof PaymentTypeSchema>;
+
+/**
+ * ADR-067 K3 — the types a client may ASK for. `platform` (money a delivery platform pays
+ * later) is written by the server alone, at the delivery of a platform order: if a request
+ * could carry it, a table could be closed without its cash ever being missed.
+ */
+export const PaymentRequestTypeSchema = PaymentTypeSchema.extract(['cash', 'card', 'transfer']);
+export type PaymentRequestType = z.infer<typeof PaymentRequestTypeSchema>;
 
 /** ADR-003 §10.1 + ADR-014 §5 — DB enum paritesi:
  *   - 'full'    → tek payment, tüm sipariş kapanır
@@ -109,7 +117,7 @@ export type Payment = z.infer<typeof PaymentSchema>;
 export const PaymentCreateRequestSchema = z
   .object({
     orderId: z.string().uuid(),
-    paymentType: PaymentTypeSchema,
+    paymentType: PaymentRequestTypeSchema,
     paymentScope: PaymentScopeSchema,
     amountCents: MoneyCentsSchema.refine((v) => v > 0, {
       message: 'payment.amountMustBePositive',
@@ -206,7 +214,7 @@ export type RefundReason = z.infer<typeof RefundReasonSchema>;
  */
 export const RefundCreateRequestSchema = z.object({
   amountCents: PositiveCentsSchema,
-  refundType: PaymentTypeSchema,
+  refundType: PaymentRequestTypeSchema,
   reasonCode: RefundReasonSchema,
   idempotencyKey: z.string().uuid(),
   /** ADR-062 K5 — required (403), the admin's OWN password. */

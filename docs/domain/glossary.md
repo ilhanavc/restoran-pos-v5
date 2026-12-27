@@ -53,6 +53,7 @@ Bu sözlük projede kullanılacak Türkçe terimlerin tek kaynağıdır. Kod tar
 | Ödeme | Payment | Hesabın karşılanması |
 | Nakit | Cash | Fiziksel para |
 | Kart | Card | Kredi/banka kartı |
+| Platform (ödeme türü) | Platform payment | Yemek platformunun (ör. Yemeksepeti) müşteriden aldığı, restorana sonra ödeyeceği para. Kasadaki nakit ve karta girmez; gün sonunda "Platform alacağı" diye gösterilir (ADR-067) |
 | Multinet / Sodexo / Ticket | Meal voucher | Yemek kartları |
 | Açık hesap | Open tab | Ödenmemiş sipariş |
 | Veresiye | On account / Credit | Sonraya ertelenen ödeme |

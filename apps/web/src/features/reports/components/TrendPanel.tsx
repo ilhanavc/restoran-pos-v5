@@ -36,6 +36,7 @@ const PAYMENT_COLORS: Record<string, string> = {
   cash: 'bg-emerald-500',
   card: 'bg-blue-500',
   transfer: 'bg-violet-500',
+  platform: 'bg-fuchsia-500',
 };
 
 interface TrendPanelProps {

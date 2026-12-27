@@ -23,8 +23,8 @@ export type Stage = 'approved' | 'closed';
 export async function createFullTenant(c: PoolClient, stage: Stage | 'open'): Promise<FullTenant> {
   const t = randomUUID();
   const id = (): string => randomUUID();
-  const [admin, waiter, customer, category, product, group, option, area, table, order, middle, last, takeaway, item, payment, agent, key] =
-    Array.from({ length: 17 }, id) as [string, ...string[]] & Record<number, string>;
+  const [admin, waiter, customer, category, product, group, option, area, table, order, middle, last, takeaway, item, payment, agent, key, shop, platformOrder] =
+    Array.from({ length: 19 }, id) as [string, ...string[]] & Record<number, string>;
   const q = (text: string, values: unknown[] = []): Promise<unknown> => c.query(text, values);
   const lockedAt = daysAgo(200);
 
@@ -52,6 +52,14 @@ export async function createFullTenant(c: PoolClient, stage: Stage | 'open'): Pr
   await q(`INSERT INTO orders (id, tenant_id, order_no, store_date, status, merged_into_order_id, created_at) VALUES ($2, $1, 3, '2026-01-01', 'merged', $3, $4)`, [t, order, middle, daysAgo(210)]);
   await q(`INSERT INTO orders (id, tenant_id, order_no, store_date, status, order_type, customer_id, takeaway_stage, created_at)
     VALUES ($2, $1, 4, '2026-01-01', 'cancelled', 'takeaway', $3, 'preparing', $4)`, [t, takeaway, customer, daysAgo(210)]);
+  await q(`INSERT INTO platform_connections (id, tenant_id, platform, external_vendor_id, verified_at) VALUES ($2, $1, 'yemeksepeti', $3, now())`, [t, shop, `v-${t}`]);
+  await q(`INSERT INTO platform_orders (id, tenant_id, connection_id, external_id, external_code, status, delivery_mode, placed_at,
+      sale_total_cents, collect_cents, platform_due_cents, items, customer_name, decided_by_user_id)
+    VALUES ($2, $1, $3, 'tok', 'kod', 'accepted', 'vendor', now(), 9000, 0, 9000, '[]', 'Müşteri', $4)`, [t, platformOrder, shop, admin]);
+  await q(`INSERT INTO platform_outbox (tenant_id, platform_order_id, kind) VALUES ($1, $2, 'accept')`, [t, platformOrder]);
+  await q(`INSERT INTO platform_product_links (tenant_id, connection_id, external_product_id, product_id) VALUES ($1, $2, 'p1', $3)`, [t, shop, product]);
+  await q(`INSERT INTO orders (id, tenant_id, order_no, store_date, status, order_type, takeaway_stage, channel, platform_order_id, created_at)
+    VALUES (gen_random_uuid(), $1, 5, '2026-01-01', 'cancelled', 'takeaway', 'preparing', 'yemeksepeti', $2, $3)`, [t, platformOrder, daysAgo(210)]);
   await q(`INSERT INTO order_no_counters (tenant_id, business_date) VALUES ($1, '2026-01-01')`, [t]);
   await q('INSERT INTO order_item_batches (id, tenant_id, order_id, batch_key, created_by_user_id) VALUES (gen_random_uuid(), $1, $2, gen_random_uuid(), $3)', [t, last, waiter]);
   await q(`INSERT INTO order_items (id, tenant_id, order_id, product_id, product_name, category_name_snapshot, unit_price_cents, total_cents, created_by_user_id)

@@ -23,6 +23,8 @@ import { api } from '../../lib/api';
  */
 
 export type PaymentType = 'cash' | 'card' | 'transfer';
+/** What a stored payment may carry; `platform` is written by the server alone (ADR-067 K3). */
+export type StoredPaymentType = PaymentType | 'platform';
 export type PaymentScope = 'full' | 'partial' | 'item';
 export type PaymentOperation =
   | 'pay'
@@ -34,7 +36,7 @@ export interface ApiPayment {
   id: string;
   tenant_id: string;
   order_id: string;
-  payment_type: PaymentType;
+  payment_type: StoredPaymentType;
   payment_scope: PaymentScope;
   amount_cents: number;
   idempotency_key: string;
@@ -91,7 +93,7 @@ export interface SplitStateAllocation {
   payment_id: string;
   payer_no: number | null;
   payer_label: string | null;
-  payment_type: PaymentType;
+  payment_type: StoredPaymentType;
   amount_cents: number;
   items: Array<{ order_item_id: string; quantity: number; line_total_cents: number }>;
 }
