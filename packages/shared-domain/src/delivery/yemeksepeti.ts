@@ -1,9 +1,11 @@
 import {
   DeliveryOrderFormatError,
+  MAX_OPTION_DEPTH,
   joinText,
   parseOptionalAmount,
   parsePlatformAmount,
   parsePlatformDate,
+  requireId,
   settle,
   splitLine,
   textOrNull,
@@ -100,10 +102,11 @@ function modeOf(order: YemeksepetiOrder): DeliveryMode {
   return textOrNull(order.delivery?.riderPickupTime) === null ? 'vendor' : 'platform';
 }
 
-function optionsOf(toppings: readonly YemeksepetiTopping[] | null | undefined, path: string): DeliveryOrderOption[] {
+function optionsOf(toppings: readonly YemeksepetiTopping[] | null | undefined, path: string, depth = 0): DeliveryOrderOption[] {
+  if (depth > MAX_OPTION_DEPTH) throw new DeliveryOrderFormatError(path);
   return (toppings ?? []).flatMap((t, i): DeliveryOrderOption[] => [
-    { kind: t.type === 'EXTRA' ? 'extra' : 'choice', name: t.name, quantity: quantityOf(t.quantity ?? 1, `${path}.${i}.quantity`) },
-    ...optionsOf(t.children, `${path}.${i}.children`),
+    { kind: t.type === 'EXTRA' ? 'extra' : 'choice', name: textOrNull(t.name) ?? '?', quantity: quantityOf(t.quantity ?? 1, `${path}.${i}.quantity`) },
+    ...optionsOf(t.children, `${path}.${i}.children`, depth + 1),
   ]);
 }
 
@@ -118,7 +121,7 @@ function sharesOf(discounts: readonly YemeksepetiDiscount[], flags: DeliveryOrde
     (d.sponsorships ?? []).forEach((s, j) => {
       const share = parsePlatformAmount(s.amount, `discounts.${i}.sponsorships.${j}.amount`);
       if (s.sponsor === 'VENDOR') ours += share;
-      else theirs += share;
+      else if (s.sponsor === 'PLATFORM' || s.sponsor === 'THIRD_PARTY') theirs += share;
     });
     if (ours + theirs !== amount && !flags.includes('discount_share_unknown')) flags.push('discount_share_unknown');
     const covered = Math.max(0, Math.min(theirs, amount - ours));
@@ -157,7 +160,7 @@ export function normalizeYemeksepetiOrder(order: YemeksepetiOrder): NormalizedDe
       {
         kind: 'food',
         externalProductId: textOrNull(p.id) ?? textOrNull(p.remoteCode),
-        name: p.name,
+        name: textOrNull(p.name),
         quantity: quantityOf(p.quantity, `products.${i}.quantity`),
         note: textOrNull(p.comment),
         options: optionsOf(p.selectedToppings, `products.${i}.selectedToppings`),
@@ -175,27 +178,33 @@ export function normalizeYemeksepetiOrder(order: YemeksepetiOrder): NormalizedDe
     else lines.push({ kind: 'fee', externalProductId: null, name: textOrNull(fee.name), quantity: 1, unitPriceCents: cents, note: null, options: [] });
   });
 
-  const { vendor, platform } = sharesOf(order.discounts, flags);
+  const shares = sharesOf(order.discounts, flags);
   const tipCents = parseOptionalAmount(order.price.riderTip, 'price.riderTip') ?? 0;
   const grandTotal = parsePlatformAmount(order.price.grandTotal, 'price.grandTotal');
+  // A platform discount may cover the platform's own fee as well; that part is not about our sale.
+  const vendor = shares.vendor;
+  const feeCovered = Math.min(shares.platform, Math.max(0, foreignFeesCents - grandTotal));
+  const platform = shares.platform - feeCovered;
   // Whether the tip is inside the grand total is not documented: it is when that adds up.
-  const expected = lines.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0) + foreignFeesCents - vendor - platform;
+  const expected = lines.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0) + foreignFeesCents - vendor - shares.platform;
   const tipInside = tipCents > 0 && grandTotal - expected === tipCents;
   const customerTotalCents = Math.max(0, grandTotal - foreignFeesCents - (tipInside ? tipCents : 0));
 
+  const { status } = order.payment;
+  if (status !== 'paid' && status !== 'pending') throw new DeliveryOrderFormatError('payment.status');
+  // The platform's courier may pay the restaurant in cash; the customer pays only our own.
+  const stated =
+    mode === 'platform'
+      ? parseOptionalAmount(order.price.payRestaurant, 'price.payRestaurant')
+      : parseOptionalAmount(order.price.collectFromCustomer, 'price.collectFromCustomer');
   let door: { cents: number; type: 'cash' | 'card' | null } | null = null;
-  if (order.payment.status !== 'paid') {
-    if (order.payment.status !== 'pending') throw new DeliveryOrderFormatError('payment.status');
-    if (mode === 'platform') {
-      // The platform's courier may pay the restaurant in cash; otherwise nothing changes hands here.
-      const cents = parseOptionalAmount(order.price.payRestaurant, 'price.payRestaurant') ?? 0;
-      if (cents > 0) door = { cents, type: 'cash' };
-    } else {
-      door = {
-        cents: parseOptionalAmount(order.price.collectFromCustomer, 'price.collectFromCustomer') ?? grandTotal,
-        type: toCollectType(order.payment.type),
-      };
-    }
+  if (status === 'paid') {
+    // "Paid", yet money is asked for: no way is written, so a person has to decide (K3).
+    if (stated !== null && stated > 0) door = { cents: stated, type: null };
+  } else if (mode !== 'platform') {
+    door = { cents: stated ?? grandTotal, type: toCollectType(order.payment.type) };
+  } else if (stated !== null && stated > 0) {
+    door = { cents: stated, type: 'cash' };
   }
 
   const requested = textOrNull(
@@ -203,11 +212,12 @@ export function normalizeYemeksepetiOrder(order: YemeksepetiOrder): NormalizedDe
   );
   const expiry = textOrNull(order.expiryDate);
   const shortCode = textOrNull(order.shortCode);
+  const code = requireId(order.code, 255, 'externalCode');
   return {
-    externalId: order.token,
-    externalCode: shortCode === null ? order.code : `${shortCode} (${order.code})`,
+    externalId: requireId(order.token, 512, 'externalId'),
+    externalCode: requireId(shortCode === null ? code : `${shortCode} (${code})`, 255, 'externalCode'),
     externalSupplierId: null,
-    externalVendorId: order.platformRestaurant.id,
+    externalVendorId: requireId(order.platformRestaurant.id, 64, 'platformRestaurant.id'),
     isTest: order.test,
     deliveryMode: mode,
     placedAt: parsePlatformDate(order.createdAt, 'createdAt'),
@@ -217,7 +227,8 @@ export function normalizeYemeksepetiOrder(order: YemeksepetiOrder): NormalizedDe
     paymentLabel: toPaymentLabel(order.payment.type),
     contact: {
       name: joinText([order.customer?.firstName, order.customer?.lastName], ' '),
-      phone: textOrNull(order.customer?.mobilePhone),
+      // Whoever does not call the customer does not get the number.
+      phone: mode === 'platform' ? null : textOrNull(order.customer?.mobilePhone),
       ...(mode === 'vendor' ? addressOf(order) : { address: null, directions: null }),
       note: textOrNull(order.comments?.customerComment),
     },

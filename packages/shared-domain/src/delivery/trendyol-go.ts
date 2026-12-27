@@ -1,9 +1,11 @@
 import {
   DeliveryOrderFormatError,
+  MAX_OPTION_DEPTH,
   joinText,
   parseOptionalAmount,
   parsePlatformAmount,
   parsePlatformDate,
+  requireId,
   settle,
   textOrNull,
   toCollectType,
@@ -25,6 +27,11 @@ export interface TrendyolGoDiscount {
   amount?: { seller?: number | null; trendyol?: number | null; total?: number | null } | null;
   /** Percent of the discount that the restaurant pays. */
   sellerCoverageRatio?: number | null;
+}
+
+/** The same discounts once more, summed over the package. */
+export interface TrendyolGoPackageDiscount extends TrendyolGoDiscount {
+  totalSellerAmount?: number | null;
 }
 
 export interface TrendyolGoModifier {
@@ -81,12 +88,14 @@ export interface TrendyolGoPackage {
   >;
   customerNote?: string | null;
   testPackage?: boolean | null;
-  coupon?: unknown;
-  promotions?: unknown;
+  coupon?: TrendyolGoPackageDiscount | null;
+  promotions?: readonly TrendyolGoPackageDiscount[] | null;
   totalDeliveryPrice?: number | null;
 }
 
 const ON_DELIVERY = 'PAY_WITH_ON_DELIVERY';
+/** Anything else is not taken as paid: cash would be missing without a trace. */
+const PAID_ONLINE: ReadonlySet<string> = new Set(['PAY_WITH_CARD', 'PAY_WITH_MEAL_CARD']);
 /** The platform fills fields it hides with its own name. */
 const PLACEHOLDER = /(TGO|Trendyol|Trendyol Go)( -)? Yemek/i;
 
@@ -102,27 +111,61 @@ function modeOf(p: TrendyolGoPackage): DeliveryMode {
   throw new DeliveryOrderFormatError('deliveryType');
 }
 
-function optionsOf(m: Omit<TrendyolGoModifier, 'name'>): DeliveryOrderOption[] {
+function optionsOf(m: Omit<TrendyolGoModifier, 'name'>, path: string, depth = 0): DeliveryOrderOption[] {
+  if (depth > MAX_OPTION_DEPTH) throw new DeliveryOrderFormatError(path);
+  const option = (kind: DeliveryOrderOption['kind'], name: string): DeliveryOrderOption => ({ kind, name: textOrNull(name) ?? '?', quantity: 1 });
   return [
-    ...(m.modifierProducts ?? []).flatMap((c): DeliveryOrderOption[] => [{ kind: 'choice', name: c.name, quantity: 1 }, ...optionsOf(c)]),
-    ...(m.extraIngredients ?? []).map((e): DeliveryOrderOption => ({ kind: 'extra', name: e.name, quantity: 1 })),
-    ...(m.removedIngredients ?? []).map((r): DeliveryOrderOption => ({ kind: 'removed', name: r.name, quantity: 1 })),
+    ...(m.modifierProducts ?? []).flatMap((c) => [option('choice', c.name), ...optionsOf(c, path, depth + 1)]),
+    ...(m.extraIngredients ?? []).map((e) => option('extra', e.name)),
+    ...(m.removedIngredients ?? []).map((r) => option('removed', r.name)),
   ];
 }
 
-/** Our share is always sent; the platform's may be empty and then follows from the ratio. */
-function sharesOf(d: TrendyolGoDiscount, path: string): { vendor: number; platform: number; known: boolean } {
-  const vendor = parseOptionalAmount(d.amount?.seller, `${path}.amount.seller`) ?? 0;
+interface Shares {
+  vendor: number;
+  platform: number;
+  /** false = a person has to look; what is not explained was counted as ours (K3). */
+  known: boolean;
+}
+
+/** Any of the numbers may be empty; the ratio is the restaurant's part of the total. */
+function sharesOf(d: TrendyolGoDiscount, path: string, deliveryIsOurs: boolean): Shares {
+  const seller = parseOptionalAmount(d.amount?.seller, `${path}.amount.seller`);
   const platform = parseOptionalAmount(d.amount?.trendyol, `${path}.amount.trendyol`);
-  if (platform !== null) return { vendor, platform, known: true };
   const total = parseOptionalAmount(d.amount?.total, `${path}.amount.total`);
-  if (total !== null && total >= vendor) return { vendor, platform: total - vendor, known: true };
-  const ratio = d.sellerCoverageRatio ?? null;
-  if (ratio !== null && ratio > 0 && ratio <= 100) {
-    return { vendor, platform: Math.round((vendor * (100 - ratio)) / ratio), known: true };
+  if (d.discountType === 'FREE_SHIPPING' && !deliveryIsOurs) {
+    // Their delivery: touches no line of ours, unless we were asked to pay for it.
+    return { vendor: 0, platform: 0, known: seller === null || seller === 0 };
   }
-  // Free delivery with no share of ours touches no line of ours.
-  return { vendor, platform: 0, known: vendor === 0 && d.discountType === 'FREE_SHIPPING' };
+  if (seller !== null && platform !== null) {
+    if (total === null || seller + platform === total) return { vendor: seller, platform, known: true };
+    return { vendor: Math.max(seller, total - platform), platform, known: false };
+  }
+  const ratio = d.sellerCoverageRatio ?? null;
+  const ratioOk = ratio !== null && ratio >= 0 && ratio <= 100;
+  if (total !== null) {
+    if (seller !== null && seller <= total) return { vendor: seller, platform: total - seller, known: true };
+    if (platform !== null && platform <= total) return { vendor: total - platform, platform, known: true };
+    if (seller === null && platform === null && ratioOk) {
+      const vendor = Math.round((total * ratio) / 100);
+      return { vendor, platform: total - vendor, known: true };
+    }
+    return { vendor: Math.max(total, seller ?? 0), platform: 0, known: false };
+  }
+  if (seller !== null && seller > 0 && ratioOk && ratio > 0) {
+    return { vendor: seller, platform: Math.round((seller * (100 - ratio)) / ratio), known: true };
+  }
+  return { vendor: seller ?? 0, platform: platform ?? 0, known: false };
+}
+
+/** The package repeats the discounts of its items → compared, never added. */
+function packageDiscountMissing(p: TrendyolGoPackage, vendor: number, platform: number): boolean {
+  const amounts = [p.coupon, ...(p.promotions ?? [])].flatMap((d, i) =>
+    [d?.totalSellerAmount, d?.amount?.seller, d?.amount?.trendyol, d?.amount?.total].map(
+      (value) => parseOptionalAmount(value, `packageDiscount.${i}`) ?? 0,
+    ),
+  );
+  return vendor + platform === 0 && amounts.some((cents) => cents > 0);
 }
 
 export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDeliveryOrder {
@@ -131,6 +174,11 @@ export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDelive
   const lines: DeliveryOrderLine[] = [];
   let vendor = 0;
   let platform = 0;
+  const flag = (name: DeliveryOrderFlag): void => {
+    if (!flags.includes(name)) flags.push(name);
+  };
+  const deliveryPrice = parseOptionalAmount(p.totalDeliveryPrice, 'totalDeliveryPrice') ?? 0;
+  const deliveryIsOurs = mode === 'vendor' && deliveryPrice > 0;
 
   p.lines.forEach((line, i) => {
     const live = line.items.filter((item) => item.isCancelled !== true);
@@ -138,41 +186,43 @@ export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDelive
     lines.push({
       kind: 'food',
       externalProductId: String(line.productId),
-      name: line.name,
+      name: textOrNull(line.name),
       quantity: live.length,
       unitPriceCents: parsePlatformAmount(line.unitSellingPrice, `lines.${i}.unitSellingPrice`),
       note: null,
-      options: optionsOf(line),
+      options: optionsOf(line, `lines.${i}.modifierProducts`),
     });
     for (const item of live) {
       for (const discount of [item.coupon, ...(item.promotions ?? [])]) {
         if (discount === null || discount === undefined) continue;
-        const share = sharesOf(discount, `lines.${i}.discount`);
+        const share = sharesOf(discount, `lines.${i}.discount`, deliveryIsOurs);
         vendor += share.vendor;
         platform += share.platform;
-        if (!share.known && !flags.includes('discount_share_unknown')) flags.push('discount_share_unknown');
+        if (!share.known) flag('discount_share_unknown');
       }
     }
   });
   if (lines.length === 0) throw new DeliveryOrderFormatError('lines');
+  if (packageDiscountMissing(p, vendor, platform)) flag('discount_share_unknown');
 
   // Not documented whether `totalPrice` is before or after the discounts: equal to the lines = before.
   const foodCents = lines.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0);
   const totalPrice = parsePlatformAmount(p.totalPrice, 'totalPrice');
   let customerTotalCents = totalPrice === foodCents ? Math.max(0, foodCents - vendor - platform) : totalPrice;
 
-  const deliveryPrice = parseOptionalAmount(p.totalDeliveryPrice, 'totalDeliveryPrice') ?? 0;
-  if (deliveryPrice > 0 && mode === 'vendor') {
+  if (deliveryIsOurs) {
     lines.push({ kind: 'fee', externalProductId: null, name: null, quantity: 1, unitPriceCents: deliveryPrice, note: null, options: [] });
     customerTotalCents += deliveryPrice;
   }
 
+  const doorWay = textOrNull(p.payment.onDelivery?.paymentType);
   const atDoor = p.payment.paymentType === ON_DELIVERY;
-  const way = atDoor ? p.payment.onDelivery?.paymentType : (p.payment.mealCard?.cardSourceType ?? p.payment.paymentType);
+  const paidOnline = PAID_ONLINE.has(p.payment.paymentType) && doorWay === null;
+  const label = atDoor ? doorWay : (textOrNull(p.payment.mealCard?.cardSourceType) ?? p.payment.paymentType);
   const a = p.address;
   return {
-    externalId: p.id,
-    externalCode: `${p.orderCode} (${p.orderNumber})`,
+    externalId: requireId(p.id, 512, 'externalId'),
+    externalCode: requireId(`${p.orderCode} (${p.orderNumber})`, 255, 'externalCode'),
     externalSupplierId: String(p.supplierId),
     externalVendorId: String(p.storeId),
     isTest: p.testPackage === true,
@@ -187,10 +237,11 @@ export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDelive
       customerTotalCents,
       tipCents: 0,
       // Their courier brings the money to them, not to us.
-      door: atDoor && mode !== 'platform' ? { cents: customerTotalCents, type: toCollectType(way) } : null,
+      // Neither clearly paid nor clearly at the door → no way is written, a person decides.
+      door: paidOnline || mode === 'platform' ? null : { cents: customerTotalCents, type: atDoor ? toCollectType(doorWay) : null },
       flags,
     }),
-    paymentLabel: toPaymentLabel(way),
+    paymentLabel: toPaymentLabel(label),
     contact: {
       name: joinText([a?.firstName ?? p.customer?.firstName, a?.lastName ?? p.customer?.lastName], ' '),
       ...(mode === 'vendor'

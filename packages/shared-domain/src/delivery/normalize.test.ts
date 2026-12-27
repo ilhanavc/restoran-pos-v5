@@ -12,6 +12,10 @@ function expectSound(o: NormalizedDeliveryOrder): void {
   for (const cents of [o.saleTotalCents, o.vendorDiscountCents, o.platformDiscountCents, o.collectCents, o.collectExtraCents, o.platformDueCents]) {
     expect(Number.isInteger(cents) && cents >= 0).toBe(true);
   }
+  expect(o.collectExtraCents).toBeLessThanOrEqual(o.collectCents);
+  expect(o.externalId).toMatch(/^.{1,512}$/);
+  expect(o.externalCode).toMatch(/^.{1,255}$/);
+  if (o.paymentLabel !== null) expect(o.paymentLabel).toMatch(/^[A-Za-z0-9_]{1,64}$/);
   if (o.collectCents === 0) expect(o.collectType).toBeNull();
   else expect(o.collectType !== null || o.flags.includes('payment_unclear')).toBe(true);
 }
@@ -98,6 +102,43 @@ describe('Yemeksepeti', () => {
     expect(deliveryPayments(o)).toEqual([{ type: 'cash', amountCents: 8000 }, { type: 'platform', amountCents: 1000 }]);
   });
 
+  it('more at the door than the bill and the tip explain is flagged', () => {
+    const o = normalizeYemeksepetiOrder(
+      base({ payment: { status: 'pending', type: 'cash' }, price: { ...base().price, grandTotal: '80.00', riderTip: '5.00', collectFromCustomer: '95.00' } }),
+    );
+    expectSound(o);
+    expect(o).toMatchObject({ collectExtraCents: 1500, flags: ['amount_mismatch'] });
+  });
+
+  it.each([
+    ['vendor', { price: { ...base().price, collectFromCustomer: '80.00' } }],
+    ['platform', { delivery: { address: null, riderPickupTime: '2026-12-27T17:35:00Z' }, price: { ...base().price, payRestaurant: '80.00' } }],
+  ])('"paid" but money at the door (%s): a person decides, nothing is written as cash', (_mode, over) => {
+    const o = normalizeYemeksepetiOrder(base({ payment: { status: 'paid', type: 'cash' }, ...over }));
+    expectSound(o);
+    expect(o).toMatchObject({ collectCents: 8000, collectType: null, flags: ['payment_unclear'] });
+    expect(() => deliveryPayments(o)).toThrow('payment_unclear');
+  });
+
+  it.each(['CHAIN', 'Vendor', ''])('a sponsor we do not know (%j) counts as ours and is flagged', (sponsor) => {
+    const o = normalizeYemeksepetiOrder(base({ discounts: [{ amount: '20.00', sponsorships: [{ sponsor, amount: '20' }] }] }));
+    expectSound(o);
+    expect(o).toMatchObject({ saleTotalCents: 8000, platformDiscountCents: 0, flags: ['discount_share_unknown'] });
+  });
+
+  it('a platform discount that also covers its own delivery fee does not raise our sale', () => {
+    const o = normalizeYemeksepetiOrder(
+      base({
+        delivery: { address: null, riderPickupTime: '2026-12-27T17:35:00Z' },
+        discounts: [{ amount: '115.00', sponsorships: [{ sponsor: 'PLATFORM', amount: '115' }] }],
+        price: { ...base().price, grandTotal: '0.00', deliveryFees: [{ name: 'Teslimat', value: 15 }] },
+      }),
+    );
+    expectSound(o);
+    expect(o).toMatchObject({ saleTotalCents: 10000, platformDueCents: 10000, platformDiscountCents: 10000, flags: [] });
+    expect(o.contact.phone).toBeNull();
+  });
+
   it('the delivery fee is ours only when we deliver', () => {
     const price = { ...base().price, grandTotal: '95.00', deliveryFees: [{ name: 'Teslimat', value: 15 }] };
     const own = normalizeYemeksepetiOrder(base({ price }));
@@ -170,6 +211,9 @@ describe('Yemeksepeti', () => {
     ['amount', { price: { ...base().price, grandTotal: '80,00' } }, 'price.grandTotal'],
     ['date', { createdAt: 'dün' }, 'createdAt'],
     ['no products', { products: [] }, 'products'],
+    ['sum above the column', { products: Array.from({ length: 22 }, () => ({ ...base().products[0]!, paidPrice: '1000000.00' })) }, 'total'],
+    ['empty id', { token: ' ' }, 'externalId'],
+    ['code too long once joined', { code: 'x'.repeat(250), shortCode: '12345678' }, 'externalCode'],
   ])('unreadable %s: the error names the field, never the value (K6.7)', (_n, over, path) => {
     let error: unknown;
     try {
@@ -180,6 +224,34 @@ describe('Yemeksepeti', () => {
     expect(error).toBeInstanceOf(DeliveryOrderFormatError);
     expect((error as DeliveryOrderFormatError).path).toBe(path);
     expect((error as Error).message).not.toMatch(/80,00|dün|1\.5/);
+  });
+});
+
+describe('hostile text', () => {
+  const order = (over: Partial<YemeksepetiOrder>): YemeksepetiOrder => ({
+    token: 't', code: 'c', createdAt: '2026-12-27T17:00:00Z', discounts: [], expeditionType: 'pickup', payment: { status: 'paid', type: 'online' }, test: false,
+    platformRestaurant: { id: 'v' }, price: { grandTotal: '1.00' }, products: [{ name: 'A', paidPrice: '1.00', quantity: '1' }], ...over,
+  });
+
+  it('control characters and half an emoji never reach the database or the printer', () => {
+    const o = normalizeYemeksepetiOrder(
+      order({ comments: { customerComment: 'a\u0000b\u001b@\nc \ud83d' }, products: [{ name: 'Pi\u0000de 🍕', paidPrice: '1.00', quantity: '1', comment: '\udd00x' }] }),
+    );
+    expect(o.contact.note).toBe('a b @ c \ufffd');
+    expect(o.lines[0]).toMatchObject({ name: 'Pi de 🍕', note: '\ufffdx' });
+  });
+
+  it('a long run of underscores in the payment type costs nothing', () => {
+    const started = Date.now();
+    normalizeYemeksepetiOrder(order({ payment: { status: 'paid', type: `a${'_'.repeat(200_000)}a` } }));
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it('nesting beyond the documented depth is a format error, not a crash', () => {
+    let topping: { name: string; children: object[] } = { name: 'x', children: [] };
+    for (let i = 0; i < 10_000; i += 1) topping = { name: 'x', children: [topping] };
+    const products = [{ name: 'A', paidPrice: '1.00', quantity: '1', selectedToppings: [topping] }] as YemeksepetiOrder['products'];
+    expect(() => normalizeYemeksepetiOrder(order({ products }))).toThrow(DeliveryOrderFormatError);
   });
 });
 
@@ -253,6 +325,12 @@ describe('Uber Eats Trendyol Go', () => {
     ['platform share empty, ratio known', { seller: 10, trendyol: null, total: null }, 50, 1000, 1000, []],
     ['all ours', { seller: 1.72, trendyol: null, total: null }, 100, 172, 0, []],
     ['no ratio either', { seller: 10, trendyol: null, total: null }, null, 1000, 0, ['discount_share_unknown']],
+    ['our share empty, all ours by ratio', { seller: null, trendyol: null, total: 20 }, 100, 2000, 0, []],
+    ['our share empty, half by ratio', { seller: null, trendyol: null, total: 20 }, 50, 1000, 1000, []],
+    ['our share empty, no ratio', { seller: null, trendyol: null, total: 20 }, null, 2000, 0, ['discount_share_unknown']],
+    ['our share empty, theirs known', { seller: null, trendyol: 5, total: 20 }, null, 1500, 500, []],
+    ['shares below the total', { seller: 10, trendyol: 5, total: 20 }, 50, 1500, 500, ['discount_share_unknown']],
+    ['everything empty', { seller: null, trendyol: null, total: null }, 50, 0, 0, ['discount_share_unknown']],
   ])('discount, %s — the same whether totalPrice is before or after it', (_n, amount, ratio, vendor, platform, flags) => {
     for (const totalPrice of [100, (10000 - vendor - platform) / 100]) {
       const o = normalizeTrendyolGoOrder(model1({ lines: discounted(amount, ratio), totalPrice }));
@@ -261,8 +339,48 @@ describe('Uber Eats Trendyol Go', () => {
     }
   });
 
+  it('promotions of an item count like its coupon', () => {
+    const items = [item({ coupon: { amount: { seller: 5, trendyol: 0, total: 5 } }, promotions: [{ amount: { seller: 3, trendyol: 2, total: 5 } }] })];
+    const o = normalizeTrendyolGoOrder(model1({ lines: [line('Pide', 100, 1, { items })], totalPrice: 90 }));
+    expectSound(o);
+    expect(o).toMatchObject({ vendorDiscountCents: 800, platformDiscountCents: 200, saleTotalCents: 9200, flags: [] });
+  });
+
+  it('a discount only on the package is not lost silently, and is not added to the one on the items', () => {
+    const top = { description: 'Coupon', totalSellerAmount: 20 };
+    expect(normalizeTrendyolGoOrder(model1({ coupon: top })).flags).toEqual(['discount_share_unknown']);
+    expect(normalizeTrendyolGoOrder(model1({ promotions: [{ amount: { seller: 20, total: 20 } }] })).flags).toEqual(['discount_share_unknown']);
+    expect(normalizeTrendyolGoOrder(model1({ coupon: { totalSellerAmount: 0 }, promotions: [] })).flags).toEqual([]);
+    const lines = [line('Pide', 100, 1, { items: [item({ coupon: { amount: { seller: 20, trendyol: 0, total: 20 } } })] })];
+    expect(normalizeTrendyolGoOrder(model1({ lines, totalPrice: 80, coupon: top }))).toMatchObject({ vendorDiscountCents: 2000, flags: [] });
+  });
+
+  it('free delivery: nothing of ours when they drive, a question when we do', () => {
+    const lines = [line('Pide', 100, 1, { items: [item({ promotions: [{ discountType: 'FREE_SHIPPING', amount: { seller: 0, trendyol: null, total: null }, sellerCoverageRatio: 50 }] })] })];
+    expect(normalizeTrendyolGoOrder(model1({ lines, totalPrice: 100, deliveryType: 'GO' })).flags).toEqual([]);
+    expect(normalizeTrendyolGoOrder(model1({ lines, totalPrice: 100 })).flags).toEqual([]);
+    expect(normalizeTrendyolGoOrder(model1({ lines, totalPrice: 100, totalDeliveryPrice: 15.99 })).flags).toEqual(['discount_share_unknown']);
+  });
+
+  it.each([
+    [{ paymentType: 'PAY_AT_DOOR', onDelivery: { paymentType: 'CASH' } }],
+    [{ paymentType: 'PAY_WITH_CARD', onDelivery: { paymentType: 'CASH' } }],
+    [{ paymentType: 'PAY_WITH_SOMETHING_NEW' }],
+    [{ paymentType: 'PAY_WITH_ON_DELIVERY', onDelivery: null }],
+  ])('%o: not taken as paid online', (payment) => {
+    const o = normalizeTrendyolGoOrder(model1({ payment }));
+    expectSound(o);
+    expect(o).toMatchObject({ collectCents: 60270, collectType: null, flags: ['payment_unclear'] });
+  });
+
+  it('paid online with a meal card', () => {
+    const o = normalizeTrendyolGoOrder(model1({ payment: { paymentType: 'PAY_WITH_MEAL_CARD', mealCard: { cardSourceType: 'MULTINET' }, onDelivery: null } }));
+    expect(o).toMatchObject({ collectCents: 0, platformDueCents: 60270, paymentLabel: 'MULTINET', flags: [] });
+  });
+
   it('a cancelled unit is not cooked and not charged', () => {
-    const o = normalizeTrendyolGoOrder(model1({ lines: [line('Pide', 100, 2, { items: [item(), item({ isCancelled: true })] })], totalPrice: 100 }));
+    const cancelled = item({ isCancelled: true, coupon: { amount: { seller: 7, trendyol: 7, total: 14 } } });
+    const o = normalizeTrendyolGoOrder(model1({ lines: [line('Pide', 100, 2, { items: [item(), cancelled] })], totalPrice: 100 }));
     expectSound(o);
     expect(o.lines[0]?.quantity).toBe(1);
     expect(o.flags).toEqual([]);

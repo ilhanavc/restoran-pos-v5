@@ -100,11 +100,34 @@ export function parsePlatformDate(value: string | number, path: string): Date {
   return date;
 }
 
-/** Trimmed text, or null when there is nothing in it. */
+/**
+ * Trimmed text, or null when there is nothing in it. Every text of a platform passes here:
+ * PostgreSQL refuses NUL and half a surrogate pair (the order could never be saved), and a
+ * control byte must not reach the printer. Done by code point — a regular expression for
+ * lone surrogates needs syntax that older browsers cannot even parse.
+ */
 export function textOrNull(value: string | null | undefined): string | null {
-  const text = value?.trim() ?? '';
+  if (value === null || value === undefined) return null;
+  let text = '';
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x20 || (code >= 0x7f && code < 0xa0)) text += ' ';
+    else if (code >= 0xd800 && code <= 0xdfff) text += '\ufffd';
+    else text += char;
+  }
+  text = text.trim();
   return text === '' ? null : text;
 }
+
+/** An identifier we cannot do without; the limits are the CHECKs of migration 093. */
+export function requireId(value: string | null | undefined, maxLength: number, path: string): string {
+  const id = textOrNull(value);
+  if (id === null || [...id].length > maxLength) throw new DeliveryOrderFormatError(path);
+  return id;
+}
+
+/** Both platforms document at most 5 levels of options. */
+export const MAX_OPTION_DEPTH = 8;
 
 export function joinText(parts: ReadonlyArray<string | null | undefined>, separator: string): string | null {
   return textOrNull(parts.map(textOrNull).filter((p) => p !== null).join(separator));
@@ -112,7 +135,8 @@ export function joinText(parts: ReadonlyArray<string | null | undefined>, separa
 
 /** Seen by the support role → code characters only (CHECK of migration 093). */
 export function toPaymentLabel(value: string | null | undefined): string | null {
-  const label = (value ?? '').replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
+  // Cut first and collapse `_` too: otherwise a long run of it makes the trim quadratic.
+  const label = (value ?? '').slice(0, 256).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 64);
   return label === '' ? null : label;
 }
 
@@ -173,6 +197,10 @@ export function settle(input: SettleInput): Settlement {
   }
 
   const saleTotalCents = input.customerTotalCents + input.platformDiscountCents;
+  // Single amounts are limited, sums are not; the columns are int4.
+  if (Math.max(linesCents, saleTotalCents, vendorDiscountCents, input.platformDiscountCents) > MAX_CENTS) {
+    throw new DeliveryOrderFormatError('total');
+  }
   const collectCents = input.door?.cents ?? 0;
   const collectExtraCents = Math.max(0, collectCents - input.customerTotalCents);
   if (collectExtraCents !== 0 && collectExtraCents !== input.tipCents) flags.add('amount_mismatch');
