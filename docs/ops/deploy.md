@@ -589,7 +589,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
 sudo -u postgres psql -d pos_prod -c "GRANT USAGE, CREATE ON SCHEMA public TO migrator WITH GRANT OPTION"
 ```
 
-Unutulursa 091 ilk satırında bu komutu yazarak durur, hiçbir şey değişmez. `tenant_purger` rolü önceden varsa (rolleri süper kullanıcıyla kurulmuş yeni sunucu) ayrıca `GRANT tenant_purger TO migrator WITH SET TRUE, INHERIT FALSE` gerekir; 091 onu da yazarak durur. Yeni sunucuda da (§5.0) aynı adım. Silme fonksiyonunu yenileyen her sonraki migration 091'in başındaki kalıbı izler.
+**Canlıda gerekmedi (27 Aralık 2026):** `migrator` `pos_prod`'un sahibi olduğu için `pg_database_owner` üzerinden bu hakka zaten sahipti; 091 doğrudan geçti. Veritabanı `createdb -O postgres` ile kurulan yeni sunucuda gerekir. Unutulursa 091 ilk satırında bu komutu yazarak durur, hiçbir şey değişmez. `tenant_purger` rolü önceden varsa (rolleri süper kullanıcıyla kurulmuş yeni sunucu) ayrıca `GRANT tenant_purger TO migrator WITH SET TRUE, INHERIT FALSE` gerekir; 091 onu da yazarak durur. Yeni sunucuda da (§5.0) aynı adım. Silme fonksiyonunu yenileyen her sonraki migration 091'in başındaki kalıbı izler.
 
 ### 6.1 RLS bootstrap — `migrator BYPASSRLS` (ADR-041 RLS serisi ön-koşulu: 054 F2 + 055 F3a + sonraki tablolar, SUPERUSER)
 
