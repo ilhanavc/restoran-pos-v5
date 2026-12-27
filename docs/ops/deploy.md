@@ -2726,18 +2726,23 @@ Yanlış ayar API'yi **durdurmaz**: kapı kapalı kalır (404), `[delivery]` ile
 Belirteç bütün restoranlar için aynı ve süresizdir (K6.1); IP sınırı ikinci kapıdır. Liste platformdan **teyit edilmeden** bağlantı açılmaz. `/api/` bloğundan önce:
 
 ```nginx
-location /api/webhooks/yemeksepeti/ {
+# ~* : büyük-küçük harf fark etmez; düz `location` harfe bakar ve /api/WEBHOOKS/… süzgeci aşardı.
+# `/api/` bloğu `^~` ise bu blok hiç çalışmaz.
+location ~* ^/api/webhooks/yemeksepeti(/|$) {
     allow <platform IP 1>;
     allow <platform IP 2>;
     allow <platform IP 3>;
     deny all;
     client_max_body_size 256k;
-    proxy_pass http://127.0.0.1:3001/webhooks/yemeksepeti/;
+    rewrite ^/api/(.*)$ /$1 break;
+    proxy_pass http://127.0.0.1:3001;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
 ```
+
+Uygulama da yalnız küçük harfli adresi tanır (ikinci kat). Kurulumdan sonra başka bir ağdan iki yazımla da denenir: `/api/webhooks/yemeksepeti/x` ve `/api/WEBHOOKS/yemeksepeti/x` → ikisi de **403**.
 
 ### 22.3 Sır değişimi
 

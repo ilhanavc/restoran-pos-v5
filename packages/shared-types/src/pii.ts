@@ -44,6 +44,8 @@ export const SENSITIVE_HEADER_KEYS = [
   'x-auth-token',
   // ADR-052 K4.2 — Caller ID bridge shared secret.
   'x-bridge-token',
+  // ADR-067 K6.2 — shared secret of the Trendyol Go webhook.
+  'x-webhook-secret',
   'set-cookie',
 ] as const;
 

@@ -41,6 +41,8 @@ const options: LoggerOptions = {
       'req.headers["x-auth-token"]',
       // ADR-052 K4.2 — Caller ID bridge shared secret
       'req.headers["x-bridge-token"]',
+      // ADR-067 K6.2 — shared secret of the Trendyol Go webhook
+      'req.headers["x-webhook-secret"]',
       // Request body PII / credentials — tek kaynak SENSITIVE_BODY_KEYS'ten türer
       ...SENSITIVE_BODY_KEYS.map((k) => `req.body.${k}`),
       // Response cookie

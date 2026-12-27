@@ -53,6 +53,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 5. **4 Oca 2027 sır rotasyonu** · ADR-058 kademe 2 (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
 
 ### Açık riskler
+- **Canlı nginx, `location ^~ /api/platform`:** harfe bakıyor, `/api/PLATFORM/…` ilk katı aşıyor (27 Ara'da ölçüldü). Uygulamanın tam `Host` denetimi isteği yine 404'lüyor, yani açık değil; bir sonraki sunucu işinde `~* ^/api/platform` yapılmalı (`deploy.md` §20).
 - `closure-notices.test.ts` "only after the first warning" testi ara sıra kırmızı verir: iki tarih ardışık hesaplanıyor, araya 1 ms girerse 30 gün kuralı tutmuyor. Düzeltilmedi.
 - **Müşteriler ekranındaki "dışa aktar"** şifresiz kalır: ürün sahibi kararı, 27 Ara (yeniden sorma). Açık kalmış yönetici oturumu riski bilinerek kabul edildi.
 - `.env.example`'a şu adlar elle eklenmeli (Claude'a kapalı dosya): `PLATFORM_ENABLED`, `PLATFORM_ORIGIN`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`, `TENANT_EXPORT_DIR`; ADR-067: `DELIVERY_PLATFORMS_ENABLED`, `YEMEKSEPETI_WEBHOOK_SECRET`, `YEMEKSEPETI_CALLBACK_HOSTS`, `TRENDYOL_GO_WEBHOOK_SECRET`, `TRENDYOL_GO_API_URL`, `TRENDYOL_GO_EXECUTOR_EMAIL`, `DELIVERY_CREDENTIALS_KEY` (anlamları `deploy.md` §22).

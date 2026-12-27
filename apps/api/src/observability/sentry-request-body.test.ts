@@ -47,10 +47,10 @@ afterAll(() => {
   api.close();
 });
 
-it('a server error reports neither the request body nor any cookie', async () => {
+it('a server error reports neither the request body nor any cookie or shared secret', async () => {
   const res = await fetch(`http://127.0.0.1:${portOf(api)}/auth/login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: 'some_cookie=COOKIEVALUE' },
+    headers: { 'content-type': 'application/json', cookie: 'some_cookie=COOKIEVALUE', 'x-webhook-secret': 'WEBHOOKVALUE', 'x-bridge-token': 'BRIDGEVALUE' },
     body: JSON.stringify({ tenantSlug: 'BODYVALUE', customer: 'NAMEVALUE' }),
   });
   expect(res.status).toBe(500);
@@ -59,5 +59,5 @@ it('a server error reports neither the request body nor any cookie', async () =>
   // The event itself must still arrive, otherwise the checks below prove nothing.
   expect(sent).toContain('database is down');
   expect(sent).toContain('/auth/login');
-  for (const secret of ['BODYVALUE', 'NAMEVALUE', 'COOKIEVALUE']) expect(sent).not.toContain(secret);
+  for (const secret of ['BODYVALUE', 'NAMEVALUE', 'COOKIEVALUE', 'WEBHOOKVALUE', 'BRIDGEVALUE']) expect(sent).not.toContain(secret);
 });

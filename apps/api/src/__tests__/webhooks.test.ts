@@ -126,6 +126,26 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
     });
   });
 
+  describe('the address itself', () => {
+    it.each(['/WEBHOOKS/yemeksepeti/order/', '/webhooks/Yemeksepeti/order/', '/webhooks/yemeksepeti/Order/'])(
+      '%s is not our address: nginx compares letters, so must we (K6.2, second gate)',
+      async (path) => {
+        const body = ysOrder(a);
+        const res = await request(app()).post(`${path}${a.ys}`).set('authorization', token()).send(body);
+        expect(res.status).toBe(404);
+        expect(await rows(a, body['token'])).toHaveLength(0);
+      },
+    );
+
+    it.each(['yemeksepeti/order/%FF', 'trendyol-go/%FF'])('%s: 400, no alarm, and counted by the address limit', async (path) => {
+      const e = app({ limits: { ipPerMinute: 2 } });
+      const statuses: number[] = [];
+      for (let i = 0; i < 3; i += 1) statuses.push((await request(e).post(`/webhooks/${path}`).send({})).status);
+      expect(statuses).toEqual([400, 400, 429]);
+      expect(alarm.mock.calls.map((c) => (c[0] as Error).message)).toEqual([expect.stringContaining('RATE_LIMITED_IP')]);
+    });
+  });
+
   describe('Yemeksepeti', () => {
     it('an order waits in platform_orders, in the right business, and opens no bill', async () => {
       const body = ysOrder(a);
@@ -272,6 +292,18 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
       expect(statuses).toEqual([200, 200, 429]);
       expect((await postYs(b, ysOrder(b), token(), e)).status).toBe(200);
       expect(alarm).toHaveBeenCalledTimes(1);
+      expect((alarm.mock.calls[0]?.[0] as Error).message).toContain('RATE_LIMITED_CONNECTION');
+      // The silence is per restaurant: B has its own alarm.
+      for (let i = 0; i < 2; i += 1) await postYs(b, ysOrder(b), token(), e);
+      expect(alarm).toHaveBeenCalledTimes(2);
+    });
+
+    it('a database that is down gives one alarm, not one per order', async () => {
+      const broken = createKysely(new Pool({ connectionString: 'postgresql://nobody:x@127.0.0.1:1/none' }));
+      const e = app({ db: broken });
+      for (let i = 0; i < 3; i += 1) expect((await postYs(a, ysOrder(a), token(), e)).status).toBe(500);
+      expect(alarm).toHaveBeenCalledTimes(1);
+      await broken.destroy();
     });
 
     it('guessing the secret is limited before anything else runs', async () => {
@@ -352,6 +384,39 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
       platform.mockImplementation(async () => answer({ content: [pkg(a, id, { packageStatus: 'UnSupplied', cancelInfo: { reasonCode: 621 } })] }));
       expect((await send('created', created(a, id))).status).toBe(200);
       expect((await rows(a, id))[0]).toMatchObject({ status: 'cancelled', reason_code: 'TGO_621' });
+    });
+
+    it.each(['pending', 'accepted'])('a cancelled package with nothing left in it still cancels (%s)', async (status) => {
+      const id = packageId();
+      platform.mockImplementation(async () => answer(pkg(a, id)));
+      await send('created', created(a, id));
+      await pool.query('UPDATE platform_orders SET status = $2 WHERE external_id = $1', [id, status]);
+      const lines = [{ name: 'Pide', productId: 1, unitSellingPrice: 173.93, items: [{ packageItemId: '1', isCancelled: true }] }];
+      platform.mockImplementation(async () => answer(pkg(a, id, { packageStatus: 'Cancelled', lines })));
+      expect((await send('cancelled', { id })).status).toBe(200);
+      const [row] = await rows(a, id);
+      expect(row?.['cancel_requested_at']).toBeInstanceOf(Date);
+      expect(row?.['status']).toBe(status === 'pending' ? 'cancelled' : 'accepted');
+    });
+
+    it('never seen, cancelled and unreadable: nothing to cook, so no repeat is asked for', async () => {
+      const id = packageId();
+      platform.mockImplementation(async () => answer(pkg(a, id, { packageStatus: 'Cancelled', lines: [] })));
+      expect((await send('created', created(a, id))).status).toBe(200);
+      expect(await rows(a, id)).toHaveLength(0);
+      expect(alarm).toHaveBeenCalledTimes(1);
+    });
+
+    it('a body that is no JSON: 500, the platform must send it again (K6.7)', async () => {
+      const res = await request(app()).post('/webhooks/trendyol-go/created').set('x-webhook-secret', TGO_SECRET).set('content-type', 'application/json').send('{"id":');
+      expect(res.status).toBe(500);
+    });
+
+    it('invented package numbers do not flood the alarms', async () => {
+      platform.mockImplementation(async () => answer({}, 404));
+      const e = app();
+      for (let i = 0; i < 20; i += 1) await send('created', created(a, packageId()), TGO_SECRET, e);
+      expect(alarm.mock.calls.length).toBeLessThanOrEqual(5);
     });
 
     it('an accepted order is not touched here, the news is remembered', async () => {
