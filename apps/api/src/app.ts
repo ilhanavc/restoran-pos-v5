@@ -33,6 +33,8 @@ import {
   signupRouter,
   twoStepRouter,
   platformRouter,
+  webhooksRouter,
+  type WebhooksRouterDeps,
   accountRouter,
   type AccountLinkLimits,
   type PlatformRouterDeps,
@@ -102,6 +104,8 @@ export interface BuildAppOptions {
   tenantExports?: TenantExports | null;
   /** ADR-066 K1.2 — absent or `null`: no deletion date is ever shown. */
   retentionDays?: number | null;
+  /** ADR-067 — absent or `config: null`: `/webhooks` answers the ordinary 404. */
+  delivery?: Omit<WebhooksRouterDeps, 'db'>;
 }
 
 /**
@@ -125,6 +129,9 @@ export function buildApp(opts: BuildAppOptions): Express {
       liveTenantId: opts.tenantId,
     }),
   );
+  // ADR-067 K6 — delivery platforms, server to server. BEFORE `cors` and the 10 MB parser: no
+  // browser calls it, and it reads its own body (256 KB) after the secret has been checked.
+  mount(app, '/webhooks', webhooksRouter({ db: opts.db, config: null, ...opts.delivery }));
   app.use(cors({ origin: opts.webOrigin, credentials: true }));
   app.use(cookieParser());
   // ADR-055 PR-2 — self-service signup (`/signup`, `/signup/verify`). Mounted

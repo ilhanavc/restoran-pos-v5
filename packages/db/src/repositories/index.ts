@@ -22,3 +22,5 @@ export * from './audit-logs.js';
 export * from './account-link-tokens.js';
 // ADR-062 K4 — optional two-step sign-in (emailed code, trusted devices).
 export * from './two-step.js';
+// ADR-067 — orders of the delivery platforms, before anybody decides on them.
+export * from './platform-orders.js';

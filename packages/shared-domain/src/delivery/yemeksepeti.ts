@@ -24,67 +24,67 @@ import {
  * the platform adds new ones without notice.
  */
 export interface YemeksepetiDiscount {
-  name?: string | null;
+  name?: string | null | undefined;
   amount: string;
-  sponsorships?: ReadonlyArray<{ sponsor: string; amount: string }> | null;
+  sponsorships?: ReadonlyArray<{ sponsor: string; amount: string }> | null | undefined;
 }
 
 export interface YemeksepetiTopping {
   name: string;
-  quantity?: number | string | null;
-  type?: string | null;
-  children?: readonly YemeksepetiTopping[] | null;
+  quantity?: number | string | null | undefined;
+  type?: string | null | undefined;
+  children?: readonly YemeksepetiTopping[] | null | undefined;
 }
 
 export interface YemeksepetiOrder {
   token: string;
   code: string;
-  shortCode?: string | null;
-  comments?: { customerComment?: string | null } | null;
+  shortCode?: string | null | undefined;
+  comments?: { customerComment?: string | null | undefined } | null | undefined;
   createdAt: string;
-  customer?: { firstName?: string | null; lastName?: string | null; mobilePhone?: string | null } | null;
+  customer?: { firstName?: string | null | undefined; lastName?: string | null | undefined; mobilePhone?: string | null | undefined } | null | undefined;
   delivery?: {
     address?: {
-      street?: string | null;
-      number?: string | null;
-      building?: string | null;
-      entrance?: string | null;
-      floor?: string | null;
-      flatNumber?: string | null;
-      intercom?: string | null;
-      deliveryArea?: string | null;
-      deliveryMainArea?: string | null;
-      city?: string | null;
-      deliveryInstructions?: string | null;
-    } | null;
-    expectedDeliveryTime?: string | null;
-    riderPickupTime?: string | null;
-  } | null;
-  pickup?: { pickupTime?: string | null } | null;
+      street?: string | null | undefined;
+      number?: string | null | undefined;
+      building?: string | null | undefined;
+      entrance?: string | null | undefined;
+      floor?: string | null | undefined;
+      flatNumber?: string | null | undefined;
+      intercom?: string | null | undefined;
+      deliveryArea?: string | null | undefined;
+      deliveryMainArea?: string | null | undefined;
+      city?: string | null | undefined;
+      deliveryInstructions?: string | null | undefined;
+    } | null | undefined;
+    expectedDeliveryTime?: string | null | undefined;
+    riderPickupTime?: string | null | undefined;
+  } | null | undefined;
+  pickup?: { pickupTime?: string | null | undefined } | null | undefined;
   discounts: readonly YemeksepetiDiscount[];
   expeditionType: string;
-  expiryDate?: string | null;
+  expiryDate?: string | null | undefined;
   payment: { status: string; type: string };
   test: boolean;
   platformRestaurant: { id: string };
   price: {
     grandTotal: string;
-    deliveryFees?: ReadonlyArray<{ name?: string | null; value: number }> | null;
-    riderTip?: string | null;
-    collectFromCustomer?: string | null;
-    payRestaurant?: string | null;
+    deliveryFees?: ReadonlyArray<{ name?: string | null | undefined; value: number }> | null | undefined;
+    riderTip?: string | null | undefined;
+    collectFromCustomer?: string | null | undefined;
+    payRestaurant?: string | null | undefined;
   };
   products: ReadonlyArray<{
-    id?: string | null;
-    remoteCode?: string | null;
+    id?: string | null | undefined;
+    remoteCode?: string | null | undefined;
     name: string;
     /** Total of the line, toppings included. */
     paidPrice: string;
     quantity: string;
-    comment?: string | null;
-    selectedToppings?: readonly YemeksepetiTopping[] | null;
+    comment?: string | null | undefined;
+    selectedToppings?: readonly YemeksepetiTopping[] | null | undefined;
     /** Already inside the top-level `discounts` → never added (K3). */
-    discounts?: readonly YemeksepetiDiscount[] | null;
+    discounts?: readonly YemeksepetiDiscount[] | null | undefined;
   }>;
 }
 

@@ -27,6 +27,7 @@ import { createKyselyEmailLedger } from './email/email-ledger.js';
 import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './legal/legal-register-check.js';
 import { resolveSignupConfig } from './signup/config.js';
 import { startPlatform } from './platform/startup.js';
+import { startDelivery } from './delivery/startup.js';
 import { readSupportContact } from './routes/subscription.js';
 import { startClosureJob } from './tenant-closure/closure-job.js';
 import { resolveTenantRetention } from './tenant-closure/config.js';
@@ -179,6 +180,9 @@ if (signupDatabaseUrlEnv !== undefined) {
 // ADR-065 K3 — platform admin screen pool (`app_platform`) + M8. Not awaited: the
 // screen answers 404 until M8 has passed, and a wrong setting only alarms.
 const platform = startPlatform({ env: process.env, logger, captureError });
+
+// ADR-067 K12 — food delivery platforms. Off by default; a wrong setting only alarms.
+const delivery = startDelivery({ env: process.env, logger, captureError });
 
 // M4 (ADR-041 Amendment 1) — RLS'in gerçekten ısırdığının runtime kanıtı.
 // Prod'da uygulama `app_tenant` (NOBYPASSRLS) rolüyle bağlanmalı; superuser
@@ -431,6 +435,7 @@ const app = buildApp({
     runtime: platform.runtime,
     isMailSent: async (key) => (await createKyselyEmailLedger(db).findDelivery(key))?.status === 'sent',
   },
+  delivery: { config: delivery },
 });
 
 // 4. HTTP request handler olarak app'i bağla (Socket.IO upgrade events

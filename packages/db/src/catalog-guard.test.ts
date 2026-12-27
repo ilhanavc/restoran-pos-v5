@@ -226,6 +226,15 @@ function cleanSnapshot(): CatalogSnapshot {
         owner: 'migrator',
         ownerBypassesRls: true,
       },
+      ...['public.delivery_connection_lookup(text, uuid, text, text)', 'public.delivery_order_lookup(text, text)'].map((signature) => ({
+        // ADR-067 mig 094.
+        signature,
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['app_tenant'],
+        owner: 'migrator',
+        ownerBypassesRls: true,
+      })),
       ...SIGNUP_FUNCTIONS.map((signature) => ({
         signature,
         config: ['search_path=pg_catalog, public, pg_temp'],

@@ -1302,6 +1302,8 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **093'ü aşan geri alma:** eski sürümün bekçisi üç yeni tablo için `rls-delete-policy`, `tenant_purger` için `rls-table-privileges`, `ops_readonly` için `beklenen yetki kümesinde değil` alarmı verir. Kesinti değildir; tablolar **kalır**.
 
+**094'ü aşan geri alma:** eski sürümün bekçisi iki `delivery_*_lookup` fonksiyonu için `security-definer-not-allowlisted` alarmı verir. Kesinti değildir.
+
 🔴 **Platform siparişi alınmaya başlandıysa (ADR-067 PR-4 ve sonrası)** `pos-release rollback` bunu **kendisi durdurmaz**. Eski sürüm açık platform paketini teslimde **nakit** yazar, kalem ve iptal kilidini tanımaz, `platform` ödemesi olan günün raporunu okuyamaz. Önce `DELIVERY_PLATFORMS_ENABLED` kapatılır, sonra şu üç sorgunun üçü de **0** olmalıdır (`postgres` ya da `migrator` ile; `ops_readonly` işletme seçilmeden hep 0 döner):
 
 ```sql
@@ -2699,3 +2701,52 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 | Onaydan vazgeçildi, veri henüz silinmedi | `vazgec` |
 | Yanlış işletme silindi | `backup-strategy.md` §7.3 (yalnız o işletme geri gelir; gece 03:00–06:00) |
 | Bütün veritabanı yedekten döndü | `backup-strategy.md` §7.2-C: `silinenler` listesi alınır, `yeniden-uygula` ile silinmişler yeniden silinir, **API ondan sonra açılır** |
+
+## 21. Yemek platformları kapısı (ADR-067 K6, K12)
+
+⛔ **Onay ekranı (PR-5) canlıya çıkmadan açılmaz:** kapı siparişi alır ama kimse göremez, süresi dolar ve platform dükkânı cezalandırır.
+
+### 21.1 Ayarlar (`/etc/restoran-pos/api.env`, değerler sohbete ve depoya yazılmaz)
+
+| Ad | Değer |
+|---|---|
+| `DELIVERY_PLATFORMS_ENABLED` | `1`; başka her değer kapalı demektir |
+| `YEMEKSEPETI_WEBHOOK_SECRET` | platformun PGP ile gönderdiği "secret"; boşsa Yemeksepeti yolu yoktur |
+| `YEMEKSEPETI_CALLBACK_HOSTS` | kabul ve ret cevabının gidebileceği **tam** alan adları, virgülle; joker yok. Değeri platformdan teyit edilir |
+| `TRENDYOL_GO_WEBHOOK_SECRET` | bizim ürettiğimiz, en az 32 karakter: `openssl rand -hex 32`. Webhook tanımlanırken `x-webhook-secret` başlığı olarak verilir |
+| `TRENDYOL_GO_API_URL` | deneme `https://stageapi.tgoapis.com/integrator`, canlı `https://api.tgoapis.com/integrator` |
+| `TRENDYOL_GO_EXECUTOR_EMAIL` | platformun istediği iletişim adresi (bizim) |
+| `DELIVERY_CREDENTIALS_KEY` | restoranların API anahtarlarını açar: `openssl rand -base64 32`. 🔴 Kaybolursa her restoran anahtarını yeniden girer |
+| `…_WEBHOOK_SECRET_PREVIOUS` | yalnız sır değişimi sırasında: eski sır |
+
+Yanlış ayar API'yi **durdurmaz**: kapı kapalı kalır (404), `[delivery]` ile başlayan alarm hangi ayarın bozuk olduğunu söyler. Açıldığında günlükte `[delivery] açık: …` görünür.
+
+### 21.2 Nginx — Yemeksepeti yolu yalnız platformun IP'lerine
+
+Belirteç bütün restoranlar için aynı ve süresizdir (K6.1); IP sınırı ikinci kapıdır. Liste platformdan **teyit edilmeden** bağlantı açılmaz. `/api/` bloğundan önce:
+
+```nginx
+location /api/webhooks/yemeksepeti/ {
+    allow <platform IP 1>;
+    allow <platform IP 2>;
+    allow <platform IP 3>;
+    deny all;
+    client_max_body_size 256k;
+    proxy_pass http://127.0.0.1:3001/webhooks/yemeksepeti/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+### 21.3 Sır değişimi
+
+1. Yeni sır `…_SECRET`'a, eskisi `…_SECRET_PREVIOUS`'a yazılır, API yeniden başlatılır.
+2. Platform tarafında yeni sır tanımlanır; bir sipariş geldiği görülür.
+3. `…_PREVIOUS` silinir, API yeniden başlatılır. `DELIVERY_CREDENTIALS_KEY` bu yolla **değişmez**: kayıtlı anahtarlar yeniden şifrelenmeden açılamaz.
+
+### 21.4 Kontrol
+
+```bash
+curl -sS -o /dev/null -w "%{http_code}\n" -X POST https://restoranpos.org/api/webhooks/trendyol-go/created   # açıkken 401, kapalıyken 404
+```
