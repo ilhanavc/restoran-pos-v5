@@ -181,14 +181,14 @@ export function normalizeYemeksepetiOrder(order: YemeksepetiOrder): NormalizedDe
   const shares = sharesOf(order.discounts, flags);
   const tipCents = parseOptionalAmount(order.price.riderTip, 'price.riderTip') ?? 0;
   const grandTotal = parsePlatformAmount(order.price.grandTotal, 'price.grandTotal');
-  // A platform discount may cover the platform's own fee as well; that part is not about our sale.
   const vendor = shares.vendor;
-  const feeCovered = Math.min(shares.platform, Math.max(0, foreignFeesCents - grandTotal));
-  const platform = shares.platform - feeCovered;
   // Whether the tip is inside the grand total is not documented: it is when that adds up.
-  const expected = lines.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0) + foreignFeesCents - vendor - shares.platform;
-  const tipInside = tipCents > 0 && grandTotal - expected === tipCents;
-  const customerTotalCents = Math.max(0, grandTotal - foreignFeesCents - (tipInside ? tipCents : 0));
+  const expected = lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0) + foreignFeesCents - vendor - shares.platform;
+  const withoutTip = tipCents > 0 && grandTotal - expected === tipCents ? grandTotal - tipCents : grandTotal;
+  // A platform discount may cover the platform's own fee as well; that part is not about our sale.
+  const feeCovered = Math.min(shares.platform, Math.max(0, foreignFeesCents - withoutTip));
+  const platform = shares.platform - feeCovered;
+  const customerTotalCents = Math.max(0, withoutTip - foreignFeesCents);
 
   const { status } = order.payment;
   if (status !== 'paid' && status !== 'pending') throw new DeliveryOrderFormatError('payment.status');

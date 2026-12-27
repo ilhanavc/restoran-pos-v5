@@ -139,6 +139,18 @@ describe('Yemeksepeti', () => {
     expect(o.contact.phone).toBeNull();
   });
 
+  it('the same with a tip for their courier: the tip is no sale either', () => {
+    const o = normalizeYemeksepetiOrder(
+      base({
+        delivery: { address: null, riderPickupTime: '2026-12-27T17:35:00Z' },
+        discounts: [{ amount: '115.00', sponsorships: [{ sponsor: 'PLATFORM', amount: '115' }] }],
+        price: { ...base().price, grandTotal: '5.00', riderTip: '5.00', deliveryFees: [{ name: 'Teslimat', value: 15 }] },
+      }),
+    );
+    expectSound(o);
+    expect(o).toMatchObject({ saleTotalCents: 10000, platformDueCents: 10000, flags: [] });
+  });
+
   it('the delivery fee is ours only when we deliver', () => {
     const price = { ...base().price, grandTotal: '95.00', deliveryFees: [{ name: 'Teslimat', value: 15 }] };
     const own = normalizeYemeksepetiOrder(base({ price }));
