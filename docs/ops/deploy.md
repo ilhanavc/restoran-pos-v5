@@ -2341,6 +2341,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-26 | Yayın `20261226T162953Z-67d2a59` (indirim Kaydet'i bekler, ADR-064 Amd 1, #997; migration yok; servis içinde, 0 açık sipariş; geçiş 13 sn) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-27 | Yayın `20261227T062550Z-27327e1` (#1002…#1018; mig 087–090, additive; **pencere dışında 09:26**, dükkân kapalı, 0 açık sipariş; geçiş 8 sn) + OTA `43a93d4f` | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-27 | `TENANT_EXPORT_DIR` yazıldı ("Verilerimi indir" açıldı), `tmpfiles.d/restoran-pos-exports.conf` kuruldu, `pm2 restart pos-api` (10:13; dükkân kapalı, 0 açık sipariş; yedek `api.env.bak-20261227T071242Z`) | ürün sahibi, sohbette | §3 |
+| 2026-12-27 | Platform ekranı **20.2**: `app_platform` LOGIN + parola, `PLATFORM_DATABASE_URL` / `PLATFORM_ORIGIN` / `PLATFORM_TOTP_KEY` yazıldı (10:21; API yeniden başlatılmadı, bayrak yok, ekran kapalı; yedek eki `.bak-20261227T072148Z`) | ürün sahibi, sohbette | §20.2 |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
@@ -2392,7 +2393,7 @@ E-posta kutusuna ulaşamayan bir yönetici giriş kodunu alamaz. **Önce betiksi
 
 Adres `https://yonetim.restoranpos.org`. İşletme listesi, abonelik geçmişi ve üç işlem: ödeme alındı, denemeyi uzat, ödemesiz aç. Restoran uygulamasından ayrı sayfa, ayrı hesap, ayrı DB rolü (`app_platform`: hiçbir tabloda yetkisi yok, yalnız mig 087'nin fonksiyonlarını çağırır). Kapalıyken `/platform/*` 404'tür ve havuz açılmaz.
 
-**Bu bölüm yazıldı, sunucuda henüz koşulmadı** (nginx blokları da denenmedi; 20.6'nın SQL'i 27 Aralık 2026'da yerelde denendi). Her adım ürün sahibinin o seferki onayıyla (§18.4).
+**Durum (27 Aralık 2026):** 20.1 ve 20.2 canlıda koşuldu; 20.3'ten sonrası DNS kaydını bekliyor (nginx blokları denenmedi; 20.6'nın SQL'i yerelde denendi). Her adım ürün sahibinin o seferki onayıyla (§18.4).
 
 ### 20.1 Ön koşullar
 
