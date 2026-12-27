@@ -363,6 +363,15 @@ PR-1 her tablo ve kolonu tek tek sorunca bu ADR'nin cevaplamadığı yerler çı
 
 **Kaydın biçimi (K7):** `tenants` işletme kolonu taşımaz ama kalma şartı olduğu için (K6) kayda girer. `audit_logs` "delete" kümesindedir ve ayrıca kalma şartı taşır: listedeki satırlar kalır, gerisi silinir.
 
+### Amendment 2 (2026-12-27): PR-2'de netleşenler
+
+- K3.6 "17. uç" der; koddan sayınca `POST /account/exports` listenin **18.** girişidir (iki adımlı girişi kapatma ucu sonradan eklenmişti).
+- Klasör ayarı `TENANT_EXPORT_DIR`. Yoksa uçlar **404** `EXPORT_NOT_AVAILABLE` döner; 5xx olsaydı kapalı bir ayar her açılışta alarm üretirdi.
+- İşletmenin sürmekte olan bir işi varken yeni istek 409 `EXPORT_IN_PROGRESS` alır. Sebep: çift tıklama üç hakkın ikisini harcamasın.
+- Dosyayı indirirken yöneticinin rolü veritabanından yeniden okunur; oturum anahtarındaki rol 30 dakika eski olabilir. Şifre yalnız istekte sorulur (K3.9), yani hazır dosya 24 saat boyunca açık bir yönetici oturumundan indirilebilir.
+- Aynı sayfadaki alt kayıtlar (seçenekler, ödemenin ürünleri, porsiyonlar) bağlı oldukları satırın altına, ayrı satır olarak yazılır.
+- **K3.12 ölçümü** (200.003 satır, geliştirme makinesi, Windows): olay döngüsü gecikmesi p99 boşta 18,6 ms, üretirken 18,0 ms, en çok 35,6 ms; 22 sn, 16 MB dosya, en yüksek bellek 257 MB. Sınır 50 ms aşılmadı, `worker_threads` gerekmedi. Tekrar ölçmek: `apps/api/scripts/tenant-export-load.ts`.
+
 ### Sonuçlar
 
 - (+) Veri ne süresiz ne habersiz gider; müşteri verisini kilitliyken de alır.

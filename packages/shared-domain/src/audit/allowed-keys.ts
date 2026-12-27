@@ -486,6 +486,9 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   // asserted against this list by a DB test. `via` is always 'signup',
   // `mode` 'invite' | 'open'. No personal data (no name, e-mail, IP).
   'tenant.created': ['via', 'mode'],
+  // ADR-066 K3.13 — the export row is `entity_id`; nothing is counted yet at the request.
+  'tenant.export_requested': [],
+  'tenant.export_downloaded': ['row_count', 'size_bytes', 'download_no'],
   // ADR-032 Amd2 K3/K11 — istasyon atama diff'i. PII yok: station_kind enum
   // (kitchen|grill), category id'leri UUID (PII değil). added = bu istasyona
   // alınan; removed = taban istasyona (NULL) dönen. count'lar UI onay özeti için.

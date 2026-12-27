@@ -48,6 +48,7 @@
 | `CRON_DATABASE_URL` | `postgresql://cron_purger:<PG_CRON_PURGER_PASSWORD>@…/pos_prod` — retention cron'unun BYPASSRLS bağlantısı (§6.1.1). Açılışta doğrulanır; bozuksa **API açılmaz** |
 | `PRINT_AGENT_EXPECTED_VERSION` | Yazıcı kartındaki "Güncelleme bekliyor" rozetinin referansı (§10.4); sır değil |
 | `SUPPORT_EMAIL` / `SUPPORT_PHONE` | Kilitli şeritteki iletişim satırı (ADR-053 PR-5) · `SUPPORT_EMAIL` ayrıca e-postaların **yanıt adresi** (Reply-To, ADR-056 K5.1) — yoksa e-posta açılmaz. Değerler depoya yazılmaz |
+| `TENANT_EXPORT_DIR=/var/lib/restoran-pos/exports` | "Verilerimi indir" dosyalarının klasörü (ADR-066 K3.8). Yoksa özellik **kapalıdır** (uçlar 404 `EXPORT_NOT_AVAILABLE`). Klasörü API kendisi 0700 açar; var olan klasör 0700 değilse, göreli yolsa ya da sürüm klasörünün içindeyse özellik kapalı kalır ve alarm düşer, API yine açılır. İçinde 24 saatlik müşteri listesi vardır: yedeğe ve Nginx köküne **alınmaz** |
 | `EMAIL_PROVIDER` | `brevo` · `disabled` (varsayılan: satır yok = kapalı). `fake` üretimde **yok sayılır**, `ses` uygulanmadı. Bir ayar eksik/bozuksa API **düşmez**, e-posta kapalı kalır ve `out.log`'a `[email] …` satırı + Sentry yazar (§14.1) |
 | `EMAIL_PROVIDER_API_KEY` | **Sır** (§12.2) — Brevo panelinden; ekrana/sohbete/depoya asla |
 | `EMAIL_FROM_ADDRESS=bildirim@posta.restoranpos.org` | Gönderen adres (ADR-056 S2); alan adı Brevo'da doğrulanmış olmalı (§14.2) |

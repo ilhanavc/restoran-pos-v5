@@ -11,6 +11,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 ### Eklendi — veri yaşam döngüsü (ADR-066, 2026-12-27)
 
 - **Kayıt (PR-1):** işletmeye bağlı her tablonun indirme dosyasında ve silmede ne olacağı tek dosyada yazılı; yeni tablo ya da kolon eklenip burada kararlaştırılmazsa CI kırmızı olur. Kullanıcı bir değişiklik görmez.
+- **Sunucu (PR-2):** migration `088` (additive, `tenant_exports`) ve üç uç: yönetici kendi şifresiyle işletmesinin bütün verisini tek Excel dosyası olarak ister ve indirir; hesap kilitliyken de açıktır. Dosya 24 saat durur, en çok 5 kez iner. `TENANT_EXPORT_DIR` ayarı yokken kapalıdır, ekranı PR-3'te gelir.
 
 ### Eklendi — platform yönetim ekranı şeması (ADR-065, 2026-12-26)
 

@@ -11,7 +11,7 @@
  * - What K3 did not decide was closed by ADR-066 Amendment 1.
  */
 
-type ExportSheet =
+export type ExportSheet =
   | 'Özet'
   | 'Siparişler'
   | 'Sipariş ürünleri'
@@ -29,7 +29,7 @@ type ExportSheet =
 
 type Skipped = { skip: string; sheet?: never; columns?: never; heading?: never; writes?: never };
 
-type ExportColumn =
+export type ExportColumn =
   | {
       /** The same heading twice on one sheet is one column. */
       heading: string;
@@ -49,7 +49,7 @@ type PurgeRule =
   | { purge: 'delete'; keepWhen?: never; reason?: never }
   | { purge: 'delete' | 'keep'; keepWhen: string; reason: string };
 
-type TenantTableRule = PurgeRule & { export: ExportRule };
+export type TenantTableRule = PurgeRule & { export: ExportRule };
 
 const SECRET = { skip: 'sır: şifre, oturum, cihaz, kod ya da anahtar kaydı (K3.3)' };
 const TECHNICAL_COPY = { skip: '30 günde silinen teknik kopya (K3.3)' };
@@ -124,6 +124,7 @@ export const TENANT_DATA_REGISTRY = {
     },
   },
 
+  tenant_exports: { purge: 'delete', export: { skip: 'teknik: indirme isteklerinin kaydı, içerik taşımaz' } },
   trusted_devices: { purge: 'delete', export: SECRET },
   login_challenges: { purge: 'delete', export: SECRET },
   account_link_tokens: { purge: 'delete', export: SECRET },
@@ -206,7 +207,7 @@ export const TENANT_DATA_REGISTRY = {
       columns: {
         id: ID,
         tenant_id: TENANT,
-        order_item_id: { skip: 'bağ kimliği; seçenek kendi ürün satırına yazılır' },
+        order_item_id: { skip: 'bağ kimliği; seçenek kendi ürününün altındaki satıra yazılır' },
         attribute_group_id: { skip: 'bağ kimliği; yerine özellik adı yazılır' },
         attribute_option_id: { skip: 'bağ kimliği; yerine seçenek adı yazılır' },
         group_name_snapshot: { heading: 'Özellik' },
@@ -257,7 +258,7 @@ export const TENANT_DATA_REGISTRY = {
     export: {
       sheet: 'Ödemeler',
       columns: {
-        payment_id: { skip: 'bağ kimliği; kendi ödemesinin yanına yazılır' },
+        payment_id: { skip: 'bağ kimliği; kendi ödemesinin altındaki satıra yazılır' },
         order_item_id: { heading: 'Ödenen ürün', writes: 'order_items.product_name' },
         tenant_id: TENANT,
         quantity: { heading: 'Ödenen adet' },
@@ -583,6 +584,7 @@ export const TENANT_DATA_REGISTRY = {
 
 /** ADR-066 K5 — deletion order, child before parent. */
 export const TENANT_PURGE_ORDER = [
+  'tenant_exports',
   'trusted_devices',
   'login_challenges',
   'account_link_tokens',

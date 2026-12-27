@@ -1759,6 +1759,13 @@
     "REFUND_EXCEEDS_PAID": "İade, kalan tutardan fazla olamaz. Kalan tutarı kontrol edin.",
     "USER_CURRENT_PASSWORD_INVALID": "Şifreniz hatalı",
     "USER_CURRENT_PASSWORD_REQUIRED": "Bu işlem için kendi şifrenizi yazın",
+    "EXPORT_NOT_AVAILABLE": "Veri indirme şu anda kapalı",
+    "EXPORT_IN_PROGRESS": "Dosyanız hazırlanıyor, bitmesini bekleyin",
+    "EXPORT_LIMIT_REACHED": "24 saatte en çok 3 dosya istenebilir. Daha sonra tekrar deneyin.",
+    "EXPORT_NOT_FOUND": "Dosya bulunamadı",
+    "EXPORT_NOT_READY": "Dosya henüz hazır değil",
+    "EXPORT_EXPIRED": "Dosyanın süresi doldu, yeni bir dosya isteyin",
+    "EXPORT_DOWNLOAD_LIMIT_REACHED": "Bu dosya en çok 5 kez indirilebilir. Yeni bir dosya isteyin.",
     "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin.",
     "PAYMENT_ITEMS_MISMATCH": "Tutar değişmiş, ödeme alınmadı. Yeni tutarı kontrol edip tekrar deneyin.",
     "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
@@ -2372,7 +2379,9 @@
       "subscription_locked": "Hesap kilitlendi",
       "subscription_unlocked": "Hesap kilidi açıldı",
       "subscription_complimentary_set": "Hesap ücretsiz iç hesap olarak işaretlendi",
-      "tenant_created": "İşletme açıldı"
+      "tenant_created": "İşletme açıldı",
+      "tenant_export_requested": "İşletme verisi indirme dosyası istendi",
+      "tenant_export_downloaded": "İşletme verisi indirildi"
     }
   },
   "subscription": {

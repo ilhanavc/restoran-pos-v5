@@ -473,7 +473,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
     expect(routes.filter((r) => r.url === null).map((r) => r.id)).toEqual([]);
 
     const gated = routes.filter((r) => !/\ballowWhenLocked\b/.test(r.call));
-    expect(gated.length).toBe(routes.length - 17);
+    expect(gated.length).toBe(routes.length - 18);
 
     const before = await tenantFingerprint(T_LOCKED);
     const wrong: string[] = [];

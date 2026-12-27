@@ -217,6 +217,10 @@ export const AuditEventTypeSchema = z.enum([
   // DB function `signup_complete()` (mig 079), together with
   // `subscription.created` (`via: 'signup'`). Payload `{ via, mode }`, no personal data.
   'tenant.created',
+  // ADR-066 K3.13 — "Verilerimi indir": an admin asked for the file / downloaded it.
+  // Counts only, never content.
+  'tenant.export_requested',
+  'tenant.export_downloaded',
 ]);
 export type AuditEventType = z.infer<typeof AuditEventTypeSchema>;
 

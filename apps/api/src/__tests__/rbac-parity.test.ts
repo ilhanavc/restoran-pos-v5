@@ -314,6 +314,7 @@ const EXEMPT_FILES: readonly string[] = [
   'signup.ts', // ADR-055 K1 — kimliksiz self-servis kayıt (henüz kullanıcı yok); kapı bayrak + limiter + app_signup havuzu
   'platform.ts', // ADR-065 — platform operator, not a restaurant role: own session (requirePlatformSession)
   'print-jobs.ts', // Print Agent JWT (requireAgentJwt, authorize yok)
+  'account.ts', // ADR-066 K3.5 — admin-only own data export + own password; no matrix action (roles: tenant-exports.test.ts)
   'subscription.ts', // ADR-053 K8.1 — admin-only read of the platform subscription state; no matrix action
   'print-alerts.ts', // ADR-004 Amd15 K4 — admin+cashier lost-ticket alerts; no matrix action (role test in print-alerts.test.ts)
   'index.ts', // root router aggregator
