@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 
 const apiGet = vi.fn();
 vi.mock('../../lib/api', () => ({
@@ -53,16 +54,26 @@ function sub(partial: Record<string, unknown>) {
   };
 }
 
-function respond(subscription: unknown, support: unknown = null): void {
-  apiGet.mockResolvedValue({ data: { data: { subscription, support } } });
+/** `canExport: false` → the server has no export directory (404, ADR-066). */
+function respond(subscription: unknown, support: unknown = null, canExport = false): void {
+  apiGet.mockImplementation((url: string) => {
+    if (url !== '/account/exports') return Promise.resolve({ data: { data: { subscription, support } } });
+    return canExport
+      ? Promise.resolve({ data: { data: { exports: [], requestsLeft: 3 } } })
+      : Promise.reject(new Error('404'));
+  });
 }
+
+const callsTo = (url: string): number => apiGet.mock.calls.filter(([called]) => called === url).length;
 
 function render(): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   act(() => {
     root.render(
       <QueryClientProvider client={client}>
-        <SubscriptionBanner />
+        <MemoryRouter>
+          <SubscriptionBanner />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
   });
@@ -118,6 +129,27 @@ describe('SubscriptionBanner', () => {
     expect(alert?.textContent).toContain(t('subscription.banner.locked'));
     expect(alert?.textContent).toContain('0500 000 00 00 · destek@example.test');
     expect(container.querySelector('button')).toBeNull();
+    // The export feature is off on this server: no link that leads nowhere.
+    expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('locked and the export feature is on → a link to "Verilerimi indir"', async () => {
+    respond(sub({ status: 'locked' }), null, true);
+    render();
+    await flush();
+
+    const link = container.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/settings#verilerim');
+    expect(link?.textContent).toBe(t('subscription.banner.exportData'));
+  });
+
+  it('not locked → the export list is not even asked for', async () => {
+    respond(sub({ status: 'trial', daysLeft: 2 }), null, true);
+    render();
+    await flush();
+
+    expect(callsTo('/account/exports')).toBe(0);
+    expect(container.querySelector('a')).toBeNull();
   });
 
   it('locked without server contact config → a fallback line still says whom to contact', async () => {
@@ -184,7 +216,7 @@ describe('SubscriptionBanner', () => {
     render();
     await flush();
     expect(container.innerHTML).toBe('');
-    expect(apiGet).toHaveBeenCalledTimes(1);
+    expect(callsTo('/subscription')).toBe(1);
 
     respond(sub({ status: 'locked' }));
     act(() => {
@@ -192,7 +224,7 @@ describe('SubscriptionBanner', () => {
     });
     await flush();
 
-    expect(apiGet).toHaveBeenCalledTimes(2);
+    expect(callsTo('/subscription')).toBe(2);
     expect(container.textContent).toContain(t('subscription.banner.locked'));
   });
 });
