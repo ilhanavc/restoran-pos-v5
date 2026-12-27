@@ -218,7 +218,8 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
         const target = await fullTenantWithAudit(c, 'closed');
         const other = await fullTenantWithAudit(c, 'open');
         await sabotage(c, RUN, [NO_WHERE]);
-        await c.query(`ALTER FUNCTION ${RUN} OWNER TO migrator`);
+        // The superuser of this connection: what `migrator` may do differs between databases.
+        await c.query(`ALTER FUNCTION ${RUN} OWNER TO CURRENT_USER`);
         // First the function refuses that owner by itself …
         await expectRefusal(c, target.id, () => purge(c, target.id), 'sahibi tenant_purger olmalı');
         // … and without that check the foreign rows are noticed.

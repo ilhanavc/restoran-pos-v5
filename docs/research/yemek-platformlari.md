@@ -88,6 +88,11 @@
 
 **Süre:** Yemeksepeti ve Migros izin süreleri resmî belgelerde yok. Uber'in uluslararası belgesi POS bağlantısı için 4–8 hafta diyor [U1]; Türkiye için geçerliliği doğrulanmadı.
 
+## Cevaplar
+
+- **Yemeksepeti (26–27 Aralık 2026):** entegratör firma bilgilerini istedi (firma adı, telefon, e-posta, yetkili, Yemeksepeti'nde aktif çalışılan şube sayısı). NDA, belge, süre ve ücret sorularına henüz cevap yok. Yazışma yalnız `pos-tr-support@deliveryhero.com` üzerinden, "Tümünü yanıtla" ile. Cevabı ürün sahibi gönderecek.
+- **Uber Eats Trendyol Go, Migros:** 27 Aralık itibarıyla cevap yok.
+
 ## Sorulacaklar (kopyala, gönder)
 
 **Yemeksepeti temsilcisi:** "Kendi restoranımda kullandığım adisyon programını POS sağlayıcı olarak Yemeksepeti'ne bağlamak istiyorum (Direct entegrasyon). NDA ve erişim talebi için kiminle görüşmeliyim, hangi belgeler gerekli, süreç ne kadar sürüyor, ücreti var mı? Aynı programı ileride başka restoranlar da kullanacak; ayrıca bir koşul var mı?"
