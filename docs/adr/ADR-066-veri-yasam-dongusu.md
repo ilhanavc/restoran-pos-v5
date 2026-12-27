@@ -437,6 +437,16 @@ Migration C'nin numarası **091**'dir. Yayında değil; ayar yokken gece görevi
 - `yeniden-uygula` kipi (K6 "Geri yükleme") PR-7'de, reçetesi ve tatbikatıyla birlikte. 🔴 PR-7 gelmeden `TENANT_DATA_RETENTION_DAYS` canlıya yazılmaz.
 - Süre canlı sunucuda ölçülmedi; sunucu geliştirme makinesinden zayıftır.
 
+### Amendment 6 (2026-12-27): PR-7, geri dönüş yolları
+
+- **İki yeni kip:** `silinenler` (en yeni kaynaktan liste; okur) ve `yeniden-uygula --liste` (geri yüklenen veritabanında yeniden siler). Listeyi elle yazılmış SQL değil aynı betik çıkarır: biçim tek yerde ve testlidir.
+- **Silme yine `tenant_purge_run` ile olur**, `migrator` işlem içinde `tenant_purger` rolüne geçer. Saklama süresi olarak alt sınır (30 gün) verilir: silme ilk seferinde meşruydu, sonradan uzatılan ayar veriyi geri getirmesin. Öteki kontroller (korunan, iki uyarı, onay, kapanış, yaşayan işletme) aynen koşar.
+- **`purged_at` yeniden silindiği günü taşır.** Satır değiştirilemez olduğu için ilk tarih yazılamaz; prova çıktısında görünür, olay notuna geçer.
+- **Yanlış silme:** `scripts/ops/tenant-copy-out.sql` ve `tenant-copy-in.sql`. K6'daki "K5'in ters sırası" eksikti: ayarlar bir kullanıcıya, sipariş ayarlara bağlıdır → kullanıcılar, ayarlar, gerisi.
+- **Geri gelen işletme yeni bir kilit dönemiyle, kilitli döner.** Silmenin kanıtı yerinde kalır; eski onay sayılmaz; işletme `silinenler` listesine girmez. Yoksa sonraki bir geri yükleme onu yeniden silerdi.
+- **Gece temizliğinin işletme süzgeci dört görevde birden kalktı**, yalnız `purgeAuditLogs`'ta değil: kapandıktan sonra bekletilen işletmenin arama, fiş ve oturum kayıtları da süresinde gitmeli; izleme sorgusu zaten hepsine bakıyordu.
+- **Tatbikat** gerçek yedek dosyasıyla yerelde yapıldı (`backup-strategy.md` §7.4). Canlı sunucuda koşulmadı.
+
 ### Sonuçlar
 
 - (+) Veri ne süresiz ne habersiz gider; müşteri verisini kilitliyken de alır.
@@ -469,7 +479,7 @@ S6 ekranı (ADR-065) · tahsilat ve ödenmiş dönem kilit iletisi (S5) · müş
 - [ ] `decisions.md` satırı · PUSULA satır 135 · `glossary.md` ("veri saklama süresi", "hesap kapanışı")
 - [ ] ADR-053 K1.4 ve K3.3 ileri notu (17. uç) · ADR-057 K4 ileri notu · ADR-046 K10-S7 sapma notu (K3.10) · **ADR-046 K7 amendment metni (K4'te yazılı, aynen)** · ADR-065 K9.2 ("orada yeni rol yok" cümlesi: artık `tenant_purger` var) · ADR-054 bekçi notu (fonksiyon sahibi) · ADR-041 (rol özel politikalar) · `deploy.md` §6 (şema yetkisi ön adımı)
 - [ ] `kvkk-data-inventory.md` §3, §5, satır 154 · `backup-strategy.md` §7.2 · `deploy.md` §11.3, §13, yeni "hesap kapanışı" bölümü
-- [ ] `ttl-cleanup.ts:422-445` yorumundaki "bilinen boşluk" (PR-7)
+- [x] `ttl-cleanup.ts:422-445` yorumundaki "bilinen boşluk" (PR-7)
 
 ### Ürün sahibinin cevapları (2026-12-26: beşinde de öneri kabul edildi)
 

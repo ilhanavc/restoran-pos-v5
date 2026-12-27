@@ -12,6 +12,9 @@
  *                                                               24 hours it also reopens the account
  *   bildirim-elle  --tenant-id <uuid> --operator <ad> --tur 30|7 --tarih YYYY-AA-GG
  *                  --yol phone|letter|in_person|other           a warning given another way (K2.4)
+ *   silinenler                                                  one line per deleted business, for:
+ *   yeniden-uygula --liste <dosya>                              after a restore: deletes them again
+ *                                                               (tenant-closure-replay.ts)
  *   … [--dry-run]                                               writes nothing
  *
  * Approving deletes nothing by itself: the nightly job closes the business once its date
@@ -24,6 +27,7 @@
  * Unknown, misspelt or repeated flags are refused. Usage (from apps/api): as
  * `scripts/subscription.ts`; runbook: docs/ops/deploy.md §21.
  */
+import { readFileSync } from 'node:fs';
 import process from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import { sql, type Transaction } from 'kysely';
@@ -34,6 +38,7 @@ import { assertOperatorHandle, SubscriptionRefusedError } from '../src/subscript
 import { tenantIdKey } from '../src/subscriptions/cache.js';
 import { resolveTenantRetention } from '../src/tenant-closure/config.js';
 import { assertBypassRlsRole, BootstrapRefusedError, resolveMigratorConnectionString } from './bootstrap-prod.js';
+import { parsePurgedList, printPurged, ReplayRefusedError, replayPurged } from './tenant-closure-replay.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HOLD_REASONS = ['dispute', 'legal', 'payment_talks', 'other'] as const;
@@ -49,9 +54,11 @@ const VALUE_FLAGS = {
   devam: ['--tenant-id', '--operator'],
   vazgec: ['--tenant-id', '--operator'],
   'bildirim-elle': ['--tenant-id', '--operator', '--tur', '--tarih', '--yol'],
+  silinenler: [],
+  'yeniden-uygula': ['--liste'],
 } as const;
 type Mode = keyof typeof VALUE_FLAGS;
-const READ_ONLY: readonly Mode[] = ['durum', 'onizle'];
+const READ_ONLY: readonly Mode[] = ['durum', 'onizle', 'silinenler'];
 
 export interface ClosureCommand {
   mode: Mode;
@@ -60,6 +67,8 @@ export interface ClosureCommand {
   dryRun: boolean;
   reason?: string;
   notice?: { kind: 30 | 7; day: string; via: string };
+  /** File of `yeniden-uygula`. */
+  list?: string;
 }
 
 export class ClosureRefusedError extends Error {}
@@ -89,6 +98,8 @@ export function parseClosureArgs(argv: readonly string[]): ClosureCommand {
     i += 1;
   }
   const need = (flag: string): string => values.get(flag) ?? refuse(`${flag} zorunlu.`);
+  if (mode === 'silinenler') return { mode, tenantId: null, operator: '', dryRun: false };
+  if (mode === 'yeniden-uygula') return { mode, tenantId: null, operator: '', dryRun, list: need('--liste') };
   const tenantId = mode === 'durum' ? (values.get('--tenant-id') ?? null) : need('--tenant-id');
   if (tenantId !== null && !UUID_RE.test(tenantId)) refuse('--tenant-id geçerli bir uuid olmalı.');
   if (readOnly) return { mode, tenantId, operator: '', dryRun: false };
@@ -235,6 +246,8 @@ export async function runClosureCommand(db: ReturnType<typeof createKysely>, cmd
     }
     return;
   }
+  if (cmd.mode === 'silinenler') return printPurged(db, deps.print);
+  if (cmd.mode === 'yeniden-uygula') return replayPurged(db, parsePurgedList(readFileSync(cmd.list!, 'utf8')), deps, cmd.dryRun);
   const tenantId = cmd.tenantId!;
   try {
     await db.transaction().execute(async (trx) => {
@@ -261,6 +274,8 @@ async function apply(trx: Trx, cmd: ClosureCommand, state: State, deps: ClosureD
   const tenantId = state.tenant_id;
   switch (cmd.mode) {
     case 'durum':
+    case 'silinenler':
+    case 'yeniden-uygula':
       return;
     case 'onizle':
       await printPreview(trx, state, deps);
@@ -371,7 +386,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1]?.endsWith('tenant-closure.ts') === true) {
   main().catch((err: unknown) => {
-    const refused = err instanceof ClosureRefusedError || err instanceof BootstrapRefusedError || err instanceof SubscriptionRefusedError;
+    const refused = err instanceof ClosureRefusedError || err instanceof ReplayRefusedError || err instanceof BootstrapRefusedError || err instanceof SubscriptionRefusedError;
     console.error(
       refused
         ? `[tenant-closure] reddedildi: ${err.message.replace(/^\[bootstrap\] reddedildi: /, '')}`

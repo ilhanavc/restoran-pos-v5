@@ -2649,6 +2649,8 @@ COMMIT;
 | `devam …` | bekletmeyi kaldırır; tarihi geçmiş ve onaylıysa ertesi gece işler |
 | `vazgec …` | onayı geri alır; 24 saat içindeyse hesabı da yeniden açar |
 | `bildirim-elle … --tur 30\|7 --tarih YYYY-AA-GG --yol phone\|letter\|in_person\|other` | e-posta ulaşmadıysa başka yolla verilen haberi kaydeder |
+| `silinenler` | bugün silinmiş işletmelerin listesi, satır başına bir JSON (yalnız okur; §21.4) |
+| `yeniden-uygula --liste <dosya>` | yedekten dönüşte listedekileri yeniden siler; işletme **sayısını** elle sorar |
 
 Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma listesindekiler reddedilir.
 
@@ -2666,4 +2668,12 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 
 **Durdurma düğmesi:** `TENANT_DATA_RETENTION_DAYS` satırını sil + `pm2 restart pos-api`.
 
-**Canlıda deneme amaçlı silme yapılmaz.** İlk gerçek silme ürün sahibiyle birlikte izlenir. Yedekten dönüşte silmeleri yeniden uygulama ve yanlış silmeyi geri getirme reçeteleri PR-7'dedir; **o PR gelmeden ayar yazılmaz.**
+**Canlıda deneme amaçlı silme yapılmaz.** İlk gerçek silme ürün sahibiyle birlikte izlenir. 
+
+### 21.4 Geri dönüş yolları
+
+| Durum | Yol |
+|---|---|
+| Onaydan vazgeçildi, veri henüz silinmedi | `vazgec` |
+| Yanlış işletme silindi | `backup-strategy.md` §7.3 (yalnız o işletme geri gelir, canlı durmaz) |
+| Bütün veritabanı yedekten döndü | `backup-strategy.md` §7.2-C: `silinenler` listesi alınır, `yeniden-uygula` ile silinmişler yeniden silinir, **API ondan sonra açılır** |

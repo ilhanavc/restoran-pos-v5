@@ -422,35 +422,13 @@ function cutoffIso(daysAgo: number): string {
 }
 
 /**
- * Retention task'larının döngüye soktuğu tenant listesi — **yalnız canlı**
- * tenant'lar (`deleted_at IS NULL`). Dört task kullanır: `purgeAuditLogs`,
- * `purgeCallLogs`, `purgePrintJobs`, `purgeRefreshTokens`.
- *
- * ⚠️ **BİLİNEN BOŞLUK — TENANT OFFBOARDING YAZILIRKEN KAPATILMALI (KVKK).**
- * Soft-delete edilmiş bir tenant bu listeye girmez → fişleri, çağrı kayıtları,
- * denetim izi ve refresh token'ları **hiç purge edilmez, süresiz kalır**.
- * DD raporunda (`docs/audit/dd-scope-triage.md`) güvenlik denetiminden çıkan
- * madde budur.
- *
- * 🔎 **Bugün TETİKLENMİYOR, ölçüldü (S142):** `tenants.deleted_at`'i SET eden
- * **hiç kod yok** — tenant çıkarma/offboarding özelliği mevcut değil — ve
- * prod'da `SELECT count(*), count(deleted_at) FROM tenants` → **1 / 0**.
- * Yani şu an fazla tutulan veri YOK; boşluk **önleyici**.
- *
- * 📌 **Offboarding özelliğini yazan kişiye:** filtreyi kaldırmak tek başına
- * yeterli değil, bir **politika kararı** gerekir ve o karar ADR'ye yazılmalı:
- * silinen tenant'ın verisi (a) normal retention takvimine mi girer
- * (audit 2 yıl · call_logs/print_jobs/refresh_tokens kendi pencereleri),
- * (b) ilişki bittiği için **daha hızlı** mı silinir (KVKK "gereklilik ortadan
- * kalktı" yorumu), yoksa (c) önce bir **dışa aktarma/itiraz penceresi** mi
- * tanınır? Burada tahminî bir politika kodlanmadı — bilinçli olarak.
+ * Every business, closed ones included (ADR-066 K5, "Bulgu d"). A closed business normally
+ * loses its data within a day, but it can be put on hold, and the audit rows that outlive
+ * the deletion must still go after two years. The watchdog's oracle looks at every
+ * business too: a filter here would leave it with an alarm that never ends.
  */
 async function listTenantIds(db: Kysely<DB>): Promise<string[]> {
-  const rows = await db
-    .selectFrom('tenants')
-    .select('id')
-    .where('deleted_at', 'is', null)
-    .execute();
+  const rows = await db.selectFrom('tenants').select('id').execute();
   return rows.map((r) => r.id);
 }
 
