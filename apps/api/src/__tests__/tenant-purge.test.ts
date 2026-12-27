@@ -421,8 +421,12 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
         b.release(true);
         if (target !== undefined) {
           await pool.query('ALTER TABLE legal_acceptances DISABLE TRIGGER legal_acceptances_immutable');
-          await pool.query('DELETE FROM legal_acceptances WHERE tenant_id = $1', [target.id]);
+          const { rows } = await pool.query<{ sha: string }>('DELETE FROM legal_acceptances WHERE tenant_id = $1 RETURNING content_sha256 AS sha', [target.id]);
           await pool.query('ALTER TABLE legal_acceptances ENABLE TRIGGER legal_acceptances_immutable');
+          // The text versions belong to no business; other test files expect an empty register.
+          await pool.query('ALTER TABLE legal_document_versions DISABLE TRIGGER USER');
+          await pool.query('DELETE FROM legal_document_versions WHERE content_sha256 = ANY ($1)', [rows.map((row) => row.sha)]);
+          await pool.query('ALTER TABLE legal_document_versions ENABLE TRIGGER USER');
           for (const table of [...TENANT_PURGE_ORDER, 'email_deliveries', 'signup_fingerprints', 'tenant_closures', 'tenant_subscriptions']) {
             await pool.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [target.id]);
           }
