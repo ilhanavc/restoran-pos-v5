@@ -20,7 +20,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **ADR-067 yemek platformları (Accepted 27 Ara, #1026 birleşti).** PR-1 şema #1027 · PR-2 sipariş çevirme `feat/adr-067-pr2-normalize`. Sıradaki PR-3 (dışarıya açık kapı). İkisi de canlıda değil, ekranda değişiklik yok.
+- **ADR-067 yemek platformları (Accepted 27 Ara, #1026 birleşti).** PR-1 şema #1027 birleşti · PR-2 sipariş çevirme #1028. Sıradaki PR-3 (dışarıya açık kapı). İkisi de canlıda değil, ekranda değişiklik yok.
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
 ### Bu oturumda tamamlanan (S171)

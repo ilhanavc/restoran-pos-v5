@@ -69,3 +69,10 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^\.claude/tools/adr-split\.test\.cjs$''']
 regexes = ['''^ADR-060-yeni\.md$''']
+
+[[allowlists]]
+description = "Delivery Hero'nun herkese açık belgesindeki örnek sipariş numarası (ADR-067 testi), sır değil"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^packages/shared-domain/src/delivery/normalize\.test\.ts$''']
+regexes = ['''^5f373562-591a-4db9-8609-7eec7880f28d$''']
