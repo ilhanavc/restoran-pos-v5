@@ -22,6 +22,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Abonelik uçları (PR-4):** `/platform/tenants` — işletme listesi, abonelik geçmişi, ödeme alındı, denemeyi uzat ve ödemesiz aç. Ekranı henüz yok.
 - **Sayfa (PR-5):** restoran uygulamasından ayrı derlenen yönetim sayfası (`dist/platform/`) — hesap kurulumu, giriş, işletme listesi ve abonelik geçmişi. İşlem düğmesi yok; adresi açılana kadar kimse görmez.
 - **İşlemler (PR-6):** yönetim sayfasında "Ödeme alındı" (form ve onay özeti), "Denemeyi uzat" ve "Ödemesiz aç". Cevabı kaybolan işlem yeniden gönderilince ikinci kez yazılmaz.
+- **Koruma (PR-7 ön koşulu):** migration `089` (additive) — gece görevinin veritabanı hesabı abonelik kaydı ekleyemez, ödeme kaydını iki yıl dolmadan silemez.
 
 ### Eklendi — iade defteri (ADR-063, 2026-12-25)
 

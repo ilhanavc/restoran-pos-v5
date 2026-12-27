@@ -2386,7 +2386,7 @@ Adres `https://yonetim.restoranpos.org`. İşletme listesi, abonelik geçmişi v
 ### 20.1 Ön koşullar
 
 1. Mig **087** canlıda: `sudo -u postgres psql -d pos_prod -Atc "SELECT max(name) FROM pgmigrations"` → `087_…` ya da sonrası. 087'nin yayın penceresi 03:00–06:00'dır (§11.3).
-   🔴 **DUR koşulu:** `cron_purger`'ın `subscription.*` satırı eklemesini ve erken silmesini engelleyen tetikleyicinin migration'ı da canlıda (ADR-065 PR-7, "Dürüst sınır"). O olmadan ekran açılmaz.
+   🔴 **DUR koşulu:** `cron_purger`'ın `subscription.*` satırı eklemesini ve erken silmesini engelleyen tetikleyicinin migration'ı (**089**) da canlıda (ADR-065 PR-7, "Dürüst sınır"). O olmadan ekran açılmaz.
 2. Ekranı içeren sürüm canlıda: `ls /srv/restoran-pos/current/apps/web/dist/platform/platform.html`.
 3. **[USER] DNS:** Namecheap → Advanced DNS → A kaydı, Host `yonetim`, değer sunucu IP'si. `dig +short yonetim.restoranpos.org @1.1.1.1` IP'yi göstermeden 20.3'e geçilmez. `dig +short AAAA yonetim.restoranpos.org @1.1.1.1` **boş** olmalı.
 4. **[USER]** Telefonda bir doğrulama uygulaması (Google Authenticator) kurulu.
