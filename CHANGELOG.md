@@ -10,7 +10,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ### Tasarım — yemek platformu siparişleri (ADR-067, 2026-12-27)
 
-- Yemeksepeti ve Uber Eats Trendyol Go siparişlerinin programa nasıl düşeceği, kabul akışı, platform alacağının kasadan ayrı tutulması ve güvenlik kuralları yazıldı (Proposed). Kod yok.
+- Yemeksepeti ve Uber Eats Trendyol Go siparişlerinin programa nasıl düşeceği, kabul akışı, platform alacağının kasadan ayrı tutulması ve isteğe bağlı otomatik kabul ve güvenlik kuralları yazıldı. Kod yok.
 
 ### Eklendi — veri yaşam döngüsü (ADR-066, 2026-12-27)
 
