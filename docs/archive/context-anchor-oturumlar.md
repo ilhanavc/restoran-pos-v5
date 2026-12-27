@@ -2,6 +2,57 @@
 
 > ADR-059 (2026-12-05) gereği `docs/context-anchor.md` dosyasından **olduğu gibi** taşındı. En yeni üstte. Yeni oturum kapanışlarında anchor §2 "Şimdi" bloğunun önceki hâli bu başlığın altına, en üste eklenir.
 
+## Anchor §2 "Şimdi" — 2026-12-26 S168 kapanışı
+
+> **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
+> **Son güncelleme:** 2026-12-26 · Session 168 KAPANIŞI (indirim bitti ve canlıda; yemek platformları araştırıldı ve soruldu) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+
+### Aktif görev ve kapsam
+- **Hedef (ürün sahibi, 25 Ara):** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın. Sıra, kararlar ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md). Sıra 0, 1 ve 2 bitti; **sırada 3: platform yönetim ekranı (S6)**.
+- Canlı **`20261226T162953Z-67d2a59`** (26 Ara 19:30, DB head `086`). Geri dönüş hedefi: `20261226T152719Z-23a26ec` (indirim hemen yazılır, para doğru işler). 🔴 `070143e`'den eskisine dönmeden `deploy.md` §11 indirim notunu oku.
+- Telefonlarda OTA `d804706a` (`güncelleme 01a2b2d3`); ürün sahibi indirimi telefonda gördü. Ana dalda yayın bekleyen kod yok.
+
+### Aktif dal / PR
+- Açık kod PR'ı yok. #822 (ADR-048 imza) — karar verildi: sertifika **ilk müşteriden önce**; o iş açılınca tamamlanır.
+- `feat/adr-057-owner-approved-publish` — push'lu, PR yok; hukuki metinler kesinleşince aynı dala.
+
+### Bu oturumda tamamlanan (S168)
+- **İndirim (ADR-064):** uç #993, pencere #995, **Amd 1: indirim Kaydet'i bekler** #997 (ilk canlı kullanımdan gelen istek). Üç yayın + bir OTA.
+- **Canlı doğrulama:** ilk iki gerçek indirim kuruşu kuruşuna doğru (sipariş 16 ve 17, kasiyer hesabıyla). Ürün sahibi Kaydet akışını denedi, onayladı.
+- **Yemek platformları araştırması** (#994, #998): [yemek-platformlari.md](research/yemek-platformlari.md).
+
+### Son test / CI
+- `67d2a598` ana dalda bütün kontrollerde yeşil. Web 523 test, indirim ucu 56 test (yarış ve negatif kontrol dâhil).
+- **Denenmedi:** canlıda ilk gerçek iade · indirimli fişin kâğıttaki hâli (ürün sahibi teyit etmedi) · iki adımlı giriş gerçek kutuda · ajan 0.0.8 ve köprü gerçek donanımda.
+- Yerelde: beş test işi aynı anda koşunca `RefundDialog.test.tsx` 5 sn sınırını aşıp düşüyor; tek başına yeşil. `catalog-guard` 075 öz-denetimi `pos_test` kalıntısından düşer, GitHub'da yeşil.
+
+### Onaylanan kararlar (yeniden sorma)
+- **Sipariş ekranında her işlem Kaydet'i bekler** (26 Ara). Yeni bir düğme taslağında "hemen mi yazar, Kaydet'i mi bekler" açıkça söylenir.
+- **İndirim:** yönetici ve kasiyer **sınırsız**, garson yapamaz, sebep sorulmaz, yapan kaydedilir. İndirimli hesap birleştirilemez. Telefon ve ödeme penceresi yalnız gösterir. Hazır yüzdeler: 5, 10, 15, 20.
+- **İade:** yalnız yönetici, kendi şifresiyle, tam veya kısmi; yapıldığı günün raporuna eksi. İade iptali ilk sürümde yok.
+- **Abonelik ücreti:** önce havale, kart sözleşme hazır olunca. **İmza sertifikası:** ilk müşteriden önce.
+- 23 Ara · Yeşil + incelemesi onaylı paketler sorulmadan birleştirilir; **canlı yayın, sunucu ayarı, OTA ve ürün sahibi adına mail her seferinde onay ister**.
+
+### Bekleyen (sırayla)
+1. **Platform yönetim ekranı (S6):** işletme listesi, deneme uzatma, kilit açma, havale "alındı". Önce tasarım ADR'si (`architect` + `security-reviewer`), onaydan önce kod yok.
+2. **Veri yaşam döngüsü** (S7) → imza ve kendini güncelleme → kart → yemek platformları.
+3. **Yemek platformları cevabı:** Yemeksepeti POS desteği "aynı gün ya da ertesi gün" dedi (yalnız `pos-tr-support@deliveryhero.com`, 09:00–21:00); Uber Eats Trendyol Go'dan ses yok. Cevap gelince araştırma belgesine işle. NDA, anahtar, şifre depoya ve sohbete girmez.
+4. **Sentry geçmiş taraması** [USER + Claude]: eski `/auth/*` ve `/users/*` 5xx olaylarında gövde var mı; şifre çıkarsa olay silinir, o şifre değişir.
+5. **Küçük işler:** telefon genişliğindeki tarayıcıda 4+ üründe adisyonun altı (toplam, Kaydet) kesik (`OrderScreenPage.tsx` alt panel + `AdisyonPanel` `h-full`, #265'ten beri) · telefonda kayıtlı ikram kalemi "İkram" yazısı olmadan görünüyor (`AdisyonSheet.tsx`) · ödeme tekrarında geri alınmış ödeme sunucuda ayrı hata kodu dönmeli · ödeme ekranının tutar kutusu "1.250" yazınca 1,25 ₺ anlıyor (`amount-input.ts`; indirim kutusu doğru okur).
+6. **osv kalanı:** axios, react-router, xlsx (npm'de düzeltme yok), exceljs zinciri, zod 4, kysely.
+7. **4 Oca 2027 sır rotasyonu** · **ADR-058 kademe 2** (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
+
+### Açık riskler
+- **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]; ödenmezse ~3 hafta sonra IP kilidi.
+- Eski root anahtarı hâlâ geçerli ve `~/.ssh` anahtarı parolasız.
+- Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
+
+### TEK sonraki adım
+- Yeni oturumda **platform yönetim ekranının (S6) tasarım ADR'si**. "Platform yönetim ekranının tasarımı (S6)" oturum kartı hazır.
+
+### [USER] işleri
+- Yemeksepeti / Trendyol Go cevabı gelince haber ver · Migros'u ara (0850 319 29 29) · **mali müşavire: müşteri fişinde indirim satırının bir şartı var mı** · indirimli fişe kâğıtta bak · avukat ve mali müşavir (kayıt ekranı bunlarsız açılamaz) · ödeme kuruluşu başvurusu · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü + USB çıkar-tak → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · kullanıcı e-postalarında uydurma adres kalmasın · Hetzner faturası her ay elle.
+
 ## Anchor §2 "Şimdi" — 2026-12-26 S168 içindeki son hâli (S167 kapanışı + S168 yayın satırları)
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.

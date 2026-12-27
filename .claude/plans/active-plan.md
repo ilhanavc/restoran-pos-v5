@@ -3,7 +3,7 @@
 > Üzerinde çalışılan işin tek kaynağı. Faz değişince **tamamen yenilenir**; önceki içerik git geçmişindedir.
 > Oturum durumu: `docs/context-anchor.md` §2 · Yol haritası: `docs/roadmap-v51-coklu-sube.md` (PUSULA) · Kararlar: `.claude/memory/decisions.md`.
 
-**Son güncelleme:** 2026-12-26 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
+**Son güncelleme:** 2026-12-27 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
 
 ## Ürün sahibi kararları (2026-12-25)
 
@@ -23,8 +23,8 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 0 | Bilinen dört küçük hata | — | ✅ canlıda 26 Ara (#975) |
 | 1 | **İade** (ADR-063, 5 PR) | — | ✅ canlıda 26 Ara, web + telefon (#978, #979, #982) |
 | 2 | **İndirim** (ADR-064, 8 PR) | — | ✅ canlıda 26 Ara, düğme dâhil (#984, #986, #988–#991, #993, #995; Kaydet'i bekler #997) + OTA |
-| 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | ADR-065 Accepted 26 Ara; 7 PR, sırada PR-1 |
-| 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | ADR-066 Accepted 26 Ara; 8 PR, silme avukatın cevabına kadar kapalı |
+| 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | kod bitti (#1006–#1009, #1012–#1015), yayın bekliyor; kalan PR-7: sunucuda açılış (`deploy.md` §20) [USER ile] |
+| 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | 2/8 parça ana dalda (#1011, #1015); sırada PR-3 "Verilerimi indir" ekranı; silme avukatın cevabına kadar kapalı |
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
@@ -58,7 +58,7 @@ Bekleme süresi uzun olanlar önce başlamalı; kod bunları beklerken durmaz.
 
 ## Bekleyen teknik borç
 
-- İstemci refresh geri çekilmesi (ADR-002 Amd8 C-2) · osv kalanı (axios, react-router, xlsx, exceljs, zod 4, kysely) · `docs/audit/low-nit-devir.md`.
+- İstemci refresh geri çekilmesi (ADR-002 Amd8 C-2) · osv kalanı (xlsx, zod 4, kysely) · `docs/audit/low-nit-devir.md`.
 
 ## Değişmeyen kurallar
 
