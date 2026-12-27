@@ -374,7 +374,7 @@ install -d -o postgres -g postgres -m 700 "$D"
 SET="SET copy.tenant_id = '$T'; SET copy.dir = '$D'; SET copy.operator = 'ilhan'"
 sudo -u postgres psql -d pos_prod_restore -v ON_ERROR_STOP=1 -c "$SET" -f - < "$S/tenant-copy-out.sql" && \
 sudo -u postgres psql -d pos_prod         -v ON_ERROR_STOP=1 -c "$SET" -f - < "$S/tenant-copy-in.sql"
-# 4) Temizlik: üçünde de düz müşteri verisi var
+# 4) YALNIZ adım 3 başarılıysa (yoksa yan veritabanı yinelemek için gerekir). Üçünde de düz müşteri verisi var
 rm -r "$D"; sudo -u postgres dropdb pos_prod_restore; shred -u /root/restore/*
 ```
 
