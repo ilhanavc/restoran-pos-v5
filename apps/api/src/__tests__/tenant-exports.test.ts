@@ -6,11 +6,11 @@ import ExcelJS from 'exceljs';
 import type { Express } from 'express';
 import { sql, type Kysely } from 'kysely';
 import request from 'supertest';
+import bcrypt from 'bcryptjs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createKysely, createPool, type DB } from '@restoran-pos/db';
 import { buildApp } from '../app';
 import { signAccessToken } from '../auth/jwt';
-import { hashPassword } from '../auth/password';
 import { subscriptionCache } from '../subscriptions/cache.js';
 import { EXPORT_LABELS } from '../tenant-export/labels.js';
 import { createTenantExports, type TenantExports, type TenantExportsDeps } from '../tenant-export/tenant-exports.js';
@@ -57,7 +57,7 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
   beforeAll(async () => {
     db = createKysely(createPool({ connectionString: DB_URL ?? '', max: 3 }));
     appDb = createKysely(createAppTenantPool(DB_URL ?? ''));
-    hash = await hashPassword(PASSWORD);
+    hash = await bcrypt.hash(PASSWORD, 4); // the lowest cost: every request checks the password
     dir = mkdtempSync(join(tmpdir(), 'tenant-export-'));
   });
 
