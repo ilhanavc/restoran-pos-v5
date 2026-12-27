@@ -2675,5 +2675,5 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 | Durum | Yol |
 |---|---|
 | Onaydan vazgeçildi, veri henüz silinmedi | `vazgec` |
-| Yanlış işletme silindi | `backup-strategy.md` §7.3 (yalnız o işletme geri gelir, canlı durmaz) |
+| Yanlış işletme silindi | `backup-strategy.md` §7.3 (yalnız o işletme geri gelir; gece 03:00–06:00) |
 | Bütün veritabanı yedekten döndü | `backup-strategy.md` §7.2-C: `silinenler` listesi alınır, `yeniden-uygula` ile silinmişler yeniden silinir, **API ondan sonra açılır** |

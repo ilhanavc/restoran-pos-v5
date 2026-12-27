@@ -35,6 +35,12 @@ BEGIN
     RAISE EXCEPTION 'İşletme bu veritabanında silinmiş durumda değil; hiçbir şey yazılmadı';
   END IF;
 
+  -- Two triggers would judge old rows by today's state: the first writes `store_date` again
+  -- with the timezone of today, the second refuses a paid item that was comped later. The
+  -- lock on both tables lasts until the end, so every restaurant waits: run it at night.
+  SET LOCAL lock_timeout = '3s';
+  ALTER TABLE public.orders DISABLE TRIGGER orders_populate_store_date;
+  ALTER TABLE public.payment_items DISABLE TRIGGER payment_items_block_comped_insert;
   FOR i IN REVERSE cardinality(v_tables)..1 LOOP
     v_table := v_tables[i];
     SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO v_cols
@@ -45,6 +51,11 @@ BEGIN
     GET DIAGNOSTICS v_rows = ROW_COUNT;
     v_total := v_total + v_rows;
   END LOOP;
+  ALTER TABLE public.orders ENABLE TRIGGER orders_populate_store_date;
+  ALTER TABLE public.payment_items ENABLE TRIGGER payment_items_block_comped_insert;
+  -- Slips that waited in the backup may be printed long ago; the printer programs come back too.
+  UPDATE public.print_jobs SET status = 'cancelled'
+   WHERE tenant_id = v_tenant AND status IN ('queued', 'printing', 'retry');
 
   CREATE TEMP TABLE copy_tenant (LIKE public.tenants) ON COMMIT DROP;
   SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum) INTO v_cols

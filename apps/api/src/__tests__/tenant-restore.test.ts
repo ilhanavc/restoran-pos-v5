@@ -241,8 +241,15 @@ describe.skipIf(!DB_URL)('getting back after a restore or a wrong deletion', () 
       expect(audit).toHaveLength(1);
       // Closing signs everybody out; an older backup still has the sign-ins and they must not return.
       const SIGN_INS = ['trusted_devices', 'login_challenges', 'account_link_tokens', 'refresh_tokens'];
+      // A day the trigger would not compute from `created_at` and today's timezone.
+      await inTransaction(async (c) => {
+        await c.query('SET LOCAL session_replication_role = replica'); // the column is append-only
+        await c.query(`UPDATE orders SET store_date = '2025-01-01' WHERE tenant_id = $1 AND order_no = 1`, [target.id]);
+      });
       const before = await content(target.id);
       const otherBefore = await content(other.id);
+      const jobs = async (): Promise<unknown[]> => (await pool.query('SELECT status, count(*)::int AS n FROM print_jobs WHERE tenant_id = $1 GROUP BY 1', [target.id])).rows;
+      expect(await jobs()).toEqual([{ status: 'queued', n: 1 }]);
       const { rows: [tenant] } = await pool.query('SELECT name, slug FROM tenants WHERE id = $1', [target.id]);
       const dir = await folder();
       await runSql('tenant-copy-out.sql', target.id, dir);
@@ -254,7 +261,11 @@ describe.skipIf(!DB_URL)('getting back after a restore or a wrong deletion', () 
       await runSql('tenant-copy-in.sql', target.id, dir);
 
       const after = await content(target.id);
-      for (const table of TENANT_PURGE_ORDER.filter((name) => name !== 'audit_logs')) expect(after[table], table).toBe(SIGN_INS.includes(table) ? '0:' : before[table]);
+      for (const table of TENANT_PURGE_ORDER.filter((name) => !['audit_logs', 'print_jobs'].includes(name))) expect(after[table], table).toBe(SIGN_INS.includes(table) ? '0:' : before[table]);
+      // An old slip must not come out of the printer now.
+      expect(await jobs()).toEqual([{ status: 'cancelled', n: 1 }]);
+      const { rows: off } = await pool.query(`SELECT tgname FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'D'`);
+      expect(off).toEqual([]);
       expect(await auditOf()).toEqual(audit);
       expect(await content(other.id)).toEqual(otherBefore);
       const { rows } = await pool.query(

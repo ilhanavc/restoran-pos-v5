@@ -362,7 +362,7 @@ rm -r /var/lib/postgresql/silmeler
 
 **Önce:** hesap kapanmış ama veri henüz silinmemişse (ilk 24 saat) yedek gerekmez → `deploy.md` §21.2 `vazgec`.
 
-Silindiyse kapanış ile silme arasındaki saatlik yedekler tam veriyi taşır. Canlı veritabanı **durmaz ve geri alınmaz**: yedek yan veritabanına yüklenir, yalnız o işletmenin satırları geri kopyalanır. Root ve ürün sahibinin onayı gerekir.
+Silindiyse kapanış ile silme arasındaki saatlik yedekler tam veriyi taşır. Canlı veritabanı **geri alınmaz**: yedek yan veritabanına yüklenir, yalnız o işletmenin satırları geri kopyalanır. Geri koyma sürerken bütün restoranların siparişi bekler → **03:00–06:00 arası** yapılır; 3 saniyede kilit alamazsa hiçbir şey yazmadan durur. Root ve ürün sahibinin onayı gerekir.
 
 ```bash
 T=<işletme kimliği>;  D=/var/lib/postgresql/geri;  S=/srv/restoran-pos/current/apps/api/scripts/ops
@@ -382,6 +382,7 @@ Sonuç: işletme eski adı ve koduyla, **kilitli** ve yeni bir kilit dönemiyle 
 
 - `duplicate key … tenants_slug`: kodu bu arada başka işletme almış. Yan veritabanında `tenants.slug` değiştirilip adım 3 yinelenir.
 - Kolon uyuşmazlığı: yedek daha eski bir sürümden. Yan veritabanına eksik migration'lar uygulanır, adım 3 yinelenir.
+- Yedekteki bekleyen fişler `cancelled` olur: eski fiş yazıcıdan çıkmasın.
 - **Geri gelmez:** kalan denetim satırlarındaki kişi bilgisi ve diskteki indirme dosyaları.
 - Silinmenin kanıtı (`tenant_closures`) durur, değiştirilemez. İşletme artık §7.2-C listesine girmez.
 
