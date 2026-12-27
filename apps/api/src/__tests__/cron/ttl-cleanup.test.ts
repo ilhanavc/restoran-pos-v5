@@ -167,6 +167,20 @@ describeDb('ttl-cleanup cron (ADR-002 §13)', () => {
     expect(ids).not.toContain(oldId);
   });
 
+  it('a closed business is cleaned like any other (ADR-066 K5)', async () => {
+    const oldId = randomUUID();
+    await sql`INSERT INTO audit_logs (id, tenant_id, event_type, created_at)
+              VALUES (${oldId}::uuid, ${tenantId}::uuid, 'auth.login', now() - interval '3 years')`.execute(db);
+    await sql`UPDATE tenants SET deleted_at = now() WHERE id = ${tenantId}::uuid`.execute(db);
+    try {
+      await purgeAuditLogs({ pool: cronPool, db: cronDb });
+    } finally {
+      await sql`UPDATE tenants SET deleted_at = NULL WHERE id = ${tenantId}::uuid`.execute(db);
+    }
+    const left = await db.selectFrom('audit_logs').select('id').where('id', '=', oldId).execute();
+    expect(left).toEqual([]);
+  });
+
   it('purgePrintJobs: 30 günden eski TERMİNAL job silinir; yeni terminal + eski queued KALIR', async () => {
     const oldSuccess = randomUUID();
     const newSuccess = randomUUID();

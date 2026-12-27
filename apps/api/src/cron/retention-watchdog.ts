@@ -45,11 +45,8 @@ const WINDOW_HOURS = 26;
  * Yüklem `cron/ttl-cleanup.ts` → `batchAnonymizeRefreshTokens` ile BİREBİR
  * aynıdır; cutoff sabiti oradan import edilir ki iki yer sessizce ayrışmasın.
  * `tenant_id` yüklemi YOK ve olmamalı: watchdog "herhangi bir tenant'ta iş
- * kaldı mı" sorusunu sorar, task ise tenant-loop koşar — soft-delete edilmiş
- * tenant'ın satırları task tarafından İŞLENMEZ (bilinen sınır, KVKK
- * envanterinde kayıtlı) ama oracle onları görür. Tek-tenant kurulumda fark
- * yok; çok-tenant'a geçişte oracle'a `deleted_at is null` join'i eklenmelidir,
- * aksi halde kalıcı bir alarm doğar.
+ * kaldı mı" sorusunu sorar; task da kapanmış işletmeler dâhil hepsini gezer
+ * (ADR-066 PR-7).
  *
  * `LIMIT 1` + `EXISTS` semantiği: amaç saymak değil, varlık tespiti.
  * `cron_purger`'ın tablo geneli SELECT yetkisi mig 002:44'ten beri var.

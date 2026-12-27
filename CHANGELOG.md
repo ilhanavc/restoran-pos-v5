@@ -16,6 +16,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Silme hazırlığı (PR-4):** migration `090` (additive) — silme sürecinin kaydı (`tenant_closures`), asla kapatılamayacak işletmelerin değiştirilemez listesi (`protected_tenants`) ve uyarıyı yalnız gönderilmiş e-posta varsa damgalayan fonksiyon. Saklama süresi `TENANT_DATA_RETENTION_DAYS` ayarından okunur. **Hiçbir şey silinmez ve kapatılmaz**; kullanıcı bir değişiklik görmez.
 - **Uyarılar (PR-5):** kilitli işletmenin bütün yöneticilerine silmeden 30 ve 7 gün önce e-posta; ilk uyarıdan sonra kilitli şeritte "verileriniz … tarihinden sonra silinecek". `TENANT_DATA_RETENTION_DAYS` ayarı yokken ne ileti gider ne tarih görünür.
 - **Silme (PR-6):** migration `091` (additive), ürün sahibinin onay betiği (`scripts/tenant-closure.ts`) ve gece görevi. Onaylanan işletme kapatılır, 24 saat sonra bütün verisi tek işlemde silinir. Silen rol satır güvenliğini aşamaz: hatalı bir komut bile başka restoranın satırına ulaşamaz. **Canlıda kapalıdır**: ayar yokken görev kurulmaz.
+- **Geri dönüş yolları (PR-7):** veritabanı yedekten dönerse silinmiş işletmeler API açılmadan yeniden silinir (`silinenler`, `yeniden-uygula`); yanlış silinen tek işletme yedekten geri kopyalanır. Gece temizliği kapanmış işletmeleri de gezer.
 
 ### Eklendi — platform yönetim ekranı şeması (ADR-065, 2026-12-26)
 

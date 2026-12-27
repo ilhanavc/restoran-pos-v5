@@ -233,8 +233,8 @@ rclone copy storagebox:restoran-pos-backups/pos_prod-YYYYMMDD-HHMMSS.dump.age /r
 # 2) age ile çöz (private key kasadan)
 age -d -i /path/to/age-key.txt /root/restore/pos_prod-YYYYMMDD-HHMMSS.dump.age > /root/restore/pos_prod.dump
 
-# 2b) 🔴 GERÇEK GERİ DÖNÜŞTE, eski veritabanı hâlâ açılıyorsa: önce §7.2-A (silinenlerin listesi).
-#     3. adım üstüne yazınca liste bir daha alınamaz.
+# 2b) 🔴 GERÇEK GERİ DÖNÜŞTE, eski veritabanı hâlâ açılıyorsa: önce §7.2-A (silinen müşteri, personel
+#     ve İŞLETME listeleri, üçü birden). 3. adım üstüne yazınca liste bir daha alınamaz.
 
 # 3) Restore (DİKKAT: --clean mevcut veriyi siler; önce throwaway DB'de dene)
 #    ⚠️ YENİ/BOŞ SUNUCUDA: bu adımdan ÖNCE aşağıdaki "Roller" notu (roller + doğrulama),
@@ -263,6 +263,7 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 #    sudo -u postgres psql -d pos_prod -c "UPDATE print_jobs SET status='cancelled' WHERE status IN ('queued','printing','retry') RETURNING tenant_id, created_at;"
 
 # 5b) 🔴 GERÇEK GERİ DÖNÜŞTE: §7.2-B (silinen müşteri/personel yeniden silinir, oturumlar kapanır)
+#     ve §7.2-C (silinmiş İŞLETMELER yeniden silinir)
 
 # 6) API'yi restore edilen DB'ye yönelt + restart (prod restore senaryosunda)
 ```
@@ -304,6 +305,12 @@ K=pos_prod          # ya da pos_prod_restore
 sudo -u postgres psql -d "$K" -At -F, -c "SELECT tenant_id, id FROM customers WHERE deleted_at IS NOT NULL" > /var/lib/postgresql/silmeler/musteri.csv
 sudo -u postgres psql -d "$K" -At -F, -c "SELECT tenant_id, entity_id FROM audit_logs WHERE event_type = 'user.deleted' AND entity_id IS NOT NULL" > /var/lib/postgresql/silmeler/personel.csv
 wc -l /var/lib/postgresql/silmeler/*.csv
+
+# Silinmiş İŞLETMELER (ADR-066 K6), aynı kaynaktan. Son satır "end":true olmalı:
+kapanis() ( cd /srv/restoran-pos/current/apps/api; set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+  MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/$1" \
+  ./node_modules/.bin/tsx scripts/tenant-closure.ts "${@:2}" )
+kapanis "$K" silinenler > /root/silinen-isletmeler.jsonl && tail -1 /root/silinen-isletmeler.jsonl
 ```
 
 **B) Geri yüklenen veritabanına uygula** (tek işlem; zaten silinmiş olanlara dokunmaz):
@@ -331,9 +338,62 @@ sudo -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -f /var/lib/postgresql/silm
 rm -r /var/lib/postgresql/silmeler
 ```
 
+**C) Silinmiş işletmeler (ADR-066 K6)** — yedekten sonra bütün verisi silinen işletme geri yüklemeyle geri gelir. A'da alınan liste, B'den sonra ve API açılmadan uygulanır (`kapanis` A'daki kabuk fonksiyonu; betik `deploy.md` §21.2):
+
+```bash
+ kapanis pos_prod yeniden-uygula --liste /root/silinen-isletmeler.jsonl --dry-run   # listenin kaynağını ve saatini basar, oku
+ # gerçek: sayıyı elle sorar; liste YALNIZ hepsi başarılıysa silinir
+ kapanis pos_prod yeniden-uygula --liste /root/silinen-isletmeler.jsonl && rm /root/silinen-isletmeler.jsonl
+ # liste pos_prod_restore'dan alındıysa: sudo -u postgres dropdb pos_prod_restore
+```
+
+- 🔴 Liste **geri yüklenmiş** veritabanından alınmaz: orada silinmişler yaşıyor görünür, liste boş çıkar. Çıktıdaki kaynak ve saat geri yüklemeden **önceki** an olmalı.
+- Boş ya da yarım dosya reddedilir (bitiş satırı ve sayısı denetlenir).
+- Liste `pos_prod_restore`'dan alınacaksa o veritabanı `--no-owner` **olmadan** yüklenir; yoksa `migrator` tabloları okuyamaz.
+- `ATLANDI` satırı varsa o işletmenin verisi **duruyor** demektir: sebep satırda yazar (başka veritabanı, korunan işletme, kilitten sonra sipariş). Giderilmeden API açılmaz. Kip yeniden çalıştırılabilir, silinmiş olanı atlar.
+- Silme tarihi kayda yeniden silindiği gün olarak geçer; ilk tarih prova çıktısındadır, `deploy.md`'deki olay notuna yazılır.
+- Kapanmış ama henüz silinmemiş işletme (24 saatlik ara) listede yoktur: yedekteki hâliyle döner, süreç oradan sürer.
+
 **Şifreler:** yedekten sonra sıfırlanan şifre eski hâline döner. İşletmeye sorulur; şüpheli hesabın şifresi API açılınca hemen yeniden sıfırlanır.
 
 **Kapsamadığı:** en yeni kaynaktan sonraki silmeler (en çok ~1 saat; işletme sahiplerine sorulur) ve müşterisi durup tek tek silinen telefon/adresler. Rutin anonimleştirme alanları değişirse (`customers.ts` `bulkDelete`) buradaki `UPDATE` de değişir.
+
+### 7.3 Yanlış silinen işletmeyi geri getir (ADR-066 K6)
+
+**Önce:** hesap kapanmış ama veri henüz silinmemişse (ilk 24 saat) yedek gerekmez → `deploy.md` §21.2 `vazgec`.
+
+Silindiyse kapanış ile silme arasındaki saatlik yedekler tam veriyi taşır. Canlı veritabanı **geri alınmaz**: yedek yan veritabanına yüklenir, yalnız o işletmenin satırları geri kopyalanır. Geri koyma sürerken bütün restoranların siparişi bekler → **03:00–06:00 arası** yapılır; 3 saniyede kilit alamazsa hiçbir şey yazmadan durur. Root ve ürün sahibinin onayı gerekir.
+
+```bash
+T=<işletme kimliği>;  D=/var/lib/postgresql/geri;  S=/srv/restoran-pos/current/apps/api/scripts/ops
+# 1) Silme anı → ondan ÖNCEKİ son yedek seçilir
+sudo -u postgres psql -d pos_prod -At -c "SELECT closed_at, purged_at FROM tenant_closures WHERE tenant_id = '$T' AND purged_at IS NOT NULL"
+# 2) §7 adım 1–4 ile o yedeği pos_prod_restore'a yükle (canlıya dokunmaz)
+# 3) Dosyalara çıkar, canlıya geri koy (ikincisi tek işlem: sorun varsa hiçbir şey yazılmaz)
+install -d -o postgres -g postgres -m 700 "$D"
+SET="SET copy.tenant_id = '$T'; SET copy.dir = '$D'; SET copy.operator = 'ilhan'"
+sudo -u postgres psql -d pos_prod_restore -v ON_ERROR_STOP=1 -c "$SET" -f - < "$S/tenant-copy-out.sql" && \
+sudo -u postgres psql -d pos_prod         -v ON_ERROR_STOP=1 -c "$SET" -f - < "$S/tenant-copy-in.sql"
+# 4) YALNIZ adım 3 başarılıysa (yoksa yan veritabanı yinelemek için gerekir). Üçünde de düz müşteri verisi var
+rm -r "$D"; sudo -u postgres dropdb pos_prod_restore; shred -u /root/restore/*
+```
+
+Sonuç: işletme eski adı ve koduyla, **kilitli** ve yeni bir kilit dönemiyle döner; eski uyarı ve onay sayılmaz. Hemen `beklet` ile durdurulur, müşteri ödeyince normal yoldan açılır. Herkes yeniden giriş yapar.
+
+- `duplicate key … tenants_slug`: kodu bu arada başka işletme almış. Yan veritabanında `tenants.slug` değiştirilip adım 3 yinelenir.
+- Kolon uyuşmazlığı: yedek daha eski bir sürümden. Yan veritabanına eksik migration'lar uygulanır, adım 3 yinelenir.
+- Yedekteki bekleyen fişler `cancelled` olur: eski fiş yazıcıdan çıkmasın.
+- **Geri gelmez:** kalan denetim satırlarındaki kişi bilgisi ve diskteki indirme dosyaları.
+- Silinmenin kanıtı (`tenant_closures`) durur, değiştirilemez. İşletme artık §7.2-C listesine girmez.
+
+### 7.4 Tatbikat kaydı — silinmiş işletme (yerel)
+
+**27 Aralık 2026, geliştirme makinesi, PostgreSQL 17, gerçek `pg_dump -Fc` / `pg_restore`, uydurma iki işletme** (33 tabloda satırı olan bir işletme silindi, öteki yaşıyor):
+
+- **Bütün veritabanı yedekten:** yedek → silme → `silinenler` → yeni veritabanına yükleme → işletme geri geldi → `--dry-run` → `yeniden-uygula`. Sonuç: silinen işletmeden tek satır kalmadı, öteki işletme aynı, yeni listenin içeriği ilkiyle aynı (silme günü hariç). Terminal yokken onay reddedildi.
+- **Yanlış silme:** yedek yan veritabanına (`--no-owner`) → çıkar → geri koy. Bütün tablolar silme öncesiyle bayt bayt aynı, öteki işletme aynı, işletme kilitli ve listede yok.
+- **Bulunan:** silme sırasının tam tersi **çalışmaz**. Ayarlar satırı bir kullanıcıyı gösterir, sipariş de ayarları ister; sıra kullanıcılar → ayarlar → gerisidir, betikte böyledir.
+- **Ölçülmeyen:** canlı sunucudaki `migrator` parolası ve `/root` yollarıyla uçtan uca koşum; büyük işletmede süre.
 
 ### 7.1 Parça geri yükleme — yalnız bir sütunun verisi (ADR-049 K2/S3)
 
