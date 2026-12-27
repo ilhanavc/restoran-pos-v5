@@ -426,6 +426,17 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       }
     });
 
+    it('shows the kuruş of an amount discount', async () => {
+      await sql`UPDATE orders SET discount_value = 2050, discount_cents = 2050 WHERE tenant_id = ${a.tenant} AND discount_type = 'amount'`.execute(db);
+
+      const { workbook, sheets } = await fileOf(a);
+
+      expect(sheets['Siparişler']?.[0]).toMatchObject({ 'İndirim değeri': 20.5, 'İndirim (TL)': 20.5 });
+      const sheet = workbook.getWorksheet('Siparişler');
+      const column = (sheet?.getRow(1).values as unknown[]).indexOf('İndirim değeri');
+      expect(sheet?.getRow(2).getCell(column).numFmt).toBe('#,##0.00');
+    });
+
     it('drops the characters an Excel file cannot hold', async () => {
       await sql`UPDATE customers SET note = ${'a\u0001b\uFFFEc\uFFFFd 🍕'} WHERE tenant_id = ${a.tenant} AND deleted_at IS NULL`.execute(db);
 

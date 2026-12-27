@@ -216,6 +216,8 @@ function sourceColumns(
 
   const labels = EXPORT_LABELS[name];
   if (labels !== undefined) return [{ heading, kind: 'text', value: sql.raw(`${stored}::text`), labels }];
+  // An amount discount may have kuruş; a whole-number format would show 20,50 as 21.
+  if (name === 'orders.discount_value') return [{ heading, kind: 'money', value: sql.raw(stored) }];
   if (column.includes('_cents')) return [{ heading, kind: 'money', value: sql.raw(`${stored}::float8 / 100`) }];
   switch (type) {
     case 'boolean':
