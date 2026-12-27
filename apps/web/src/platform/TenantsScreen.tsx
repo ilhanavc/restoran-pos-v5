@@ -11,13 +11,13 @@ import { Input } from '../components/ui/input';
 import { Skeleton } from '../components/ui/skeleton';
 import { getErrorMessage } from '../lib/error';
 import { useRefreshFeedback } from '../lib/useRefreshFeedback';
-import type { DialogOutcome } from './ActionDialog';
 import type { ActionKind, ActionTenant } from './actions';
 import { listTenants, signOut } from './api';
 import { formatDay, formatLocalDate, formatTime } from './format';
 import { PaymentDialog } from './PaymentDialog';
 import { ExtendTrialDialog, UnlockDialog } from './PeriodDialogs';
 import { TenantDetail } from './TenantDetail';
+import type { Answer } from './useChange';
 import {
   DEFAULT_SORT,
   periodOf,
@@ -44,7 +44,17 @@ const DIALOG = { payment: PaymentDialog, extendTrial: ExtendTrialDialog, unlock:
 const BADGE_CLASS = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-semibold';
 const BOX_CLASS = 'rounded-md border border-dashed border-border p-12 text-center text-sm text-muted-foreground';
 
-export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSignedOut: () => void }): JSX.Element {
+/** Businesses whose last action got no answer: code → name. */
+export type UnsureBusinesses = ReadonlyMap<string, string>;
+
+interface TenantsScreenProps {
+  handle: string;
+  unsure: UnsureBusinesses;
+  onAnswer: (tenant: ActionTenant, answer: Answer) => void;
+  onSignedOut: () => void;
+}
+
+export function TenantsScreen({ handle, unsure, onAnswer, onSignedOut }: TenantsScreenProps): JSX.Element {
   const { t } = useTranslation();
   const client = useQueryClient();
   const tenants = useQuery({ queryKey: ['tenants'], queryFn: listTenants });
@@ -54,13 +64,6 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
   const { isRefreshing, refresh } = useRefreshFeedback(reload);
   /** Holds the business as it was seen, also while the list behind the dialog reloads. */
   const [action, setAction] = useState<{ kind: ActionKind; tenant: ActionTenant } | null>(null);
-  /** Businesses whose last action got no answer; until one is recorded for them. */
-  const [unsureIds, setUnsureIds] = useState<ReadonlySet<string>>(new Set());
-  const closeDialog = (tenantId: string, outcome: DialogOutcome): void => {
-    setAction(null);
-    if (outcome === 'unsure') setUnsureIds(new Set(unsureIds).add(tenantId));
-    if (outcome === 'recorded') setUnsureIds(new Set([...unsureIds].filter((id) => id !== tenantId)));
-  };
   const Dialog = action === null ? null : DIALOG[action.kind];
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
@@ -170,7 +173,7 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
                             <td colSpan={COLUMNS.length} className="p-0">
                               <TenantDetail
                                 tenant={tenant}
-                                isUnsure={unsureIds.has(tenant.id)}
+                                isUnsure={unsure.has(tenant.slug)}
                                 onAction={(kind, seen) => setAction({ kind, tenant: seen })}
                               />
                             </td>
@@ -189,8 +192,9 @@ export function TenantsScreen({ handle, onSignedOut }: { handle: string; onSigne
       {action !== null && Dialog !== null && (
         <Dialog
           tenant={action.tenant}
-          onClose={(outcome) => closeDialog(action.tenant.id, outcome)}
+          onClose={() => setAction(null)}
           onStale={() => void reload()}
+          onAnswer={(answer) => onAnswer(action.tenant, answer)}
         />
       )}
     </div>

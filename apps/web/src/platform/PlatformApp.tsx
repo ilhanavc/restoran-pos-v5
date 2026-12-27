@@ -9,7 +9,7 @@ import { createPlatformQueryClient, getSession } from './api';
 import { SetupScreen } from './SetupScreen';
 import { takeSetupToken } from './setupToken';
 import { SignInScreen } from './SignInScreen';
-import { TenantsScreen } from './TenantsScreen';
+import { TenantsScreen, type UnsureBusinesses } from './TenantsScreen';
 
 type View =
   | { readonly name: 'checking' }
@@ -40,7 +40,10 @@ export function PlatformApp({ initialSetupToken }: { initialSetupToken: string |
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Nothing of the last session stays in memory.
+  // Outlives the session: whoever signs in again must still hear of a lost answer.
+  const [unsure, setUnsure] = useState<UnsureBusinesses>(new Map());
+
+  // Nothing else of the last session stays in memory.
   useEffect(() => {
     if (view.name === 'signedOut') client.clear();
   }, [view.name, client]);
@@ -65,9 +68,23 @@ export function PlatformApp({ initialSetupToken }: { initialSetupToken: string |
       case 'checking':
         return <SessionCheck onSession={onSession} />;
       case 'signedOut':
-        return <SignInScreen notice={view.reason === null ? null : t(NOTICE_KEY[view.reason])} onSignedIn={onSession} />;
+        return <SignInScreen notice={view.reason === null ? null : t(NOTICE_KEY[view.reason])} unsure={unsure} onSignedIn={onSession} />;
       case 'signedIn':
-        return <TenantsScreen handle={view.handle} onSignedOut={() => setView({ name: 'signedOut', reason: 'left' })} />;
+        return (
+          <TenantsScreen
+            handle={view.handle}
+            unsure={unsure}
+            onAnswer={({ slug, name }, answer) =>
+              setUnsure((now) => {
+                const next = new Map(now);
+                if (answer === 'lost') next.set(slug, name);
+                else next.delete(slug);
+                return next;
+              })
+            }
+            onSignedOut={() => setView({ name: 'signedOut', reason: 'left' })}
+          />
+        );
     }
   };
 

@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { parsePriceInput } from '@restoran-pos/shared-domain';
 import { Button } from '../components/ui/button';
-import { ActionDialog, FailureNotice, Notice, type DialogOutcome } from './ActionDialog';
+import { ActionDialog, FailureNotice, Notice } from './ActionDialog';
 import { paymentPeriod, paymentWarnings, untilProblem, type ActionTenant, type PaymentWarning } from './actions';
 import { getHistory, recordPayment } from './api';
 import { daysBetween, istanbulDay } from './days';
 import { formatAmount, formatLocalDate, formatLongDate } from './format';
 import { Field } from './formParts';
-import { useChange } from './useChange';
+import { useChange, type Answer } from './useChange';
+import { useReadingDelay } from './useReadingDelay';
 
 type FieldId = 'amount' | 'reference' | 'until';
 type FieldErrors = Partial<Record<FieldId, string>>;
@@ -30,11 +31,10 @@ const FIELD_OF_CODE: Readonly<Record<string, FieldId>> = {
 
 export interface DialogProps {
   tenant: ActionTenant;
-  onClose: (outcome: DialogOutcome) => void;
+  onClose: () => void;
   onStale: () => void;
+  onAnswer: (answer: Answer) => void;
 }
-
-const READING_MS = 600;
 
 interface Payment {
   amountCents: number;
@@ -43,7 +43,7 @@ interface Payment {
 }
 
 /** ADR-065 K6.1 — "Ödeme alındı": the form, then a summary, because nothing can be undone here. */
-export function PaymentDialog({ tenant, onClose, onStale }: DialogProps): JSX.Element {
+export function PaymentDialog({ tenant, onClose, onStale, onAnswer }: DialogProps): JSX.Element {
   const { t } = useTranslation();
   const [today] = useState(() => istanbulDay(new Date()));
   const period = paymentPeriod(tenant, today);
@@ -53,7 +53,7 @@ export function PaymentDialog({ tenant, onClose, onStale }: DialogProps): JSX.El
   const [errors, setErrors] = useState<FieldErrors>({});
   /** What the summary shows and sends; null = the form is open. */
   const [payment, setPayment] = useState<Payment | null>(null);
-  const change = useChange<Payment>({ tenant, send: recordPayment, onStale });
+  const change = useChange<Payment>({ tenant, send: recordPayment, onStale, onAnswer });
   const history = useQuery({ queryKey: ['history', tenant.id], queryFn: () => getHistory(tenant.id), gcTime: 0 });
 
   const backToForm = (fieldErrors: FieldErrors): void => {
@@ -71,17 +71,8 @@ export function PaymentDialog({ tenant, onClose, onStale }: DialogProps): JSX.El
     const first = (['amount', 'reference', 'until'] as const).find((id) => errors[id] !== undefined);
     document.getElementById(first ?? 'amount')?.focus();
   }, [errors]);
-  // The summary puts this button where "Devam et" was: the second half of a double click
-  // must not record a payment nobody has read. Counts from when the warnings are complete.
-  const [isReadable, setReadable] = useState(false);
-  useEffect(() => {
-    if (payment === null || history.isPending) return;
-    const timer = setTimeout(() => setReadable(true), READING_MS);
-    return () => {
-      clearTimeout(timer);
-      setReadable(false);
-    };
-  }, [payment, history.isPending]);
+  // Counts from when the warnings are complete.
+  const isReadable = useReadingDelay(history.isPending ? null : payment);
 
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();

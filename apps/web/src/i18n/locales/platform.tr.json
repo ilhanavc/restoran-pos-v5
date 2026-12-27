@@ -131,6 +131,7 @@
       "before": "Şu anki son gün",
       "after": "Yeni son gün",
       "confirmExtend": "Denemeyi {{days}} gün uzat",
+      "dayChanged": "Siz beklerken gün değişti; yeni son gün güncellendi, henüz bir şey kaydedilmedi. Tarihi kontrol edip yeniden basın.",
       "noPayment": "Ödeme kaydı oluşmaz.",
       "how": "Nasıl açılsın?",
       "to": {
@@ -143,6 +144,7 @@
       "done": "Tamam",
       "recordedTitle": "İşlem kaydedildi",
       "checkHistory": "Son işlemin cevabı alınamadı; kaydedilmiş olabilir. Tekrarlamadan önce aşağıdaki abonelik geçmişine bakın.",
+      "checkAfterSignIn": "{{name}} ({{slug}}) için yaptığınız son işlemin cevabı alınamadı; kaydedilmiş olabilir. Giriş yapınca bu işletmenin abonelik geçmişine bakın.",
       "recorded": "Kaydedildi. Son gün: {{date}}",
       "opensSoon": "Hesap en geç 30 saniye içinde açılır.",
       "appliesSoon": "Değişiklik en geç 30 saniye içinde geçerli olur.",

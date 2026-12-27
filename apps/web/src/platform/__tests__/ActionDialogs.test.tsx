@@ -5,7 +5,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
-import { answers, click, ENDED, flush, ID, input, open, refusal, requests, t, TENANTS, text, type, type Answer } from './harness';
+import {
+  answers, click, ENDED, flush, ID, input, open, refusal, requests, SESSION, t, TENANTS, text, type, type Answer,
+} from './harness';
 
 const ACTIVE = `/tenants/${ID(2)}`;
 const LOCKED = `/tenants/${ID(3)}`;
@@ -342,6 +344,62 @@ describe('without a payment', () => {
   ])('%s, %s: the focus starts on the dialog, so one Enter writes nothing', async (business, action) => {
     await openAction(business, action);
     expect(document.activeElement?.getAttribute('role')).toBe('dialog');
+  });
+
+  it('keeps the warning over an ended session: at the sign-in and in the row after it', async () => {
+    answers[`POST ${TRIAL}/trial-extension`] = 'offline';
+    await openAction('Yakın Çorba', 'Denemeyi uzat');
+    await click('Denemeyi 7 gün uzat');
+    answers[`POST ${TRIAL}/trial-extension`] = ENDED;
+    await click('Denemeyi 7 gün uzat');
+    expect(text()).toContain(t('error.PLATFORM_SESSION_INVALID'));
+    expect(text()).toContain(t('platform.change.checkAfterSignIn', { name: 'Yakın Çorba', slug: 'yakin' }));
+
+    answers['POST /sign-in'] = SESSION;
+    await type('email', 'ali@example.com');
+    await type('password', 'pw-for-test');
+    await type('code', '123456');
+    await click(t('auth.login.submit'));
+    await click('Uzun Pide');
+    expect(document.querySelector('section [role="alert"]')).toBeNull();
+    await click('Yakın Çorba');
+    expect(document.querySelector('section [role="alert"]')?.textContent).toBe(t('platform.change.checkHistory'));
+  });
+
+  it('a day that has changed since the dialog opened is shown before anything is sent', async () => {
+    answers[`POST ${LOCKED}/unlock`] = recorded('2027-01-03');
+    await openAction('Kilitli Kebap', 'Ödemesiz aç');
+    expect(newEnd()).toBe('02.01.2027');
+    vi.setSystemTime(new Date('2026-12-27T21:00:30Z'));
+    await click('Ödemesiz aç');
+    expect(sent(`${LOCKED}/unlock`)).toEqual([]);
+    expect(newEnd()).toBe('03.01.2027');
+    expect(alerts()).toEqual([t('platform.period.dayChanged')]);
+    await click('Ödemesiz aç');
+    expect(sent(`${LOCKED}/unlock`)).toHaveLength(1);
+  });
+
+  it('midnight does not matter to a trial that still runs', async () => {
+    answers[`POST ${TRIAL}/trial-extension`] = recorded('2027-01-09');
+    await openAction('Yakın Çorba', 'Denemeyi uzat');
+    vi.setSystemTime(new Date('2026-12-27T21:00:30Z'));
+    await click('Denemeyi 7 gün uzat');
+    expect(sent(`${TRIAL}/trial-extension`)).toHaveLength(1);
+  });
+
+  it.each([
+    ['Yakın Çorba', 'Denemeyi uzat', 'Denemeyi 7 gün uzat', `${TRIAL}/trial-extension`],
+    ['Kilitli Kebap', 'Ödemesiz aç', 'Ödemesiz aç', `${LOCKED}/unlock`],
+  ])('%s, %s: a double click on the row\'s button writes nothing', async (business, action, confirm, path) => {
+    answers[`POST ${path}`] = recorded('2027-01-09');
+    await open();
+    await click(business);
+    await click(action);
+    await click(confirm);
+    expect(sent(path)).toEqual([]);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
+    await click(confirm);
+    expect(sent(path)).toHaveLength(1);
   });
 
   it('extends a trial and shows the old and the new end', async () => {

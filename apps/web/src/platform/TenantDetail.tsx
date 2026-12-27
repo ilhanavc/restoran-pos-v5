@@ -25,7 +25,7 @@ const COLUMNS = ['date', 'event', 'amount', 'reference', 'performedBy'] as const
 
 interface TenantDetailProps {
   tenant: PlatformTenant;
-  /** The answer to the last action was lost and the dialog closed. */
+  /** The answer to the last action was lost. */
   isUnsure: boolean;
   onAction: (kind: ActionKind, tenant: ActionTenant) => void;
 }

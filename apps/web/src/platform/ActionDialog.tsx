@@ -75,9 +75,6 @@ function Shell({
   );
 }
 
-/** `unsure`: an answer was lost and nobody knows yet whether something was written. */
-export type DialogOutcome = 'recorded' | 'unsure' | 'cancelled';
-
 interface ChangeState {
   isPending: boolean;
   failure: ChangeFailure | null;
@@ -91,7 +88,7 @@ interface ActionDialogProps {
   change: ChangeState;
   /** Only where Enter in the first field writes nothing; else the dialog itself takes the focus. */
   startsOnField?: boolean;
-  onClose: (outcome: DialogOutcome) => void;
+  onClose: () => void;
   onStale: () => void;
   children: ReactNode;
 }
@@ -109,9 +106,8 @@ export function ActionDialog({
   const { t } = useTranslation();
   const { result, failure } = change;
   const close = (): void => {
-    const outcome = result !== null ? 'recorded' : change.wasLost ? 'unsure' : 'cancelled';
-    if (outcome === 'unsure') onStale();
-    onClose(outcome);
+    if (change.wasLost && result === null) onStale();
+    onClose();
   };
   const end = (text: ReactNode): JSX.Element => (
     <>

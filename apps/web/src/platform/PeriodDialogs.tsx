@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import { ActionDialog, FailureNotice } from './ActionDialog';
+import { ActionDialog, FailureNotice, Notice } from './ActionDialog';
 import { trialEndAfter, untilProblem } from './actions';
 import { extendTrial, unlockTenant } from './api';
 import { istanbulDay } from './days';
@@ -11,6 +11,7 @@ import { Field } from './formParts';
 import type { DialogProps } from './PaymentDialog';
 import { periodOf } from './tenants';
 import { useChange } from './useChange';
+import { useReadingDelay } from './useReadingDelay';
 
 const DEFAULT_DAYS = '7';
 
@@ -57,9 +58,36 @@ function DaysField({ value, onChange, isWrong }: { value: string; onChange: (val
   );
 }
 
-function ConfirmButton({ isPending, children }: { isPending: boolean; children: ReactNode }): JSX.Element {
+/**
+ * The server counts from the day it is asked; the preview from the day shown here. When
+ * midnight came in between, `confirm` shows the new end instead of sending.
+ */
+function usePreview(endOn: (today: string) => string | null): {
+  after: string | null;
+  isReadable: boolean;
+  hasDayChanged: boolean;
+  confirm: (send: () => void) => void;
+} {
+  const [today, setToday] = useState(() => istanbulDay(new Date()));
+  const [hasDayChanged, setDayChanged] = useState(false);
+  const after = endOn(today);
+  return {
+    after,
+    isReadable: useReadingDelay(today),
+    hasDayChanged,
+    confirm: (send) => {
+      const now = istanbulDay(new Date());
+      const isOutdated = endOn(now) !== after;
+      setDayChanged(isOutdated);
+      if (isOutdated) setToday(now);
+      else send();
+    },
+  };
+}
+
+function ConfirmButton({ isDisabled, isPending, children }: { isDisabled: boolean; isPending: boolean; children: ReactNode }): JSX.Element {
   return (
-    <Button type="submit" className="h-11 w-full" disabled={isPending}>
+    <Button type="submit" className="h-11 w-full" disabled={isDisabled || isPending}>
       {isPending && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
       {children}
     </Button>
@@ -67,24 +95,25 @@ function ConfirmButton({ isPending, children }: { isPending: boolean; children: 
 }
 
 /** "Denemeyi uzat" — more trial days; also opens an account locked at the end of its trial. */
-export function ExtendTrialDialog({ tenant, onClose, onStale }: DialogProps): JSX.Element {
+export function ExtendTrialDialog({ tenant, onClose, onStale, onAnswer }: DialogProps): JSX.Element {
   const { t } = useTranslation();
-  const [today] = useState(() => istanbulDay(new Date()));
   const [text, setText] = useState(DEFAULT_DAYS);
-  const change = useChange<{ days: number }>({ tenant, send: extendTrial, onStale });
+  const change = useChange<{ days: number }>({ tenant, send: extendTrial, onStale, onAnswer });
   const days = parseDays(text);
+  const preview = usePreview((today) => (days === null ? null : trialEndAfter(tenant, days, today)));
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
     if (days === null) document.getElementById('days')?.focus();
-    else change.submit({ days });
+    else preview.confirm(() => change.submit({ days }));
   };
   return (
     <ActionDialog title={t('platform.actions.extendTrial')} tenant={tenant} change={change} onClose={onClose} onStale={onStale}>
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         <DaysField value={text} onChange={setText} isWrong={days === null} />
-        <EndChange before={tenant.trialLastDay} after={days === null ? null : trialEndAfter(tenant, days, today)} />
+        <EndChange before={tenant.trialLastDay} after={preview.after} />
+        {preview.hasDayChanged && <Notice>{t('platform.period.dayChanged')}</Notice>}
         <FailureNotice change={change} />
-        <ConfirmButton isPending={change.isPending}>
+        <ConfirmButton isDisabled={!preview.isReadable} isPending={change.isPending}>
           {days === null ? t('platform.actions.extendTrial') : t('platform.period.confirmExtend', { days })}
         </ConfirmButton>
       </form>
@@ -93,24 +122,26 @@ export function ExtendTrialDialog({ tenant, onClose, onStale }: DialogProps): JS
 }
 
 /** "Ödemesiz aç" — opens a locked account without a payment, as a trial or until a day. */
-export function UnlockDialog({ tenant, onClose, onStale }: DialogProps): JSX.Element {
+export function UnlockDialog({ tenant, onClose, onStale, onAnswer }: DialogProps): JSX.Element {
   const { t } = useTranslation();
-  const [today] = useState(() => istanbulDay(new Date()));
   const [to, setTo] = useState<'trial' | 'active'>('trial');
   const [text, setText] = useState(DEFAULT_DAYS);
   const [until, setUntil] = useState('');
   const [touched, setTouched] = useState(false);
-  const change = useChange<{ to: 'trial'; days: number } | { to: 'active'; until: string }>({ tenant, send: unlockTenant, onStale });
+  const change = useChange<{ to: 'trial'; days: number } | { to: 'active'; until: string }>({ tenant, send: unlockTenant, onStale, onAnswer });
   const days = parseDays(text);
-  const problem = untilProblem(tenant, until, today);
-  const after = to === 'trial' ? (days === null ? null : trialEndAfter(tenant, days, today)) : problem === null ? until : null;
+  const problem = untilProblem(tenant, until, istanbulDay(new Date()));
+  const preview = usePreview((today) => {
+    if (to === 'active') return untilProblem(tenant, until, today) === null ? until : null;
+    return days === null ? null : trialEndAfter(tenant, days, today);
+  });
 
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
     setTouched(true);
-    if (after === null) document.getElementById(to === 'trial' ? 'days' : 'until')?.focus();
-    else if (to === 'active') change.submit({ to, until });
-    else if (days !== null) change.submit({ to, days });
+    if (preview.after === null) document.getElementById(to === 'trial' ? 'days' : 'until')?.focus();
+    else if (to === 'active') preview.confirm(() => change.submit({ to, until }));
+    else if (days !== null) preview.confirm(() => change.submit({ to, days }));
   };
   return (
     <ActionDialog title={t('platform.actions.unlock')} tenant={tenant} change={change} onClose={onClose} onStale={onStale}>
@@ -147,9 +178,10 @@ export function UnlockDialog({ tenant, onClose, onStale }: DialogProps): JSX.Ele
             error={touched && problem !== null ? t(`error.${problem}`) : null}
           />
         )}
-        <EndChange before={periodOf(tenant)?.lastDay ?? null} after={after} />
+        <EndChange before={periodOf(tenant)?.lastDay ?? null} after={preview.after} />
+        {preview.hasDayChanged && <Notice>{t('platform.period.dayChanged')}</Notice>}
         <FailureNotice change={change} />
-        <ConfirmButton isPending={change.isPending}>{t('platform.period.confirmUnlock')}</ConfirmButton>
+        <ConfirmButton isDisabled={!preview.isReadable} isPending={change.isPending}>{t('platform.period.confirmUnlock')}</ConfirmButton>
       </form>
     </ActionDialog>
   );

@@ -31,6 +31,9 @@ function isAnswerLost(error: unknown): boolean {
   return !(error instanceof AxiosError) || error.response === undefined || error.response.status >= 500;
 }
 
+/** `lost`: nobody knows whether something was written, until something is `recorded`. */
+export type Answer = 'recorded' | 'lost';
+
 export interface ChangeIdentity {
   readonly requestId: string;
   readonly version: string;
@@ -42,6 +45,8 @@ export function useChange<C extends object>(options: {
   send: (tenantId: string, body: C & ChangeIdentity) => Promise<PlatformChangeResponse>;
   /** The list and the history are out of date. */
   onStale: () => void;
+  /** Told at once, not when the dialog closes: an ended session takes the dialog away. */
+  onAnswer: (answer: Answer) => void;
 }): {
   /** `onRefused`: nothing was written and the input can be corrected. */
   submit: (content: C, onRefused?: (failure: { code: string; message: string }) => void) => void;
@@ -53,7 +58,7 @@ export function useChange<C extends object>(options: {
   wasLost: boolean;
   result: PlatformChangeResponse | null;
 } {
-  const { tenant, send, onStale } = options;
+  const { tenant, send, onStale, onAnswer } = options;
   const { t } = useTranslation();
   // Same content, same id: the server then writes once however often it is sent (K6.2).
   const requestIds = useRef(new Map<string, string>());
@@ -67,10 +72,15 @@ export function useChange<C extends object>(options: {
       requestIds.current.set(key, requestId);
       return send(tenant.id, { ...content, requestId, version: tenant.version });
     },
-    onSuccess: onStale,
+    onSuccess: () => {
+      onAnswer('recorded');
+      onStale();
+    },
     onError: (error) => {
-      if (isAnswerLost(error)) setWasLost(true);
-      else if (FINAL_CODES.has(errorOf(error)?.code ?? '')) onStale();
+      if (isAnswerLost(error)) {
+        setWasLost(true);
+        onAnswer('lost');
+      } else if (FINAL_CODES.has(errorOf(error)?.code ?? '')) onStale();
     },
     onSettled: () => {
       isSending.current = false;
