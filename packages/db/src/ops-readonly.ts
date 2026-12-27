@@ -298,6 +298,17 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'area_id',
     'display_no',
   ],
+  tenant_exports: [
+    'id',
+    'tenant_id',
+    'requested_by_user_id',
+    'status',
+    'row_count',
+    'size_bytes',
+    'expires_at',
+    'download_count',
+    'created_at',
+  ],
   tenant_settings: [
     'tenant_id',
     'timezone',

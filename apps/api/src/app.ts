@@ -33,12 +33,14 @@ import {
   signupRouter,
   twoStepRouter,
   platformRouter,
+  accountRouter,
   type AccountLinkLimits,
   type PlatformRouterDeps,
   type SignupLimits,
 } from './routes';
 import { createOwnPasswordGuard } from './auth/own-password.js';
 import type { EmailSender } from './email/email-sender.js';
+import type { TenantExports } from './tenant-export/tenant-exports.js';
 import type { LegalRegisterGate } from './legal/legal-register-check.js';
 import { SIGNUP_DISABLED, type SignupConfig } from './signup/config.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -96,6 +98,8 @@ export interface BuildAppOptions {
    * `undefined` or `runtime: null` → every `/platform` request answers 404.
    */
   platform?: Omit<PlatformRouterDeps, 'emailSender' | 'liveTenantId'>;
+  /** ADR-066 K3 — `undefined`/`null` → `/account/exports` answers 404 `EXPORT_NOT_AVAILABLE`. */
+  tenantExports?: TenantExports | null;
 }
 
 /**
@@ -353,6 +357,13 @@ export function buildApp(opts: BuildAppOptions): Express {
 
   // ADR-053 K8.1 — own tenant's subscription state (admin; web banner, PR-5).
   mount(app, '/subscription', subscriptionRouter({ db: opts.db, accessSecret: opts.accessSecret }));
+
+  // ADR-066 K3 — "Verilerimi indir" (admin + own password; open while locked).
+  mount(
+    app,
+    '/account',
+    accountRouter({ accessSecret: opts.accessSecret, ownPassword, tenantExports: opts.tenantExports ?? null }),
+  );
 
   // ADR-006 §2 — must be last; tüm route'lardan sonra
   app.use(errorHandler);

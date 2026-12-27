@@ -27,6 +27,8 @@ import { createKyselyEmailLedger } from './email/email-ledger.js';
 import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './legal/legal-register-check.js';
 import { resolveSignupConfig } from './signup/config.js';
 import { startPlatform } from './platform/startup.js';
+import { resolveTenantExportDir } from './tenant-export/config.js';
+import { createTenantExports } from './tenant-export/tenant-exports.js';
 
 // ADR-040 — Sentry'yi mümkün olan en erken (dotenv'den sonra) başlat.
 // DSN yoksa no-op; hiçbir şeyi bloke etmez.
@@ -385,6 +387,18 @@ const legalRegister = startLegalRegisterCheck({
   captureError,
 });
 
+// ADR-066 K3 — "Verilerimi indir". No directory → the feature is off (404); a wrong
+// one alarms and never stops the API.
+const exportDirectory = resolveTenantExportDir(process.env);
+if (exportDirectory.problem !== null) {
+  logger.error(`[tenant-export] ${exportDirectory.problem}`);
+  captureError(new Error(`[tenant-export] ${exportDirectory.problem}`));
+}
+const tenantExports =
+  exportDirectory.dir !== null
+    ? createTenantExports({ db, dir: exportDirectory.dir, logger, captureError })
+    : null;
+
 // 3. Express app — io referansı ile build (deps.io tanımlı; ordersRouter
 //    ve diğer route'lar emit edebilir)
 const app = buildApp({
@@ -399,6 +413,7 @@ const app = buildApp({
   emailSender,
   legalRegister,
   signup: { db: signupDb, config: signupConfig },
+  tenantExports,
   platform: {
     runtime: platform.runtime,
     isMailSent: async (key) => (await createKyselyEmailLedger(db).findDelivery(key))?.status === 'sent',
@@ -423,6 +438,13 @@ const cronTasks: Array<{ stop: () => unknown }> = [];
 // on: it is enforcement, not housekeeping, so DISABLE_CRON does not switch it off.
 // Fail-open on DB errors (K3.5); `tenantId` (TENANT_ID) is never refused (K3.6).
 cronTasks.push(startSubscriptionCacheRefresher({ db, liveTenantId: tenantId, logger, captureError }));
+
+// ADR-066 K3.8 — files with customer data must go after 24 hours, so DISABLE_CRON does
+// not switch this off either. The first run also closes jobs a dead process left.
+if (tenantExports !== null) {
+  void tenantExports.cleanUp().catch(captureError);
+  cronTasks.push(tenantExports.schedule());
+}
 
 // ADR-002 §13 — TTL cleanup cron. Test ortamında ve DISABLE_CRON=1 ile devre dışı.
 if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {
@@ -484,7 +506,11 @@ const shutdown = createGracefulShutdown({
   // ADR-056 K3.4 — stop accepting email and let the in-memory queue drain (≤ 5 s, in
   // parallel with the HTTP drain), awaited before the pools close so the ledger
   // outcome is still written. Whatever is left stays `queued` in the ledger.
-  backgroundDrains: [() => emailSender.drain(5_000)],
+  backgroundDrains: [
+    () => emailSender.drain(5_000),
+    // Its transaction holds a connection the pool would wait for.
+    () => tenantExports?.stop() ?? Promise.resolve(),
+  ],
   pools: [pool, ...(cronPool !== null ? [cronPool] : []), ...(signupPool !== null ? [signupPool] : []), ...(platform.pool !== null ? [platform.pool] : [])],
   log: (msg, extra) => logger.info(extra ?? {}, msg),
   exit: (code) => process.exit(code),

@@ -418,6 +418,14 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PLATFORM_REFERENCE_USED: 'error.platform.referenceUsed',
   PLATFORM_STATE_CHANGED: 'error.platform.stateChanged',
   PLATFORM_REQUEST_MISMATCH: 'error.platform.requestMismatch',
+  // ADR-066 K3 — data export of a business (`/account/exports`).
+  EXPORT_NOT_AVAILABLE: 'error.export.notAvailable',
+  EXPORT_IN_PROGRESS: 'error.export.inProgress',
+  EXPORT_LIMIT_REACHED: 'error.export.limitReached',
+  EXPORT_NOT_FOUND: 'error.export.notFound',
+  EXPORT_NOT_READY: 'error.export.notReady',
+  EXPORT_EXPIRED: 'error.export.expired',
+  EXPORT_DOWNLOAD_LIMIT_REACHED: 'error.export.downloadLimitReached',
 };
 
 /**

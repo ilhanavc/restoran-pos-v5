@@ -7,4 +7,10 @@ export * from './repositories/index.js';
 export * from './catalog-guard.js';
 export { readCatalogSnapshot } from './catalog-snapshot.js';
 export { checkOpsReadonly, readOpsReadonlyFacts, type OpsReadonlyFacts } from './ops-readonly.js';
+export {
+  TENANT_DATA_REGISTRY,
+  type ExportColumn,
+  type ExportSheet,
+  type TenantTableRule,
+} from './tenant-data-registry.js';
 export type { DB } from './generated.js';

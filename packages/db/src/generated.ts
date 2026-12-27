@@ -723,6 +723,21 @@ export interface Tables {
   updated_at: Generated<Timestamp>;
 }
 
+export interface TenantExports {
+  created_at: Generated<Timestamp>;
+  download_count: Generated<number>;
+  expires_at: Timestamp | null;
+  id: Generated<string>;
+  requested_by_user_id: string | null;
+  /**
+   * Dosyadaki satır sayısı (başlıklar ve Özet hariç).
+   */
+  row_count: number | null;
+  size_bytes: number | null;
+  status: Generated<string>;
+  tenant_id: string;
+}
+
 export interface Tenants {
   created_at: Generated<Timestamp>;
   deleted_at: Timestamp | null;
@@ -844,6 +859,7 @@ export interface DB {
   signup_invites: SignupInvites;
   signup_requests: SignupRequests;
   tables: Tables;
+  tenant_exports: TenantExports;
   tenant_settings: TenantSettings;
   tenant_subscriptions: TenantSubscriptions;
   tenants: Tenants;
