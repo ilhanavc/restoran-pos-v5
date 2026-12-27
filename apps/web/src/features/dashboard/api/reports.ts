@@ -12,7 +12,7 @@ import { TABLES_KEY } from '../../tables/api';
 
 // ─── Types (server response shapes) ────────────────────────────────────────
 
-export type PaymentType = 'cash' | 'card' | 'transfer';
+export type PaymentType = 'cash' | 'card' | 'transfer' | 'platform';
 
 export interface TodayRevenue {
   /** Gross; refunds are beside it, not inside (ADR-063 K8). */

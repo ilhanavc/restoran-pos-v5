@@ -366,7 +366,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
     it('a restaurant session still cannot delete its audit, refund, key and export records', async () => {
       await rolledBack(async (c) => {
         const { id } = await fullTenantWithAudit(c, 'open');
-        for (const table of ['audit_logs', 'refunds', 'agent_registration_keys', 'caller_bridge_keys', 'tenant_exports']) {
+        for (const table of ['platform_connections', 'platform_orders', 'platform_outbox', 'audit_logs', 'refunds', 'agent_registration_keys', 'caller_bridge_keys', 'tenant_exports']) {
           expect([0, '42501'], table).toContain(await affected(c, 'app_tenant', id, `DELETE FROM ${table}`));
           // The very same statement works for the role the policy was made for.
           expect(await affected(c, 'tenant_purger', id, `DELETE FROM ${table}`), table).not.toBe(0);

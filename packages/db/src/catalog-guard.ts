@@ -285,6 +285,10 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.agent_registration_keys': 'tenant_purger',
     'public.caller_bridge_keys': 'tenant_purger',
     'public.tenant_exports': 'tenant_purger',
+    // ADR-067 K11 (mig 093)
+    'public.platform_connections': 'tenant_purger',
+    'public.platform_orders': 'tenant_purger',
+    'public.platform_outbox': 'tenant_purger',
   },
   rlsTablePrivileges: {
     tenant_purger: {

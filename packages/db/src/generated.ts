@@ -31,7 +31,7 @@ export type OrderType = "delivery" | "dine_in" | "takeaway";
 
 export type PaymentScope = "full" | "item" | "partial";
 
-export type PaymentType = "card" | "cash" | "transfer";
+export type PaymentType = "card" | "cash" | "platform" | "transfer";
 
 export type PrintJobStatus = "cancelled" | "failed" | "printing" | "queued" | "retry" | "success";
 
@@ -395,6 +395,10 @@ export interface OrderItems {
   created_by_user_id: string | null;
   id: string;
   is_comped: Generated<boolean>;
+  /**
+   * ADR-067 K10: NULL = ürünün kategorisi karar verir; true = ürünü eşleşmese de mutfağa gider; false = gitmez (teslimat ücreti, platform farkı).
+   */
+  kitchen_override: boolean | null;
   note: string | null;
   order_id: string;
   product_id: string | null;
@@ -421,6 +425,10 @@ export interface Orders {
    * Sipariş alındığı andaki areas.name snapshot. Bölge hard delete edilince table.area_id NULL, rapor query snapshot'tan okur.
    */
   area_name_snapshot: string | null;
+  /**
+   * ADR-067 K2: sipariş hangi platformdan geldi; NULL = restoranın kendi siparişi.
+   */
+  channel: string | null;
   created_at: Generated<Timestamp>;
   customer_id: string | null;
   delivery_address_snapshot: string | null;
@@ -457,6 +465,10 @@ export interface Orders {
   order_no: number;
   order_type: Generated<OrderType>;
   planned_payment_type: PaymentType | null;
+  /**
+   * ADR-067 K1/K2: kaynak platform siparişi. Tekil: bir platform siparişi en çok bir hesap açar.
+   */
+  platform_order_id: string | null;
   status: Generated<OrderStatus>;
   store_date: Timestamp;
   /**
@@ -518,6 +530,22 @@ export interface Pgmigrations {
   run_on: Timestamp;
 }
 
+export interface PlatformConnections {
+  auto_accept: Generated<boolean>;
+  auto_accept_prep_minutes: Generated<number>;
+  created_at: Generated<Timestamp>;
+  credentials_key_version: number | null;
+  credentials_sealed: string | null;
+  external_supplier_id: string | null;
+  external_vendor_id: string;
+  id: Generated<string>;
+  platform: string;
+  status: Generated<string>;
+  tenant_id: string;
+  updated_at: Generated<Timestamp>;
+  verified_at: Timestamp | null;
+}
+
 export interface PlatformEvents {
   amount_cents: number | null;
   created_at: Generated<Timestamp>;
@@ -546,6 +574,69 @@ export interface PlatformOperators {
   last_totp_step: Int8 | null;
   password_hash: string | null;
   totp_secret_enc: string | null;
+}
+
+export interface PlatformOrders {
+  callback_urls: Json | null;
+  cancel_requested_at: Timestamp | null;
+  collect_cents: number;
+  collect_extra_cents: Generated<number>;
+  collect_type: PaymentType | null;
+  connection_id: string;
+  contact_purged_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  customer_name: string | null;
+  customer_note: string | null;
+  customer_phone: string | null;
+  decided_at: Timestamp | null;
+  decided_by_user_id: string | null;
+  decided_source: string | null;
+  delivery_address: string | null;
+  delivery_directions: string | null;
+  delivery_mode: string;
+  expires_at: Timestamp | null;
+  external_code: string;
+  external_id: string;
+  flags: Generated<string[]>;
+  id: Generated<string>;
+  is_test: Generated<boolean>;
+  items: Json;
+  payment_label: string | null;
+  placed_at: Timestamp;
+  platform_discount_cents: Generated<number>;
+  platform_due_cents: number;
+  prep_minutes: number | null;
+  reason_code: string | null;
+  requested_for: Timestamp | null;
+  sale_total_cents: number;
+  status: Generated<string>;
+  tenant_id: string;
+  updated_at: Generated<Timestamp>;
+  vendor_discount_cents: Generated<number>;
+}
+
+export interface PlatformOutbox {
+  attempts: Generated<number>;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  kind: string;
+  last_error: string | null;
+  next_attempt_at: Generated<Timestamp>;
+  platform_order_id: string;
+  status: Generated<string>;
+  tenant_id: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface PlatformProductLinks {
+  connection_id: string;
+  created_at: Generated<Timestamp>;
+  external_product_id: string;
+  id: Generated<string>;
+  product_id: string;
+  tenant_id: string;
+  updated_at: Generated<Timestamp>;
+  variant_id: string | null;
 }
 
 export interface PlatformSessions {
@@ -875,8 +966,12 @@ export interface DB {
   payment_items: PaymentItems;
   payments: Payments;
   pgmigrations: Pgmigrations;
+  platform_connections: PlatformConnections;
   platform_events: PlatformEvents;
   platform_operators: PlatformOperators;
+  platform_orders: PlatformOrders;
+  platform_outbox: PlatformOutbox;
+  platform_product_links: PlatformProductLinks;
   platform_sessions: PlatformSessions;
   platform_sign_in_failures: PlatformSignInFailures;
   print_jobs: PrintJobs;

@@ -102,7 +102,9 @@ function RefundForm({
   const amountInput = amountText ?? (payment === undefined ? '' : toInput(remaining));
   const amountCents = parsePriceInput(amountInput);
   const amountOk = amountCents !== null && amountCents > 0 && amountCents <= remaining;
-  const way = chosenWay ?? payment?.payment_type ?? null;
+  // A platform payment has no way here: it can only be given back as platform (ADR-067 K3).
+  const paidAs = payment?.payment_type;
+  const way = paidAs === 'platform' ? null : (chosenWay ?? paidAs ?? null);
   const ready = payment !== undefined && amountOk && way !== null && reason !== null;
   const describe = (p: ApiPayment, cents: number): string =>
     [

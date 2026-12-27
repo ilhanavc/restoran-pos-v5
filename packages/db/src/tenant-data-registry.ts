@@ -62,6 +62,8 @@ const RETRY_KEY = { skip: 'tekrar gönderim anahtarı (teknik)' };
 const SORT = { skip: 'ekran sırası; satırlar bu sırayla yazılır' };
 const DISPLAY = { skip: 'ekran görünümü ayarı' };
 const PRINTING = { skip: 'yazıcı yönlendirme ayarı; K3.2 ayarlardan yalnız fiş metni ve saat dilimini sayar' };
+// ADR-067: nothing writes these rows yet; what goes into the file comes with PR-6.
+const PLATFORM_ORDER = { skip: 'yemek platformu siparişi; dosyaya ADR-067 PR-6 ile girer' };
 const FROM_ORDERS = { skip: 'aynı dosyadaki siparişlerden hesaplanır' };
 const NOT_IN_SETTINGS = { skip: 'K3.2 ayarlardan yalnız fiş metinleri ve saat dilimini sayar' };
 
@@ -171,6 +173,8 @@ export const TENANT_DATA_REGISTRY = {
         discount_by_user_id: STAFF_ID,
         discount_by_name: { heading: 'İndirim yapan' },
         discounted_at: { heading: 'İndirim zamanı' },
+        channel: PLATFORM_ORDER,
+        platform_order_id: PLATFORM_ORDER,
       },
     },
   },
@@ -198,6 +202,7 @@ export const TENANT_DATA_REGISTRY = {
         variant_name_snapshot: { heading: 'Porsiyon' },
         variant_price_delta_cents_snapshot: { heading: 'Porsiyon farkı (TL)' },
         updated_at: ROW_TIME,
+        kitchen_override: PRINTING,
       },
     },
   },
@@ -226,6 +231,11 @@ export const TENANT_DATA_REGISTRY = {
     purge: 'delete',
     export: { skip: 'teknik: günlük sipariş no sayacı; sipariş no zaten dosyada' },
   },
+
+  platform_outbox: { purge: 'delete', export: { skip: 'teknik: platforma gidecek bildirim kuyruğu' } },
+  platform_orders: { purge: 'delete', export: PLATFORM_ORDER },
+  platform_product_links: { purge: 'delete', export: { skip: 'platform ürün eşlemesi (ayar)' } },
+  platform_connections: { purge: 'delete', export: SECRET },
 
   payments: {
     purge: 'delete',
@@ -617,6 +627,11 @@ export const TENANT_PURGE_ORDER = [
   'order_item_batches',
   'orders',
   'order_no_counters',
+
+  'platform_outbox',
+  'platform_orders',
+  'platform_product_links',
+  'platform_connections',
 
   'customer_phones',
   'customer_addresses',

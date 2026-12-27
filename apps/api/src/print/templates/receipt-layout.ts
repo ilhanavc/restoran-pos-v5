@@ -24,6 +24,7 @@ export const PAYMENT_TYPE_LABELS: Readonly<Record<PaymentType, string>> = {
   cash: 'Nakit',
   card: 'Kredi Kartı',
   transfer: 'Havale/EFT',
+  platform: 'Platform',
 };
 
 /** Sembolsüz para: "1.234,56" (raster şablonları ₺'yi kendisi ekler). */

@@ -564,6 +564,10 @@ DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT sequencename FROM pg_sequences WHERE schemaname='public' LOOP
     EXECUTE format('ALTER SEQUENCE public.%I OWNER TO migrator', r.sequencename);
   END LOOP;
+  -- Enum türleri: ALTER TYPE … ADD VALUE sahiplik ister (092, ADR-067).
+  FOR r IN SELECT typname FROM pg_type WHERE typnamespace='public'::regnamespace AND typtype='e' LOOP
+    EXECUTE format('ALTER TYPE public.%I OWNER TO migrator', r.typname);
+  END LOOP;
 END $$;
 REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM migrator;
 ```
@@ -582,6 +586,12 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
 (Bu ağ gelecekteki migrator-yaratımı tabloları otomatik kapsar; yine de her yeni-tablo migration'ına explicit GRANT yazmak konvansiyon kalır — repo-takipli, fresh-install-portatif.)
 
 **RLS'siz yeni tablo kuralı (ADR-054 K2.2, 2026-11-29):** yukarıdaki varsayılan yetki her yeni tabloya `app_tenant=arwd` verir — RLS'li tabloda policy korur, **RLS'siz tabloda tek sınır tablo yetkisidir**. Bu yüzden RLS'siz (force-RLS olmayan) her yeni tablonun migration'ı `REVOKE ALL ON <tablo> FROM app_tenant;` + `REVOKE ALL ON <tablo> FROM cron_purger;` + gereken **en dar** GRANT'i yazar ve tabloyu `packages/db/src/catalog-guard.ts` → `CATALOG_GUARD_POLICY.rlsFreeTables` beyaz listesine beklenen yetki kümesiyle ekler. Eklemezse CI'da katalog bekçisi (`packages/db/src/__tests__/catalog-guard.integration.test.ts`) ve prod'da açılış kontrolü M6 (§4) kırmızı verir. Aynısı yeni sequence (`sequences`), yeni şema (`schemas`) ve `SECURITY DEFINER` fonksiyon (`securityDefinerFunctions`) için geçerlidir. Emsal: mig `074` (`tenants`/`pgmigrations`). `ALTER DEFAULT PRIVILEGES`'e dokunulmaz (ADR-054 K2.1).
+
+**Ödeme türü listesinin sahipliği — 092'den ÖNCE, BİR KEZ (ADR-067, SUPERUSER):** Temmuz'daki devir yalnız tablo ve sequence'ları kapsadı; enum türleri canlıda hâlâ `postgres`'in (27 Aralık 2026'da ölçüldü). Bu adım atlanırsa 092 ilk satırında bu komutu yazarak durur, hiçbir şey değişmez.
+
+```bash
+sudo -u postgres psql -d pos_prod -c "ALTER TYPE public.payment_type OWNER TO migrator"
+```
 
 **Şema yetkisini devretme — 091'den ÖNCE, BİR KEZ (ADR-066 K4, SUPERUSER):** silme fonksiyonlarının sahibi `migrator` değil, RLS'i aşamayan `tenant_purger`'dır. Sahiplik devri için `migrator`'ın şemadaki CREATE yetkisini bir an o role verebilmesi gerekir; `000` bunu devretme hakkı olmadan vermişti.
 
@@ -1287,6 +1297,18 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 **091'in (ADR-066 silme fonksiyonları) yayını:** önce §6'daki tek seferlik adım. Yayın saati **03:00–06:00**: `orders` ve `order_item_batches` üzerinde iki indeks kurulurken yazma durur, beş tabloya politika eklenir (03:30 ve her saatin 10. dakikası hariç). Hiçbir şey silinmez; `TENANT_DATA_RETENTION_DAYS` yokken gece görevi kurulmaz bile.
 
 **091'i aşan geri alma:** eski sürümün bekçisi üç `tenant_purge_*` fonksiyonu için `security-definer-not-allowlisted`, `audit_logs` için `rls-insert-policy` alarmı verir. Kesinti değildir; yeni politikalar yalnız `tenant_purger` içindir. 🔴 Eski sürümde silme görevi yoktur: kapanmış işletme kapalı ve verisi tam bekler, ileri dönünce sürer.
+
+**092 ve 093'ün (ADR-067 yemek platformu tabloları) yayını:** önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
+
+**093'ü aşan geri alma:** eski sürümün bekçisi üç yeni tablo için `rls-delete-policy`, `tenant_purger` için `rls-table-privileges`, `ops_readonly` için `beklenen yetki kümesinde değil` alarmı verir. Kesinti değildir; tablolar **kalır**.
+
+🔴 **Platform siparişi alınmaya başlandıysa (ADR-067 PR-4 ve sonrası)** `pos-release rollback` bunu **kendisi durdurmaz**. Eski sürüm açık platform paketini teslimde **nakit** yazar, kalem ve iptal kilidini tanımaz, `platform` ödemesi olan günün raporunu okuyamaz. Önce `DELIVERY_PLATFORMS_ENABLED` kapatılır, sonra şu üç sorgunun üçü de **0** olmalıdır (`postgres` ya da `migrator` ile; `ops_readonly` işletme seçilmeden hep 0 döner):
+
+```sql
+SELECT count(*) FROM orders   WHERE platform_order_id IS NOT NULL AND status NOT IN ('paid','cancelled','void','merged');
+SELECT count(*) FROM payments WHERE payment_type::text = 'platform';
+SELECT count(*) FROM refunds  WHERE refund_type::text  = 'platform';
+```
 
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 

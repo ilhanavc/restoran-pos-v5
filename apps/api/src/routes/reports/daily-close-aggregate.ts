@@ -1,5 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { withTenant, type DB } from '@restoran-pos/db';
+import type { PaymentType } from '@restoran-pos/shared-types';
 import {
   discountTotalColumns,
   summarizeDiscounts,
@@ -67,7 +68,7 @@ export interface DailyCloseAggregateResult extends RefundSummary, DiscountSummar
   orderCount: number;
   avgBillCents: number;
   paymentBreakdown: Array<{
-    paymentType: 'cash' | 'card' | 'transfer';
+    paymentType: PaymentType;
     count: number;
     amountCents: number;
     sharePct: number;

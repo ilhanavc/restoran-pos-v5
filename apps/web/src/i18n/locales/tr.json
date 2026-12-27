@@ -227,7 +227,8 @@
     "paymentType": {
       "cash": "Nakit",
       "card": "Kart",
-      "transfer": "Havale"
+      "transfer": "Havale",
+      "platform": "Platform"
     },
     "total": "Toplam",
     "itemsShort": "ürün",
@@ -422,7 +423,8 @@
       "paymentType": {
         "cash": "Nakit",
         "card": "Kart",
-        "transfer": "Havale"
+        "transfer": "Havale",
+        "platform": "Platform"
       },
       "mix": {
         "title": "Kategori / Ürün Kırılımı",
