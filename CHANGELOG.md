@@ -20,6 +20,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Kimlik (PR-3):** yönetim hesabı (`scripts/platform-operator.ts`), doğrulama uygulamasıyla kurulum, giriş ve çıkış uçları (`/platform/*`) ve gece temizliği. `PLATFORM_ENABLED` kapalıyken hepsi 404 döner.
 - **Abonelik uçları (PR-4):** `/platform/tenants` — işletme listesi, abonelik geçmişi, ödeme alındı, denemeyi uzat ve ödemesiz aç. Ekranı henüz yok.
 - **Sayfa (PR-5):** restoran uygulamasından ayrı derlenen yönetim sayfası (`dist/platform/`) — hesap kurulumu, giriş, işletme listesi ve abonelik geçmişi. İşlem düğmesi yok; adresi açılana kadar kimse görmez.
+- **İşlemler (PR-6):** yönetim sayfasında "Ödeme alındı" (form ve onay özeti), "Denemeyi uzat" ve "Ödemesiz aç". Cevabı kaybolan işlem yeniden gönderilince ikinci kez yazılmaz.
 
 ### Eklendi — iade defteri (ADR-063, 2026-12-25)
 

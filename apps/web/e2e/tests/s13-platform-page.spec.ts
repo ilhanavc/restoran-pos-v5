@@ -45,6 +45,7 @@ const API: Record<string, { status: number; body?: unknown }> = {
       ],
     },
   },
+  [`/tenants/${TENANT_ID}/payments`]: { status: 200, body: { lastDay: '2027-02-02', tenant: null } },
   [`/tenants/${TENANT_ID}/history`]: {
     status: 200,
     body: {
@@ -109,6 +110,19 @@ test.describe('S13 — platform page under its Content-Security-Policy', () => {
 
     await page.getByRole('button', { name: 'Deneme Lokantası' }).click();
     await expect(page.getByText('Abonelik kaydı oluşturuldu')).toBeVisible();
+
+    // One payment: form, summary, result; the dialog needs no inline style.
+    await page.getByRole('button', { name: 'Ödeme alındı' }).click();
+    await expect(page.locator('body')).toHaveCSS('overflow-y', 'hidden');
+    await page.locator('#amount').fill('1.500');
+    await page.locator('#reference').fill('EFT-1');
+    await page.locator('#until').fill('2099-01-31');
+    await page.getByRole('button', { name: 'Devam et' }).click();
+    await expect(page.getByRole('button', { name: 'Geri dön' })).toBeFocused();
+    await page.getByRole('button', { name: 'Evet, 1.500,00 TL alındı' }).click();
+    await expect(page.getByText('Kaydedildi. Son gün: 2 Şubat 2027')).toBeVisible();
+    await page.getByRole('button', { name: 'Tamam' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     // The style sheet and the fonts really arrived.
     await expect(page.getByText('Yakında bitiyor')).toHaveCSS('background-color', 'rgb(254, 243, 199)');

@@ -6,16 +6,20 @@ import favicon from '../../public/brand/favicon.svg';
 import { SignupScreen as AuthCard } from '../features/signup/SignupLayout';
 import { getErrorMessage } from '../lib/error';
 import { signIn } from './api';
+import { Notice } from './ActionDialog';
 import { CodeField, Field, SubmitButton } from './formParts';
+import type { UnsureBusinesses } from './TenantsScreen';
 
 interface SignInScreenProps {
   /** Why the person is here again; null = first visit. */
   notice: string | null;
+  /** Actions nobody knows the end of; the session ended before their answer came. */
+  unsure: UnsureBusinesses;
   onSignedIn: (session: PlatformSessionResponse) => void;
 }
 
 /** ADR-065 K1.5 — e-mail, password and code in one request; one answer for every mistake. */
-export function SignInScreen({ notice, onSignedIn }: SignInScreenProps): JSX.Element {
+export function SignInScreen({ notice, unsure, onSignedIn }: SignInScreenProps): JSX.Element {
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -61,6 +65,11 @@ export function SignInScreen({ notice, onSignedIn }: SignInScreenProps): JSX.Ele
           {notice}
         </div>
       )}
+      {[...unsure].map(([slug, name]) => (
+        <div key={slug} className="mb-5">
+          <Notice>{t('platform.change.checkAfterSignIn', { name, slug })}</Notice>
+        </div>
+      ))}
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         <Field
           id="email"
