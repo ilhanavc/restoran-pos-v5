@@ -48,7 +48,7 @@
 | `CRON_DATABASE_URL` | `postgresql://cron_purger:<PG_CRON_PURGER_PASSWORD>@…/pos_prod` — retention cron'unun BYPASSRLS bağlantısı (§6.1.1). Açılışta doğrulanır; bozuksa **API açılmaz** |
 | `PRINT_AGENT_EXPECTED_VERSION` | Yazıcı kartındaki "Güncelleme bekliyor" rozetinin referansı (§10.4); sır değil |
 | `SUPPORT_EMAIL` / `SUPPORT_PHONE` | Kilitli şeritteki iletişim satırı (ADR-053 PR-5) · `SUPPORT_EMAIL` ayrıca e-postaların **yanıt adresi** (Reply-To, ADR-056 K5.1) — yoksa e-posta açılmaz. Değerler depoya yazılmaz |
-| `TENANT_EXPORT_DIR=/var/lib/restoran-pos/exports` | "Verilerimi indir" dosyalarının klasörü (ADR-066 K3.8). Yoksa özellik **kapalıdır** (uçlar 404 `EXPORT_NOT_AVAILABLE`). Klasörü API kendisi 0700 açar; var olan klasör 0700 değilse, göreli yolsa ya da sürüm klasörünün içindeyse özellik kapalı kalır ve alarm düşer, API yine açılır. İçinde 24 saatlik müşteri listesi vardır: yedeğe ve Nginx köküne **alınmaz**. ⚠️ **Ayar kaldırılırsa temizlik de durur**, kalan dosyalar elle silinir. Güvenlik ağı: `/etc/tmpfiles.d/restoran-pos-exports.conf` içinde `e /var/lib/restoran-pos/exports 0700 root root m:1d` (sunucunun günlük temizliği bir günden eski dosyayı siler, API çalışmasa da). Diskte 2 GB'tan az boş yer varsa dosya hazırlanmaz, alarm düşer |
+| `TENANT_EXPORT_DIR=/var/lib/restoran-pos/exports` | "Verilerimi indir" dosyalarının klasörü (ADR-066 K3.8). **Canlıda 27 Ara 2026'dan beri yazılı.** Yoksa özellik **kapalıdır** (uçlar 404 `EXPORT_NOT_AVAILABLE`). Klasörü API kendisi 0700 açar; var olan klasör 0700 değilse, göreli yolsa ya da sürüm klasörünün içindeyse özellik kapalı kalır ve alarm düşer, API yine açılır. İçinde 24 saatlik müşteri listesi vardır: yedeğe ve Nginx köküne **alınmaz**. ⚠️ **Ayar kaldırılırsa temizlik de durur**, kalan dosyalar elle silinir. Güvenlik ağı: `/etc/tmpfiles.d/restoran-pos-exports.conf` içinde `e /var/lib/restoran-pos/exports 0700 root root m:1d` (sunucunun günlük temizliği bir günden eski dosyayı siler, API çalışmasa da). Diskte 2 GB'tan az boş yer varsa dosya hazırlanmaz, alarm düşer |
 | `TENANT_DATA_RETENTION_DAYS` | Kilitli işletmenin verisi kaç gün saklanır (ADR-066 K1.2): 30–3650 arası tam sayı. **Yoksa silme süreci kapalıdır**: uyarı e-postası gitmez, şeritte tarih görünmez. Bozuk değerde ve `TENANT_EXPORT_DIR` yokken de kapalı kalır, açılışta alarm düşer. 🔴 Avukatın cevabı gelmeden canlıya **yazılmaz** (ADR-066 PR-8) |
 | `EMAIL_PROVIDER` | `brevo` · `disabled` (varsayılan: satır yok = kapalı). `fake` üretimde **yok sayılır**, `ses` uygulanmadı. Bir ayar eksik/bozuksa API **düşmez**, e-posta kapalı kalır ve `out.log`'a `[email] …` satırı + Sentry yazar (§14.1) |
 | `EMAIL_PROVIDER_API_KEY` | **Sır** (§12.2) — Brevo panelinden; ekrana/sohbete/depoya asla |
@@ -2340,6 +2340,10 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-26 | Yayın `20261226T152719Z-23a26ec` (indirim düğmesi ve ucu, ADR-064 PR-7 + PR-8, #993 #995; migration yok; **servis içinde**, 2 açık paket; geçiş 13 sn) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-26 | Yayın `20261226T162953Z-67d2a59` (indirim Kaydet'i bekler, ADR-064 Amd 1, #997; migration yok; servis içinde, 0 açık sipariş; geçiş 13 sn) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-27 | Yayın `20261227T062550Z-27327e1` (#1002…#1018; mig 087–090, additive; **pencere dışında 09:26**, dükkân kapalı, 0 açık sipariş; geçiş 8 sn) + OTA `43a93d4f` | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
+| 2026-12-27 | `TENANT_EXPORT_DIR` yazıldı ("Verilerimi indir" açıldı), `tmpfiles.d/restoran-pos-exports.conf` kuruldu, `pm2 restart pos-api` (10:13; dükkân kapalı, 0 açık sipariş; yedek `api.env.bak-20261227T071242Z`) | ürün sahibi, sohbette | §3 |
+| 2026-12-27 | Platform ekranı **20.2**: `app_platform` LOGIN + parola, `PLATFORM_DATABASE_URL` / `PLATFORM_ORIGIN` / `PLATFORM_TOTP_KEY` yazıldı (10:21; API yeniden başlatılmadı, bayrak yok, ekran kapalı; yedek eki `.bak-20261227T072148Z`) | ürün sahibi, sohbette | §20.2 |
+| 2026-12-27 | Platform ekranı **20.3 + 20.4**: `yonetim` A kaydı, sertifika, nginx (`pos-platform` + restoran dosyasına iki 404 satırı; yedek `/root/restoranpos.nginx.bak-20261227T073344Z`), `PLATFORM_ENABLED=1`, `pm2 restart pos-api` (10:34, 9 sn, 0 açık sipariş; `M8 OK`) | ürün sahibi, sohbette | §20.3, §20.4 |
+| 2026-12-27 | Platform ekranı **20.5**: `ilhan` hesabını ürün sahibi kendisi kurdu (10:38); giriş, bildirim e-postası ve liste (iki ücretsiz hesap) doğrulandı | ürün sahibi, sohbette | §20.5 |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
@@ -2391,7 +2395,7 @@ E-posta kutusuna ulaşamayan bir yönetici giriş kodunu alamaz. **Önce betiksi
 
 Adres `https://yonetim.restoranpos.org`. İşletme listesi, abonelik geçmişi ve üç işlem: ödeme alındı, denemeyi uzat, ödemesiz aç. Restoran uygulamasından ayrı sayfa, ayrı hesap, ayrı DB rolü (`app_platform`: hiçbir tabloda yetkisi yok, yalnız mig 087'nin fonksiyonlarını çağırır). Kapalıyken `/platform/*` 404'tür ve havuz açılmaz.
 
-**Bu bölüm yazıldı, sunucuda henüz koşulmadı** (nginx blokları da denenmedi; 20.6'nın SQL'i 27 Aralık 2026'da yerelde denendi). Her adım ürün sahibinin o seferki onayıyla (§18.4).
+**Durum (27 Aralık 2026):** 20.1–20.5 canlıda koşuldu, ekran **açık ve kullanımda** (20.6'nın SQL'i yalnız yerelde denendi). Her adım ürün sahibinin o seferki onayıyla (§18.4).
 
 ### 20.1 Ön koşullar
 

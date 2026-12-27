@@ -19,7 +19,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Yayınlanan, ama henüz görülmeyen (27 Ara, S170)
 - Ana dal `#1018`'e kadar canlıda. `protected_tenants`: `dilan-pide` + `demo` (değiştirilemez).
-- **Kapalı duranlar, ayarı yazılmadı:** "Verilerimi indir" (`TENANT_EXPORT_DIR`), platform ekranı (`deploy.md` §20), silme süreci (`TENANT_DATA_RETENTION_DAYS`, avukat).
+- **Açıldı (27 Ara 10:13):** "Verilerimi indir"; canlıda ilk gerçek dosya henüz indirilmedi [USER dener].
+- **Ana dalda, yayınlanmadı:** silme uyarıları (#1020, S7 PR-5).
+- **Kapalı duranlar, ayarı yazılmadı:** silme süreci (`TENANT_DATA_RETENTION_DAYS`, avukat).
 - **Doğrulanacak:** yayın sırasında dükkân kapalıydı → ilk açılışta yazıcı ajanları ve ilk gerçek sipariş/fiş. OTA gerçek telefonda denenmedi; uygulamanın kodu tarayıcıda denendi, güncelleme sunucusu iki platforma da yeni paketi veriyor.
 
 ### Aktif dal / PR
@@ -46,9 +48,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Dosya indirilirken de şifre sorulur (ADR-066 Amd 2).
 
 ### Bekleyen (sırayla)
-1. **S6 PR-7, açılış** (`deploy.md` §20): DNS kaydı [USER], rol parolası, nginx, bayrak, hesap. Migration şartı tamam.
-2. **"Verilerimi indir"i açmak:** sunucuda `TENANT_EXPORT_DIR` + `tmpfiles.d` satırı (`deploy.md` §3), onayla.
-3. **S7 PR-5:** uyarı e-postaları + şeritte tarih; şartları ADR-066 Amendment 3'te. Sonra PR-6 → 8.
+1. ~~S6 açılışı~~ ✅ 27 Ara: `yonetim.restoranpos.org` açık, hesap kuruldu (`deploy.md` §20).
+2. **S7 PR-6:** silme fonksiyonları, ops betiği, gece görevi (canlıda kapalı); şartlar ADR-066 K4, "Testler" ve Amendment 3–4. Sonra PR-7 → 8.
 4. **Yemek platformları cevabı** gelince araştırma belgesine işle (Yemeksepeti, Uber Eats Trendyol Go).
 5. **Sentry geçmiş taraması** [USER + Claude].
 6. **osv kalanı:** xlsx (npm'de düzeltme yok), kysely 0.28, zod 4.
@@ -61,7 +62,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- İlk gerçek siparişte yazıcıları doğrula; ardından S7 PR-5.
+- İlk gerçek siparişte yazıcıları doğrula; ardından S7 PR-6.
 
 ### [USER] işleri
 - "dışa aktar"da şifre sorulsun mu · Namecheap'te `yonetim` A kaydı ve telefona Google Authenticator (S6 açılışı) · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti / Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
