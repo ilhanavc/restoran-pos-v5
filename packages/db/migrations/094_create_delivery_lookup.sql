@@ -76,7 +76,8 @@ BEGIN
     'public.delivery_connection_lookup(text, uuid, text, text)'::regprocedure,
     'public.delivery_order_lookup(text, text)'::regprocedure
   ] LOOP
-    IF NOT (SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=pg_catalog, public, pg_temp'] FROM pg_proc p WHERE p.oid = fn) THEN
+    IF (SELECT NOT p.prosecdef OR p.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, public, pg_temp']
+          FROM pg_proc p WHERE p.oid = fn) THEN
       ihlal := ihlal || format('%s SECURITY DEFINER değil ya da search_path sabit değil', fn);
     END IF;
     FOREACH r IN ARRAY ARRAY['app_tenant', 'app_admin', 'app_signup', 'app_platform', 'cron_purger', 'ops_readonly', 'tenant_purger'] LOOP

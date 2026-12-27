@@ -15,7 +15,6 @@ import {
   DeliveryOrderFormatError,
   normalizeTrendyolGoOrder,
   normalizeYemeksepetiOrder,
-  type NormalizedDeliveryOrder,
 } from '@restoran-pos/shared-domain';
 import type { DeliveryConfig, TrendyolGoConfig, YemeksepetiConfig } from '../delivery/config.js';
 import { pickCallbacks, storeOrder } from '../delivery/ingest.js';
@@ -266,7 +265,9 @@ export function webhooksRouter(deps: WebhooksRouterDeps): Router {
       // Outside a transaction: a slow platform must not hold a database connection.
       const body = await fetchTrendyolGoPackage({ config: own, fetch: deps.fetch ?? fetch }, connection, packageId);
       const cancelled = CANCELLED_STATUSES.includes(body.packageStatus);
-      const reasonCode = cancelled ? `TGO_${String(body.cancelInfo?.reasonCode ?? 0)}` : null;
+      // A reason we cannot store must not keep a cancelled order alive.
+      const reason = body.cancelInfo?.reasonCode ?? 0;
+      const reasonCode = cancelled ? `TGO_${String(Number.isSafeInteger(reason) && reason > 0 ? reason : 0)}` : null;
       if (cancelled) {
         // First of all: a cancelled package may hold nothing that can still be read as an order.
         const known = await withTenant(db, ref.tenantId, (trx) =>
@@ -277,16 +278,9 @@ export function webhooksRouter(deps: WebhooksRouterDeps): Router {
           return;
         }
       }
-      let order: NormalizedDeliveryOrder;
-      try {
-        order = normalizeTrendyolGoOrder(body);
-      } catch (err) {
-        if (!cancelled || !(err instanceof DeliveryOrderFormatError)) throw err;
-        // Never seen and cancelled: nothing to cook, so asking for a repeat makes no sense.
-        alarmOnce('trendyol_go', ref.connectionId, packageId, `FIELD_${err.path}`);
-        res.status(200).json({});
-        return;
-      }
+      // Cancelled, unknown and empty ends in a 500 on purpose: the older request may have read
+      // the package before the cancellation and be about to write it. The repeat finds it.
+      const order = normalizeTrendyolGoOrder(body);
       const stored = await withTenant(db, ref.tenantId, async (trx) => {
         const result = await storeOrder(trx, connection, order, { callbackUrls: null, cancelledReason: reasonCode });
         // The same package arrived twice at once, and the other one was not cancelled yet.

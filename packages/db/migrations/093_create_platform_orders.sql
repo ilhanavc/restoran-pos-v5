@@ -378,7 +378,7 @@ END
 $$;
 
 -- `verified_at` is NOT among them (K6.3): a restaurant must not be able to prove its own
--- claim. PR-3 adds the one function that stamps it.
+-- claim. PR-5 adds the one function that stamps it.
 GRANT INSERT (id, tenant_id, platform, external_supplier_id, external_vendor_id, status, auto_accept,
               auto_accept_prep_minutes, credentials_sealed, credentials_key_version)
   ON public.platform_connections TO app_tenant;

@@ -399,11 +399,29 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
       expect(row?.['status']).toBe(status === 'pending' ? 'cancelled' : 'accepted');
     });
 
-    it('never seen, cancelled and unreadable: nothing to cook, so no repeat is asked for', async () => {
+    it.each([-1, 1.5, null])('a strange cancel reason (%s) does not keep the order alive', async (reasonCode) => {
       const id = packageId();
-      platform.mockImplementation(async () => answer(pkg(a, id, { packageStatus: 'Cancelled', lines: [] })));
-      expect((await send('created', created(a, id))).status).toBe(200);
+      platform.mockImplementation(async () => answer(pkg(a, id)));
+      await send('created', created(a, id));
+      platform.mockImplementation(async () => answer(pkg(a, id, { packageStatus: 'Cancelled', cancelInfo: { reasonCode } })));
+      expect((await send('cancelled', { id })).status).toBe(200);
+      expect((await rows(a, id))[0]).toMatchObject({ status: 'cancelled', reason_code: 'TGO_0' });
+    });
+
+    it('a cancellation that overtakes its order is asked for again, and then closes it', async () => {
+      const id = packageId();
+      const cancelledAnswer = async (): Promise<Response> => answer(pkg(a, id, { packageStatus: 'Cancelled', lines: [] }));
+      platform.mockImplementation(cancelledAnswer);
+      expect((await send('cancelled', created(a, id))).status).toBe(500);
       expect(await rows(a, id)).toHaveLength(0);
+      // The older request had read the package before the cancellation and writes it only now.
+      platform.mockImplementation(async () => answer(pkg(a, id)));
+      expect((await send('created', created(a, id))).status).toBe(200);
+      expect((await rows(a, id))[0]).toMatchObject({ status: 'pending' });
+      // The repeat, a minute later.
+      platform.mockImplementation(cancelledAnswer);
+      expect((await send('cancelled', { id })).status).toBe(200);
+      expect((await rows(a, id))[0]).toMatchObject({ status: 'cancelled' });
       expect(alarm).toHaveBeenCalledTimes(1);
     });
 
