@@ -193,6 +193,45 @@ describe.skipIf(!DB_URL)('deletion warnings (ADR-066 K2)', () => {
     expect(await closureOf(id)).toBeDefined();
   });
 
+  it('days on which nothing was tried do not count: the address is tried again first', async () => {
+    const id = await addTenant(daysAgo(61), { admins: 2 });
+    failFor.add(address(id, 2));
+    await run();
+    // The sender was off, or the business on hold, for four days.
+    await pool.query(
+      `UPDATE email_deliveries SET created_at = now() - interval '4 days', last_queued_at = now() - interval '4 days'
+        WHERE tenant_id = $1 AND status = 'failed'`,
+      [id],
+    );
+    failFor.clear();
+    await run();
+    expect(mailsTo(id).map((mail) => mail.to)).toContain(address(id, 2));
+    expect(await closureOf(id)).toBeUndefined();
+  });
+
+  it('keeps room in the daily e-mail limit for sign-in codes: 50 warnings a day', async () => {
+    const id = await addTenant(daysAgo(61), { admins: 2 });
+    const fill = (count: number): Promise<unknown> =>
+      pool.query(
+        `INSERT INTO email_deliveries (idempotency_key, template, recipient_hmac, tenant_id, status, sent_at)
+         SELECT 'fill:' || gen_random_uuid(), 'subscription.deletionNotice', repeat('b', 64), $1, 'sent', now()
+           FROM generate_series(1, $2::int)`,
+        [id, count],
+      );
+    const { rows } = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM email_deliveries
+        WHERE template = 'subscription.deletionNotice' AND last_queued_at > now() - interval '24 hours'`,
+    );
+    await fill(49 - rows[0]!.n);
+    await run();
+    expect(mailsTo(id)).toHaveLength(1);
+    expect(await closureOf(id)).toBeUndefined();
+
+    await pool.query(`UPDATE email_deliveries SET last_queued_at = now() - interval '25 hours' WHERE idempotency_key LIKE 'fill:%'`);
+    await run();
+    expect(mailsTo(id)).toHaveLength(2);
+  });
+
   it.each([
     ['no admin has an address', 0],
     ['the only address is refused', 1],

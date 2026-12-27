@@ -160,9 +160,9 @@ export const EMAIL_CATALOG = {
   "email.subscription.deletionNotice.effect":
     "Siparişleriniz, ödeme kayıtlarınız, müşterileriniz, menünüz, personel hesaplarınız ve ayarlarınız silinir; silindikten sonra geri getirilemez. Şifreli yedeklerdeki kopyalar da en geç 180 gün içinde silinir.",
   "email.subscription.deletionNotice.download":
-    "Silinmeden önce bütün verilerinizi Excel dosyası olarak indirebilirsiniz: yönetici hesabıyla giriş yapın, Ayarlar sayfasında \"Verilerimi indir\" bölümünü açın.",
+    "Silinmeden önce bütün verilerinizi Excel dosyası olarak indirebilirsiniz: yönetici hesabıyla giriş yapın, Ayarlar sayfasında \"Verilerimi indir\" bölümünü açın. Hesap kilitliyken de indirebilirsiniz.",
   "email.subscription.deletionNotice.action":
-    "Hesabınızı yeniden açmak isterseniz bu e-postayı yanıtlayın; ödeme için size dönelim. Hesap açılınca verileriniz silinmez.",
+    "Hesabınızı yeniden açmak isterseniz bu e-postayı yanıtlayın; ödeme için size dönelim. Hesabınız yeniden açılırsa verileriniz silinmez.",
   "email.subscription.deletionNotice.button": "Giriş yap",
   "email.subscription.deletionNotice.footer":
     "Bu e-postayı Restoran POS'ta bir işletmenin yöneticisi olduğunuz için aldınız.",

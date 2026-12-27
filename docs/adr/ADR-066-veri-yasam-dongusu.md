@@ -399,9 +399,11 @@ Migration B'nin numarası **090**'dır. Ürün sahibi değiştirebilir, henüz y
 
 - **"X tarihinden sonra silinecek" denir, "X tarihinde" değil** (K2.6'nın cümlesi değişti; ileti ve şerit aynı). Sebep: her silmeyi ürün sahibi onaylar ve kapanıştan sonra 24 saat beklenir, yani silme o gün **olmaz**. Tarih onay beklerken geçerse cümle yine doğru kalır.
 - **Saat:** iletiler işletmenin saatiyle 09:00'dan sonraki ilk saatlik koşuda gider (deneme iletileriyle aynı). Yeni görev yok, abonelik süpürmesinin içindedir.
-- **Damga bir sonraki koşuda:** bütün yöneticilerin iletisi sonuçlanınca ve en az biri gidince yazılır. Üç gün boyunca başarısız olan adres "ulaşılamadı" sayılır, ötekileri bekletmez.
+- **Damga bir sonraki koşuda:** bütün yöneticilerin iletisi sonuçlanınca ve en az biri gidince yazılır. İlk denemesiyle **son denemesi** arasında üç gün olan ve hâlâ başarısız adres "ulaşılamadı" sayılır, ötekileri bekletmez. Hiç denenmeyen günler (gönderici kapalı, "beklet") sayılmaz.
+- **Günde en çok 50 uyarı** gider. Sebep: 200'lük günlük e-posta sınırını giriş kodu ve şifre yenilemeyle paylaşır. Kalanlar ertesi güne kalır, silmeleri de o kadar gecikir.
 - **Hiçbir yöneticiye ulaşılamazsa** damga yazılmaz, süreç durur; alarm günde bir kez düşer (K2.4).
 - **"Verilerimi indir" kapalıyken** (`TENANT_EXPORT_DIR` yok) saklama süresi ayarı da kapalı sayılır ve alarm verir. Sebep: ileti müşteriye "verinizi indirin" diyor.
+- *Kalan sınır:* e-posta adresi kalıcı reddedilen yöneticinin adresi sonradan düzeltilirse ileti, defter satırı silinene kadar (90 gün) yeniden gitmez. Güvenli yöndedir: damga yazılmaz, silme olmaz, alarm işletmeye başka yolla ulaşmayı ister.
 - İletideki tarih; kilit + bugünkü süre, kayıtlı tarih ve bugünden 30 ya da 7 gün sonrasının **en geç** olanıdır. Kayıtlı tarihten önceye düşemez.
 - Şerit "beklet" işaretini **göstermez**: `app_tenant` o kolonu okuyamaz (K8). Bekletilen işletme tarihi görmeye devam eder; ürün sahibi zaten müşteriyle konuşuyordur.
 - `subscription.dataDeletion` (kapanış iletisi) kapanışla birlikte PR-6'da yazılır.

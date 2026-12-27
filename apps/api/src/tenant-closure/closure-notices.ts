@@ -39,6 +39,12 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** An address that keeps failing must not hold up the others for ever. */
 export const GIVE_UP_AFTER_DAYS = 3;
+/**
+ * All mail shares one daily limit (200, ADR-056 K6.5) with sign-in codes and password
+ * resets. The first run after the setting is written may find many businesses at once;
+ * the rest simply waits for the next day, which only moves their deletion back.
+ */
+export const WARNINGS_PER_DAY = 50;
 const TEMPLATE = 'subscription.deletionNotice';
 
 export type NoticeKind = 30 | 7;
@@ -99,6 +105,8 @@ export async function runClosureNotices(deps: ClosureNoticeDeps): Promise<Closur
   const now = (deps.now ?? (() => new Date()))();
   const live = deps.liveTenantId === null ? null : tenantIdKey(deps.liveTenantId);
 
+  const budget = { left: WARNINGS_PER_DAY - (await countRecentWarnings(deps.cronDb)) };
+
   for (const row of await listCandidates(deps.cronDb, deps.retentionDays, now)) {
     if (tenantIdKey(row.tenant_id) === live) {
       const message = '[closure-notices] Canlı işletme (TENANT_ID) silme uyarısı adayı çıktı — dokunulmadı (ADR-066 K2.8)';
@@ -108,7 +116,7 @@ export async function runClosureNotices(deps: ClosureNoticeDeps): Promise<Closur
     }
     result.due += 1;
     try {
-      await handle(deps, row, now, log, result);
+      await handle(deps, row, now, log, result, budget);
     } catch (err) {
       result.failed += 1;
       log.error(
@@ -128,6 +136,7 @@ async function handle(
   now: Date,
   log: NoticeLogger,
   result: ClosureNoticeResult,
+  budget: { left: number },
 ): Promise<void> {
   const kind: NoticeKind = row.first_sent ? 7 : 30;
   const { timeZone, recipients } = await readTenantContext(deps.appDb, row.tenant_id);
@@ -163,8 +172,14 @@ async function handle(
   const deletesOn = localDate(deletionDate(row, kind, deps.retentionDays, now), timeZone);
   for (const { recipient, state } of states) {
     if (state !== 'to_send') continue;
+    if (budget.left <= 0) return;
     const status = await send(deps.sender, row, recipient, deletesOn, `${prefix}${recipient.userId}`);
-    if (status === 'queued') result.queued += 1;
+    if (status === 'queued') {
+      result.queued += 1;
+      budget.left -= 1;
+    }
+    // The shared limit is used up: asking on would only raise an alarm per address.
+    if (status === 'rate_limited') budget.left = 0;
   }
 }
 
@@ -207,7 +222,10 @@ function stateOf(delivery: DeliveryRow | undefined, now: Date): RecipientState {
   if (delivery.status === 'dropped' && delivery.error_code !== 'queue_full') return 'given_up';
   // Queued: lost in a restart, or still in this process, where the sender drops the copy.
   if (delivery.status !== 'failed') return 'to_send';
-  if (now.getTime() - delivery.created_at.getTime() >= GIVE_UP_AFTER_DAYS * DAY_MS) return 'given_up';
+  // First to LAST attempt, not to now: days on which the sender was off or the business
+  // on hold are no attempts, and the address is tried again before it is given up.
+  const triedFor = delivery.last_queued_at.getTime() - delivery.created_at.getTime();
+  if (triedFor >= GIVE_UP_AFTER_DAYS * DAY_MS) return 'given_up';
   const sinceLast = now.getTime() - delivery.last_queued_at.getTime();
   return sinceLast < FAILED_REQUEUE_AFTER_HOURS * HOUR_MS ? 'waiting' : 'to_send';
 }
@@ -215,6 +233,7 @@ function stateOf(delivery: DeliveryRow | undefined, now: Date): RecipientState {
 /**
  * Locked businesses whose first or second warning is due. The row of an earlier lock
  * does not match on `locked_at`, so a new lock starts from the beginning (K1.5).
+ * Second warnings first: their date has been told already.
  */
 async function listCandidates(db: Kysely<DB>, retentionDays: number, now: Date): Promise<CandidateRow[]> {
   const res = await sql<CandidateRow>`
@@ -234,8 +253,15 @@ async function listCandidates(db: Kysely<DB>, retentionDays: number, now: Date):
              ELSE greatest(c.purge_due_at, s.locked_at + make_interval(hours => ${retentionDays * 24}::int))
                   - interval '168 hours' <= ${now}::timestamptz
            END
-     ORDER BY s.tenant_id`.execute(db);
+     ORDER BY first_sent DESC, s.tenant_id`.execute(db);
   return res.rows;
+}
+
+async function countRecentWarnings(db: Kysely<DB>): Promise<number> {
+  const res = await sql<{ n: number }>`
+    SELECT count(*)::int AS n FROM email_deliveries
+     WHERE template = ${TEMPLATE} AND last_queued_at > now() - interval '24 hours'`.execute(db);
+  return res.rows[0]?.n ?? 0;
 }
 
 async function readDeliveries(
