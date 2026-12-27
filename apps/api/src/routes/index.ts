@@ -50,5 +50,6 @@ export type { SubscriptionRouterDeps } from './subscription.js';
 export { signupRouter } from './signup.js';
 export type { SignupRouterDeps, SignupLimits } from './signup.js';
 export { platformRouter } from './platform.js';
+export { webhooksRouter, type WebhooksRouterDeps } from './webhooks.js';
 export type { PlatformRouterDeps } from './platform.js';
 export { accountRouter } from './account.js';

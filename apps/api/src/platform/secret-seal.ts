@@ -8,13 +8,18 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  */
 export type SealPurpose =
   | { readonly use: 'setup'; readonly operatorId: string; readonly tokenHash: string }
-  | { readonly use: 'rest'; readonly operatorId: string };
+  | { readonly use: 'rest'; readonly operatorId: string }
+  /** ADR-067 K11: the API key of one restaurant at one platform; opens in that row only. */
+  | { readonly use: 'delivery'; readonly platform: string; readonly tenantId: string; readonly connectionId: string };
 
 const VERSION = 'v1';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
 function aad(purpose: SealPurpose): Buffer {
+  if (purpose.use === 'delivery') {
+    return Buffer.from(['delivery-credentials', VERSION, purpose.platform, purpose.tenantId, purpose.connectionId].join('|'), 'utf8');
+  }
   const parts = ['platform-totp', VERSION, purpose.use, purpose.operatorId];
   if (purpose.use === 'setup') parts.push(purpose.tokenHash);
   return Buffer.from(parts.join('|'), 'utf8');

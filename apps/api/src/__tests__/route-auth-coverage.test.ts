@@ -121,6 +121,12 @@ const PUBLIC_ALLOWLIST = new Set<string>([
   'platform.ts POST /sign-in',
   // caller-id — Caller Bridge webhook (X-Bridge-Token + X-Tenant-Id middleware)
   'caller-id/index.ts POST /incoming',
+  // webhooks.ts — ADR-067 K6: servers of the delivery platforms, no user. Guard: flag (404),
+  // per-IP limiter, HS512 token / secret header before the body, two-id lookup, and an order
+  // that waits for a person; Trendyol Go orders are read back with the restaurant's own key.
+  'webhooks.ts POST /order/:remoteId',
+  'webhooks.ts PUT /remoteId/:remoteId/remoteOrder/:remoteOrderId/posOrderStatus',
+  'webhooks.ts POST /:event',
   // print-jobs — agent bootstrap: apiKey'in KENDİSİ kimlik kanıtı (register
   // bcrypt.compare, refresh JWT-rotate); prior token yok → login gibi public
   // (handler-içi doğrulama + agentAuthLimiter). print-jobs.ts:544.

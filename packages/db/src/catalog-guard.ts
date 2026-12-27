@@ -269,6 +269,9 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.tenant_purge_close(uuid, integer)': ['cron_purger'],
     'public.tenant_purge_run(uuid, integer)': ['cron_purger'],
     'public.tenant_purge_preview(uuid)': [],
+    // ADR-067 K6.3 (mig 094): webhook → two ids, before any tenant context exists.
+    'public.delivery_connection_lookup(text, uuid, text, text)': ['app_tenant'],
+    'public.delivery_order_lookup(text, text)': ['app_tenant'],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {

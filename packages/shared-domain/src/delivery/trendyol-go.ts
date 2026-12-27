@@ -23,22 +23,22 @@ import {
  * includes the modifiers, and `totalPrice` leaves the delivery price out.
  */
 export interface TrendyolGoDiscount {
-  discountType?: string | null;
-  amount?: { seller?: number | null; trendyol?: number | null; total?: number | null } | null;
+  discountType?: string | null | undefined;
+  amount?: { seller?: number | null | undefined; trendyol?: number | null | undefined; total?: number | null | undefined } | null | undefined;
   /** Percent of the discount that the restaurant pays. */
-  sellerCoverageRatio?: number | null;
+  sellerCoverageRatio?: number | null | undefined;
 }
 
 /** The same discounts once more, summed over the package. */
 export interface TrendyolGoPackageDiscount extends TrendyolGoDiscount {
-  totalSellerAmount?: number | null;
+  totalSellerAmount?: number | null | undefined;
 }
 
 export interface TrendyolGoModifier {
   name: string;
-  modifierProducts?: readonly TrendyolGoModifier[] | null;
-  extraIngredients?: ReadonlyArray<{ name: string }> | null;
-  removedIngredients?: ReadonlyArray<{ name: string }> | null;
+  modifierProducts?: readonly TrendyolGoModifier[] | null | undefined;
+  extraIngredients?: ReadonlyArray<{ name: string }> | null | undefined;
+  removedIngredients?: ReadonlyArray<{ name: string }> | null | undefined;
 }
 
 export interface TrendyolGoPackage {
@@ -47,32 +47,32 @@ export interface TrendyolGoPackage {
   storeId: number;
   orderCode: string;
   orderNumber: string;
-  storePickupSelected?: boolean | null;
+  storePickupSelected?: boolean | null | undefined;
   deliveryType: string;
   packageCreationDate: number;
   totalPrice: number;
-  customer?: { firstName?: string | null; lastName?: string | null } | null;
+  customer?: { firstName?: string | null | undefined; lastName?: string | null | undefined } | null | undefined;
   payment: {
     paymentType: string;
-    mealCard?: { cardSourceType?: string | null } | null;
-    onDelivery?: { paymentType?: string | null } | null;
+    mealCard?: { cardSourceType?: string | null | undefined } | null | undefined;
+    onDelivery?: { paymentType?: string | null | undefined } | null | undefined;
   };
   address?: {
-    firstName?: string | null;
-    lastName?: string | null;
-    address1?: string | null;
-    address2?: string | null;
-    neighborhood?: string | null;
-    district?: string | null;
-    city?: string | null;
-    apartmentNumber?: string | null;
-    floor?: string | null;
-    doorNumber?: string | null;
-    addressDescription?: string | null;
-    phone?: string | null;
-    countryPhoneCode?: string | null;
-    pinCode?: string | null;
-  } | null;
+    firstName?: string | null | undefined;
+    lastName?: string | null | undefined;
+    address1?: string | null | undefined;
+    address2?: string | null | undefined;
+    neighborhood?: string | null | undefined;
+    district?: string | null | undefined;
+    city?: string | null | undefined;
+    apartmentNumber?: string | null | undefined;
+    floor?: string | null | undefined;
+    doorNumber?: string | null | undefined;
+    addressDescription?: string | null | undefined;
+    phone?: string | null | undefined;
+    countryPhoneCode?: string | null | undefined;
+    pinCode?: string | null | undefined;
+  } | null | undefined;
   lines: ReadonlyArray<
     TrendyolGoModifier & {
       productId: number;
@@ -80,17 +80,17 @@ export interface TrendyolGoPackage {
       /** One entry per unit. */
       items: ReadonlyArray<{
         packageItemId: string;
-        isCancelled?: boolean | null;
-        coupon?: TrendyolGoDiscount | null;
-        promotions?: readonly TrendyolGoDiscount[] | null;
+        isCancelled?: boolean | null | undefined;
+        coupon?: TrendyolGoDiscount | null | undefined;
+        promotions?: readonly TrendyolGoDiscount[] | null | undefined;
       }>;
     }
   >;
-  customerNote?: string | null;
-  testPackage?: boolean | null;
-  coupon?: TrendyolGoPackageDiscount | null;
-  promotions?: readonly TrendyolGoPackageDiscount[] | null;
-  totalDeliveryPrice?: number | null;
+  customerNote?: string | null | undefined;
+  testPackage?: boolean | null | undefined;
+  coupon?: TrendyolGoPackageDiscount | null | undefined;
+  promotions?: readonly TrendyolGoPackageDiscount[] | null | undefined;
+  totalDeliveryPrice?: number | null | undefined;
 }
 
 const ON_DELIVERY = 'PAY_WITH_ON_DELIVERY';
