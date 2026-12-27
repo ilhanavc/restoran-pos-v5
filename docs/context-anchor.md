@@ -48,7 +48,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Dosya indirilirken de şifre sorulur (ADR-066 Amd 2).
 
 ### Bekleyen (sırayla)
-1. **S6 PR-7, açılış** (`deploy.md` §20): 20.1–20.4 bitti (27 Ara), ekran açık. Bekleyen: 20.5 hesap [USER], sonra listeyi canlıdaki satırlarla karşılaştır.
+1. ~~S6 açılışı~~ ✅ 27 Ara: `yonetim.restoranpos.org` açık, hesap kuruldu (`deploy.md` §20).
 2. **S7 PR-6:** silme fonksiyonları, ops betiği, gece görevi (canlıda kapalı); şartlar ADR-066 K4, "Testler" ve Amendment 3–4. Sonra PR-7 → 8.
 4. **Yemek platformları cevabı** gelince araştırma belgesine işle (Yemeksepeti, Uber Eats Trendyol Go).
 5. **Sentry geçmiş taraması** [USER + Claude].
