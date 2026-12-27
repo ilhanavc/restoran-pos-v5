@@ -393,6 +393,22 @@ Migration B'nin numarası **090**'dır. Ürün sahibi değiştirebilir, henüz y
 - **PR-6'ya kalan:** betik `locked_at`'i `tenant_subscriptions`'tan SQL içinde kopyalar (JavaScript tarihi mikrosaniyeyi kırpar, "beklet" ayrı bir satıra düşüp etkisiz kalırdı), K6.1'in ortam kemeri (`TENANT_ID` koruma listesinde değilse görev çalışmaz), kapanış iletisinin durumunun nereye yazılacağı (K2.5; `tenant_purger` bugünkü listede yalnız üç kolona yazar).
 - **Yerel geliştirme:** `complimentary` işletmesi olan eski bir yerel veritabanına 090 uygulanırsa o işletme silinemez olur. Test veritabanı yeniden oluşturulur.
 
+### Amendment 4 (2026-12-27): PR-5'te netleşenler
+
+Ürün sahibi değiştirebilir, henüz yayında değil.
+
+- **"X tarihinden sonra silinecek" denir, "X tarihinde" değil** (K2.6'nın cümlesi değişti; ileti ve şerit aynı). Sebep: her silmeyi ürün sahibi onaylar ve kapanıştan sonra 24 saat beklenir, yani silme o gün **olmaz**. Tarih onay beklerken geçerse cümle yine doğru kalır.
+- **Saat:** iletiler işletmenin saatiyle 09:00'dan sonraki ilk saatlik koşuda gider (deneme iletileriyle aynı). Yeni görev yok, abonelik süpürmesinin içindedir.
+- **Damga bir sonraki koşuda:** bütün yöneticilerin iletisi sonuçlanınca ve en az biri gidince yazılır. İlk denemesiyle **son denemesi** arasında üç gün olan ve hâlâ başarısız adres "ulaşılamadı" sayılır, ötekileri bekletmez. Hiç denenmeyen günler (gönderici kapalı, "beklet") sayılmaz.
+- **Günde en çok 50 uyarı** gider. Sebep: 200'lük günlük e-posta sınırını giriş kodu ve şifre yenilemeyle paylaşır. Kalanlar ertesi güne kalır, silmeleri de o kadar gecikir.
+- **Hiçbir yöneticiye ulaşılamazsa** damga yazılmaz, süreç durur; alarm günde bir kez düşer (K2.4).
+- **"Verilerimi indir" kapalıyken** (`TENANT_EXPORT_DIR` yok) saklama süresi ayarı da kapalı sayılır ve alarm verir. Sebep: ileti müşteriye "verinizi indirin" diyor.
+- *Kalan sınır:* e-posta adresi kalıcı reddedilen yöneticinin adresi sonradan düzeltilirse ileti, defter satırı silinene kadar (90 gün) yeniden gitmez. Başka yöneticiye ulaşılmışsa damga onunla yazılır; hiç kimseye ulaşılamamışsa yazılmaz, silme olmaz ve alarm işletmeye başka yolla ulaşmayı ister.
+- İletideki tarih; kilit + bugünkü süre, kayıtlı tarih ve bugünden 30 ya da 7 gün sonrasının **en geç** olanıdır. Kayıtlı tarihten önceye düşemez.
+- Şerit "beklet" işaretini **göstermez**: `app_tenant` o kolonu okuyamaz (K8). Bekletilen işletme tarihi görmeye devam eder; ürün sahibi zaten müşteriyle konuşuyordur.
+- `subscription.dataDeletion` (kapanış iletisi) kapanışla birlikte PR-6'da yazılır.
+- İletideki "yedekler 180 gün" cümlesi avukatın 5. sorusuna bağlıdır; PR-8'de kesinleşir. Ayar canlıya PR-8'den önce yazılmadığı için hiçbir müşteri bu metni daha önce görmez.
+
 ### Sonuçlar
 
 - (+) Veri ne süresiz ne habersiz gider; müşteri verisini kilitliyken de alır.

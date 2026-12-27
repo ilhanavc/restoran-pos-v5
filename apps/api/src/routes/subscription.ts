@@ -5,7 +5,7 @@ import {
   type Response,
   type Router as ExpressRouter,
 } from 'express';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
 import {
   isLockPending,
@@ -15,6 +15,7 @@ import {
 import { SubscriptionStatusSchema, type SubscriptionSummary } from '@restoran-pos/shared-types';
 import { authenticate } from '../middleware/authenticate';
 import { authorize } from '../middleware/authorize';
+import { localDate } from '../subscriptions/subscription-notices.js';
 import { resolveTenantTimezone } from './reports/tz.js';
 
 export interface SubscriptionRouterDeps {
@@ -22,6 +23,23 @@ export interface SubscriptionRouterDeps {
   accessSecret: string;
   /** Test seam; production reads `SUPPORT_PHONE` / `SUPPORT_EMAIL` from env. */
   support?: SupportContact | null;
+  /** `TENANT_DATA_RETENTION_DAYS`; `null` → no deletion date is told (ADR-066 K2.6). */
+  retentionDays: number | null;
+}
+
+/**
+ * ADR-066 K2.6 — when the data of a locked business is deleted, or `null` while that
+ * is not fixed: no setting, no warning yet, or a warning of an earlier lock (the join
+ * on `locked_at`). A setting made longer since counts (K1.4).
+ */
+async function readDeletionDate(db: Kysely<DB>, tenantId: string, retentionDays: number | null): Promise<Date | null> {
+  if (retentionDays === null) return null;
+  const res = await sql<{ deletes_at: Date }>`
+    SELECT greatest(c.purge_due_at, s.locked_at + make_interval(hours => ${retentionDays * 24}::int)) AS deletes_at
+      FROM tenant_subscriptions s
+      JOIN tenant_closures c ON c.tenant_id = s.tenant_id AND c.locked_at = s.locked_at
+     WHERE s.tenant_id = ${tenantId}::uuid AND s.status = 'locked' AND c.purge_due_at IS NOT NULL`.execute(db);
+  return res.rows[0]?.deletes_at ?? null;
 }
 
 /**
@@ -79,12 +97,15 @@ export function subscriptionRouter(deps: SubscriptionRouterDeps): ExpressRouter 
         };
         const now = new Date();
         const timeZone = await resolveTenantTimezone(deps.db, tenantId);
+        const deletesAt =
+          state.status === 'locked' ? await readDeletionDate(deps.db, tenantId, deps.retentionDays) : null;
         const subscription: SubscriptionSummary = {
           status: state.status,
           trialEndsAt: state.trialEndsAt?.toISOString() ?? null,
           paidUntil: state.paidUntil?.toISOString() ?? null,
           lockPending: isLockPending(state, now),
           daysLeft: subscriptionDaysLeft(state, now, timeZone),
+          dataDeletesOn: deletesAt === null ? null : localDate(deletesAt, timeZone),
         };
         res.status(200).json({ data: { subscription, support } });
       } catch (err) {

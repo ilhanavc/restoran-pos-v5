@@ -99,7 +99,7 @@ interface CandidateRow {
   locked_at: Date | null;
 }
 
-interface Recipient {
+export interface Recipient {
   readonly userId: string;
   readonly email: string;
 }
@@ -187,7 +187,7 @@ async function listNoticeCandidates(db: Kysely<DB>): Promise<CandidateRow[]> {
 }
 
 /** RLS-scoped read of the tenant's time zone and admin addresses (one per address). */
-async function readTenantContext(
+export async function readTenantContext(
   db: Kysely<DB>,
   tenantId: string,
 ): Promise<{ timeZone: string; recipients: Recipient[] }> {
@@ -301,7 +301,12 @@ export function localHour(instant: Date, timeZone: string): number {
  * of the next local day, ADR-053 K1.3) — what the mail shows as "bitiyor".
  */
 export function lastTrialDay(trialEndsAt: Date, timeZone: string): string {
-  const parts = localPart(new Date(trialEndsAt.getTime() - 1), timeZone, {
+  return localDate(new Date(trialEndsAt.getTime() - 1), timeZone);
+}
+
+/** Calendar day (`YYYY-MM-DD`) of `instant` on the tenant's clock. */
+export function localDate(instant: Date, timeZone: string): string {
+  const parts = localPart(instant, timeZone, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

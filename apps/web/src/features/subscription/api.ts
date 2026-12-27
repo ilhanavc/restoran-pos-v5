@@ -14,6 +14,8 @@ export interface SubscriptionSummary {
   paidUntil: string | null;
   lockPending: boolean;
   daysLeft: number | null;
+  /** `YYYY-MM-DD`; set once a locked business was warned (ADR-066 K2.6). */
+  dataDeletesOn: string | null;
 }
 
 export interface SupportContact {

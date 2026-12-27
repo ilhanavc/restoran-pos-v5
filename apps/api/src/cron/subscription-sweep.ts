@@ -19,6 +19,9 @@
  *      with the APP pool under `withTenant`; `cron_purger` has no `orders`
  *      grant and gets none.
  *
+ *   7. hands over to the deletion warnings of long locked tenants (ADR-066 K2),
+ *      only while a retention period is set.
+ *
  * Runs on the `cron_purger` pool, whose only write path to
  * `tenant_subscriptions` is `lock_subscription()` (EXECUTE).
  */
@@ -35,6 +38,7 @@ import {
   TRIAL_ORDER_ALARM_THRESHOLD,
   TRIAL_ORDER_ALARM_WINDOW_DAYS,
 } from '../subscriptions/trial-quota.js';
+import { runClosureNotices, type ClosureNoticeDeps } from '../tenant-closure/closure-notices.js';
 
 /** K4.1 — every hour at :10 (03:30 `ttl-cleanup` never collides). */
 export const SUBSCRIPTION_SWEEP_SCHEDULE = '0 10 * * * *';
@@ -62,6 +66,8 @@ export interface SubscriptionSweepDeps {
    * carries (users' e-mails are never read with `cron_purger`).
    */
   notices?: SubscriptionNoticeDeps;
+  /** ADR-066 K2 — deletion warnings; absent while no retention period is set. */
+  closureNotices?: ClosureNoticeDeps;
   /**
    * ADR-055 K7.2 — APP pool (`app_tenant`) for the daily trial order count
    * (`withTenant`). Absent → the order alarm does not run (`trialOrderAlarms: null`).
@@ -250,6 +256,18 @@ export async function runSubscriptionSweep(
       log.error(
         { err: errorMessage(err) },
         '[subscription-sweep] Abonelik e-postaları hazırlanamadı — sonraki saat yeniden denenecek',
+      );
+      deps.captureError(err);
+    }
+  }
+
+  if (deps.closureNotices !== undefined) {
+    try {
+      await runClosureNotices(deps.closureNotices);
+    } catch (err) {
+      log.error(
+        { err: errorMessage(err) },
+        '[subscription-sweep] Silme uyarıları hazırlanamadı — sonraki saat yeniden denenecek',
       );
       deps.captureError(err);
     }

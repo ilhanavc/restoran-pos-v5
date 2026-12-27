@@ -44,6 +44,10 @@ const SAMPLE_VARS: Record<EmailTemplate, Record<string, string>> = {
   "login.code": { tenantName: "Lezzet Pide", code: "042917" },
   "account.twoStepOff": { tenantName: "Lezzet Pide" },
   "platform.operatorEnrolled": {},
+  "subscription.deletionNotice": {
+    tenantName: "Lezzet Pide",
+    deletesOn: "2027-03-07",
+  },
 };
 
 function message(
@@ -156,6 +160,7 @@ describe("renderer (K7.2)", () => {
       "Restoran POS giriş kodunuz",
       "İki adımlı giriş kapatıldı",
       "Yönetim hesabınız kuruldu",
+      "Verileriniz 7 Mart 2027 tarihinden sonra silinecek",
     ]);
   });
 

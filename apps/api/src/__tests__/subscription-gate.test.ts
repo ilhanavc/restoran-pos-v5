@@ -535,6 +535,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
       paidUntil: null,
       lockPending: false,
       daysLeft: null,
+      dataDeletesOn: null,
     });
   });
 
