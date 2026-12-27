@@ -1761,11 +1761,11 @@
     "USER_CURRENT_PASSWORD_REQUIRED": "Bu işlem için kendi şifrenizi yazın",
     "EXPORT_NOT_AVAILABLE": "Veri indirme şu anda kapalı",
     "EXPORT_IN_PROGRESS": "Dosyanız hazırlanıyor, bitmesini bekleyin",
-    "EXPORT_LIMIT_REACHED": "24 saatte en çok 3 dosya istenebilir. Daha sonra tekrar deneyin.",
-    "EXPORT_NOT_FOUND": "Dosya bulunamadı",
-    "EXPORT_NOT_READY": "Dosya henüz hazır değil",
-    "EXPORT_EXPIRED": "Dosyanın süresi doldu, yeni bir dosya isteyin",
-    "EXPORT_DOWNLOAD_LIMIT_REACHED": "Bu dosya en çok 5 kez indirilebilir. Yeni bir dosya isteyin.",
+    "EXPORT_LIMIT_REACHED": "24 saatte en çok 3 dosya hazırlanabilir. Daha sonra tekrar deneyin.",
+    "EXPORT_NOT_FOUND": "Dosya bulunamadı, yeni dosya hazırlayın",
+    "EXPORT_NOT_READY": "Dosya henüz hazır değil, biraz bekleyin",
+    "EXPORT_EXPIRED": "Dosyanın süresi doldu, yeni dosya hazırlayın",
+    "EXPORT_DOWNLOAD_LIMIT_REACHED": "Bu dosyanın indirme hakkı bitti. Yeni dosya hazırlayın.",
     "TAKEAWAY_PAYMENT_AT_DELIVERY_ONLY": "Paket siparişte ödeme teslimde alınır. Siparişi \"Teslim Edildi\" olarak işaretleyin.",
     "PAYMENT_ITEMS_MISMATCH": "Tutar değişmiş, ödeme alınmadı. Yeni tutarı kontrol edip tekrar deneyin.",
     "IDEMPOTENCY_KEY_REUSED": "Önceki ödeme kaydedilmiş, bu işlem alınmadı. Kalan tutarı kontrol edip gerekirse yeniden ödeme alın.",
@@ -2408,6 +2408,39 @@
       "tenant_export_downloaded": "İşletme verisi indirildi"
     }
   },
+  "accountExport": {
+    "title": "Verilerimi indir",
+    "intro": "Siparişleriniz, ödemeleriniz, müşterileriniz ve menünüz tek Excel dosyasında. İstediğiniz zaman alabilirsiniz.",
+    "request": "Dosyayı hazırla",
+    "requestAgain": "Yeni dosya hazırla",
+    "download": "İndir",
+    "downloaded": "Dosya indirildi",
+    "making": "Dosyanız hazırlanıyor, birkaç dakika sürebilir. Beklerken başka ekranlara geçebilirsiniz, dosya burada durur.",
+    "ready": "Dosyanız hazır ({{size}} MB)",
+    "readyLimits": "İndirme için son zaman: {{date}} · Kalan indirme hakkı: {{left}}",
+    "usedUp": "Son dosyanızın indirme hakkı bitti. İndirmek için yeni dosya hazırlayın.",
+    "failed": "Dosya hazırlanamadı. Yeniden deneyin, yine olmazsa yardım isteyin.",
+    "tooLarge": "Verileriniz tek dosyaya sığmıyor.",
+    "contact": "Yardım için: {{contact}}",
+    "contactFallback": "Yardım için yazılım sağlayıcınızla iletişime geçin.",
+    "noRequestsLeft": "24 saatte en çok 3 dosya hazırlanabilir. Yeni dosyayı daha sonra isteyebilirsiniz.",
+    "loadFailed": "Dosyanızın durumu alınamadı.",
+    "retry": "Tekrar dene",
+    "privacyWarning": "Bu dosyada müşterilerinizin telefonu ve adresi var, güvenli saklayın.",
+    "passwordHelp": "Dosyada müşteri bilgileri olduğu için şifreniz sorulur.",
+    "requestDialog": {
+      "title": "Veri dosyasını hazırla",
+      "body": "Bütün kayıtlarınız tek Excel dosyasına yazılır. Hazır olunca bu sayfadan indirirsiniz.",
+      "submit": "Hazırla",
+      "pending": "Gönderiliyor..."
+    },
+    "downloadDialog": {
+      "title": "Dosyayı indir",
+      "body": "Dosya bu bilgisayara kaydedilir.",
+      "submit": "İndir",
+      "pending": "İndiriliyor..."
+    }
+  },
   "subscription": {
     "banner": {
       "trialEnding": "Deneme süreniz {{daysLeft}} gün sonra bitiyor.",
@@ -2415,6 +2448,7 @@
       "lockTonightPaid": "Ödediğiniz süre bitti. Hesap bu gece servis sonunda kilitlenecek.",
       "locked": "Hesap kilitli. Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilirsiniz. Yeni sipariş için ödeme gerekiyor.",
       "contact": "Ödeme için: {{contact}}",
+      "exportData": "Verilerimi indir",
       "close": "Kapat",
       "contactFallback": "Ödeme için yazılım sağlayıcınızla iletişime geçin."
     }

@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { useAuthStore } from '../../store/auth';
+import { DataExportCard } from '../account-export/DataExportCard';
 import {
   useSettings,
   useUpdateSettings,
@@ -247,6 +248,8 @@ export default function SettingsPage() {
             )}
           </form>
         )}
+
+        {isAdmin && <DataExportCard timezone={original?.timezone ?? 'Europe/Istanbul'} />}
       </div>
     </AppShell>
   );
