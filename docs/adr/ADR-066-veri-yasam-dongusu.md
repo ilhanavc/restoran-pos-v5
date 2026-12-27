@@ -403,7 +403,7 @@ Migration B'nin numarası **090**'dır. Ürün sahibi değiştirebilir, henüz y
 - **Günde en çok 50 uyarı** gider. Sebep: 200'lük günlük e-posta sınırını giriş kodu ve şifre yenilemeyle paylaşır. Kalanlar ertesi güne kalır, silmeleri de o kadar gecikir.
 - **Hiçbir yöneticiye ulaşılamazsa** damga yazılmaz, süreç durur; alarm günde bir kez düşer (K2.4).
 - **"Verilerimi indir" kapalıyken** (`TENANT_EXPORT_DIR` yok) saklama süresi ayarı da kapalı sayılır ve alarm verir. Sebep: ileti müşteriye "verinizi indirin" diyor.
-- *Kalan sınır:* e-posta adresi kalıcı reddedilen yöneticinin adresi sonradan düzeltilirse ileti, defter satırı silinene kadar (90 gün) yeniden gitmez. Güvenli yöndedir: damga yazılmaz, silme olmaz, alarm işletmeye başka yolla ulaşmayı ister.
+- *Kalan sınır:* e-posta adresi kalıcı reddedilen yöneticinin adresi sonradan düzeltilirse ileti, defter satırı silinene kadar (90 gün) yeniden gitmez. Başka yöneticiye ulaşılmışsa damga onunla yazılır; hiç kimseye ulaşılamamışsa yazılmaz, silme olmaz ve alarm işletmeye başka yolla ulaşmayı ister.
 - İletideki tarih; kilit + bugünkü süre, kayıtlı tarih ve bugünden 30 ya da 7 gün sonrasının **en geç** olanıdır. Kayıtlı tarihten önceye düşemez.
 - Şerit "beklet" işaretini **göstermez**: `app_tenant` o kolonu okuyamaz (K8). Bekletilen işletme tarihi görmeye devam eder; ürün sahibi zaten müşteriyle konuşuyordur.
 - `subscription.dataDeletion` (kapanış iletisi) kapanışla birlikte PR-6'da yazılır.

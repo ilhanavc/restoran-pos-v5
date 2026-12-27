@@ -105,7 +105,7 @@ export async function runClosureNotices(deps: ClosureNoticeDeps): Promise<Closur
   const now = (deps.now ?? (() => new Date()))();
   const live = deps.liveTenantId === null ? null : tenantIdKey(deps.liveTenantId);
 
-  const budget = { left: WARNINGS_PER_DAY - (await countRecentWarnings(deps.cronDb)) };
+  const budget = { left: WARNINGS_PER_DAY - (await countRecentWarnings(deps.cronDb)), refused: 0 };
 
   for (const row of await listCandidates(deps.cronDb, deps.retentionDays, now)) {
     if (tenantIdKey(row.tenant_id) === live) {
@@ -136,7 +136,7 @@ async function handle(
   now: Date,
   log: NoticeLogger,
   result: ClosureNoticeResult,
-  budget: { left: number },
+  budget: { left: number; refused: number },
 ): Promise<void> {
   const kind: NoticeKind = row.first_sent ? 7 : 30;
   const { timeZone, recipients } = await readTenantContext(deps.appDb, row.tenant_id);
@@ -178,8 +178,10 @@ async function handle(
       result.queued += 1;
       budget.left -= 1;
     }
-    // The shared limit is used up: asking on would only raise an alarm per address.
-    if (status === 'rate_limited') budget.left = 0;
+    // One refusal may be that address's own limit; several mean the shared one is used
+    // up, and asking on would only raise an alarm per address.
+    if (status === 'rate_limited') budget.refused += 1;
+    if (budget.refused >= 3) budget.left = 0;
   }
 }
 
