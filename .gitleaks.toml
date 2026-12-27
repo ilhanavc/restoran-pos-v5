@@ -39,6 +39,13 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "ADR-065 platform sayfası testindeki uydurma TOTP sırrı (alfabenin son harfleri, sırayla)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^apps/web/src/platform/__tests__/PlatformApp\.test\.tsx$''']
+regexes = ['''^QRSTUVWXYZ234567$''']
+
+[[allowlists]]
 description = "E2E ortamının herkese açık sabit JWT test sırrı (CI ve yerel E2E; canlıda kullanılmaz)"
 targetRules = ["generic-api-key"]
 condition = "AND"

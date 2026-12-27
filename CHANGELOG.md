@@ -19,6 +19,8 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Ödeme kanıtı korunuyor:** restoran tarafındaki uygulama rolü denetim kaydına artık `subscription.*` olayı yazamaz.
 - **Servis (PR-2):** ödeme, deneme uzatma ve kilit açma kuralları ops betiği ile gelecekteki ekran için tek kopya; ekran yolu iç hesaba ödeme yazmaz ve süren denemeyi kısaltmaz. Betiğin çıktısı değişmedi.
 - **Kimlik (PR-3):** yönetim hesabı (`scripts/platform-operator.ts`), doğrulama uygulamasıyla kurulum, giriş ve çıkış uçları (`/platform/*`) ve gece temizliği. `PLATFORM_ENABLED` kapalıyken hepsi 404 döner.
+- **Abonelik uçları (PR-4):** `/platform/tenants` — işletme listesi, abonelik geçmişi, ödeme alındı, denemeyi uzat ve ödemesiz aç. Ekranı henüz yok.
+- **Sayfa (PR-5):** restoran uygulamasından ayrı derlenen yönetim sayfası (`dist/platform/`) — hesap kurulumu, giriş, işletme listesi ve abonelik geçmişi. İşlem düğmesi yok; adresi açılana kadar kimse görmez.
 
 ### Eklendi — iade defteri (ADR-063, 2026-12-25)
 

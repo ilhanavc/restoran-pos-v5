@@ -97,7 +97,7 @@ export interface BuildAppOptions {
    * ADR-065 — platform admin screen. Its `app_platform` pool reaches this router ONLY.
    * `undefined` or `runtime: null` → every `/platform` request answers 404.
    */
-  platform?: Omit<PlatformRouterDeps, 'emailSender'>;
+  platform?: Omit<PlatformRouterDeps, 'emailSender' | 'liveTenantId'>;
   /** ADR-066 K3 — `undefined`/`null` → `/account/exports` answers 404 `EXPORT_NOT_AVAILABLE`. */
   tenantExports?: TenantExports | null;
 }
@@ -116,7 +116,12 @@ export function buildApp(opts: BuildAppOptions): Express {
   mount(
     app,
     '/platform',
-    platformRouter({ runtime: null, ...opts.platform, emailSender: opts.emailSender ?? null }),
+    platformRouter({
+      runtime: null,
+      ...opts.platform,
+      emailSender: opts.emailSender ?? null,
+      liveTenantId: opts.tenantId,
+    }),
   );
   app.use(cors({ origin: opts.webOrigin, credentials: true }));
   app.use(cookieParser());

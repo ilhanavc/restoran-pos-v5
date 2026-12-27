@@ -106,7 +106,7 @@ Müşteri havale yaptığında hesabını açmanın tek yolu sunucuda, `migrator
 1. **Adres `yonetim.restoranpos.org`**, kendi sertifikası ve **sıfırdan yazılmış** nginx bloğuyla. Yalnız şunları verir: `platform.html` (`/`), kendi derleme dosyaları, `/api/platform/`. **Geri kalan her yol 404.** Restoranın bloğu **kopyalanmaz**: onun `/api/` ve `index.html` yedeği restoran uygulamasını ve bütün API'yi yönetimle aynı kökene taşır, bu ADR'nin bütün ayrımını siler. `/socket.io/` da yoktur.
    - Web paketinde **ayrı derleme** (`src/platform/`, çıktısı `dist/platform/`); nginx kökü bu klasördür, ortak `/assets/` havuzu bu adreste açılmaz. Bileşen ve i18n ortak, restoranın oturum deposu ve soketi **içe aktarılmaz** (`.dependency-cruiser.cjs` kuralı).
    - `restoranpos.org` da `/platform/` ve `/api/platform` için 404 döner.
-2. **Sayfa başlıkları (nginx'te; `helmet` sayfayı kapsamaz, bulgu i):** `Content-Security-Policy` içinde en az `default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` + `X-Frame-Options: DENY` + `Referrer-Policy: no-referrer`. `frame-ancestors` şarttır: restoran sayfası yönetimi görünmez bir çerçevede açsa çerez **giderdi** (bulgu h) ve çerçevenin içinden çıkan istekler `same-origin` görünürdü; ürün sahibine fark ettirmeden "Ödeme alındı"ya bastırılabilirdi.
+2. **Sayfa başlıkları (nginx'te; `helmet` sayfayı kapsamaz, bulgu i):** `Content-Security-Policy` içinde en az `default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` + `X-Frame-Options: DENY` + `Referrer-Policy: no-referrer` + `X-Content-Type-Options: nosniff`. `frame-ancestors` şarttır: restoran sayfası yönetimi görünmez bir çerçevede açsa çerez **giderdi** (bulgu h) ve çerçevenin içinden çıkan istekler `same-origin` görünürdü; ürün sahibine fark ettirmeden "Ödeme alındı"ya bastırılabilirdi.
    - Nginx, `location` içinde tek bir `add_header` görünce üsttekileri **düşürür**; başlıklar her `location`'a ortak dosyayla eklenir.
    - Satır içi betik ve dış hizmet yok; bu sayfada Sentry de yok (sunucu tarafı alarmları sürer). `style-src` PR-5'te ölçülerek yazılır.
 3. **Uçlar `/platform/*`.** Router `helmet()`'ten sonra, `cors()` · `cookieParser()` · 10 MB'lık JSON ayrıştırıcıdan **önce** takılır (`app.ts:101-120`); kendi çerez okuyucusunu ve **8 KB** sınırlı JSON ayrıştırıcısını taşır, hiç CORS başlığı üretmez. Kapalıyken gövdeyi okumadan 404. Her istekte:
@@ -249,7 +249,10 @@ Sıra: 1 → 2 → 3 → 4 → 5 → 6 → 7.
 
 - Canlı nginx'in `Host` başlığını aynen ilettiği ve bugün hangi başlıkları eklediği; `deploy.md`'de tam yazılı değil. PR-7'de ölçülür.
 - `certbot`'un yeni alt alanı mevcut kurulumla sorunsuz eklediği.
-- Ortak arayüz bileşenlerinin kısıtlı CSP altında satır içi stil isteyip istemediği (PR-5).
+- ~~Ortak arayüz bileşenlerinin kısıtlı CSP altında satır içi stil isteyip istemediği (PR-5).~~ **Ölçüldü (2026-12-27, PR-5; derlenmiş sayfa, Chromium):** `unsafe-inline` gerekmiyor. Nginx'in göndereceği tam değer (`apps/web/vite.platform.config.ts` `PAGE_HEADERS`; `e2e/tests/s13-platform-page.spec.ts` derlenmiş sayfayı bununla açar):
+  `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`
+  - K4.2'deki en az listeye eklenenler: `style-src 'self'` ve `font-src 'self'` (yazı tipleri sayfanın kendi derlemesinde).
+  - React'in `style={{…}}` kullanımı, açılır kutu ve ipucu bileşenleri engellenmiyor. **`sonner` (bildirim) kullanılamaz:** içe aktarılınca `<style>` ekliyor, engelleniyor. **Ortak `Dialog` açılıyor ve çalışıyor**, yalnız arkadaki sayfanın kaymasını durduran `<style>` engelleniyor; PR-6 bunu hesaba katar.
 
 ### Kapsam dışı
 

@@ -1,0 +1,95 @@
+{
+  "platform": {
+    "title": "Müşteri Yönetimi",
+    "signedInAs": "Giriş yapan: {{handle}}",
+    "refresh": "Yenile",
+    "signOut": "Çıkış",
+    "openFailed": "Yönetim ekranı açılamadı",
+    "code": {
+      "label": "6 haneli kod",
+      "invalid": "Doğrulama uygulamasındaki 6 rakamı yazın."
+    },
+    "signIn": {
+      "subtitle": "İşletmelerin aboneliklerini görmek için giriş yapın",
+      "codeHint": "Kodu telefonunuzdaki doğrulama uygulamasından alın. Her kod bir kez kullanılır; az önce kullandıysanız yeni kodu bekleyin.",
+      "signedOut": "Çıkış yaptınız."
+    },
+    "setup": {
+      "title": "Yönetim hesabı kurulumu",
+      "intro": "Bu sayfayı kapatmadan üç adımı da tamamlayın. Sayfa yenilenirse bağlantıyı yeniden açın, uygulamadaki eski kaydı silip yeni kare kodu okutun.",
+      "passwordStep": "1. Şifre belirleyin",
+      "password": "Şifre",
+      "passwordHelp": "En az 10 karakter",
+      "repeat": "Şifre (tekrar)",
+      "qrStep": "2. Doğrulama uygulamasına ekleyin",
+      "qrBody": "Telefonunuzda bir doğrulama uygulaması olmalı (örneğin Google Authenticator). Yoksa iPhone'da App Store'dan, Android telefonda Play Store'dan ücretsiz indirin. Uygulamayı açın, + işaretine dokunun ve bu kare kodu okutun.",
+      "openApp": "Bu telefondaki uygulamaya ekle",
+      "qrAlt": "Doğrulama uygulaması için kare kod",
+      "secretLabel": "Kare kodu okutamıyorsanız uygulamaya bu anahtarı elle yazın:",
+      "codeStep": "3. Uygulamadaki kodu yazın",
+      "submit": "Kurulumu tamamla",
+      "renewed": "Kare kod yenilendi. Uygulamadaki eski kaydı silin, yeni kare kodu okutun ve yeni kodu yazın.",
+      "invalidTitle": "Kurulum bağlantısı kullanılamıyor",
+      "loadFailed": "Kurulum başlatılamadı",
+      "doneTitle": "Kurulum tamamlandı",
+      "doneBody": "Artık giriş yapabilirsiniz. Az önce yazdığınız kod yeniden kullanılamaz; uygulamada yeni kod çıkınca onu yazın.",
+      "goToSignIn": "Giriş ekranına geç"
+    },
+    "tenants": {
+      "searchPlaceholder": "İşletme adı veya kodu ara...",
+      "updatedAt": "Son yenileme: {{time}}",
+      "loadFailed": "İşletme listesi yüklenemedi",
+      "refreshFailed": "Liste yenilenemedi. Ekrandaki bilgiler saat {{time}} itibarıyla.",
+      "empty": "Henüz kayıtlı işletme yok.",
+      "noResults": "Aramanıza uyan işletme yok.",
+      "clearSearch": "Aramayı temizle",
+      "columns": {
+        "name": "İşletme",
+        "status": "Durum",
+        "daysLeft": "Kalan gün",
+        "lastDay": "Son gün",
+        "createdAt": "Kayıt tarihi",
+        "lockedAt": "Kilitlenme tarihi"
+      },
+      "status": {
+        "trial": "Deneme",
+        "active": "Aktif",
+        "locked": "Kilitli",
+        "complimentary": "Ücretsiz hesap",
+        "none": "Abonelik kaydı yok"
+      },
+      "period": {
+        "trial": "Deneme bitişi",
+        "paid": "Ödenen son gün"
+      },
+      "days": "{{days}} gün",
+      "urgency": {
+        "ended": "Süresi doldu",
+        "today": "Bugün bitiyor",
+        "soon": "Yakında bitiyor"
+      },
+      "unlimited": "Süresiz",
+      "lockReason": {
+        "trial_expired": "Deneme süresi bitti",
+        "paid_period_expired": "Ödenen süre bitti"
+      }
+    },
+    "history": {
+      "title": "Abonelik geçmişi",
+      "loadFailed": "Abonelik geçmişi yüklenemedi",
+      "empty": "Bu işletme için abonelik kaydı yok.",
+      "columns": {
+        "date": "Tarih",
+        "event": "İşlem",
+        "amount": "Tutar",
+        "reference": "Dekont numarası",
+        "performedBy": "Yapan"
+      },
+      "channel": {
+        "automatic": "Otomatik",
+        "signup": "Kayıt formu",
+        "system": "Sistem"
+      }
+    }
+  }
+}
