@@ -21,7 +21,8 @@ export function SubmitButton({ isPending, children }: { isPending: boolean; chil
 interface FieldProps {
   id: string;
   label: string;
-  type: 'email' | 'password';
+  type: 'email' | 'password' | 'text' | 'date';
+  inputMode?: 'decimal' | 'numeric';
   autoComplete: string;
   value: string;
   onChange: (value: string) => void;
@@ -30,7 +31,7 @@ interface FieldProps {
   help?: string;
 }
 
-export function Field({ id, label, type, autoComplete, value, onChange, error = null, help }: FieldProps): JSX.Element {
+export function Field({ id, label, type, autoComplete, inputMode, value, onChange, error = null, help }: FieldProps): JSX.Element {
   const note = error ?? help;
   return (
     <div className="space-y-2">
@@ -39,6 +40,7 @@ export function Field({ id, label, type, autoComplete, value, onChange, error = 
         id={id}
         type={type}
         autoComplete={autoComplete}
+        inputMode={inputMode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={error !== null}

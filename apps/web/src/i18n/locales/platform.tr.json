@@ -60,7 +60,7 @@
       },
       "period": {
         "trial": "Deneme bitişi",
-        "paid": "Ödenen son gün"
+        "paid": "Abonelik bitişi"
       },
       "days": "{{days}} gün",
       "urgency": {
@@ -90,6 +90,68 @@
         "signup": "Kayıt formu",
         "system": "Sistem"
       }
+    },
+    "actions": {
+      "payment": "Ödeme alındı",
+      "extendTrial": "Denemeyi uzat",
+      "unlock": "Ödemesiz aç",
+      "noneComplimentary": "Bu hesap ücretsiz kullanıma ayrılmış; ödeme veya süre girmeniz gerekmiyor.",
+      "noneMissing": "Bu işletmenin abonelik kaydı yok, buradan işlem yapılamaz. Teknik yardımcınıza bildirin."
+    },
+    "payment": {
+      "title": "Ödeme alındı",
+      "summaryTitle": "Bilgileri kontrol edin",
+      "amount": "Tutar (TL)",
+      "amountHelp": "Örneğin 1.500 ya da 1.500,50",
+      "amountUnreadable": "Tutar okunamadı. Yalnız rakam yazın; örneğin 1.500 ya da 1.500,50.",
+      "reference": "Dekont numarası",
+      "referenceHelp": "Banka dekontundaki işlem numarası. Ad ya da IBAN yazmayın.",
+      "referenceMissing": "Dekont numarasını yazın.",
+      "until": "Açık kalacağı son gün",
+      "untilOnTop": "Şu anki son gün {{last}}. Önerilen tarih bir ay sonrası: {{until}}. İsterseniz değiştirin.",
+      "untilFromToday": "Hesabın kalan günü yok. Bugünden bir ay sonrası önerildi: {{until}}. İsterseniz değiştirin.",
+      "toSummary": "Devam et",
+      "lira": "{{amount}} TL",
+      "openUntil": "Açık kalacağı son gün",
+      "openUntilValue": "{{date}} ({{days}} gün eklenir)",
+      "irreversible": "Bu kayıt ekrandan geri alınamaz.",
+      "back": "Geri dön",
+      "confirm": "Evet, {{amount}} alındı",
+      "warning": {
+        "recent": "Bu işletmeye {{date}} tarihinde de ödeme kaydedilmiş. Aynı ödemeyi ikinci kez yazmadığınızdan emin olun.",
+        "long": "Eklenen süre {{days}} gün; iki aydan uzun. Tarihi kontrol edin.",
+        "amount": "Bu işletmenin önceki ödemesi {{amount}} idi. Tutarı kontrol edin.",
+        "unchecked": "Abonelik geçmişi yüklenemedi; önceki ödemelerle karşılaştırılamadı. Onaylamadan önce pencereyi kapatıp yeniden deneyin.",
+        "checking": "Önceki ödemeler kontrol ediliyor..."
+      }
+    },
+    "period": {
+      "days": "Gün sayısı",
+      "daysHelp": "1 ile 30 arasında",
+      "before": "Şu anki son gün",
+      "after": "Yeni son gün",
+      "confirmExtend": "Denemeyi {{days}} gün uzat",
+      "dayChanged": "Siz beklerken gün değişti; yeni son gün güncellendi, henüz bir şey kaydedilmedi. Tarihi kontrol edip yeniden basın.",
+      "noPayment": "Ödeme kaydı oluşmaz.",
+      "how": "Nasıl açılsın?",
+      "to": {
+        "trial": "Deneme olarak, gün sayısıyla",
+        "active": "Aktif olarak, seçeceğim güne kadar"
+      },
+      "confirmUnlock": "Ödemesiz aç"
+    },
+    "change": {
+      "done": "Tamam",
+      "recordedTitle": "İşlem kaydedildi",
+      "checkHistory": "Son işlemin cevabı alınamadı; kaydedilmiş olabilir. Tekrarlamadan önce aşağıdaki abonelik geçmişine bakın.",
+      "checkAfterSignIn": "{{name}} ({{slug}}) için yaptığınız son işlemin cevabı alınamadı; kaydedilmiş olabilir. Giriş yapınca bu işletmenin abonelik geçmişine bakın.",
+      "recorded": "Kaydedildi. Son gün: {{date}}",
+      "opensSoon": "Hesap en geç 30 saniye içinde açılır.",
+      "appliesSoon": "Değişiklik en geç 30 saniye içinde geçerli olur.",
+      "lost": "Cevap alınamadı; işlem kaydedilmiş olabilir. Bilgileri değiştirmeden düğmeye yeniden basın: aynı işlem ikinci kez yazılmaz. Pencereyi kapatırsanız, tekrarlamadan önce abonelik geçmişine bakın.",
+      "stateChanged": "İşletmenin durumu bu arada değişti, hiçbir şey kaydedilmedi. Liste yenilendi; güncel bilgilere bakıp tekrar deneyin.",
+      "referenceUsed": "Bu dekont numarası {{date}} tarihinde {{name}} ({{slug}}) işletmesine yazılmış. Aynı ödemeyse tekrar girmeyin; değilse dekonttaki numarayı kontrol edin.",
+      "referenceUsedByClosed": "Bu dekont numarası {{date}} tarihinde, artık kayıtlı olmayan bir işletmeye yazılmış. Numarayı kontrol edin."
     }
   }
 }
