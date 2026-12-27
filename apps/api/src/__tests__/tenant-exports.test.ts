@@ -112,10 +112,11 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
     request(app).post('/account/exports').set('Authorization', bearer(fixture)).send(body);
   const list = (fixture: Fixture): request.Test =>
     request(app).get('/account/exports').set('Authorization', bearer(fixture));
-  const download = (fixture: Fixture, id: string): request.Test =>
+  const download = (fixture: Fixture, id: string, body: object = { currentPassword: PASSWORD }): request.Test =>
     request(app)
-      .get(`/account/exports/${id}/file`)
+      .post(`/account/exports/${id}/file`)
       .set('Authorization', bearer(fixture))
+      .send(body)
       .buffer(true)
       .parse((res, done) => {
         const chunks: Buffer[] = [];
@@ -149,8 +150,8 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       await vi.waitFor(
         async () => {
           const { rows } = await sql<{ n: number }>`
-            SELECT count(*)::int AS n FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-            WHERE NOT l.granted AND d.datname = current_database()`.execute(db);
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE wait_event_type = 'Lock' AND datname = current_database()`.execute(db);
           expect(rows[0]?.n).toBe(waiting);
         },
         { timeout: 10_000, interval: 20 },
@@ -247,7 +248,7 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       const answers = await Promise.all([
         request(app).post('/account/exports').set('Authorization', token).send({ currentPassword: PASSWORD }),
         request(app).get('/account/exports').set('Authorization', token),
-        request(app).get(`/account/exports/${id}/file`).set('Authorization', token),
+        request(app).post(`/account/exports/${id}/file`).set('Authorization', token).send({ currentPassword: PASSWORD }),
       ]);
 
       expect(answers.map((res) => res.status)).toEqual([403, 403, 403]);
@@ -272,6 +273,28 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       for (let i = 0; i < 5; i += 1) expect((await refund()).status).toBe(403);
 
       const res = await ask(a);
+
+      expect([res.status, codeOf(res)]).toEqual([429, 'AUTH_RATE_LIMITED']);
+    });
+
+    it('asks for the own password again at the download', async () => {
+      const id = await make(a);
+
+      const missing = await download(a, id, {});
+      const wrong = await download(a, id, { currentPassword: 'yanlis' });
+      const link = await request(app).get(`/account/exports/${id}/file`).set('Authorization', bearer(a));
+
+      expect([missing.status, codeOf(missing)]).toEqual([403, 'USER_CURRENT_PASSWORD_REQUIRED']);
+      expect([wrong.status, codeOf(wrong)]).toEqual([403, 'USER_CURRENT_PASSWORD_INVALID']);
+      expect(link.status).toBe(404);
+      expect((await row(id)).download_count).toBe(0);
+    });
+
+    it('counts wrong passwords of the request and the download together', async () => {
+      const id = await make(a);
+      for (let i = 0; i < 5; i += 1) expect((await ask(a, { currentPassword: 'yanlis' })).status).toBe(403);
+
+      const res = await download(a, id);
 
       expect([res.status, codeOf(res)]).toEqual([429, 'AUTH_RATE_LIMITED']);
     });
@@ -401,6 +424,14 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
           }),
         );
       }
+    });
+
+    it('drops the characters an Excel file cannot hold', async () => {
+      await sql`UPDATE customers SET note = ${'a\u0001b\uFFFEc\uFFFFd 🍕'} WHERE tenant_id = ${a.tenant} AND deleted_at IS NULL`.execute(db);
+
+      const { sheets } = await fileOf(a);
+
+      expect(sheets['Müşteriler']?.[0]?.['Müşteri notu']).toBe('abcd 🍕');
     });
 
     it('writes lira, the business time zone, names instead of ids and Turkish words', async () => {
@@ -537,6 +568,16 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       expect(codeOf(await download(a, id))).toBe('EXPORT_NOT_READY');
     });
 
+    it('writes nothing when the disk is nearly full, and says why in the alarm', async () => {
+      start({ limits: { ...EXPORT_LIMITS, reserveBytes: Number.MAX_SAFE_INTEGER } });
+
+      const id = await make(a);
+
+      expect((await row(id)).status).toBe('failed');
+      expect(captureError.mock.calls).toEqual([[expect.objectContaining({ message: expect.stringMatching(/Diskte yeterli boş yer yok/) })]]);
+      expect(readdirSync(dir)).toEqual([]);
+    });
+
     it('gives up after the time limit and leaves no file', async () => {
       start({ maxDurationMs: 0 });
 
@@ -595,6 +636,20 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
 
       expect((await row(dead)).status).toBe('failed');
       expect(during).toBe('running');
+      expect((await row(id)).status).toBe('ready');
+    });
+
+    it('leaves a job alone that became ready while the cleanup was looking', async () => {
+      const id = randomUUID();
+      await db.insertInto('tenant_exports').values({ id, tenant_id: b.tenant, status: 'running' }).execute();
+
+      // The cleanup reads "running", then waits for this change to commit.
+      await whileHolding(
+        sql`UPDATE tenant_exports SET status = 'ready', row_count = 1, size_bytes = 1, expires_at = now() + interval '1 day' WHERE id = ${id}`,
+        1,
+        () => exports.cleanUp(),
+      );
+
       expect((await row(id)).status).toBe('ready');
     });
 

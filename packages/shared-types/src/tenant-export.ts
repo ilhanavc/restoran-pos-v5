@@ -13,8 +13,9 @@ export const TenantExportStatusSchema = z.enum([
 ]);
 export type TenantExportStatus = z.infer<typeof TenantExportStatusSchema>;
 
-export const TenantExportCreateRequestSchema = z.object({
-  /** K3.5 — required (403), the admin's OWN password. */
+/** Body of both the request for a file and its download. */
+export const TenantExportPasswordRequestSchema = z.object({
+  /** K3.5, Amendment 2 — required (403), the admin's OWN password. */
   currentPassword: OwnPasswordInputSchema.optional(),
 });
 

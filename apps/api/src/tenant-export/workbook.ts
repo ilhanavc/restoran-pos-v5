@@ -1,5 +1,7 @@
 import { createWriteStream } from 'node:fs';
 import { once } from 'node:events';
+import { statfs } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import ExcelJS from 'exceljs';
 import { sql, type Kysely } from 'kysely';
@@ -24,12 +26,16 @@ export interface ExportLimits {
   maxBytes: number;
   /** Excel's own limit, the heading row included. */
   sheetRows: number;
+  /** Free disk space without which nothing is written. */
+  reserveBytes: number;
 }
 export const EXPORT_LIMITS: ExportLimits = {
   batchRows: 1_000,
   maxRows: 500_000,
   maxBytes: 200 * 1024 * 1024,
   sheetRows: 1_048_576,
+  // PostgreSQL writes to the same disk: ten times the largest file stays free for it.
+  reserveBytes: 2 * 1024 * 1024 * 1024,
 };
 
 /** K3.11 — more rows or a bigger file than this program produces. */
@@ -37,6 +43,13 @@ export class ExportTooLargeError extends Error {
   constructor(what: 'rows' | 'bytes', actual: number) {
     super(`tenant-export: sınır aşıldı (${what}: ${actual})`);
     this.name = 'ExportTooLargeError';
+  }
+}
+
+export class ExportDiskFullError extends Error {
+  constructor(freeBytes: number) {
+    super(`tenant-export: diskte ${freeBytes} bayt boş`);
+    this.name = 'ExportDiskFullError';
   }
 }
 
@@ -73,6 +86,9 @@ export async function writeTenantWorkbook(
   limits: ExportLimits = EXPORT_LIMITS,
 ): Promise<Written> {
   signal.throwIfAborted();
+  const disk = await statfs(dirname(file));
+  const freeBytes = disk.bavail * disk.bsize;
+  if (freeBytes < limits.reserveBytes) throw new ExportDiskFullError(freeBytes);
   const out = createWriteStream(file, { flags: 'wx', mode: 0o600 });
   // Rejects as soon as the disk fails or the job is stopped; never left unhandled.
   const broken = new Promise<never>((_, reject) => {
@@ -257,7 +273,8 @@ function toCell(value: unknown): Cell {
   if (value === null || value === undefined) return null;
   if (typeof value === 'number') return value;
   if (typeof value === 'boolean') return value ? YES_NO.true : YES_NO.false;
-  return String(value).slice(0, MAX_CELL_LENGTH);
+  // exceljs drops control characters but not these two, which XML forbids as well.
+  return String(value).replace(/[\uFFFE\uFFFF]/g, '').slice(0, MAX_CELL_LENGTH);
 }
 
 /** One topic; continues on "<name> 2" at Excel's row limit (K3.1). */

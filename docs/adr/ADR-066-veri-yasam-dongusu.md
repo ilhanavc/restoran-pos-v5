@@ -86,7 +86,7 @@ Arada "yarım silinmiş" diye bir durum yoktur: işlem ya tamamlanır ya hiç ol
 
 7. `POST /account/exports` iş satırı açar (`tenant_exports`, force-RLS). Üretim API sürecinde, **sunucuda aynı anda tek iş**. Okuma uygulama havuzuyla, `withTenant(..., { consistentRead: true })` içinde, anahtar sıralı 1.000'lik parçalarla: RLS başka işletmenin satırını okutmaz, dosya tek anın fotoğrafıdır. Üretimin tamamı en çok 10 dakika sürer, aşarsa `failed` olur ve veritabanı işlemi bırakılır.
 8. Dosya `/var/lib/restoran-pos/exports/` altına yazılır (klasör 0700, ad rastgele kimlik; Nginx kökünün, sürüm klasörünün ve `pg_dump` yedeğinin dışında). **24 saat** sonra silinir. Saatlik görev ve açılış, süresi geçmiş ya da sahipsiz dosyaları temizler.
-9. İndirme: `GET /account/exports/:id/file`, oturum anahtarıyla (`Authorization` başlığı). Kayıt `withTenant` ile aranır, başkasınınki 404. `Cache-Control: no-store`. En çok 5 indirme.
+9. *(Amendment 2 değiştirdi: uç `POST` oldu, şifre yeniden sorulur.)* İndirme: `GET /account/exports/:id/file`, oturum anahtarıyla (`Authorization` başlığı). Kayıt `withTenant` ile aranır, başkasınınki 404. `Cache-Control: no-store`. En çok 5 indirme.
 10. **ADR-046 K10 "kısa ömürlü imzalı bağlantı" istiyordu; bilinçli sapma:** bağlantı hiç üretilmez. Giriş anahtarı zaten imzalı ve 30 dakikalıktır; adres çubuğuna, sunucu günlüğüne ya da e-postaya düşecek bir bağlantı yoktur. K10'un amacı (kalıcı ve paylaşılabilir dosya adresi olmasın) daha sıkı karşılanır. `security-reviewer` onaylar.
 11. **Sınırlar:** işletme başına 24 saatte 3 istek · toplam 500.000 satır · dosya 200 MB. Aşan iş `too_large` olur, ekran desteğe yönlendirir, alarm düşer. 200 MB'lık sınır gerçek veriyle ölçülmedi.
 12. **Yük kapısı:** PR-2'de 200.000 satırlık üretim sırasında API'nin olay döngüsü gecikmesi (p99) ölçülür. 50 ms'yi aşarsa üretim ayrı iş parçacığına (`worker_threads`) alınır, alınmadan yayınlanmaz. Canlı restoranın kasası bu dosya yüzünden yavaşlayamaz.
@@ -365,10 +365,13 @@ PR-1 her tablo ve kolonu tek tek sorunca bu ADR'nin cevaplamadığı yerler çı
 
 ### Amendment 2 (2026-12-27): PR-2'de netleşenler
 
+Ürün sahibi değiştirebilir, henüz yayında değil.
+
+- **K3.9 değişti:** indirme `POST /account/exports/:id/file` oldu ve yöneticinin **kendi şifresini yeniden** ister (istekle aynı ortak sayaç, kilitliyken açık, listenin 19. girişi). Sebep: dosya hazırken yönetici kasanın başından ayrılmış olabilir; açık kalan ekrandan müşteri listesi alınamamalı.
 - K3.6 "17. uç" der; koddan sayınca `POST /account/exports` listenin **18.** girişidir (iki adımlı girişi kapatma ucu sonradan eklenmişti).
 - Klasör ayarı `TENANT_EXPORT_DIR`. Yoksa uçlar **404** `EXPORT_NOT_AVAILABLE` döner; 5xx olsaydı kapalı bir ayar her açılışta alarm üretirdi.
 - İşletmenin sürmekte olan bir işi varken yeni istek 409 `EXPORT_IN_PROGRESS` alır. Sebep: çift tıklama üç hakkın ikisini harcamasın.
-- Dosyayı indirirken yöneticinin rolü veritabanından yeniden okunur; oturum anahtarındaki rol 30 dakika eski olabilir. Şifre yalnız istekte sorulur (K3.9), yani hazır dosya 24 saat boyunca açık bir yönetici oturumundan indirilebilir.
+- Yazmadan önce diskteki boş yer ölçülür: **2 GB**'tan azsa (en büyük dosyanın on katı) iş `failed` olur ve kendi alarmını verir. Sebep: PostgreSQL aynı diski kullanır.
 - Aynı sayfadaki alt kayıtlar (seçenekler, ödemenin ürünleri, porsiyonlar) bağlı oldukları satırın altına, ayrı satır olarak yazılır.
 - **K3.12 ölçümü** (200.003 satır, geliştirme makinesi, Windows): olay döngüsü gecikmesi p99 boşta 18,6 ms, üretirken 18,0 ms, en çok 35,6 ms; 22 sn, 16 MB dosya, en yüksek bellek 257 MB. Sınır 50 ms aşılmadı, `worker_threads` gerekmedi. Tekrar ölçmek: `apps/api/scripts/tenant-export-load.ts`.
 

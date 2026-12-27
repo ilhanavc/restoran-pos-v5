@@ -8,7 +8,7 @@ import {
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import {
-  TenantExportCreateRequestSchema,
+  TenantExportPasswordRequestSchema,
   TenantExportListResponseSchema,
   TenantExportResponseSchema,
 } from '@restoran-pos/shared-types';
@@ -53,7 +53,7 @@ export function accountRouter(deps: AccountRouterDeps): ExpressRouter {
     authenticate(deps.accessSecret, { allowWhenLocked: true }),
     authorize(['admin']),
     deps.ownPassword.limiter,
-    validateBody(TenantExportCreateRequestSchema),
+    validateBody(TenantExportPasswordRequestSchema),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const exports = available();
@@ -83,20 +83,26 @@ export function accountRouter(deps: AccountRouterDeps): ExpressRouter {
   );
 
   /**
-   * GET /account/exports/:id/file — the bytes, with the session's Authorization
-   * header (K3.9; no link is ever made). 404 EXPORT_NOT_FOUND, also for another
-   * tenant's file · 409 EXPORT_NOT_READY · 410 EXPORT_EXPIRED ·
+   * POST /account/exports/:id/file — the bytes, with the session's Authorization
+   * header (K3.9; no link is ever made). The password is asked again: the admin may
+   * leave the till while the file is ready (Amendment 2). Open while locked.
+   * 403 USER_CURRENT_PASSWORD_REQUIRED / _INVALID · 404 EXPORT_NOT_FOUND, also for
+   * another tenant's file · 409 EXPORT_NOT_READY · 410 EXPORT_EXPIRED ·
    * 429 EXPORT_DOWNLOAD_LIMIT_REACHED (5).
    */
-  router.get(
+  router.post(
     '/exports/:id/file',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }),
     authorize(['admin']),
+    deps.ownPassword.limiter,
     validateParams(z.object({ id: z.string().uuid() })),
+    validateBody(TenantExportPasswordRequestSchema),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
+        const exports = available();
+        deps.ownPassword.require(await deps.ownPassword.confirm(req, res));
         const { tenantId, userId } = req.user!;
-        const file = await available().openFile(tenantId, userId, req.params['id'] as string);
+        const file = await exports.openFile(tenantId, userId, req.params['id'] as string);
         res.status(200).set({
           'Content-Type': XLSX,
           'Content-Length': String(file.sizeBytes),

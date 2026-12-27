@@ -7,7 +7,13 @@ import { withTenant, type DB } from '@restoran-pos/db';
 import { TenantExportStatusSchema, type TenantExport, type TenantExportList } from '@restoran-pos/shared-types';
 import { writeAudit } from '../audit/writeAudit.js';
 import { domainError } from '../errors.js';
-import { EXPORT_LIMITS, ExportTooLargeError, writeTenantWorkbook, type ExportLimits } from './workbook.js';
+import {
+  EXPORT_LIMITS,
+  ExportDiskFullError,
+  ExportTooLargeError,
+  writeTenantWorkbook,
+  type ExportLimits,
+} from './workbook.js';
 
 /** ADR-066 K3.7–K3.11. */
 const REQUESTS_PER_DAY = 3;
@@ -137,7 +143,9 @@ export function createTenantExports(deps: TenantExportsDeps): TenantExports {
         alarm(
           tooLarge
             ? '[tenant-export] İşletmenin verisi indirme sınırını aşıyor (ADR-066 K3.11)'
-            : '[tenant-export] Dosya hazırlanamadı',
+            : err instanceof ExportDiskFullError
+              ? '[tenant-export] Diskte yeterli boş yer yok, dosya hazırlanmadı'
+              : '[tenant-export] Dosya hazırlanamadı',
           { tenantId, exportId: id, err: err instanceof Error ? err.message : String(err) },
         );
       }
@@ -173,6 +181,8 @@ export function createTenantExports(deps: TenantExportsDeps): TenantExports {
               .set({ status: 'failed' })
               .where('tenant_id', '=', tenantId)
               .where('id', 'in', ids)
+              // One of them may have become ready since the SELECT.
+              .where('status', 'in', ['queued', 'running'])
               .execute();
           }
           await trx
@@ -262,14 +272,6 @@ export function createTenantExports(deps: TenantExportsDeps): TenantExports {
       let handle: FileHandle | undefined;
       try {
         return await withTenant(db, tenantId, async (trx) => {
-          // The role in the token may be 30 minutes old (as in own-password.ts).
-          const actor = await trx
-            .selectFrom('users')
-            .select('role')
-            .where('tenant_id', '=', tenantId)
-            .where('id', '=', userId)
-            .executeTakeFirst();
-          if (actor?.role !== 'admin') throw domainError('AUTH_FORBIDDEN', 403);
           const row = await trx
             .selectFrom('tenant_exports')
             .selectAll()

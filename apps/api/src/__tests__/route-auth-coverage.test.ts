@@ -166,8 +166,9 @@ const LOCKED_WRITE_ALLOWLIST = new Set<string>([
   'customers/index.ts POST /:id/phones',
   'customers/index.ts POST /:id/addresses',
   'customers/index.ts PATCH /:id/addresses/:addressId',
-  // a locked customer still takes their own data (ADR-066 K3.6)
+  // a locked customer still takes their own data (ADR-066 K3.6, Amendment 2)
   'account.ts POST /exports',
+  'account.ts POST /exports/:id/file',
 ]);
 
 /**
