@@ -1,6 +1,6 @@
 # Yemek platformları: ne yapmamız gerekiyor
 
-> **Yalnız araştırma.** Kod, şema ve başvuru yok; iş PUSULA'da en sonda ve kendi ADR'sini ister (ADR-046 K10).
+> **Araştırma.** Tasarım kararı: [ADR-067](../adr/ADR-067-yemek-platformu-siparisleri.md) (27 Aralık 2026). Kod yok.
 > **Erişim tarihi:** 2026-12-26, ikinci tur. Etiketler: **Resmî** = platformun ya da kamunun kendi belgesi · **Üçüncü taraf** = POS firması, haber · **Doğrulanmamış** = açılamadı ya da tek kaynak.
 > **İlk sürümden düzeltilenler:** (1) `developer.yemeksepeti.com` market tarafıdır, restoran için geçerli belge [Y1]'dir. (2) Uber geçişinde iade bilgisi kalkmıyor, akışı değişiyor. (3) Migros Yemek listede yoktu.
 
@@ -90,7 +90,8 @@
 
 ## Cevaplar
 
-- **Yemeksepeti (26–27 Aralık 2026):** entegratör firma bilgilerini istedi (firma adı, telefon, e-posta, yetkili, Yemeksepeti'nde aktif çalışılan şube sayısı). NDA, belge, süre ve ücret sorularına henüz cevap yok. Yazışma yalnız `pos-tr-support@deliveryhero.com` üzerinden, "Tümünü yanıtla" ile. Cevabı ürün sahibi gönderecek.
+- **Yemeksepeti (27 Aralık 2026, 19:00):** talep kayda alındı ve belgeler geldi. Sıradaki adım **başvuru [USER]**: https://developers.deliveryhero.com/documentation/pos.html sayfasındaki "Get Credentials" formu. Form bir **PGP açık anahtarı** ister; onaydan sonra kullanıcı adı, şifre ve sır bu anahtarla şifrelenmiş gelir. Başvurudan sonra `pos-tr-support@deliveryhero.com`'a "Tümünü yanıtla" ile haber verilir. NDA, süre ve ücret soruları hâlâ **cevapsız**.
+- **Yemeksepeti teknik belgesi okundu (Resmî [Y2]):** ham dosyalar `/apidocs/pluginApi.yaml`, `pluginOrder.yaml`, `middlewareExternalApi.yaml`, `shared-components.yaml`. Kabul süresi siparişte `expiryDate` ile gelir, belge "genellikle 15 dakika" diyor. Direct bağlantıya **yerel ekip tek tek izin veriyor**. Menü için eski "Menu Import" yeni bağlantılara kapalı, yerine "Catalog Import".
 - **Uber Eats Trendyol Go, Migros:** 27 Aralık itibarıyla cevap yok.
 
 ## Sorulacaklar (kopyala, gönder)

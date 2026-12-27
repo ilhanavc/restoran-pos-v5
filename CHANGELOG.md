@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Tasarım — yemek platformu siparişleri (ADR-067, 2026-12-27)
+
+- Yemeksepeti ve Uber Eats Trendyol Go siparişlerinin programa nasıl düşeceği, kabul akışı, platform alacağının kasadan ayrı tutulması ve isteğe bağlı otomatik kabul ve güvenlik kuralları yazıldı. Kod yok.
+
 ### Eklendi — veri yaşam döngüsü (ADR-066, 2026-12-27)
 
 - **Kayıt (PR-1):** işletmeye bağlı her tablonun indirme dosyasında ve silmede ne olacağı tek dosyada yazılı; yeni tablo ya da kolon eklenip burada kararlaştırılmazsa CI kırmızı olur. Kullanıcı bir değişiklik görmez.
