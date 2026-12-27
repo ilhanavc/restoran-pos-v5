@@ -439,7 +439,7 @@ Migration C'nin numarası **091**'dir. Yayında değil; ayar yokken gece görevi
 
 ### Amendment 6 (2026-12-27): PR-7, geri dönüş yolları
 
-- **İki yeni kip:** `silinenler` (en yeni kaynaktan liste; okur) ve `yeniden-uygula --liste` (geri yüklenen veritabanında yeniden siler). Listeyi elle yazılmış SQL değil aynı betik çıkarır: biçim tek yerde ve testlidir.
+- **İki yeni kip:** `silinenler` (en yeni kaynaktan liste; okur) ve `yeniden-uygula --liste` (geri yüklenen veritabanında yeniden siler). Listeyi elle yazılmış SQL değil aynı betik çıkarır: biçim tek yerde ve testlidir. Son satır sayıyı, kaynak veritabanını ve saati taşır; boş ya da yarım liste reddedilir.
 - **Silme yine `tenant_purge_run` ile olur**, `migrator` işlem içinde `tenant_purger` rolüne geçer. Saklama süresi olarak alt sınır (30 gün) verilir: silme ilk seferinde meşruydu, sonradan uzatılan ayar veriyi geri getirmesin. Öteki kontroller (korunan, iki uyarı, onay, kapanış, yaşayan işletme) aynen koşar.
 - **`purged_at` yeniden silindiği günü taşır.** Satır değiştirilemez olduğu için ilk tarih yazılamaz; prova çıktısında görünür, olay notuna geçer.
 - **Yanlış silme:** `scripts/ops/tenant-copy-out.sql` ve `tenant-copy-in.sql`. K6'daki "K5'in ters sırası" eksikti: ayarlar bir kullanıcıya, sipariş ayarlara bağlıdır → kullanıcılar, ayarlar, gerisi.

@@ -38,6 +38,14 @@ const rowSchema = z
   .strict();
 export type PurgedRow = z.infer<typeof rowSchema>;
 
+/** Last line of the file. Without it an empty or cut file would read as "nothing was deleted". */
+const endSchema = z.object({ end: z.literal(true), count: z.number().int().min(0), database: z.string().min(1), generated_at: timestamp }).strict();
+export interface PurgedList {
+  rows: PurgedRow[];
+  database: string;
+  generatedAt: string;
+}
+
 /**
  * The deletion was legitimate when it ran. Only the lower bound of the setting is asked
  * again: a period made longer since then must not bring the data back.
@@ -45,7 +53,7 @@ export type PurgedRow = z.infer<typeof rowSchema>;
 const REPLAY_RETENTION_DAYS = 30;
 
 /**
- * One JSON line per business that is deleted NOW. A business that was copied back after a
+ * One JSON line per business that is deleted NOW, then the closing line. A business that was copied back after a
  * wrong deletion (`tenant-copy-in.sql`) has a new lock period and is not on the list, or
  * the next restore would delete it again.
  */
@@ -64,29 +72,36 @@ export async function printPurged(db: Db, print: (line: string) => void): Promis
      WHERE c.purged_at IS NOT NULL
      ORDER BY c.purged_at`.execute(db);
   for (const row of rows) print(row.line);
+  const { rows: end } = await sql<{ line: string }>`
+    SELECT json_build_object('end', true, 'count', ${rows.length}::int, 'database', current_database(), 'generated_at', now())::text AS line`.execute(db);
+  print(end[0]!.line);
 }
 
 /** The whole file or nothing: a damaged line means that the list cannot be trusted. */
-export function parsePurgedList(text: string): PurgedRow[] {
-  const rows = text
+export function parsePurgedList(text: string): PurgedList {
+  const lines = text
     .split(/\r?\n/)
     .map((line, index) => ({ line: line.trim(), number: index + 1 }))
     .filter(({ line }) => line !== '')
-    .map(({ line, number }) => {
-      let value: unknown;
+    .map(({ line, number }): { value: unknown; number: number } => {
       try {
-        value = JSON.parse(line);
+        return { value: JSON.parse(line), number };
       } catch {
         throw new ReplayRefusedError(`Listenin ${number}. satırı okunamıyor — hiçbir şey yapılmadı.`);
       }
-      const parsed = rowSchema.safeParse(value);
-      if (!parsed.success) throw new ReplayRefusedError(`Listenin ${number}. satırı eksik ya da bozuk (${parsed.error.issues[0]?.path.join('.') ?? ''}) — hiçbir şey yapılmadı.`);
-      return parsed.data;
     });
+  const end = endSchema.safeParse(lines.pop()?.value);
+  if (!end.success) throw new ReplayRefusedError('Listenin bitiş satırı yok: dosya boş ya da yarım — hiçbir şey yapılmadı.');
+  if (end.data.count !== lines.length) throw new ReplayRefusedError(`Listede ${end.data.count} işletme olmalıydı, ${lines.length} var — hiçbir şey yapılmadı.`);
+  const rows = lines.map(({ value, number }) => {
+    const parsed = rowSchema.safeParse(value);
+    if (!parsed.success) throw new ReplayRefusedError(`Listenin ${number}. satırı eksik ya da bozuk (${parsed.error.issues[0]?.path.join('.') ?? ''}) — hiçbir şey yapılmadı.`);
+    return parsed.data;
+  });
   if (new Set(rows.map((row) => tenantIdKey(row.tenant_id))).size !== rows.length) {
     throw new ReplayRefusedError('Listede aynı işletme iki kez var — hiçbir şey yapılmadı.');
   }
-  return rows;
+  return { rows, database: end.data.database, generatedAt: end.data.generated_at };
 }
 
 export class ReplayRefusedError extends Error {}
@@ -141,7 +156,7 @@ async function replayOne(trx: Transaction<DB>, row: PurgedRow, liveTenantId: str
 
 export async function replayPurged(
   db: Db,
-  rows: readonly PurgedRow[],
+  list: PurgedList,
   deps: Pick<ClosureDeps, 'liveTenantId' | 'ask' | 'print'>,
   dryRun: boolean,
 ): Promise<void> {
@@ -154,7 +169,8 @@ export async function replayPurged(
     failed.push(row.tenant_id);
     deps.print(`ATLANDI ${row.tenant_id}: ${err instanceof Error ? err.message : String(err)}`);
   };
-  for (const row of rows) {
+  deps.print(`Liste: ${list.rows.length} silinmiş işletme · ${list.database} veritabanından, ${list.generatedAt.slice(0, 16).replace('T', ' ')} (${list.generatedAt.slice(-6)})`);
+  for (const row of list.rows) {
     try {
       const found = await look(db, row, deps.liveTenantId);
       if (found === null) {

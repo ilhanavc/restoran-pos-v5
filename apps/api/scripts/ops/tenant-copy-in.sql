@@ -59,6 +59,10 @@ BEGIN
   END IF;
 
   UPDATE public.tenant_subscriptions SET locked_at = now() WHERE tenant_id = v_tenant;
+  -- The four tables that closing empties (091, tenant_purge_close).
+  DELETE FROM public.trusted_devices WHERE tenant_id = v_tenant;
+  DELETE FROM public.login_challenges WHERE tenant_id = v_tenant;
+  DELETE FROM public.account_link_tokens WHERE tenant_id = v_tenant;
   DELETE FROM public.refresh_tokens WHERE tenant_id = v_tenant;
   INSERT INTO public.audit_logs (id, tenant_id, event_type, entity_type, entity_id, payload)
   VALUES (gen_random_uuid(), v_tenant, 'tenant.closure_cancelled', 'tenant', v_tenant,

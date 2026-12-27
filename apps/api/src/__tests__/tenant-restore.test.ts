@@ -11,7 +11,7 @@ import type { Pool, PoolClient } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createKysely, createPool, TENANT_PURGE_ORDER, type DB } from '@restoran-pos/db';
 import { parseClosureArgs } from '../../scripts/tenant-closure';
-import { parsePurgedList, printPurged, replayPurged, type PurgedRow } from '../../scripts/tenant-closure-replay';
+import { parsePurgedList, printPurged, replayPurged, type PurgedList, type PurgedRow } from '../../scripts/tenant-closure-replay';
 import { createFullTenant, type FullTenant } from './helpers/fullTenant';
 
 const DB_URL = process.env['DATABASE_URL'];
@@ -23,18 +23,27 @@ const LINE: PurgedRow = {
   confirmed_at: '2026-08-25T10:00:00+00:00', confirmed_by: 'ilhan', closed_at: '2026-09-01T01:40:00+00:00', purged_at: '2026-09-02T01:40:00+00:00',
 };
 
+const END = { end: true, database: 'pos_prod', generated_at: '2026-12-27T10:00:00.5+00:00' };
+/** The file `silinenler` writes. */
+const fileOf = (...rows: unknown[]): string => [...rows, { ...END, count: rows.length }].map((row) => JSON.stringify(row)).join('\n');
+const listOf = (rows: PurgedRow[]): PurgedList => ({ rows, database: 'pos_prod', generatedAt: END.generated_at });
+
 describe('the list of deletions', () => {
   it('comes back exactly, blank lines aside', () => {
-    expect(parsePurgedList(`${JSON.stringify(LINE)}\r\n\n`)).toEqual([LINE]);
-    expect(parsePurgedList('')).toEqual([]);
+    expect(parsePurgedList(`${fileOf(LINE).replace('\n', '\r\n')}\n\n`)).toEqual(listOf([LINE]));
+    expect(parsePurgedList(fileOf()).rows).toEqual([]);
   });
   it.each<[string, string]>([
-    ['cut off', JSON.stringify(LINE).slice(0, -20)],
-    ['a field missing', JSON.stringify({ ...LINE, confirmed_by: undefined })],
-    ['a field too many', JSON.stringify({ ...LINE, note: 'x' })],
-    ['no approval', JSON.stringify({ ...LINE, confirmed_at: null })],
-    ['a date only', JSON.stringify({ ...LINE, locked_at: '2026-06-01' })],
-    ['the same business twice', `${JSON.stringify(LINE)}\n${JSON.stringify({ ...LINE, tenant_id: LINE.tenant_id.toUpperCase() })}`],
+    ['empty', ''],
+    ['cut off at the end of a line', JSON.stringify(LINE)],
+    ['cut off in the middle', JSON.stringify(LINE).slice(0, -20)],
+    ['a line missing', `${JSON.stringify(LINE)}\n${JSON.stringify({ ...END, count: 2 })}`],
+    ['joined from two files', `${fileOf(LINE)}\n${fileOf()}`],
+    ['a field missing', fileOf({ ...LINE, confirmed_by: undefined })],
+    ['a field too many', fileOf({ ...LINE, note: 'x' })],
+    ['no approval', fileOf({ ...LINE, confirmed_at: null })],
+    ['a date only', fileOf({ ...LINE, locked_at: '2026-06-01' })],
+    ['the same business twice', fileOf(LINE, { ...LINE, tenant_id: LINE.tenant_id.toUpperCase() })],
   ])('%s → the whole list is refused', (_name, text) => {
     expect(() => parsePurgedList(text)).toThrow('hiçbir şey yapılmadı');
   });
@@ -121,7 +130,7 @@ describe.skipIf(!DB_URL)('getting back after a restore or a wrong deletion', () 
   async function list(): Promise<PurgedRow[]> {
     const out: string[] = [];
     await printPurged(db, (line) => out.push(line));
-    return parsePurgedList(out.join('\n')).filter((row) => made.includes(row.tenant_id));
+    return parsePurgedList(out.join('\n')).rows.filter((row) => made.includes(row.tenant_id));
   }
   /** What the list says after the deletion, while the data is there: a restored database. */
   async function restored(stage: 'before the lock' | 'already closed'): Promise<{ target: FullTenant; rows: PurgedRow[] }> {
@@ -134,10 +143,10 @@ describe.skipIf(!DB_URL)('getting back after a restore or a wrong deletion', () 
       await pool.query('UPDATE tenants SET deleted_at = NULL WHERE id = $1', [target.id]);
       await pool.query(`UPDATE tenant_subscriptions SET status = 'active', paid_until = now() + interval '5 days', locked_at = NULL, lock_reason = NULL WHERE tenant_id = $1`, [target.id]);
     }
-    return { target, rows: parsePurgedList(JSON.stringify(record!.line)) };
+    return { target, rows: parsePurgedList(fileOf(record!.line)).rows };
   }
   const replay = (rows: PurgedRow[], answer: string | null, dryRun = false, liveTenantId = live): Promise<void> =>
-    replayPurged(db, rows, { liveTenantId, ask: answer === null ? null : () => Promise.resolve(answer), print: (line) => lines.push(line) }, dryRun);
+    replayPurged(db, listOf(rows), { liveTenantId, ask: answer === null ? null : () => Promise.resolve(answer), print: (line) => lines.push(line) }, dryRun);
 
   describe('yeniden-uygula', () => {
     it.each(['before the lock', 'already closed'] as const)('backup from %s: gone again, the other business untouched, the record is back', async (stage) => {
@@ -154,14 +163,14 @@ describe.skipIf(!DB_URL)('getting back after a restore or a wrong deletion', () 
       // A second run finds nothing to do.
       lines = [];
       await replay(rows, null);
-      expect(lines).toEqual([expect.stringContaining('zaten silinmiş')]);
+      expect(lines).toEqual([expect.stringContaining('Liste: 1 silinmiş işletme · pos_prod'), expect.stringContaining('zaten silinmiş')]);
     });
 
     it('nothing is written with --dry-run, a wrong number, or without a terminal', async () => {
       const { target, rows } = await restored('before the lock');
       const before = await content(target.id, [...TENANT_PURGE_ORDER, 'tenant_subscriptions', 'tenant_closures']);
       await replay(rows, '1', true);
-      expect(lines).toEqual([expect.stringMatching(/^Silinecek .* satır · son sipariş: \d{4}-/)]);
+      expect(lines.slice(1)).toEqual([expect.stringMatching(/^Silinecek .* satır · son sipariş: \d{4}-/)]);
       await expect(replay(rows, '2')).rejects.toThrow('Sayı uyuşmuyor');
       await expect(replay(rows, null)).rejects.toThrow('terminalde');
       expect(await content(target.id, [...TENANT_PURGE_ORDER, 'tenant_subscriptions', 'tenant_closures'])).toEqual(before);
@@ -230,8 +239,8 @@ describe.skipIf(!DB_URL)('getting back after a restore or a wrong deletion', () 
       await pool.query(`INSERT INTO audit_logs (id, tenant_id, actor_user_id, event_type, payload) VALUES (gen_random_uuid(), $1, $2, 'user.created', '{"n":1}')`, [target.id, target.adminId]);
       const audit = await auditOf();
       expect(audit).toHaveLength(1);
-      // Signed out everywhere at closing: the backup has none either.
-      await pool.query('DELETE FROM refresh_tokens WHERE tenant_id = $1', [target.id]);
+      // Closing signs everybody out; an older backup still has the sign-ins and they must not return.
+      const SIGN_INS = ['trusted_devices', 'login_challenges', 'account_link_tokens', 'refresh_tokens'];
       const before = await content(target.id);
       const otherBefore = await content(other.id);
       const { rows: [tenant] } = await pool.query('SELECT name, slug FROM tenants WHERE id = $1', [target.id]);
@@ -245,7 +254,7 @@ describe.skipIf(!DB_URL)('getting back after a restore or a wrong deletion', () 
       await runSql('tenant-copy-in.sql', target.id, dir);
 
       const after = await content(target.id);
-      for (const table of TENANT_PURGE_ORDER.filter((name) => name !== 'audit_logs')) expect(after[table], table).toBe(before[table]);
+      for (const table of TENANT_PURGE_ORDER.filter((name) => name !== 'audit_logs')) expect(after[table], table).toBe(SIGN_INS.includes(table) ? '0:' : before[table]);
       expect(await auditOf()).toEqual(audit);
       expect(await content(other.id)).toEqual(otherBefore);
       const { rows } = await pool.query(
