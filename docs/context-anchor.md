@@ -20,12 +20,12 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **ADR-067 yemek platformları (Accepted 27 Ara, #1026 birleşti).** PR-1 şema #1027 birleşti · PR-2 sipariş çevirme #1028. Sıradaki PR-3 (dışarıya açık kapı). İkisi de canlıda değil, ekranda değişiklik yok.
+- **ADR-067 yemek platformları (Accepted 27 Ara, #1026 birleşti).** PR-1 şema #1027 birleşti · PR-2 sipariş çevirme #1028 birleşti · PR-3 kapı `feat/adr-067-pr3-door`. Sıradaki PR-4 (kabul, ret, ödeme). Hiçbiri canlıda değil, ekranda değişiklik yok.
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
 ### Bu oturumda tamamlanan (S171)
 - Yemeksepeti belgeleri 27 Ara 19:00'da geldi; iki platformun teknik kuralları okundu (`docs/research/yemek-platformlari.md`).
-- ADR-067 yazıldı, güvenlik incelemesinden geçti, ürün sahibi kabul etti. PR-1 ve PR-2 yazıldı ve incelendi.
+- ADR-067 yazıldı, güvenlik incelemesinden geçti, ürün sahibi kabul etti. PR-1, PR-2 ve PR-3 yazıldı ve incelendi.
 - **Canlıda ölçüldü:** enum türleri hâlâ `postgres`'in → 092'den önce tek seferlik adım (`deploy.md` §6), yoksa yayın durur.
 
 ### Son test / CI
@@ -62,7 +62,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **GitHub deposu herkese açık** (27 Ara'da görüldü). Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı. Gizli depoda ücretsiz test süresi sınırlıdır.
 
 ### TEK sonraki adım
-- ADR-067 PR-3: dışarıya açık kapı (kimlik, işletme eşleme, tekrar koruması). Ayrıca 27 Ara 19:03 yayınından sonraki ilk gerçek fişi `ops` ile doğrula (19:10'da henüz sipariş yoktu).
+- ADR-067 PR-4: kabul (elle ve otomatik), ret, platforma bildirim, teslimde ödeme, iptal. Ayrıca 27 Ara 19:03 yayınından sonraki ilk gerçek fişi `ops` ile doğrula (19:10'da henüz sipariş yoktu).
 
 ### [USER] işleri
 - telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti "Get Credentials" başvurusu (PGP anahtarı gerekir; PR-9'dan önce) · Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
