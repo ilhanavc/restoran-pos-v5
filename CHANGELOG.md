@@ -12,6 +12,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 - Yemeksepeti ve Uber Eats Trendyol Go siparişlerinin programa nasıl düşeceği, kabul akışı, platform alacağının kasadan ayrı tutulması ve isteğe bağlı otomatik kabul ve güvenlik kuralları yazıldı.
 - **Şema (PR-1):** migration `092` ve `093` (additive) — platform bağlantısı, gelen sipariş, bildirim kuyruğu ve ürün eşleme tabloları; `platform` ödeme türü. Bu türü yalnız sunucu, yalnız platform siparişinde yazabilir. Ekranda bir değişiklik yok.
+- **Sipariş çevirme (PR-2):** Yemeksepeti ve Trendyol Go siparişini tek biçime çeviren, satışı, kapıda alınacak parayı ve platform alacağını kuruşu kuruşuna ayıran saf fonksiyonlar (`shared-domain/delivery`). Tutarı tutmayan sipariş reddedilmez, işaretlenir. Henüz kimse çağırmıyor.
 
 ### Eklendi — veri yaşam döngüsü (ADR-066, 2026-12-27)
 
