@@ -2702,11 +2702,11 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 | Yanlış işletme silindi | `backup-strategy.md` §7.3 (yalnız o işletme geri gelir; gece 03:00–06:00) |
 | Bütün veritabanı yedekten döndü | `backup-strategy.md` §7.2-C: `silinenler` listesi alınır, `yeniden-uygula` ile silinmişler yeniden silinir, **API ondan sonra açılır** |
 
-## 21. Yemek platformları kapısı (ADR-067 K6, K12)
+## 22. Yemek platformları kapısı (ADR-067 K6, K12)
 
 ⛔ **Onay ekranı (PR-5) canlıya çıkmadan açılmaz:** kapı siparişi alır ama kimse göremez, süresi dolar ve platform dükkânı cezalandırır.
 
-### 21.1 Ayarlar (`/etc/restoran-pos/api.env`, değerler sohbete ve depoya yazılmaz)
+### 22.1 Ayarlar (`/etc/restoran-pos/api.env`, değerler sohbete ve depoya yazılmaz)
 
 | Ad | Değer |
 |---|---|
@@ -2721,7 +2721,7 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 
 Yanlış ayar API'yi **durdurmaz**: kapı kapalı kalır (404), `[delivery]` ile başlayan alarm hangi ayarın bozuk olduğunu söyler. Açıldığında günlükte `[delivery] açık: …` görünür.
 
-### 21.2 Nginx — Yemeksepeti yolu yalnız platformun IP'lerine
+### 22.2 Nginx — Yemeksepeti yolu yalnız platformun IP'lerine
 
 Belirteç bütün restoranlar için aynı ve süresizdir (K6.1); IP sınırı ikinci kapıdır. Liste platformdan **teyit edilmeden** bağlantı açılmaz. `/api/` bloğundan önce:
 
@@ -2739,13 +2739,13 @@ location /api/webhooks/yemeksepeti/ {
 }
 ```
 
-### 21.3 Sır değişimi
+### 22.3 Sır değişimi
 
 1. Yeni sır `…_SECRET`'a, eskisi `…_SECRET_PREVIOUS`'a yazılır, API yeniden başlatılır.
 2. Platform tarafında yeni sır tanımlanır; bir sipariş geldiği görülür.
 3. `…_PREVIOUS` silinir, API yeniden başlatılır. `DELIVERY_CREDENTIALS_KEY` bu yolla **değişmez**: kayıtlı anahtarlar yeniden şifrelenmeden açılamaz.
 
-### 21.4 Kontrol
+### 22.4 Kontrol
 
 ```bash
 curl -sS -o /dev/null -w "%{http_code}\n" -X POST https://restoranpos.org/api/webhooks/trendyol-go/created   # açıkken 401, kapalıyken 404
