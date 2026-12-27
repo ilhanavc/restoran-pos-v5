@@ -1787,7 +1787,7 @@
     "PLATFORM_INVALID_CREDENTIALS": "E-posta, şifre ya da kod hatalı. Birkaç kez yanlış kod girildiyse 15 dakika sonra tekrar deneyin.",
     "PLATFORM_SESSION_INVALID": "Oturumunuz sona erdi. Yeniden giriş yapın.",
     "PLATFORM_ORIGIN_REJECTED": "İşlem güvenlik nedeniyle kabul edilmedi. Yönetim ekranını kendi adresinden yeniden açıp tekrar deneyin.",
-    "PLATFORM_LINK_INVALID": "Kurulum bağlantısı geçersiz, kullanılmış ya da süresi dolmuş. Yeni bağlantı isteyin. Bağlantıyı siz kullanmadıysanız hesabı hemen sıfırlatın.",
+    "PLATFORM_LINK_INVALID": "Kurulum bağlantısı geçersiz, kullanılmış ya da süresi dolmuş. Teknik yardımcınızdan yeni bağlantı isteyin. Bağlantıyı siz kullanmadıysanız hesabı hemen sıfırlatın.",
     "PLATFORM_SETUP_STALE": "Kurulum sayfası eskimiş. Sayfayı yenileyip yeni kare kodu okutun.",
     "PLATFORM_CODE_INVALID": "Kod hatalı. Doğrulama uygulamanızdaki güncel kodu yazın.",
     "PLATFORM_RATE_LIMITED": "Çok fazla deneme yapıldı. 15 dakika ile 1 saat arasında bekleyip tekrar deneyin.",
