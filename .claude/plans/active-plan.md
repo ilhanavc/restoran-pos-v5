@@ -28,14 +28,14 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4) | sipariş kanalı alanı + platform izinleri [USER] | araştırma tamam → `docs/research/yemek-platformlari.md`: sıra Uber Eats Trendyol Go → Yemeksepeti → Migros Yemek; 26 Ara'da ilk ikisine soruldu, cevap bekleniyor; kod yok |
+| 8 | **Yemek platformları** (Katman 4, ADR-067) | ADR-067'nin kabulü; canlı deneme için platform izinleri [USER] | **sıradaki iş** (4–7 dışarıyı bekliyor). ADR-067 Proposed 27 Ara; 9 PR'ın ilk 8'i izin beklemeden yazılır, sahte platform sunucusuyla sınanır |
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
 Bekleme süresi uzun olanlar önce başlamalı; kod bunları beklerken durmaz.
 
 1. Avukat (sözleşme, aydınlatma metni, kilitli hesabın saklama süresi) ve mali müşavir → kayıt ekranı bunlarsız açılamaz.
-2. Yemek platformları: Yemeksepeti ve Uber Eats Trendyol Go'nun cevabı bekleniyor (26 Ara'da mail atıldı); Migros aranacak (0850 319 29 29). Sözleşme imzadan önce avukata.
+2. Yemek platformları: **Yemeksepeti belgeleri gönderdi (27 Ara) → "Get Credentials" formu doldurulacak** (PGP anahtarı gerekir; ayrıntı `docs/research/yemek-platformlari.md` "Cevaplar"). Uber Eats Trendyol Go'nun cevabı bekleniyor; Migros aranacak (0850 319 29 29). Sözleşme imzadan önce avukata.
 3. Ödeme kuruluşu başvurusu (kart tahsilatı).
 4. İmza sertifikası (fiyat ve sağlayıcı karşılaştırması 5. işin başında hazırlanır).
 5. Dükkân ziyareti: yazıcı programı 0.0.8, arayan numara köprüsü.

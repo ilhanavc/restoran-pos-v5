@@ -1,0 +1,221 @@
+## ADR-067: Yemek platformu siparişleri — onaya kadar ayrı tabloda bekler, kabul edilince normal paket siparişi olur; platformun ödeyeceği para ayrı ödeme türüdür
+
+- **Durum**: Proposed (2026-12-27)
+- **Tarih**: 2026-12-27
+- **İnceleme**: `security-reviewer`, 27 Aralık: 1 kritik, 7 yüksek, 4 orta bulgu; hepsi bu metne işlendi. Kritik bulgunun önerdiği "bağlantı başına webhook adresi" Trendyol Go'nun "tek entegratör" kuralına uymadığı için yerine K6.1 (siparişi platformdan yeniden okuma) kondu.
+- **İlişki**: ADR-046 K5/K10 (kapsam) · ADR-017 Amd4 (paket ödemesi teslimde) · ADR-064 (indirim) · ADR-063 (iade) · ADR-015 (raporlar; bu ADR → Amd17) · ADR-013 Amd1 (tekrar koruması) · ADR-041 (RLS) · ADR-052 (işletme başına dış anahtar) · ADR-053 (kilit) · ADR-065 K1.4 (şifreli sır) · ADR-066 (veri kayıt defteri) · ADR-047 K5 (additive)
+- **Kapsam kapısı (ADR-046)**: v3'te yok. "Yemek platformu entegrasyonları" ADR-046'da **hedefe alındı, sırası en sonda** (satır 83). PUSULA'da ondan önceki satırlar (silme, imza, kendini güncelleme, kart tahsilatı) dışarıdan cevap bekliyor; 26 Aralık kuralı "bekleyen satır atlanır" (`active-plan.md`). Ön koşulları (indirim, iade, sürümlü yayın) canlıda.
+- **Kaynak**: `docs/research/yemek-platformlari.md`; platform belgeleri 27 Aralık 2026'da okundu.
+
+### Bağlam
+
+Platform siparişi bugün platformun tabletinden okunup programa elle giriliyor ya da hiç girilmiyor. Yemeksepeti 27 Aralık'ta belgelerini gönderdi; Uber Eats Trendyol Go'nun belgesi zaten açık.
+
+**Platformların dayattıkları (Resmî):**
+
+| # | Kural | Yemeksepeti (Delivery Hero) | Uber Eats Trendyol Go |
+|---|---|---|---|
+| 1 | Bize nasıl gelir | `POST /order/{remoteId}`; HS512 imzalı JWT, içinde `service: middleware` | `POST` webhook; bizim belirlediğimiz başlık |
+| 2 | Beklediği cevap | 200/202 + **zorunlu** `remoteOrderId`, birkaç saniyede | yalnız **200**; en çok 5 sn |
+| 3 | Cevap alamazsa | 429/5xx'te 10 kez dener, araları 30–240 sn | dakikada bir, 3 kez; sonra sipariş **bize hiç gelmez** |
+| 4 | Aynı sipariş iki kez gelebilir mi | evet | evet |
+| 5 | Kabul süresi | `expiryDate`; geçerse kendiliğinden iptal, sık olursa dükkân kapatılır | belgede yok |
+| 6 | Kabul | `callbackUrls.orderAcceptedUrl` + teslim saati (en az 2 dk sonrası) | `packages/picked` + hazırlama süresi |
+| 7 | 409 cevabı | sipariş iptal edilmiş **ya da** henüz hazır değil (10 sn arayla 5 dk denenir) | — |
+| 8 | Müşteriden alınacak para | `price.collectFromCustomer` | `payment.paymentType = PAY_WITH_ON_DELIVERY` + türü |
+| 9 | İndirim payları | `PLATFORM` / `VENDOR` / `THIRD_PARTY`; ürün indirimi üst toplama **dâhil** | `seller` / `trendyol`; platform payı boş gelebilir |
+| 10 | Deneme siparişi | `test: true` → mutfakta **hazırlanmamalı** | `testPackage` |
+| 11 | Kimlik bilgisi | programa **tek** (kullanıcı, şifre, sır), PGP ile şifreli gelir | **her restoranın kendi** API anahtarı |
+| 12 | Yeni alan | haber vermeden eklenir, yok sayılmalı | aynı |
+
+**Kodda tespit:**
+
+| # | Tespit | Yer |
+|---|---|---|
+| a | Paket siparişi müşteri kaydı olmadan yazılamaz (`orders_takeaway_customer_when_takeaway`) | `031_orders_takeaway_stage.sql` |
+| b | Açık paket listesi müşteriye `LEFT JOIN` yapar; web ve telefon müşteri adının ve ödeme türünün boş olmasını kabul ediyor → müşterisiz paket eski telefonda da görünür | `repositories/orders.ts:2013-2054`, mobil `schemas.ts:374-383` |
+| c | Ödeme türü boşsa teslimde **sessizce nakit** yazılır | `repositories/orders.ts:2110` |
+| d | Hesap, ödemelerin toplamı `total_cents`'e tam eşitse kapanır | ADR-064 bulgu c |
+| e | 🔴 Ürünü boş kalem yazılabilir ama **mutfağa gitmez**: fiş talebi `product_id IN (mutfak ürünleri)` arar, mutfak ekranı `products`'a `INNER JOIN` yapar | `000_init.sql:284`, `repositories/orders.ts:1797-1808`, `routes/kds.ts:135-144` |
+| f | `payment_type` = `cash`, `card`, `transfer`; gün sonu bu türe göre gruplar | `reports/daily-close-aggregate.ts:141-159` |
+| g | Yoldaki paket iptal edilemez, yalnız `preparing` iptal edilir | `repositories/orders.ts:1742`, `:2195` |
+| h | Genel JSON gövde sınırı 10 MB; `/platform` ve `/signup` ondan önce kendi 8 KB sınırıyla bağlanır | `apps/api/src/app.ts:115-146` |
+| i | 🔴 `POST /payments` garsona açık ve ortak `PaymentTypeSchema`'yı kullanıyor. Enum'a `platform` eklenirse garson **masa hesabını** `platform` diye kapatıp nakdi alabilir | `shared-types/payment.ts:7`, `:112`, `routes/payments.ts:80` |
+| j | İade türü ödemenin türüyle karşılaştırılmıyor | `repositories/refunds.ts:161-174` |
+| k | Teslim, tek ödeme satırı yazar; tekrar anahtarı `orderId`'dir. İkinci satır aynı anahtarla yazılamaz | `repositories/orders.ts:2111-2142` |
+| l | `order.paid` denetim kaydı da türü boşsa `cash` yazar | `routes/orders.ts:1326` |
+| m | Yoldaki paketin ödeme satırı yoktur; iade yalnız `paid` hesapta çalışır | `repositories/refunds.ts:138` |
+| n | İptal ve kalem uçlarını garson ve eski telefonlar doğrudan çağırabiliyor | `routes/orders.ts:1387`, `:2064` |
+
+### K1 — Sipariş önce `platform_orders`'a düşer; `orders` satırı yalnız kabul edilince doğar
+
+Akış: **geldi → kabul ediliyor → kabul edildi** ya da **reddedildi / iptal / süresi doldu**.
+
+- Gelen sipariş `platform_orders`'a `pending` yazılır. Sipariş numarası almaz, fiş basmaz, rapora girmez.
+- **Kabul:** satır `accepting` olur → platforma kabul gönderilir → platform "tamam" derse **tek işlemde** paket siparişi açılır, `accepted` yazılır, mutfak ve paket fişi basılır.
+- Sebep: önce fiş basıp sonra sorsaydık, o arada iptal edilmiş siparişin yemeği pişerdi.
+- Platform cevap vermezse satır `accepting` kalır ve sunucu denemeyi sürdürür (Yemeksepeti'nin istediği gibi 10 sn arayla 5 dk). Ekranda "Onaylanıyor" yazar. Süre dolarsa **kırmızı uyarı**; sessizce düşmez.
+- Sunucu tam arada kapanırsa açılışta `accepting` satırları platforma yeniden sorulur. İki kez açılmayı `orders.platform_order_id` **tekilliği** önler (istemcinin yazabildiği `idempotency_key` değil).
+- **Yarış kuralları.** Her geçiş satır `FOR UPDATE` kilitliyken ve beklenen durum koşuluyla yapılır; 0 satır → 409. Ağ çağrısı işlem **dışında** yapılır, `orders` açılmadan satır yeniden kilitlenip okunur. `accepting` sırasında gelen iptal `cancel_requested_at` yazar; doluysa paket açılmaz. Siparişinden önce gelen iptal saklanır, sipariş gelince doğrudan `cancelled` olur. Zaman aşımı "ret" sayılmaz.
+- Reddedilen ve süresi dolan sipariş `orders`'a hiç girmez; sipariş sayısı ve iptal raporu kirlenmez.
+
+### K2 — Kabul edilen sipariş bildiğimiz **paket siparişidir**
+
+`order_type = 'takeaway'`. Mutfak ekranı, fişler, paket listesi, aşamalar, gün sonu aynen çalışır; ikinci bir sipariş türü yazılmaz.
+
+- **Müşteri kaydı açılmaz.** Platform numarası siparişe göre değişen bir aracı numaradır, müşteri numarası da kalıcı değildir: müşteri listesi çöp kayıtla dolardı. (a)'daki kısıt gevşetilir: `customer_id IS NOT NULL OR platform_order_id IS NOT NULL`.
+- `orders`'a iki kolon: `platform_order_id` (tekil, birleşik FK) ve `channel` (`yemeksepeti` | `trendyol_go`, boş = kendi siparişimiz).
+- Ad, telefon ve adres yalnız `platform_orders`'ta durur (K9); fişe ve ekrana oradan gelir.
+- Platform siparişinin **kalemleri değiştirilemez, indirimi değiştirilemez, birleştirilemez** (409). Müşteri o tutarı platformda onayladı. Ürün yoksa sipariş reddedilir; kısmi iptal ilk sürümde yok.
+- **Kilit repository katmanındadır**, ekranda düğme gizlemek yetmez (bulgu n). `platform_order_id` dolu siparişte iptal (`cancelOrderTx`, `cancelTakeawayOrder`), kalem ekleme/değiştirme/taşıma, indirim, birleştirme ve müşteri atama 409 `PLATFORM_ORDER_LOCKED` verir. Tek istisna K5 akışının açık parametresidir. Her yol için ayrı test yazılır.
+
+### K3 — Para: `total_cents` = restoranın satışı; platformun ödeyeceği kısım `platform` ödeme türüdür
+
+**Kural:** `total_cents` = müşterinin ödediği + platformun (ve üçüncü tarafın) karşıladığı indirim. Yani yalnız **restoranın kendi indirimi** düşülür.
+
+Örnek: 100 TL'lik yemek, 10 TL restoran indirimi, 10 TL platform indirimi; müşteri 80 TL öder.
+
+| | İnternetten ödendi | Kapıda nakit |
+|---|---|---|
+| `discount_cents` (restoranın payı) | 10 | 10 |
+| `total_cents` | 90 | 90 |
+| Teslimde yazılan ödeme | `platform` 90 | `cash` 80 + `platform` 10 |
+
+- Toplamlar tam tutar, (d)'deki kapanış kuralı değişmez. **Kasadaki nakit platform parasıyla karışmaz.**
+- Restoranın payı ADR-064 kolonlarına `amount` kuralıyla, `discount_by_name` = platform adıyla yazılır. İndirim raporları kendiliğinden doğru olur.
+- Pay bilgisi eksikse (Trendyol Go boş gönderebiliyor) oran kullanılır; o da yoksa indirimin tamamı **restoranın** sayılır ve sipariş "indirim payı belirsiz" işaretlenir. Satışı olduğundan yüksek göstermeyiz.
+- Ürün indirimi üst toplamın içindedir; **yalnız üst liste** toplanır, iki kez düşülmez.
+- **Kapıda yemek kartı** ilk sürümde `card` sayılır; hangi kart olduğu `platform_orders`'ta durur.
+- Teslimat ücreti restorana aitse "Teslimat ücreti" kalemi olur. Kurye bahşişi satışa girmez.
+- Tutarlar metinden (`"25.50"`) **ondalık sayıya çevrilmeden** kuruşa çevrilir. Trendyol Go JSON'da ondalık sayı gönderiyor; ayrıştırıcı iki haneden fazlasını reddeder.
+- Kalemlerin toplamı platformun toplamını tutmazsa sipariş **yine gelir**: aradaki fark "Platform farkı" kalemi (ya da indirim) olarak yazılır, ekranda ve günlükte işaretlenir. Müşteriden alınacak para her zaman platformun söylediğidir.
+- (c)'deki "boşsa nakit" kuralı platform siparişinde **çalışmaz**: ödeme satırları `platform_orders`'tan kurulur, eksikse teslim 409 verir. Her satırın ayrı ve belirlenimli tekrar anahtarı vardır (bulgu k); toplamları `total_cents`'e eşit değilse işlem geri alınır. `order.paid` kaydı gerçek satırları (tür + tutar) yazar (bulgu l).
+- 🔴 **`platform` türünü yalnız sunucu, platform siparişinin tesliminde yazar.** İstek şemaları ayrı kalır (`cash | card | transfer`); `POST /payments` ve planlanan ödeme türü `platform`'u reddeder. Veritabanı tetikleyicisi, `platform_order_id` boş siparişe `platform` ödemesi yazdırmaz (bulgu i).
+- `platform` ödemesi yalnız `platform` olarak iade edilir, başka ödeme asla `platform` olarak iade edilemez; kural `refundPaymentTx`'tedir (bulgu j).
+
+### K4 — Raporlar (ADR-015 Amd17)
+
+Ciro ve satılan ürün platform siparişini de sayar. Gün sonunda ödeme dağılımına **"Platform alacağı"** satırı eklenir, kasadaki nakit ve kart toplamına girmez. Sipariş listesinde platform adı görünür. **Komisyon hesaplanmaz ve gösterilmez**; ekranda "komisyon düşülmemiş" yazar.
+
+### K5 — Kabulden sonraki durumlar
+
+- Paket "Yola çıktı" ve "Teslim edildi" olunca platforma bildirilir (kendi kuryemizde). Platform kuryesinde bu aşamaları platformun haberi ilerletir. Bildirim gidemezse kuyrukta yeniden denenir; ekrandaki işlem beklemez.
+- **Platform iptal ederse:** `preparing` ise paket iptal edilir, mutfağa iptal fişi basılır, ekranda sesli uyarı çıkar. **Teslim edildiyse** paraya dokunulmaz, uyarı kalır, yönetici iadeyi (ADR-063) kendisi yapar. **Yoldaysa** ödeme satırı yoktur, iade de yapılamaz (bulgu m): yönetici "Platform iptal etti, kapat" der; paket **ödeme yazılmadan** `cancelled` olur. Bu geçiş yalnız platformun iptal ettiği siparişte açıktır (ADR-017 Amd5, PR 4 ile).
+- **Biz iptal edersek** yalnız yönetici ve kasiyer başlatır, sebep zorunludur ve önce platforma gider; platform reddederse paket iptal olmaz.
+- Platform kuryesinin ilerlettiği aşamada kullanıcı boş, kaynak `platform` yazılır.
+
+### K6 — Dışarıya açılan kapı
+
+`/webhooks/yemeksepeti/*` ve `/webhooks/trendyol-go/*`; giriş gerektiren yollardan ayrı.
+
+1. **Webhook tek başına yetki sayılmaz.** Yemeksepeti'nin belirteci gövdeyi imzalamaz, süresi yoktur ve bütün restoranlar için aynıdır. Trendyol Go programa **tek** webhook tanımlatır, yani oradaki sır da ortaktır. Birini ele geçiren, istediği restorana sahte sipariş ya da sahte iptal yollayabilirdi. Bu yüzden:
+   - **Trendyol Go:** gelen haberden yalnız paket numarası ve mağaza kimliği alınır; sipariş, **o restoranın kendi API anahtarıyla** platformdan okunur (`GET packages/{packageId}`). Ekrana düşen her zaman bu cevaptır.
+   - **Yemeksepeti:** kabul edilmemiş siparişi soracak uç yok. Koruma K1'dir: platform kabulü onaylamadan paket açılmaz, fiş basılmaz; sahte siparişin kabulü platformda "böyle sipariş yok" döner. **İptal haberi** uygulanmadan önce sipariş raporundan doğrulanır; doğrulanamazsa paket iptal edilmez, uyarı çıkar.
+2. **Kimlik:** Yemeksepeti'nde imza `HS512`'ye **sabitlenir** (belirtecin söylediği algoritmaya bakılmaz), `service: middleware` aranır, `exp`/`iat` varsa denetlenir. Trendyol Go'da en az 32 baytlık gizli başlık, sabit süreli karşılaştırma. Sır ayarlı değilse her istek 401. Yemeksepeti yolu nginx'te platformun IP listesiyle sınırlanır; liste platformdan teyit edilmeden bağlantı `active` olmaz. Sır değişiminde kısa süre iki sır birden geçerlidir. `Authorization` hiçbir günlüğe yazılmaz.
+3. **İşletme eşleme:** `remoteId` = `platform_connections.id` (rastgele); gövdedeki `platformRestaurant.id` bağlantıdakiyle aynı olmalıdır. Trendyol Go'da `supplierId + storeId`. `(platform, dış kimlik)` **bütün işletmelerde tekildir**; bağlantı, girilen anahtarla o mağazanın siparişleri okunabildiği görülmeden `active` olamaz (başkasının mağazası sahiplenilemez). RLS'ten önceki eşlemeyi yalnız `tenant_id, connection_id` döndüren dar bir `SECURITY DEFINER` fonksiyon yapar (`search_path` sabit, `pg_temp` en sonda); `off` bağlantıyı ve silinmiş işletmeyi döndürmez, EXECUTE yalnız uygulama rolündedir. Bilinmeyen kimlik ile yanlış sır aynı cevabı alır.
+4. **Giden adres:** kabul/ret adresini **siparişin içinden** alıyoruz ve oraya giriş anahtarımızı gönderiyoruz. Alan adları **tam ad** olarak listelenir (joker yok). Adres hem kaydederken hem **her gönderimden önce** denetlenir: `https`, 443, kullanıcı bilgisi yok, özel ya da yerel IP'ye çözülmez, yönlendirme yok, 10 sn süre, 64 KB yanıt sınırı.
+5. **Gövde:** sınır 256 KB, genel ayrıştırıcıdan **önce** bağlanır (bulgu h); kimlik doğrulanmadan gövde okunmaz. Bilinmeyen alan yok sayılır, bilinen alan zod'dan geçer, tutar sunucuda yeniden hesaplanır.
+6. **Tekrar:** `(connection_id, external_id)` tekildir. İkinci gelişte aynı `remoteOrderId` ile 200.
+7. **Okunamayan sipariş sessizce atılmaz:** sipariş başına **bir** alarm düşer; alarm alan yolunu ve hata kodunu taşır, değeri taşımaz. Yemeksepeti'ne 400, Trendyol Go'ya 500.
+8. **Hız sınırı** iki katlıdır: kimlikten önce IP başına, sonra bağlantı başına. Aşılırsa 429 ve alarm.
+
+### K7 — Kaçan sipariş
+
+Trendyol Go üç denemeden sonra bırakıyor; internet ya da sunucu dört dakika giderse sipariş kaybolur. Bu yüzden her etkin Trendyol Go bağlantısında **dakikada bir liste çekilir** (son 2 saatte değişenler) ve bizde olmayan sipariş webhook'la gelmiş gibi işlenir. Sınır 10 saniyede 50 istek; bir işletme dakikada 1 harcar. Aynı anda iki kopya koşmasın diye veritabanı kilidi kullanılır.
+
+Yemeksepeti'nin listesi yalnız kabul ve iptal edilmişleri veriyor: açılışta ve 5 dakikada bir **kaçmış iptalleri** yakalamak için okunur.
+
+### K8 — Ekran
+
+- Yeni sipariş, web'de hangi sayfada olunursa olunsun öne çıkar: platform adı, kalemler, not, tutar, **ödeme şekli büyük yazıyla** ("Ödendi" / "Kapıda nakit 80,00 TL"), kalan süre. Kabul ya da ret olana kadar **ses çalar**.
+- Kabulde hazırlama süresi (hazır düğmeler, varsayılan dolu), rette sebep zorunlu.
+- **Yönetici ve kasiyer** kabul/ret eder. Telefon ilk sürümde yalnız kabul edilmiş siparişi normal paket gibi görür.
+- Süresi dolan sipariş ekranda kalır: "Yemeksepeti siparişi süresinde cevaplanmadı". Kaçan sipariş görünmeden kaybolmaz.
+- Otomatik kabul ilk sürümde **yok**.
+- Ekranı `hci-reviewer` ve `turkish-ux-reviewer` onaylar.
+
+### K9 — Kişisel veri
+
+- Ham sipariş gövdesi **saklanmaz**; yalnız kullandığımız alanlar saklanır. Hiçbiri günlüğe, Sentry'ye ya da `ops_readonly`'ye çıkmaz.
+- Ad, telefon, adres, tarif, sipariş notu ve **kalem notları** siparişten **30 gün** sonra silinir (`call_logs` ve fiş içeriğiyle aynı süre); tutar ve kalemler kalır. Avukat başka süre derse değişir. Temizlik `retention-watchdog`'a eklenir.
+- Bu alanlar `orders` ve `order_items`'a **kopyalanmaz** (`delivery_address_snapshot`, `delivery_note`, `note` boş kalır); fiş `platform_orders`'tan okur. Mutfak rolüne iletişim alanı dönmez.
+- Yedeklerde kopya **180 güne kadar** kalır; aydınlatma metni bunu söyler, geri yüklemeden sonra temizlik hemen koşar.
+- Yönetici tek bir siparişin kişisel bilgisini süre dolmadan silebilir (müşteri silme aracı bu siparişleri göremez, müşteri kaydı yoktur).
+- Yeni tablolar ADR-066 kayıt defterine eklenir (indirme ve silme); eklenmezse CI kırmızıdır.
+
+### K10 — Ürün eşleme
+
+- `platform_product_links`: platform ürünü → bizim ürün (ve porsiyon). Kabulde eşleşen kalem `product_id` alır; doğru istasyona ve ürün raporuna gider.
+- **Eşleşmeyen ürün siparişi durdurmaz:** platformdaki adıyla, `product_id` boş yazılır. Bugünkü kod böyle kalemi mutfağa **göndermezdi** (bulgu e). Bu yüzden `order_items.kitchen_override` kolonu eklenir: eşleşmeyen yemek varsayılan istasyona gider, "Teslimat ücreti" ve "Platform farkı" gitmez. Fiş talebi ve mutfak ekranı bu kolonu okur. Test: hiç eşlemesi olmayan siparişin mutfak fişi basılır.
+- Ayarlarda "Eşleşmeyen ürünler" listesi son siparişlerden kendiliğinden dolar. Kurulumda hiçbir eşleme zorunlu değildir.
+- Fiyat ve menü göndermek ilk sürümde **yok**.
+
+### K11 — Şema (hepsi additive, FORCE RLS, komut bazında politika)
+
+| Tablo / kolon | İçerik |
+|---|---|
+| `platform_connections` | işletme, platform, dış kimlikler, durum (`off`, `test`, `active`), Trendyol Go anahtarı **şifreli** (`secret-seal.ts` deseni, ayrı anahtar; AAD'de `platform + tenant_id + connection_id`, yanında anahtar sürümü; hiçbir uçtan geri okunmaz) |
+| `platform_orders` | bağlantı, `external_id`, görünen kod, durum, süre sonu, teslimat türü, tutar ve indirim payları (kuruş), ödeme şekli, iletişim alanları, kalemler (JSONB), işaretler, `is_test` |
+| `platform_outbox` | platforma gidecek bildirimler: tür, deneme sayısı, sonraki deneme, son hata (yalnız durum ve hata kodu, cevap gövdesi değil) |
+| `platform_product_links` | K10 |
+| `orders` | `channel`, `platform_order_id` (tekil), gevşetilmiş kısıt |
+| `order_items` | `kitchen_override` (K10) |
+| `payment_type` | yeni değer `platform` — **kendi migration'ında** (PostgreSQL yeni değeri aynı işlemde kullandırmaz, `042` dersi) |
+
+Yemeksepeti'nin üç kimlik bilgisi programa tek olduğu için `api.env`'dedir ve sır rotasyonu listesine girer.
+
+### K12 — Açma sırası ve geri dönüş
+
+1. `DELIVERY_PLATFORMS_ENABLED` kapalıyken `/webhooks/*` 404 döner ve hiçbir ekran görünmez.
+2. **`payment_type = platform` yazan kod, onu tanıyan web ve telefon yayınından sonra açılır.** Eski telefon listesi tek tanımadığı değerde bütün listeyi okuyamaz (denetim N-40).
+3. Her bağlantı `off` → `test` → `active`. `test`'te gelen ve `is_test` olan sipariş **fiş basmaz, satış yazmaz**.
+4. Bir kez `platform` ödemesi yazıldıktan sonra bu ADR'den eski sürüme dönülürse gün sonu o günleri okuyamaz → `deploy.md` §11'e satır eklenir.
+5. **Kilitli işletme (ADR-053):** gelen sipariş "kapalı" sebebiyle kendiliğinden reddedilir ve yöneticiye haber gider. Cevapsız bırakmak dükkânı platformda cezalandırır.
+6. Yayın sırasındaki ~10 saniyelik kopmayı iki platformun yeniden denemesi karşılar.
+
+### K13 — Denetim kaydı
+
+Şu olaylar değişiklikle aynı işlemde yazılır: `platform_order.` `accepted`, `rejected`, `expired`, `cancelled_by_platform`, `cancelled_by_us`, `closed_on_road`; `platform_connection.` `created`, `status_changed`, `credentials_changed`; `platform_product_link.changed`. İçerik yalnız kimlik, sebep kodu ve tutardır. Kullanıcısız olayda kaynak (`webhook`, `poll`, `system`) yazılır.
+
+### PR sırası
+
+| PR | İçerik | Bekler |
+|---|---|---|
+| 1 | Şema + `payment_type` değeri + istek şemalarının ayrılması ve tetikleyici (K3) + web ve telefonun yeni değeri tanıması | kabul |
+| 2 | Saf fonksiyonlar (`shared-domain`): iki platformun siparişini ortak biçime çevirme, kuruş, indirim payı, sipariş türü. TDD, belgedeki örneklerle | — |
+| 3 | Kapı: kimlik, işletme eşleme, tekrar koruması, `platform_orders` yazımı | 1, 2 |
+| 4 | Kabul, ret, `platform_outbox`, teslimde ödeme, iptal; sahte platform sunucusuyla uçtan uca test | 3 |
+| 5 | Web ekranı: gelen sipariş, ses, süre, bağlantı ayarları | 4 |
+| 6 | Raporlar ve fişte platform bilgisi | 4 |
+| 7 | Trendyol Go çekme görevi, Yemeksepeti kaçmış iptal taraması, 30 günlük temizlik | 4 |
+| 8 | Ürün eşleme ekranı | 5 |
+| 9 | Deneme ortamı, sonra kendi restoranında canlı | platform izinleri **[USER]** |
+
+1–8 hiçbir izin beklemeden yazılır ve sahte platform sunucusuyla sınanır. PR 3, 4 ve 7 `security-reviewer`; PR 1 `db-migration-guard` ister.
+
+### Reddedilenler
+
+- **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.
+- **B — Boştaki `order_type = 'delivery'`:** paket listesi, aşama kısıtı ve ekranlar `takeaway`'e bağlı; aynı işin ikinci kopyası olurdu.
+- **C — İnternetten ödeneni `card` yazmak:** gün sonunda kart toplamı POS cihazıyla tutmaz.
+- **D — `transfer` türünü kullanmak:** şema değişmezdi ama platform parası gerçek havaleyle karışırdı.
+- **E — Aracı firma:** sipariş başına ücret ve müşteri verisinin üçüncü firmadan geçmesi; izinler çok uzarsa yedek plan.
+- **F — Kendiliğinden kabul:** ürün bittiğinde ya da mutfak doluyken verilmiş söz olurdu. Sahadan veri gelince yeniden bakılır.
+
+### Sonuçlar
+
+**İyi:** platform siparişi elle yazılmaz; kasadaki para ile platform alacağı ayrılır; üçüncü platform yalnız bir çevirici ister.
+**Bedel:** dışarıya açık ilk kapı; cevap süresi olan ilk iş akışı (kasada ekran açık ve sesi duyulur olmalı); dört yeni tablo.
+
+### Doğrulanmamış (deneme ortamında ölçülecek)
+
+- Yemeksepeti: `paidPrice` ek malzemeyi içeriyor mu; Türkiye'de `platformKey` değeri; kabul süresinin gerçek uzunluğu (belge "genellikle 15 dk" diyor); 3 IP izni ve 24 saat bakım bildirimi hâlâ geçerli mi.
+- Trendyol Go: `totalPrice` teslimat ücretini ve indirimi içeriyor mu; kabul süresi; programa ayrı sözleşme gerekip gerekmediği.
+- Migros Yemek: belgesi elimizde yok, bu ADR'nin dışında.
+
+### Ürün sahibine sorular
+
+1. **Platform siparişini kim kabul edebilsin?** Öneri: yönetici ve kasiyer. Garson telefonda yalnız kabul edilmiş siparişi görür.
+2. **Yemeği kim götürüyor: sizin kuryeniz mi, platformun kuryesi mi?** İkisi de çalışacak; hangisini önce deneyeceğimizi belirler.
+3. **Cironuzda platform siparişi komisyon düşülmeden görünsün mü?** Öneri: evet, yanında "komisyon düşülmemiş" yazar. Kesintiyi platformun paneli gösterir.
+4. **Müşterinin adı, telefonu ve adresi 30 gün sonra silinsin mi?** Öneri: evet; satış kaydı kalır.
