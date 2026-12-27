@@ -2378,11 +2378,12 @@ E-posta kutusuna ulaşamayan bir yönetici giriş kodunu alamaz. **Önce betiksi
 
 Adres `https://yonetim.restoranpos.org`. İşletme listesi, abonelik geçmişi ve üç işlem: ödeme alındı, denemeyi uzat, ödemesiz aç. Restoran uygulamasından ayrı sayfa, ayrı hesap, ayrı DB rolü (`app_platform`: hiçbir tabloda yetkisi yok, yalnız mig 087'nin fonksiyonlarını çağırır). Kapalıyken `/platform/*` 404'tür ve havuz açılmaz.
 
-**Bu bölüm yazıldı, sunucuda henüz koşulmadı** (nginx blokları da denenmedi; 20.6'nın SQL'i 27 Aralık 2026'da yerelde üç durumla denendi). Her adım ürün sahibinin o seferki onayıyla (§18.4).
+**Bu bölüm yazıldı, sunucuda henüz koşulmadı** (nginx blokları da denenmedi; 20.6'nın SQL'i 27 Aralık 2026'da yerelde denendi). Her adım ürün sahibinin o seferki onayıyla (§18.4).
 
 ### 20.1 Ön koşullar
 
 1. Mig **087** canlıda: `sudo -u postgres psql -d pos_prod -Atc "SELECT max(name) FROM pgmigrations"` → `087_…` ya da sonrası. 087'nin yayın penceresi 03:00–06:00'dır (§11.3).
+   🔴 **DUR koşulu:** `cron_purger`'ın `subscription.*` satırı eklemesini ve erken silmesini engelleyen tetikleyicinin migration'ı da canlıda (ADR-065 PR-7, "Dürüst sınır"). O olmadan ekran açılmaz.
 2. Ekranı içeren sürüm canlıda: `ls /srv/restoran-pos/current/apps/web/dist/platform/platform.html`.
 3. **[USER] DNS:** Namecheap → Advanced DNS → A kaydı, Host `yonetim`, değer sunucu IP'si. `dig +short yonetim.restoranpos.org @1.1.1.1` IP'yi göstermeden 20.3'e geçilmez. `dig +short AAAA yonetim.restoranpos.org @1.1.1.1` **boş** olmalı.
 4. **[USER]** Telefonda bir doğrulama uygulaması (Google Authenticator) kurulu.
@@ -2492,7 +2493,14 @@ server {
 
 `X-Forwarded-For` burada **üzerine yazılır**: istemcinin yolladığı değer deneme sınırını delemesin.
 
-Restoranın kendi site dosyasına (`restoranpos`), 443 bloğuna, `location /api/`'den önce:
+**Restoranın dosyasına dokunmadan önce** yedek (canlı restoran aynı nginx'te) ve bugünkü `listen` satırları:
+
+```bash
+B=/root/restoranpos.nginx.bak-$(date -u +%Y%m%dT%H%M%SZ); cp -p /etc/nginx/sites-available/restoranpos $B   # sites-enabled'a kopya KOYMA
+nginx -T 2>/dev/null | grep -E 'listen|server_name'    # default_server ve http2 başka bir sitede mi; yeni blok onlarla çelişmemeli
+```
+
+Sonra restoranın kendi site dosyasına (`restoranpos`), 443 bloğuna, `location /api/`'den önce:
 
 ```nginx
     location ^~ /platform/     { return 404; }
@@ -2500,9 +2508,10 @@ Restoranın kendi site dosyasına (`restoranpos`), 443 bloğuna, `location /api/
 ```
 
 ```bash
-cp -p /etc/nginx/sites-available/restoranpos /root/restoranpos.nginx.bak-$(date -u +%Y%m%dT%H%M%SZ)   # sites-enabled'a kopya KOYMA
 ln -s /etc/nginx/sites-available/pos-platform /etc/nginx/sites-enabled/pos-platform
-nginx -t && systemctl reload nginx        # -t kırmızıysa reload YOK; canlı restoran aynı nginx'te
+# Bozuk ayar diskte KALMAZ: kalsaydı bir sonraki nginx yeniden başlatması restoranı düşürürdü.
+geri() { rm -f /etc/nginx/sites-enabled/pos-platform; cp -p $B /etc/nginx/sites-available/restoranpos; nginx -t && systemctl reload nginx; }
+nginx -t && systemctl reload nginx || geri   # aşağıdaki doğrulama bozuksa da aynı kabukta: geri
 ```
 
 **Doğrulama** (bayrak hâlâ kapalı):
@@ -2565,8 +2574,7 @@ SELECT status, trial_ends_at, paid_until, locked_at, lock_reason FROM tenant_sub
 UPDATE tenant_subscriptions SET paid_until = '<onceki_bitis>' WHERE tenant_id = '<uuid>' AND paid_until = '<ends_after>';
 -- trial idi (deneme bitişi satırda duruyor):
 UPDATE tenant_subscriptions SET status = 'trial', paid_until = NULL WHERE tenant_id = '<uuid>' AND paid_until = '<ends_after>';
--- locked idi: durumu eski bitişle active bırak; saatlik süpürme o gece yeniden kilitler
-UPDATE tenant_subscriptions SET paid_until = coalesce('<onceki_bitis>'::timestamptz, now()) WHERE tenant_id = '<uuid>' AND paid_until = '<ends_after>';
+-- locked idi: onceki_bitis BOŞSA trial satırını, DOLUYSA active satırını koş; süresi geçmiş olduğundan süpürme gece yeniden kilitler
 -- UPDATE 1 değilse ROLLBACK
 COMMIT;
 ```
@@ -2574,6 +2582,6 @@ COMMIT;
 ### 20.7 Bakım
 
 - **Alarmlar** (`[platform] …`): doğru şifreyle 5 yanlış kod (şifreyi bilen biri deniyor olabilir → `reset`) · saatte 10 başarısız giriş · kurulum bildirimi gitmedi · kod sırrı açılamadı.
-- **Sır envanteri (§12.2):** `PG_APP_PLATFORM_PASSWORD`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`. Parola 20.2'nin `ALTER ROLE` adımıyla değişir (önce bayrağı kapat); TOTP anahtarı değişirse hesaplar `reset` ister.
+- **Sır envanteri (§12.2):** `PG_APP_PLATFORM_PASSWORD`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`. Parola değişimi: bayrağı kapat → §12.3 hazırlığı → `NEW=$(openssl rand -hex 32); set_role_pw app_platform && set_secret /root/pos-secrets.env PG_APP_PLATFORM_PASSWORD && set_url_pw /etc/restoran-pos/api.env PLATFORM_DATABASE_URL app_platform; unset NEW` → bayrağı aç; TOTP anahtarı değişirse hesaplar `reset` ister.
 - **Temizlik** gece görevindedir (`platform_purge()`): olaylar 2 yıl, başarısız giriş sayıları 90 gün.
 - **Yeni sunucu (§5.0):** 20.2–20.4 tekrarlanır; TOTP anahtarı `api.env` yedeğinden gelmezse hesaplar `reset` ister.
