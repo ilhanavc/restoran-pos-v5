@@ -117,6 +117,20 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         privileges: { [role]: [] },
         columnPrivileges: { [role]: [] },
       })),
+      ...['public.tenant_closures', 'public.protected_tenants'].map((name) => ({
+        // ADR-066 mig 090 — cron_purger reads both; app_tenant three columns of the first.
+        name,
+        rowSecurity: false,
+        forceRowSecurity: false,
+        policies: [],
+        privileges: { [role]: role === 'cron_purger' ? (['SELECT'] as const) : [] },
+        columnPrivileges: {
+          [role]:
+            role === 'cron_purger' || (role === 'app_tenant' && name === 'public.tenant_closures')
+              ? (['SELECT'] as const)
+              : [],
+        },
+      })),
       {
         name: 'public.orders',
         rowSecurity: true,
@@ -131,6 +145,13 @@ function cleanSnapshot(role: string): CatalogSnapshot {
     securityDefinerFunctions: [
       {
         signature: 'public.lock_subscription(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+      },
+      {
+        // ADR-066 mig 090.
+        signature: 'public.record_deletion_notice(uuid, integer, integer)',
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['cron_purger'],
