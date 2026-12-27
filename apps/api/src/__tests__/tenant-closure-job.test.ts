@@ -187,6 +187,16 @@ describe.skipIf(!DB_URL)('closing a business: script and nightly job (ADR-066 PR
       expect((await stateOf(id)).purged).toBe(false);
     });
 
+    it('looks at the clock before every attempt, not once', async () => {
+      const broken = await addTenant({ confirmed: true, closedHoursAgo: 60 });
+      await makeAlive(broken.id);
+      const next = await addTenant({ confirmed: true, closedHoursAgo: 50 });
+      // Start, first attempt at 04:45; that one took until after five.
+      const times = [night(), night(), new Date(night().getTime() + HOUR_MS / 2)];
+      expect(await run({ now: () => times.shift() ?? new Date(night().getTime() + HOUR_MS / 2) })).toMatchObject({ purged: 0, failed: 1 });
+      expect((await stateOf(next.id)).purged).toBe(false);
+    });
+
     it('a second process finds the lock taken and leaves everything alone', async () => {
       const { id } = await addTenant({ confirmed: true, closedHoursAgo: 50 });
       const other = await pool.connect();
@@ -269,6 +279,18 @@ describe.skipIf(!DB_URL)('closing a business: script and nightly job (ADR-066 PR
       await expect(script(`vazgec --tenant-id ${id} --operator ilhan`)).rejects.toThrow('onay yok');
     });
 
+    it('withdrawn and approved again: the customer is told of the second closing too', async () => {
+      const { id, slug } = await addTenant();
+      const approve = `onayla --tenant-id ${id} --operator ilhan`;
+      await script(approve, slug);
+      await run();
+      await script(`vazgec --tenant-id ${id} --operator ilhan`);
+      await new Promise((resolve) => setTimeout(resolve, 1_050)); // the key counts in seconds
+      await script(approve, slug);
+      await run();
+      expect(sent.filter((mail) => mail.template === 'subscription.dataDeletion')).toHaveLength(2);
+    });
+
     it('a hold lands on the real row although JavaScript cannot name its microseconds', async () => {
       const { id } = await addTenant({ confirmed: true });
       await script(`beklet --tenant-id ${id} --operator ilhan --sebep payment_talks`);
@@ -304,6 +326,11 @@ describe.skipIf(!DB_URL)('closing a business: script and nightly job (ADR-066 PR
       await expect(script(tell(7, 20))).rejects.toThrow('en çok 8 gün');
       await script(tell(7, 0));
       expect(await row(id)).toMatchObject({ notice_7_via: 'phone' });
+      // Who said so stays on record, also after the deletion.
+      expect(await events(id)).toEqual([
+        { event_type: 'tenant.closure_notice_recorded', payload: { operator: 'ilhan', kind: 30, day: day(26), way: 'phone' } },
+        { event_type: 'tenant.closure_notice_recorded', payload: { operator: 'ilhan', kind: 7, day: day(0), way: 'phone' } },
+      ]);
     });
 
     it('refuses the live restaurant, a business that is not locked, and one without a warning', async () => {
@@ -317,9 +344,10 @@ describe.skipIf(!DB_URL)('closing a business: script and nightly job (ADR-066 PR
     });
 
     it('shows where every locked business stands', async () => {
-      const { id } = await addTenant({ confirmed: true });
+      const { id, slug } = await addTenant({ confirmed: true });
       await script(`durum --tenant-id ${id}`);
-      expect(JSON.parse(lines[0]!)).toMatchObject({ tenant_id: id, stage: 'onaylandı', protected: false });
+      expect(lines[0]).toContain(`(kod: ${slug}) · onaylandı · kilit: `);
+      expect(lines[1]).toContain(id);
     });
   });
 });

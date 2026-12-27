@@ -183,9 +183,9 @@ export const EMAIL_CATALOG = {
   "email.owner.closurePending.subject": "Veri silme onayınızı bekleyen işletme var",
   "email.owner.closurePending.heading": "Onayınızı bekleyen bir silme var",
   "email.owner.closurePending.intro":
-    "Aşağıdaki işletmenin hesabı kilitli, iki uyarı e-postası gitti ve saklama süresi doldu. Siz onaylamadan hiçbir veri silinmez.",
+    "Aşağıdaki işletmenin hesabı kilitli, iki uyarı yapıldı ve saklama süresi doldu. Siz onaylamadan hiçbir veri silinmez.",
   "email.owner.closurePending.action":
-    "Onaylamak, bekletmek ya da vazgeçmek için teknik yardımcınıza bu iletiyi gösterin. Karar verilene kadar haftada bir hatırlatılır.",
+    "Silmeyi onaylamak ya da bekletmek için teknik yardımcınıza bu iletiyi gösterin. Silinen veri geri getirilemez. Karar verilene kadar haftada bir hatırlatılır.",
   "email.owner.closurePending.nameLabel": "İşletme adı",
   "email.owner.closurePending.slugLabel": "İşletme kodu",
   "email.owner.closurePending.footer":

@@ -494,6 +494,8 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   'tenant.closure_confirmed': ['operator'],
   'tenant.closure_cancelled': ['operator', 'reopened'],
   'tenant.closure_held': ['operator', 'held', 'reason'],
+  // A warning given by phone, letter or in person (K2.4); `way` is an enum code.
+  'tenant.closure_notice_recorded': ['operator', 'kind', 'day', 'way'],
   'tenant.closed': [],
   'tenant.purged': ['row_count'],
   // ADR-032 Amd2 K3/K11 — istasyon atama diff'i. PII yok: station_kind enum

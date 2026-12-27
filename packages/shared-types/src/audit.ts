@@ -221,11 +221,12 @@ export const AuditEventTypeSchema = z.enum([
   // Counts only, never content.
   'tenant.export_requested',
   'tenant.export_downloaded',
-  // ADR-066 K8 — closing a locked business. The first three are written by the ops script,
+  // ADR-066 K8 — closing a locked business. The first four are written by the ops script,
   // the last two inside `tenant_purge_close()` / `tenant_purge_run()` (mig 091).
   'tenant.closure_confirmed',
   'tenant.closure_cancelled',
   'tenant.closure_held',
+  'tenant.closure_notice_recorded',
   'tenant.closed',
   'tenant.purged',
 ]);

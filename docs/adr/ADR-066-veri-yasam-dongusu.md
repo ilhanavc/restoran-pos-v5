@@ -423,6 +423,8 @@ Migration C'nin numarası **091**'dir. Yayında değil; ayar yokken gece görevi
 
 - Şartlar tek yardımcı fonksiyondadır (`tenant_purge_check`); kapanış ve silme aynısını ölçer. Silme listesi ve kalan olaylar da iki küçük fonksiyondur, CI bunları kayıtla karşılaştırır (K7, 4. test).
 - **Onay, ilk uyarıdan sonra her an verilebilir**; erken onay silmeyi öne çekmez. Betik kipleri: `durum`, `onizle`, `onayla`, `beklet`, `devam`, `vazgec`, `bildirim-elle`.
+- **Elle girilen uyarı denetim kaydı bırakır** (`tenant.closure_notice_recorded`: kim, tür, gün, yol) ve silmeden sonra da kalır. Sebep: bu beyan e-posta defterinin yerine geçer. K8'in olay listesi sekiz oldu.
+- **Vazgeçilip yeniden onaylanan** işletmeye kapanış iletisi **yeniden** gider (anahtar onay anını taşır).
 - **Kapanış iletisinin durumu** (K2.5) ayrı bir kolona yazılmaz: e-posta defterindeki satır (90 gün) ve gece günlüğü yeter. `tenant_purger` defteri okuyamaz.
 - **"Üç başarısız gece"** sayaçla değil durumdan ölçülür: kapanıştan 4 gün geçmiş ve hâlâ silinmemişse ayrı alarm. Yeniden başlatma sayacı sıfırlayamaz.
 - Silinemeyen işletme sıradakini **engellemez**: gecede yine tek silme, ama ilk başaranla.

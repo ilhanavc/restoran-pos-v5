@@ -57,6 +57,8 @@ DO $$ BEGIN
   IF NOT pg_has_role('migrator', 'tenant_purger', 'SET') THEN
     GRANT tenant_purger TO migrator WITH SET TRUE, INHERIT FALSE;
   END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE EXCEPTION '091: tenant_purger rolü önceden var ama % onu devralamıyor. Önce süper kullanıcıyla: GRANT tenant_purger TO migrator WITH SET TRUE, INHERIT FALSE (deploy.md §6)', current_user;
 END $$;
 GRANT USAGE ON SCHEMA public TO tenant_purger;
 
@@ -98,7 +100,7 @@ AS $fn$
     'subscription.locked', 'subscription.unlocked', 'subscription.complimentary_set',
     'tenant.export_requested', 'tenant.export_downloaded',
     'tenant.closure_confirmed', 'tenant.closure_cancelled', 'tenant.closure_held',
-    'tenant.closed', 'tenant.purged'
+    'tenant.closure_notice_recorded', 'tenant.closed', 'tenant.purged'
   ]::text[]
 $fn$;
 
@@ -406,7 +408,9 @@ BEGIN
     EXECUTE format('GRANT SELECT, DELETE ON public.%I TO tenant_purger', t);
   END LOOP;
   -- These five have no DELETE policy on purpose; it is opened for this role alone.
-  FOREACH t IN ARRAY ARRAY['audit_logs', 'refunds', 'agent_registration_keys', 'caller_bridge_keys', 'tenant_exports'] LOOP
+  -- `audit_logs` LAST: the application writes the other four first and the audit row after
+  -- them, and the opposite order here could end in a deadlock with a live request.
+  FOREACH t IN ARRAY ARRAY['refunds', 'agent_registration_keys', 'caller_bridge_keys', 'tenant_exports', 'audit_logs'] LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', t || '_tenant_purge', t);
     EXECUTE format(
       'CREATE POLICY %I ON public.%I FOR DELETE TO tenant_purger
@@ -473,6 +477,9 @@ REVOKE CREATE ON SCHEMA public FROM tenant_purger;
 DO $$
 DECLARE
   roles    CONSTANT TEXT[] := ARRAY['app_tenant', 'app_admin', 'app_signup', 'app_platform', 'ops_readonly', 'cron_purger', 'tenant_purger'];
+  -- By name, not by pattern: a later migration may add functions of its own.
+  names    CONSTANT TEXT[] := ARRAY['tenant_purge_tables', 'tenant_purge_kept_events', 'tenant_purge_context',
+                                    'tenant_purge_check', 'tenant_purge_close', 'tenant_purge_run', 'tenant_purge_preview'];
   fn       RECORD;
   t        RECORD;
   r        TEXT;
@@ -495,7 +502,7 @@ BEGIN
     SELECT pr.oid, pr.oid::regprocedure::text AS name, pr.proname, pr.prosecdef, pr.proconfig, pr.proacl, o.rolname AS owner,
            o.rolbypassrls OR o.rolsuper AS owner_bypasses
       FROM pg_proc pr JOIN pg_roles o ON o.oid = pr.proowner
-     WHERE pr.pronamespace = 'public'::regnamespace AND pr.proname LIKE 'tenant\_purge\_%'
+     WHERE pr.pronamespace = 'public'::regnamespace AND pr.proname = ANY (names)
   LOOP
     n := n + 1;
     IF fn.proname IN ('tenant_purge_close', 'tenant_purge_run') THEN

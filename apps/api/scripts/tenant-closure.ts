@@ -163,7 +163,7 @@ async function loadTarget(trx: Trx, tenantId: string, deps: ClosureDeps): Promis
   const state = rows[0];
   if (state === undefined) return refuse('Bu kimlikle aboneliği olan bir işletme yok.');
   if (state.protected) refuse('İşletme koruma listesinde — silinemez, hiçbir şey yazılmadı.');
-  if (state.status !== 'locked') refuse(`İşletme kilitli değil (${state.status}) — silme süreci yalnız kilitli hesapta işler.`);
+  if (state.status !== 'locked') refuse(`İşletme kilitli değil (${STATUS_TR[state.status] ?? state.status}) — silme süreci yalnız kilitli hesapta işler.`);
   if (state.purged_at !== null) refuse('İşletmenin verisi zaten silinmiş.');
   return state;
 }
@@ -192,6 +192,12 @@ async function ensureClosure(trx: Trx, tenantId: string): Promise<void> {
     ON CONFLICT (tenant_id, locked_at) DO NOTHING`.execute(trx);
 }
 
+const STATUS_TR: Readonly<Record<string, string>> = { trial: 'deneme', active: 'ödenmiş', complimentary: 'ücretsiz hesap' };
+const MAIL_TR: Readonly<Record<string, string>> = { sent: 'gitti', queued: 'kuyrukta', failed: 'başarısız', dropped: 'reddedildi' };
+/** The day in Istanbul, as the owner reads it. */
+const day = (value: Date | string | null): string =>
+  value === null ? 'yok' : new Date(value).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
+
 interface Preview {
   deleted: Record<string, number>;
   total: number;
@@ -206,11 +212,10 @@ async function printPreview(trx: Trx, state: State, deps: ClosureDeps): Promise<
   const mails = await sql<{ status: string; n: number }>`
     SELECT status, count(*)::int AS n FROM email_deliveries
      WHERE tenant_id = ${state.tenant_id}::uuid AND template = 'subscription.deletionNotice' GROUP BY 1 ORDER BY 1`.execute(trx);
-  const day = (value: Date | string | null): string => (value === null ? 'yok' : new Date(value).toISOString().slice(0, 10));
   deps.print(`İşletme        : ${state.name} (kod: ${state.slug})`);
   deps.print(`Kilitlendi     : ${day(state.locked_at)} · son sipariş: ${day(preview.last_order_at)}`);
   deps.print(`Uyarılar       : 30 gün: ${day(state.notice_30_sent_at)} · 7 gün: ${day(state.notice_7_sent_at)} · silme tarihi: ${day(state.purge_due_at)}`);
-  deps.print(`Uyarı iletileri: ${mails.rows.map((m) => `${m.status} ${m.n}`).join(' · ') || 'yok'}`);
+  deps.print(`Uyarı iletileri: ${mails.rows.map((m) => `${MAIL_TR[m.status] ?? m.status} ${m.n}`).join(' · ') || 'yok'}`);
   deps.print(preview.last_download_at === null
     ? '⚠️ Bu müşteri verisini HİÇ İNDİRMEDİ. Silmeden önce bir kez arayın.'
     : `Son indirme    : ${day(preview.last_download_at)}`);
@@ -225,7 +230,10 @@ export async function runClosureCommand(db: ReturnType<typeof createKysely>, cmd
   if (cmd.mode === 'durum') {
     const { rows } = await sql<State>`${STATE} WHERE s.status = 'locked' AND (${cmd.tenantId}::uuid IS NULL OR s.tenant_id = ${cmd.tenantId}::uuid) ORDER BY s.locked_at`.execute(db);
     if (rows.length === 0) deps.print('Kilitli işletme yok.');
-    for (const row of rows) deps.print(JSON.stringify({ ...row, stage: stageOf(row) }));
+    for (const row of rows) {
+      deps.print(`${row.name} (kod: ${row.slug}) · ${stageOf(row)} · kilit: ${day(row.locked_at)} · silme tarihi: ${day(row.purge_due_at)}`);
+      deps.print(`  --tenant-id ${row.tenant_id}`);
+    }
     return;
   }
   const tenantId = cmd.tenantId!;
@@ -266,11 +274,11 @@ async function apply(trx: Trx, cmd: ClosureCommand, state: State, deps: ClosureD
       if (preview.total > MAX_ROWS) refuse(`Satır sayısı ${MAX_ROWS} sınırını aşıyor — tek işlemde silme bu boyutta ölçülmedi (ADR-066 K4).`);
       if (cmd.dryRun) return;
       if (deps.ask === null) return refuse('Onay bir terminalde verilir (işletme kodu elle yazılır).');
-      const typed = await deps.ask('Onaylamak için işletme kodunu yazın: ');
+      const typed = await deps.ask('Veri silindikten sonra geri getirilemez. Onaylamak için işletme kodunu yazın: ');
       if (typed.trim() !== state.slug) refuse('İşletme kodu uyuşmuyor — onay VERİLMEDİ.');
       await updateClosure(trx, tenantId, sql`confirmed_at = now(), confirmed_by = ${cmd.operator}`);
       await audit(trx, tenantId, 'tenant.closure_confirmed', { operator: cmd.operator });
-      deps.print('Onaylandı. Günü gelince gece görevi hesabı kapatır, en erken 24 saat sonra siler. Dönmek için: vazgec.');
+      deps.print('Onaylandı. Günü gelince gece görevi hesabı kapatır, en erken 24 saat sonra siler. Veri silinene kadar "vazgec" ile dönebilirsiniz; silindikten sonra dönüş yoktur.');
       return;
     }
     case 'beklet':
@@ -332,6 +340,10 @@ async function stampByHand(trx: Trx, cmd: ClosureCommand, state: State, deps: Cl
     if (check.early === true) refuse('İkinci uyarı silme tarihine en çok 8 gün kala verilir.');
     await updateClosure(trx, state.tenant_id, sql`notice_7_sent_at = ${at}, notice_7_via = ${notice.via}`);
   }
+  // This statement stands in for the e-mail ledger, so it says who made it.
+  await audit(trx, state.tenant_id, 'tenant.closure_notice_recorded', {
+    operator: cmd.operator, kind: notice.kind, day: notice.day, way: notice.via,
+  });
   deps.print(`Kaydedildi: ${notice.kind} gün uyarısı, ${notice.day}, ${notice.via}.`);
 }
 
@@ -344,7 +356,7 @@ async function main(): Promise<void> {
   try {
     await assertBypassRlsRole(db);
     const listed = await sql`SELECT 1 FROM protected_tenants WHERE tenant_id = ${live}::uuid`.execute(db);
-    if (listed.rows.length !== 1) refuse('TENANT_ID koruma listesinde değil — bir kemer eksik, hiçbir şey yapılmadı (ADR-066 K6).');
+    if (listed.rows.length !== 1) refuse('TENANT_ID koruma listesinde değil — güvenlik koruması eksik, hiçbir şey yapılmadı (ADR-066 K6).');
     await runClosureCommand(db, cmd, {
       liveTenantId: live,
       retentionDays: resolveTenantRetention(process.env, true).days,

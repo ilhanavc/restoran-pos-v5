@@ -61,6 +61,8 @@ interface Row {
   slug: string;
   lock_second: string;
   closed_at: Date | null;
+  /** The second of the approval; null while there is none. */
+  approval_second: string | null;
   due_at: Date;
 }
 
@@ -68,7 +70,8 @@ interface Row {
 export async function runClosureJob(deps: ClosureJobDeps): Promise<ClosureJobResult> {
   const result: ClosureJobResult = { ran: false, closed: 0, purged: 0, failed: 0, pending: 0 };
   const log = deps.logger ?? defaultLogger;
-  const now = (deps.now ?? (() => new Date()))();
+  const clock = deps.now ?? (() => new Date());
+  const now = clock();
   const alarm = (message: string, details: object): void => {
     log.error(details, message);
     deps.captureError(new Error(message));
@@ -88,8 +91,9 @@ export async function runClosureJob(deps: ClosureJobDeps): Promise<ClosureJobRes
     if (row.closed_at !== null && now.getTime() - row.closed_at.getTime() > STUCK_AFTER_DAYS * DAY_MS) {
       alarm('[closure-job] Kapanmış işletme günlerdir silinemiyor — günlüğe bakın (ADR-066 K6)', { tenantId: row.tenant_id });
     }
-    // A long deletion would run into opening hours.
-    if (localHour(now, TIMEZONE) !== 4) {
+    // A long deletion would run into opening hours. Read again for every attempt: one that
+    // failed may have taken a quarter of an hour.
+    if (localHour(clock(), TIMEZONE) !== 4) {
       log.info({ tenantId: row.tenant_id }, '[closure-job] Saat uygun değil, silme ertesi geceye kaldı');
       break;
     }
@@ -129,7 +133,8 @@ async function isLiveTenantProtected(deps: ClosureJobDeps): Promise<boolean> {
 async function listRows(deps: ClosureJobDeps, stage: ReturnType<typeof sql>): Promise<Row[]> {
   const res = await sql<Row>`
     SELECT c.tenant_id, t.name, t.slug, c.closed_at, d.due_at,
-           floor(extract(epoch FROM c.locked_at))::bigint::text AS lock_second
+           floor(extract(epoch FROM c.locked_at))::bigint::text AS lock_second,
+           floor(extract(epoch FROM c.confirmed_at))::bigint::text AS approval_second
       FROM tenant_closures c
       JOIN tenant_subscriptions s ON s.tenant_id = c.tenant_id AND s.locked_at = c.locked_at AND s.status = 'locked'
       JOIN tenants t ON t.id = c.tenant_id
@@ -156,30 +161,44 @@ async function attempt(
   const log = deps.logger ?? defaultLogger;
   const startedAt = Date.now();
   try {
-    return await deps.cronDb.transaction().execute(async (trx) => {
+    const done = await deps.cronDb.transaction().execute(async (trx) => {
       await sql`SET LOCAL statement_timeout = '15min'`.execute(trx);
       await sql`SET LOCAL lock_timeout = '3s'`.execute(trx);
       const lock = await sql<{ ok: boolean }>`
         SELECT pg_try_advisory_xact_lock(${CRON_LOCK_IDS.TENANT_PURGE.toString()}::bigint) AS ok`.execute(trx);
       if (lock.rows[0]?.ok !== true) return false;
       await sql`SELECT ${sql.id(fn)}(${row.tenant_id}::uuid, ${deps.retentionDays}::int)`.execute(trx);
+      return true;
+    });
+    // Only after the COMMIT: until then nothing has happened.
+    if (done) {
       log.info(
         { tenantId: row.tenant_id, ms: Date.now() - startedAt },
         fn === 'tenant_purge_run' ? 'tenant.purged' : 'tenant.closed',
       );
-      return true;
-    });
+    }
+    return done;
   } catch (err) {
     result.failed += 1;
+    // An answer of the database (SQLSTATE) means a full rollback. Without one the
+    // connection broke, possibly at the COMMIT itself: then nobody knows yet.
+    const refused = typeof (err as { code?: unknown }).code === 'string' && /^[0-9A-Z]{5}$/.test((err as { code: string }).code)
+      && !/^(08|57P)/.test((err as { code: string }).code);
+    const message = refused
+      ? '[closure-job] İşletme kapatılamadı ya da silinemedi — hiçbir şey değişmedi, ertesi gece yeniden denenecek (ADR-066 K6)'
+      : '[closure-job] Bağlantı koptu, kapanış ya da silmenin sonucu bilinmiyor — betikle "durum"a bakın (ADR-066 K6)';
     // The function's own message: no data of the business is ever in it.
-    alarm('[closure-job] İşletme kapatılamadı ya da silinemedi — hiçbir şey değişmedi, ertesi gece yeniden denenecek (ADR-066 K6)', {
+    alarm(message, {
       tenantId: row.tenant_id, fn, err: err instanceof Error ? err.message : String(err),
     });
     return false;
   }
 }
 
-/** K2.5 — on the day of closing. The deletion 24 hours later does not wait for it. */
+/**
+ * K2.5 — on the day of closing. The deletion 24 hours later does not wait for it. The key
+ * holds the approval: withdrawn and approved again is a new closing, and is told again.
+ */
 async function sendClosingMail(deps: ClosureJobDeps, row: Row, log: JobLogger): Promise<void> {
   try {
     const { recipients } = await readTenantContext(deps.appDb, row.tenant_id);
@@ -189,7 +208,7 @@ async function sendClosingMail(deps: ClosureJobDeps, row: Row, log: JobLogger): 
         template: 'subscription.dataDeletion',
         to: recipient.email,
         vars: { tenantName: row.name },
-        idempotencyKey: `subscription.dataDeletion:${row.tenant_id}:${row.lock_second}:${recipient.userId}`,
+        idempotencyKey: `subscription.dataDeletion:${row.tenant_id}:${row.approval_second ?? row.lock_second}:${recipient.userId}`,
         tenantId: row.tenant_id,
       });
       if (status === 'queued') queued += 1;
