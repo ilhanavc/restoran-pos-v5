@@ -4,7 +4,8 @@ import type { PoolClient } from 'pg';
 /**
  * ADR-066 K7 test 3 — a business with at least one row in EVERY table that is bound to a
  * business, the kept ones included, plus the hard cases: a chain of three merged bills,
- * a discount, a refund, a void, a waiting slip, records of a deleted user.
+ * a discount, a refund, a void, a waiting slip, records of a deleted user. The audit rows are
+ * added by the test file itself.
  */
 export interface FullTenant {
   id: string;
@@ -73,11 +74,6 @@ export async function createFullTenant(c: PoolClient, stage: Stage | 'open'): Pr
   await q(`INSERT INTO login_challenges (tenant_id, user_id, purpose, challenge_hash, code_hash, expires_at) VALUES ($1, $2, 'login', $3, $4, now() + interval '1 hour')`, [t, admin, hex(`lc-${t}`), hex(`cc-${t}`)]);
   await q(`INSERT INTO trusted_devices (tenant_id, user_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, [t, admin, hex(`td-${t}`)]);
   await q('INSERT INTO tenant_exports (tenant_id, requested_by_user_id) VALUES ($1, $2)', [t, admin]);
-  await q(`INSERT INTO audit_logs (id, tenant_id, actor_user_id, actor, event_type) VALUES
-    (gen_random_uuid(), $1, $2, '{"username":"Patron"}', 'order.paid'),
-    (gen_random_uuid(), $1, NULL, '{}', 'user.deleted'),
-    (gen_random_uuid(), $1, $2, '{"username":"Patron"}', 'tenant.export_requested'),
-    (gen_random_uuid(), $1, NULL, '{}', 'subscription.locked')`, [t, admin]);
   // What stays.
   await q(`INSERT INTO email_deliveries (idempotency_key, template, recipient_hmac, tenant_id) VALUES ($2, 'subscription.locked', $3, $1)`, [t, `full:${t}`, hex(t)]);
   await q('INSERT INTO signup_fingerprints (email_hmac, tenant_id) VALUES ($2, $1)', [t, hex(`fp-${t}`)]);

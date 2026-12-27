@@ -29,6 +29,7 @@ import { createInterface } from 'node:readline/promises';
 import { sql, type Transaction } from 'kysely';
 import { createKysely, createPool, type DB } from '@restoran-pos/db';
 import type { AuditEventType } from '@restoran-pos/shared-types';
+import { writeAudit } from '../src/audit/writeAudit.js';
 import { assertOperatorHandle, SubscriptionRefusedError } from '../src/subscriptions/service.js';
 import { tenantIdKey } from '../src/subscriptions/cache.js';
 import { resolveTenantRetention } from '../src/tenant-closure/config.js';
@@ -168,10 +169,8 @@ async function loadTarget(trx: Trx, tenantId: string, deps: ClosureDeps): Promis
   return state;
 }
 
-async function audit(trx: Trx, tenantId: string, event: AuditEventType, payload: object): Promise<void> {
-  await sql`
-    INSERT INTO audit_logs (id, tenant_id, event_type, entity_type, entity_id, payload)
-    VALUES (gen_random_uuid(), ${tenantId}::uuid, ${event}, 'tenant', ${tenantId}::uuid, ${JSON.stringify(payload)}::jsonb)`.execute(trx);
+async function audit(trx: Trx, tenantId: string, event: AuditEventType, payload: Record<string, unknown>): Promise<void> {
+  await writeAudit(trx, { tenantId, eventType: event, entityType: 'tenant', entityId: tenantId, rawPayload: payload });
 }
 
 /** Every write names the lock period inside SQL and must hit exactly one row. */

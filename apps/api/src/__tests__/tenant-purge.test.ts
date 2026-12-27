@@ -13,6 +13,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool, TENANT_DATA_REGISTRY, TENANT_PURGE_ORDER } from '@restoran-pos/db';
 import { createFullTenant, daysAgo, type FullTenant, type Stage } from './helpers/fullTenant';
 
+/** Raw rows on purpose: `username` in `actor` is what old records hold and `writeAudit` no longer writes. */
+async function fullTenantWithAudit(c: PoolClient, stage: Stage | 'open'): Promise<FullTenant> {
+  const full = await createFullTenant(c, stage);
+  await c.query(`INSERT INTO audit_logs (id, tenant_id, actor_user_id, actor, event_type) VALUES
+    (gen_random_uuid(), $1, $2, '{"username":"Patron"}', 'order.paid'),
+    (gen_random_uuid(), $1, NULL, '{}', 'user.deleted'),
+    (gen_random_uuid(), $1, $2, '{"username":"Patron"}', 'tenant.export_requested'),
+    (gen_random_uuid(), $1, NULL, '{}', 'subscription.locked')`, [full.id, full.adminId]);
+  return full;
+}
+
 const DB_URL = process.env['DATABASE_URL'];
 const REGISTRY: Readonly<Record<string, { purge: 'delete' | 'keep' }>> = TENANT_DATA_REGISTRY;
 const KEPT = Object.keys(REGISTRY).filter((table) => REGISTRY[table]?.purge === 'keep');
@@ -80,7 +91,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
       await rolledBack(async (c) => {
         const { rows } = await c.query('SELECT 1 FROM platform_operators');
         expect(rows.length).toBeGreaterThan(0);
-        const full = await createFullTenant(c, 'closed');
+        const full = await fullTenantWithAudit(c, 'closed');
         const print = await fingerprint(c, full.id);
         const empty = Object.keys(REGISTRY).filter((table) => rowsOf(print, table) === 0);
         expect(empty).toEqual(['protected_tenants']); // a protected business cannot get here
@@ -89,8 +100,8 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('deletes everything of the business, keeps the evidence, leaves the other one byte for byte', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
-        const other = await createFullTenant(c, 'open');
+        const target = await fullTenantWithAudit(c, 'closed');
+        const other = await fullTenantWithAudit(c, 'open');
         const before = await fingerprint(c, target.id);
         const otherBefore = await fingerprint(c, other.id);
 
@@ -127,8 +138,8 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it("another business's row that names a deleted user only loses that link", async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
-        const other = await createFullTenant(c, 'open');
+        const target = await fullTenantWithAudit(c, 'closed');
+        const other = await fullTenantWithAudit(c, 'open');
         await c.query(`INSERT INTO audit_logs (id, tenant_id, actor_user_id, event_type, payload) VALUES (gen_random_uuid(), $1, $2, 'order.paid', '{"n":1}')`, [other.id, target.adminId]);
         await purge(c, target.id);
         const { rows } = await c.query(`SELECT actor_user_id, payload FROM audit_logs WHERE tenant_id = $1 AND payload = '{"n":1}'`, [other.id]);
@@ -138,7 +149,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('the preview counts exactly what is deleted, and no application role may call it', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
+        const target = await fullTenantWithAudit(c, 'closed');
         const { rows } = await c.query('SELECT tenant_purge_preview($1) AS p', [target.id]);
         const preview = rows[0].p as { deleted: Record<string, number>; total: number; kept_audit_rows: number; last_order_at: string; last_download_at: null };
         expect(preview.kept_audit_rows).toBe(2);
@@ -157,8 +168,8 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('closing: signed out everywhere, nothing else is gone', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'approved');
-        const other = await createFullTenant(c, 'open');
+        const target = await fullTenantWithAudit(c, 'approved');
+        const other = await fullTenantWithAudit(c, 'open');
         const before = await fingerprint(c, target.id);
         const otherBefore = await fingerprint(c, other.id);
         await close(c, target.id);
@@ -193,8 +204,8 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('WHERE forgotten in every DELETE: row security still shows it one business only', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
-        const other = await createFullTenant(c, 'open');
+        const target = await fullTenantWithAudit(c, 'closed');
+        const other = await fullTenantWithAudit(c, 'open');
         const otherBefore = await fingerprint(c, other.id);
         await sabotage(c, RUN, [NO_WHERE]);
         await purge(c, target.id);
@@ -204,8 +215,8 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('the same with an owner that bypasses row security: the second layer stops it', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
-        const other = await createFullTenant(c, 'open');
+        const target = await fullTenantWithAudit(c, 'closed');
+        const other = await fullTenantWithAudit(c, 'open');
         await sabotage(c, RUN, [NO_WHERE]);
         await c.query(`ALTER FUNCTION ${RUN} OWNER TO migrator`);
         // First the function refuses that owner by itself …
@@ -220,7 +231,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('context never set: refused; with that check gone too, the one settings row gives it away', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
+        const target = await fullTenantWithAudit(c, 'closed');
         await sabotage(c, RUN, [["PERFORM set_config('app.current_tenant_id', coalesce(p_tenant_id::text, ''), true);", '']]);
         await expectRefusal(c, target.id, () => purge(c, target.id), 'bağlam hedef işletmeye eşit değil');
         await c.query(NO_CONTEXT_CHECK);
@@ -230,8 +241,8 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it.each(['tenants', 'tenant_closures'])('%s has no row security: a wrong WHERE there is caught by RETURNING', async (table) => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
-        await createFullTenant(c, 'open');
+        const target = await fullTenantWithAudit(c, 'closed');
+        await fullTenantWithAudit(c, 'open');
         const where = table === 'tenants' ? 'WHERE id = p_tenant_id RETURNING id' : 'WHERE tenant_id = p_tenant_id AND locked_at = v_locked_at RETURNING tenant_id';
         const set = table === 'tenants' ? `slug = 'silinmis-' || right(p_tenant_id::text, 12)` : 'purged_counts = v_counts';
         // The other rows must be able to take the value, or a constraint would answer first.
@@ -247,7 +258,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('a row that does not go, and a table nobody decided about, undo the whole deletion', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
+        const target = await fullTenantWithAudit(c, 'closed');
         await c.query('SAVEPOINT clean');
         await c.query(`CREATE FUNCTION zz_keep() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'`);
         await c.query('CREATE TRIGGER zz_keep BEFORE DELETE ON order_no_counters FOR EACH ROW EXECUTE FUNCTION zz_keep()');
@@ -287,7 +298,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
       [`${CLOSURE} closed_at = now() - interval '23 hours' WHERE tenant_id = $1`, 'closed', '24 saat geçmemiş'],
     ])('%s (%s) → %s', async (change, stage, message) => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, stage);
+        const target = await fullTenantWithAudit(c, stage);
         // The table's own CHECKs would refuse some of these rows: this is about the function.
         await c.query(`DO $$ DECLARE n text; BEGIN FOR n IN SELECT conname FROM pg_constraint WHERE conrelid = 'tenant_closures'::regclass AND contype = 'c'
           LOOP EXECUTE 'ALTER TABLE tenant_closures DROP CONSTRAINT ' || quote_ident(n); END LOOP; END $$`);
@@ -298,7 +309,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('an order from the first 24 hours after the lock does not count: the last bills may close', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
+        const target = await fullTenantWithAudit(c, 'closed');
         await c.query(`INSERT INTO orders (id, tenant_id, order_no, store_date, created_at) VALUES (gen_random_uuid(), $1, 99, CURRENT_DATE, $2)`, [target.id, new Date(target.lockedAt.getTime() + 23 * 3_600_000)]);
         await expect(purge(c, target.id)).resolves.toBeDefined();
       });
@@ -306,7 +317,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('a longer setting counts at the last moment, a broken one stops everything', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
+        const target = await fullTenantWithAudit(c, 'closed');
         await expectRefusal(c, target.id, () => purge(c, target.id, 365), 'silme tarihi gelmemiş');
         for (const days of [null, 0, 29, 3651]) await expectRefusal(c, target.id, () => purge(c, target.id, days), 'saklama süresi');
       });
@@ -314,10 +325,10 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('no business, an unknown one, one that is not closed yet, one already deleted', async () => {
       await rolledBack(async (c) => {
-        const target = await createFullTenant(c, 'closed');
+        const target = await fullTenantWithAudit(c, 'closed');
         await expectRefusal(c, target.id, () => purge(c, null), 'bağlam');
         await expectRefusal(c, target.id, () => purge(c, randomUUID()), 'kilitli değil');
-        const approved = await createFullTenant(c, 'approved');
+        const approved = await fullTenantWithAudit(c, 'approved');
         await expectRefusal(c, approved.id, () => purge(c, approved.id), 'işletme kapanmamış');
         await expectRefusal(c, target.id, () => close(c, target.id), 'zaten kapanmış');
         await purge(c, target.id);
@@ -353,7 +364,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('a restaurant session still cannot delete its audit, refund, key and export records', async () => {
       await rolledBack(async (c) => {
-        const { id } = await createFullTenant(c, 'open');
+        const { id } = await fullTenantWithAudit(c, 'open');
         for (const table of ['audit_logs', 'refunds', 'agent_registration_keys', 'caller_bridge_keys', 'tenant_exports']) {
           expect([0, '42501'], table).toContain(await affected(c, 'app_tenant', id, `DELETE FROM ${table}`));
           // The very same statement works for the role the policy was made for.
@@ -365,7 +376,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('tenant_purger can change neither the subscription nor the approval, nor create anything', async () => {
       await rolledBack(async (c) => {
-        const { id } = await createFullTenant(c, 'approved');
+        const { id } = await fullTenantWithAudit(c, 'approved');
         for (const statement of [
           `UPDATE tenant_subscriptions SET status = 'active'`,
           `UPDATE tenant_closures SET confirmed_at = now(), confirmed_by = 'x1'`,
@@ -383,7 +394,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
 
     it('cron_purger cannot delete a restaurant row by itself', async () => {
       await rolledBack(async (c) => {
-        const { id } = await createFullTenant(c, 'closed');
+        const { id } = await fullTenantWithAudit(c, 'closed');
         for (const table of ['orders', 'payments', 'customers', 'users', 'tenants']) {
           expect(await affected(c, 'cron_purger', id, `DELETE FROM ${table}`), table).toBe('42501');
         }
@@ -399,7 +410,7 @@ describe.skipIf(!DB_URL)('deleting a business (migration 091)', () => {
       let target: FullTenant | undefined;
       try {
         await a.query('BEGIN');
-        target = await createFullTenant(a, stage);
+        target = await fullTenantWithAudit(a, stage);
         await a.query('COMMIT');
         await work(target, a, b);
       } finally {

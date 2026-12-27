@@ -10,12 +10,14 @@
  * p95 is at most 1.2 times what it is without a deletion.
  */
 import { randomUUID } from 'node:crypto';
-import { createPool } from '@restoran-pos/db';
+import { createKysely, createPool } from '@restoran-pos/db';
+import { writeAudit } from '../src/audit/writeAudit.js';
 
 const url = process.env['DATABASE_URL'] ?? '';
 if (!/_load(\?|$)/.test(url)) throw new Error('DATABASE_URL adı _load ile biten bir veritabanını göstermeli');
 const ORDERS = Number(process.env['ORDERS'] ?? '100000');
 const pool = createPool({ connectionString: url, max: 6 });
+const db = createKysely(pool);
 const q = (text: string, values: unknown[] = []) => pool.query(text, values);
 
 async function fill(orders: number, closed: boolean): Promise<string> {
@@ -36,9 +38,14 @@ async function fill(orders: number, closed: boolean): Promise<string> {
   await q(`INSERT INTO order_items (id, tenant_id, order_id, product_id, product_name, category_name_snapshot, unit_price_cents, total_cents)
     SELECT gen_random_uuid(), $1, o.id, (SELECT id FROM products WHERE tenant_id = $1 LIMIT 1), 'Ü', 'K', 1000, 1000 FROM orders o, generate_series(1, 3) WHERE o.tenant_id = $1`, [t]);
   await q(`INSERT INTO payments (id, tenant_id, order_id, payment_type, payment_scope, amount_cents, idempotency_key) SELECT gen_random_uuid(), $1, id, 'cash', 'full', 3000, gen_random_uuid() FROM orders WHERE tenant_id = $1`, [t]);
+  await q('ANALYZE orders, order_items, payments'); // fresh tables: without it the join below may crawl
   await q(`INSERT INTO payment_items (tenant_id, payment_id, order_item_id, quantity, unit_price_cents_snapshot, line_total_cents)
     SELECT $1, p.id, i.id, 1, 1000, 1000 FROM payments p JOIN order_items i ON i.order_id = p.order_id WHERE p.tenant_id = $1`, [t]);
-  await q(`INSERT INTO audit_logs (id, tenant_id, event_type, payload) SELECT gen_random_uuid(), $1, 'order.paid', '{}' FROM generate_series(1, $2::int)`, [t, orders * 2]);
+  // Through the one sanctioned writer, a few at a time (the pool holds six).
+  let left = orders * 2;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (left-- > 0) await writeAudit(db, { tenantId: t, eventType: 'order.paid', rawPayload: {} });
+  }));
   await q(`INSERT INTO print_jobs (id, tenant_id, status) SELECT gen_random_uuid(), $1, 'success' FROM generate_series(1, $2::int)`, [t, Math.ceil(orders / 10)]);
   await q(`INSERT INTO call_logs (id, tenant_id, normalized_phone, status) SELECT gen_random_uuid(), $1, '90', 'completed' FROM generate_series(1, $2::int)`, [t, Math.ceil(orders / 50)]);
   await q(
