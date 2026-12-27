@@ -43,6 +43,8 @@ export const CRON_LOCK_IDS = {
   TTL_CLEANUP_TRUSTED_DEVICES: 4_201_013n,
   /** ADR-065 K8 — `platform_purge()`: platform events, failed sign-ins, ended sessions. */
   TTL_CLEANUP_PLATFORM: 4_201_014n,
+  /** ADR-066 K6 — closing and deleting locked businesses (04:40); held per transaction. */
+  TENANT_PURGE: 4_201_015n,
   /**
    * ADR-056 K6.5 — NOT a cron: transaction-scoped lock (`pg_advisory_xact_lock`)
    * that serialises "count limits + claim" for every email send, so concurrent

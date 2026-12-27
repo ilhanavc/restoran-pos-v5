@@ -186,28 +186,61 @@ function cleanSnapshot(): CatalogSnapshot {
     views: [],
     securityDefinerFunctions: [
       {
+        // ADR-066 mig 091 — owned by the role that cannot bypass RLS.
+        signature: 'public.tenant_purge_close(uuid, integer)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+        owner: 'tenant_purger',
+        ownerBypassesRls: false,
+      },
+      {
+        signature: 'public.tenant_purge_run(uuid, integer)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+        owner: 'tenant_purger',
+        ownerBypassesRls: false,
+      },
+      {
+        signature: 'public.tenant_purge_preview(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: [],
+        owner: 'migrator',
+        ownerBypassesRls: true,
+      },
+      {
         signature: 'public.lock_subscription(uuid)',
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['cron_purger'],
+        owner: 'migrator',
+        ownerBypassesRls: true,
       },
       {
         signature: 'public.record_deletion_notice(uuid, integer, integer)',
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['cron_purger'],
+        owner: 'migrator',
+        ownerBypassesRls: true,
       },
       ...SIGNUP_FUNCTIONS.map((signature) => ({
         signature,
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['app_signup'],
+        owner: 'migrator',
+        ownerBypassesRls: true,
       })),
       ...PLATFORM_FUNCTIONS.map(([signature, executeRoles]) => ({
         signature,
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles,
+        owner: 'migrator',
+        ownerBypassesRls: true,
       })),
     ],
   };
@@ -304,6 +337,8 @@ describe('checkCatalog (ADR-054 K2.3)', () => {
       config: ['search_path=pg_catalog, public, pg_temp'],
       publicExecute: false,
       executeRoles: ['cron_purger'],
+      owner: 'migrator',
+      ownerBypassesRls: true,
     };
     const s = cleanSnapshot();
     expect(checkCatalog({ ...s, securityDefinerFunctions: [fn] }, policy)).toEqual([]);
@@ -321,6 +356,8 @@ describe('checkCatalog (ADR-054 K2.3)', () => {
       signature: 'public.lock_subscription(uuid)',
       publicExecute: false,
       executeRoles: ['cron_purger'],
+      owner: 'migrator',
+      ownerBypassesRls: true,
     };
     const s = cleanSnapshot();
     for (const config of [
@@ -438,9 +475,12 @@ describe('checkCatalog (ADR-054 K2.3)', () => {
       ['an extra policy for all commands', [insert, { ...TENANT_POLICY }, select]],
       ['an UPDATE policy that could rewrite the event type', [insert, { ...TENANT_POLICY, command: 'w' }, select]],
     ])('%s → rls-insert-policy', (_name, policies) => {
-      expect(checkCatalog(withPolicies(policies))).toEqual([
-        expect.objectContaining({ rule: 'rls-insert-policy', object: 'public.audit_logs' }),
-      ]);
+      const found = checkCatalog(withPolicies(policies));
+      expect(found).toContainEqual(expect.objectContaining({ rule: 'rls-insert-policy', object: 'public.audit_logs' }));
+      // A policy for all commands opens DELETE too, which has its own rule (ADR-066 K4).
+      expect(found.filter((v) => v.rule !== 'rls-insert-policy').map((v) => v.rule)).toEqual(
+        policies.some((p) => p.command === '*') ? ['rls-delete-policy'] : [],
+      );
     });
 
     it('the audit_logs expression is NOT accepted on any other table', () => {

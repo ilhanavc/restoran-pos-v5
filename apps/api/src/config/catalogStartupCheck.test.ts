@@ -144,10 +144,37 @@ function cleanSnapshot(role: string): CatalogSnapshot {
     views: [],
     securityDefinerFunctions: [
       {
+        // ADR-066 mig 091 — owned by the role that cannot bypass RLS.
+        signature: 'public.tenant_purge_close(uuid, integer)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+        owner: 'tenant_purger',
+        ownerBypassesRls: false,
+      },
+      {
+        signature: 'public.tenant_purge_run(uuid, integer)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+        owner: 'tenant_purger',
+        ownerBypassesRls: false,
+      },
+      {
+        signature: 'public.tenant_purge_preview(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: [],
+        owner: 'migrator',
+        ownerBypassesRls: true,
+      },
+      {
         signature: 'public.lock_subscription(uuid)',
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['cron_purger'],
+        owner: 'migrator',
+        ownerBypassesRls: true,
       },
       {
         // ADR-066 mig 090.
@@ -155,6 +182,8 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['cron_purger'],
+        owner: 'migrator',
+        ownerBypassesRls: true,
       },
       ...[
         'public.signup_request_create(text, text, text, jsonb, text, text, text, text)',
@@ -165,6 +194,8 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['app_signup'],
+        owner: 'migrator',
+        ownerBypassesRls: true,
       })),
       // ADR-065 mig 087 — the only access path of the platform admin screen.
       ...Object.entries(CATALOG_GUARD_POLICY.securityDefinerFunctions)
@@ -174,6 +205,8 @@ function cleanSnapshot(role: string): CatalogSnapshot {
           config: ['search_path=pg_catalog, public, pg_temp'],
           publicExecute: false,
           executeRoles,
+          owner: 'migrator',
+          ownerBypassesRls: true,
         })),
     ],
   };

@@ -79,6 +79,13 @@ const MIGRATION_090 = join(
   'migrations',
   '090_create_tenant_closures.sql',
 );
+const MIGRATION_091 = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+  '091_create_tenant_purge.sql',
+);
 const PLATFORM_APPLY =
   'public.platform_subscription_apply(text, uuid, uuid, text, text, timestamp with time zone, integer, integer, text)';
 const SIGNUP_COMPLETE = 'public.signup_complete(text, timestamp with time zone)';
@@ -191,6 +198,16 @@ function migration090SelfCheck(): string {
   return last;
 }
 
+/** Migration 091's self-check = its LAST `DO` block (earlier ones create the role, grant and hand over). */
+function migration091SelfCheck(): string {
+  const blocks = readFileSync(MIGRATION_091, 'utf8').match(/^DO \$\$[\s\S]*?^\$\$;/gm) ?? [];
+  const last = blocks.at(-1);
+  if (last === undefined || !last.includes('silme şeması beklenen')) {
+    throw new Error('self-check DO block not found in migration 091');
+  }
+  return last;
+}
+
 async function runSelfCheckAfter(
   statements: readonly string[],
   selfCheck: () => string = migrationSelfCheck,
@@ -229,7 +246,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
   it('migrated catalog has zero violations', async () => {
     const snapshot = await readCatalogSnapshot(db(), CATALOG_GUARD_ROLES);
     // Not vacuous: the snapshot really covers the schema, the tables and the roles.
-    expect(snapshot.roles).toEqual(['app_tenant', 'cron_purger', 'app_admin', 'app_signup', 'app_platform']);
+    expect(snapshot.roles).toEqual(['app_tenant', 'cron_purger', 'app_admin', 'app_signup', 'app_platform', 'tenant_purger']);
     expect(snapshot.schemas.map((s) => s.name)).toContain('public');
     expect(snapshot.tables.length).toBeGreaterThan(20);
     expect(snapshot.tables.map((t) => t.name)).toEqual(
@@ -262,13 +279,16 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
       // app_signup (ADR-055) and app_platform (ADR-065) have no table privilege anywhere.
       const expected = role === 'app_signup' || role === 'app_platform' ? [] : ['SELECT'];
       expect(subs?.privileges[role], role).toEqual(expected);
-      expect(subs?.columnPrivileges[role], role).toEqual(expected);
+      // tenant_purger (ADR-066 K4) needs one updatable column to lock the row.
+      expect(subs?.columnPrivileges[role], role).toEqual(role === 'tenant_purger' ? ['SELECT', 'UPDATE'] : expected);
     }
     expect(snapshot.securityDefinerFunctions.find((f) => f.signature === 'public.lock_subscription(uuid)')).toEqual({
       signature: 'public.lock_subscription(uuid)',
       config: ['search_path=pg_catalog, public, pg_temp'],
       publicExecute: false,
       executeRoles: ['cron_purger'],
+      owner: expect.any(String), // `migrator` in production, the test superuser may keep it
+      ownerBypassesRls: true,
     });
   });
 
@@ -372,6 +392,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['app_signup'],
+        owner: expect.any(String),
+        ownerBypassesRls: true,
       });
     }
   });
@@ -448,6 +470,25 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     ];
     for (const [statement, message] of cases) {
       await expect(runSelfCheckAfter([statement], migration090SelfCheck), statement).rejects.toThrow(message);
+    }
+  });
+
+  it('migration 091 self-check passes, and RAISEs on every drift it is there for', async () => {
+    await expect(runSelfCheckAfter([], migration091SelfCheck)).resolves.toBeUndefined();
+    const RUN = 'public.tenant_purge_run(uuid, integer)';
+    const cases: ReadonlyArray<[string, RegExp]> = [
+      ['ALTER ROLE tenant_purger BYPASSRLS', /ADR-066: silme şeması.*tenant_purger giriş yapabiliyor, RLS'i aşabiliyor/],
+      ['GRANT CREATE ON SCHEMA public TO tenant_purger', /tenant_purger public şemasında CREATE taşıyor/],
+      [`ALTER FUNCTION ${RUN} OWNER TO migrator`, /tenant_purge_run\(uuid,integer\) sahibi migrator/],
+      [`GRANT EXECUTE ON FUNCTION ${RUN} TO app_tenant`, /app_tenant: tenant_purge_run\(uuid,integer\) EXECUTE yetkisi/],
+      ['GRANT EXECUTE ON FUNCTION public.tenant_purge_preview(uuid) TO cron_purger', /cron_purger: tenant_purge_preview/],
+      ['GRANT UPDATE (confirmed_at) ON public.tenant_closures TO tenant_purger', /tenant_closures\.confirmed_at kolonunda UPDATE/],
+      ['GRANT SELECT ON public.email_deliveries TO tenant_purger', /tenant_purger email_deliveries üzerinde SELECT/],
+      ['REVOKE DELETE ON public.orders FROM tenant_purger', /tenant_purger orders üzerinde DELETE/],
+      ['ALTER POLICY refunds_tenant_purge ON public.refunds TO PUBLIC', /refunds politikası refunds_tenant_purge tenant_purger dışında/],
+    ];
+    for (const [statement, message] of cases) {
+      await expect(runSelfCheckAfter([statement], migration091SelfCheck), statement).rejects.toThrow(message);
     }
   });
 
@@ -781,6 +822,39 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
           message: expect.stringContaining('beklenen kolon düzeyi UPDATE yetkisi yok'),
         }),
       ]);
+    });
+
+    it('ADR-066: a deleting function handed to a role that bypasses RLS → owner violation', async () => {
+      const found = await violationsAfter(['ALTER FUNCTION public.tenant_purge_run(uuid, integer) OWNER TO migrator']);
+      expect(found).toEqual([
+        expect.objectContaining({ rule: 'security-definer-owner', object: 'public.tenant_purge_run(uuid, integer)' }),
+      ]);
+    });
+
+    it('ADR-066: a counting function handed to a role that cannot bypass RLS → owner violation', async () => {
+      const found = await violationsAfter([
+        'GRANT CREATE ON SCHEMA public TO app_admin',
+        'ALTER FUNCTION public.lock_subscription(uuid) OWNER TO app_admin',
+      ]);
+      expect(found).toContainEqual(
+        expect.objectContaining({ rule: 'security-definer-owner', object: 'public.lock_subscription(uuid)' }),
+      );
+    });
+
+    it('ADR-066: the delete policy loses its TO clause → every session could delete its audit trail', async () => {
+      const found = await violationsAfter(['ALTER POLICY audit_logs_tenant_purge ON public.audit_logs TO PUBLIC']);
+      expect(found).toContainEqual(expect.objectContaining({ rule: 'rls-delete-policy', object: 'public.audit_logs' }));
+      expect(await violationsAfter(['ALTER POLICY tenant_exports_tenant_purge ON public.tenant_exports TO app_tenant'])).toEqual([
+        expect.objectContaining({ rule: 'rls-delete-policy', object: 'public.tenant_exports' }),
+      ]);
+    });
+
+    it('ADR-066: tenant_purger with a privilege too many or too few → caught', async () => {
+      for (const statement of ['GRANT INSERT ON public.orders TO tenant_purger', 'GRANT UPDATE (note) ON public.orders TO tenant_purger', 'REVOKE DELETE ON public.orders FROM tenant_purger']) {
+        expect(await violationsAfter([statement]), statement).toEqual([
+          expect.objectContaining({ rule: 'rls-table-privileges', object: 'public.orders', role: 'tenant_purger' }),
+        ]);
+      }
     });
 
     it('(k) CREATE VIEW → view-present', async () => {

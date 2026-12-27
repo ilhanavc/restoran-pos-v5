@@ -95,6 +95,7 @@ export const AUDIT_EVENTS_KEPT = [
   'tenant.closure_confirmed',
   'tenant.closure_cancelled',
   'tenant.closure_held',
+  'tenant.closure_notice_recorded',
   'tenant.closed',
   'tenant.purged',
 ] as const;

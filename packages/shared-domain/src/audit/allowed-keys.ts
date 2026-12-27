@@ -489,6 +489,15 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   // ADR-066 K3.13 — the export row is `entity_id`; nothing is counted yet at the request.
   'tenant.export_requested': [],
   'tenant.export_downloaded': ['row_count', 'size_bytes', 'download_no'],
+  // ADR-066 K8 — `operator` is a fixed handle, `reason` an enum code. These rows survive
+  // the deletion (K5): no personal data of the business may ever be added here.
+  'tenant.closure_confirmed': ['operator'],
+  'tenant.closure_cancelled': ['operator', 'reopened'],
+  'tenant.closure_held': ['operator', 'held', 'reason'],
+  // A warning given by phone, letter or in person (K2.4); `way` is an enum code.
+  'tenant.closure_notice_recorded': ['operator', 'kind', 'day', 'way'],
+  'tenant.closed': [],
+  'tenant.purged': ['row_count'],
   // ADR-032 Amd2 K3/K11 — istasyon atama diff'i. PII yok: station_kind enum
   // (kitchen|grill), category id'leri UUID (PII değil). added = bu istasyona
   // alınan; removed = taban istasyona (NULL) dönen. count'lar UI onay özeti için.

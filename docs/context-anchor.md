@@ -29,7 +29,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Son test / CI
 - PR-6'nın yeni testleri ve etkilenen paketler yerelde temiz veritabanında yeşil. 100.000 siparişlik silme 103 sn, öteki işletmede kilit bekleme yok (geliştirme makinesi; sunucuda ölçülmedi, bellek ölçülmedi).
-- **Denenmedi / görülmedi:** 27 Ara yayınından sonraki ilk gerçek sipariş ve fiş (11:36'da üç yazıcı ajanı bağlıydı, son 6 saatte sipariş yoktu) · OTA gerçek telefonda · indirilen dosyanın gerçek Excel'de açılması · canlıda ilk gerçek "Verilerimi indir".
+- **Denenmedi / görülmedi:** OTA gerçek telefonda.
+- **Ürün sahibi doğruladı (27 Ara):** yayından sonra fişler doğru çıkıyor, "Verilerimi indir" canlıda çalışıyor.
 
 ### Onaylanan kararlar (yeniden sorma)
 - **S6:** listede müşteri e-postası yok · yeni süre kalan günün üstüne, kilitliyse bugünden · ekrana yalnız ürün sahibi girer · 30 dk işlemsizlik / 8 saat. Ekranda ödeme geri alma yok, düzeltme `deploy.md` §20.6.
@@ -51,16 +52,16 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 7. **4 Oca 2027 sır rotasyonu** · ADR-058 kademe 2 (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
 
 ### Açık riskler
-- **Müşteriler ekranındaki "dışa aktar"** açık kalmış yönetici oturumunda bütün müşteri adı, telefonu ve adresini **şifresiz** verir (`routes/customers/index.ts`, `/customers/export`; canlıda, eskiden beri). Öneri: orada da şifre. Ürün sahibine soruldu, cevap bekleniyor.
+- **Müşteriler ekranındaki "dışa aktar"** şifresiz kalır: ürün sahibi kararı, 27 Ara (yeniden sorma). Açık kalmış yönetici oturumu riski bilinerek kabul edildi.
 - `.env.example`'a şu adlar elle eklenmeli (Claude'a kapalı dosya): `PLATFORM_ENABLED`, `PLATFORM_ORIGIN`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`, `TENANT_EXPORT_DIR`.
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]. Eski root anahtarı hâlâ geçerli ve parolasız.
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 
 ### TEK sonraki adım
-- İlk gerçek siparişin fişini `ops` ile doğrula; #1022'yi birleştir; ardından S7 PR-7.
+- #1022'yi birleştir; ardından S7 PR-7.
 
 ### [USER] işleri
-- "dışa aktar"da şifre sorulsun mu · "Verilerimi indir"i dene ve dosyayı Excel'de aç · telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti / Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
+- telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti / Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
 
 ## 3. Senin rolün (Claude.ai)
 

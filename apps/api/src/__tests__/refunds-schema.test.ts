@@ -159,10 +159,15 @@ describeDb('refunds schema (ADR-063 mig 085)', () => {
       { role: 'cron_purger', privs: null },
       { role: 'ops_readonly', privs: null }, // column-level only, compared in ops-readonly.integration
     ]);
-    const policies = await pool.query<{ cmd: string }>(
-      `SELECT cmd FROM pg_policies WHERE schemaname = 'public' AND tablename = 'refunds' ORDER BY cmd`,
+    const policies = await pool.query<{ cmd: string; roles: string[] }>(
+      `SELECT cmd, roles::text[] AS roles FROM pg_policies WHERE schemaname = 'public' AND tablename = 'refunds' ORDER BY cmd`,
     );
-    expect(policies.rows.map((p) => p.cmd)).toEqual(['INSERT', 'SELECT']);
+    // Deleting is open to one role only, the owner of the purge functions (ADR-066 K4).
+    expect(policies.rows).toEqual([
+      { cmd: 'DELETE', roles: ['tenant_purger'] },
+      { cmd: 'INSERT', roles: ['public'] },
+      { cmd: 'SELECT', roles: ['public'] },
+    ]);
   });
 
   it('a row for another tenant is refused by the policy, a foreign payment by the key', async () => {

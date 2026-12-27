@@ -109,6 +109,8 @@ Bu kalemlerden biri kapanmadan **ilk ücretli müşteri alınmaz**; kod hazır o
 - **NFR'ler** (p95 vb.) bu ADR'de değişmez. Ölçek varsayımı burada sayıya bağlanmaz; ilk kapasite kararı `OPS-1/MIM-4` ADR'sinde ölçümle verilir.
 - ⚠️ **ADR-045** (Proposed) Bağlam §3'te *"tasarım 2-3 işletmeye göre yapılır, satılan ürün hedefi kılmaz"* diyor. Bu ADR Accepted olunca ADR-045'in **ölçek gerekçesi** yeniden okunmalı (K1-K12 kararları değil, gerekçe cümlesi). Kendi Accepted olmadan önce yapılır.
 
+> **Amendment (ADR-066, S7; 2026-12-26 kabul, 2026-12-27 uygulandı).** K7'nin "hiçbir K3 kalemi restoran verisine RLS'i delerek erişmez" kuralına **tek istisna**: silmeden önce satır sayan `tenant_purge_preview`. Tek işletme için çalışır, **yazmaz**, içerik döndürmez (tablo başına sayı, son sipariş ve son indirme tarihi) ve yalnız ops betiğindeki `migrator` çağırabilir. Silmenin kendisi istisna **değildir**: RLS'i aşamayan `tenant_purger` rolüyle, hedef işletmenin bağlamında yapılır. S6 platform ekranı bu fonksiyonların hiçbirini çağıramaz. Yeni bir istisna yeni amendment ister.
+
 ### K8 — Uygulama: kardeş artefaktlar (hepsi tamamlanmadan bu ADR kapanmaz)
 
 ADR **Accepted** olunca aşağıdakiler **tek PR'da** güncellenir. **Tarihsel kayıtlar DEĞİŞTİRİLMEZ** ([[feedback_adr_sibling_drift]]).

@@ -78,7 +78,9 @@ async function readTables(db: QueryExecutorProvider, roles: string[]): Promise<C
                        'name', pol.polname,
                        'command', pol.polcmd::text,
                        'using', pg_get_expr(pol.polqual, pol.polrelid),
-                       'check', pg_get_expr(pol.polwithcheck, pol.polrelid)) ORDER BY pol.polname)
+                       'check', pg_get_expr(pol.polwithcheck, pol.polrelid),
+                       'roles', COALESCE((SELECT jsonb_agg(x.rolname::text ORDER BY x.rolname)
+                                  FROM pg_roles x WHERE x.oid = ANY (pol.polroles)), '[]'::jsonb)) ORDER BY pol.polname)
                        FROM pg_policy pol WHERE pol.polrelid = c.oid), '[]'::jsonb) AS policies,
            r.role,
            ARRAY(SELECT p FROM unnest(${[...TABLE_PRIVILEGES]}::text[]) AS p
@@ -162,6 +164,8 @@ async function readSecurityDefinerFunctions(
     config: string[];
     public_execute: boolean;
     execute_roles: string[];
+    owner: string;
+    owner_bypasses: boolean;
   }>`
     SELECT n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS signature,
            COALESCE(p.proconfig, ARRAY[]::text[]) AS config,
@@ -170,8 +174,10 @@ async function readSecurityDefinerFunctions(
                WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE')) AS public_execute,
            ARRAY(SELECT a.grantee::regrole::text FROM aclexplode(p.proacl) AS a
                   WHERE a.grantee <> 0 AND a.grantee <> p.proowner AND a.privilege_type = 'EXECUTE'
-                  ORDER BY 1) AS execute_roles
+                  ORDER BY 1) AS execute_roles,
+           o.rolname::text AS owner, (o.rolbypassrls OR o.rolsuper) AS owner_bypasses
       FROM pg_proc p
+      JOIN pg_roles o ON o.oid = p.proowner
       JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE p.prosecdef AND ${NON_SYSTEM_SCHEMA}
      ORDER BY 1
@@ -181,5 +187,7 @@ async function readSecurityDefinerFunctions(
     config: row.config,
     publicExecute: row.public_execute,
     executeRoles: row.execute_roles,
+    owner: row.owner,
+    ownerBypassesRls: row.owner_bypasses,
   }));
 }

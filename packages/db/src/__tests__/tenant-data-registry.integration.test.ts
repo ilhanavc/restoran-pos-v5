@@ -252,6 +252,49 @@ describe.skipIf(!DB_URL)('tenant data registry (ADR-066 K7)', () => {
       expect([...TENANT_PURGE_ORDER].sort()).toEqual(deleted.sort());
     });
 
+    it('the database function uses the same tables, order and kept events', async () => {
+      const { rows } = await sql<{ tables: string[]; events: string[] }>`
+        SELECT tenant_purge_tables() AS tables, tenant_purge_kept_events() AS events`.execute(db);
+      expect(rows[0]?.tables).toEqual([...TENANT_PURGE_ORDER]);
+      expect([...(rows[0]?.events ?? [])].sort()).toEqual([...AUDIT_EVENTS_KEPT].sort());
+    });
+
+    it('the tables it leaves alone are exactly the kept ones', async () => {
+      const { rows } = await sql<{ def: string }>`
+        SELECT pg_get_functiondef('public.tenant_purge_run(uuid, integer)'::regprocedure) AS def`.execute(db);
+      const list = /v_untouched CONSTANT text\[\] := ARRAY\[([\s\S]*?)\]/.exec(rows[0]?.def ?? '')?.[1] ?? '';
+      const kept = Object.entries(TENANT_DATA_REGISTRY)
+        .filter(([table, rule]) => rule.purge === 'keep' && table !== 'tenants') // checked by itself at the end
+        .map(([table]) => table);
+      expect([...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()).toEqual(kept.sort());
+    });
+
+    it('every DELETE and UPDATE in the two functions reports whose rows it touched (K6)', async () => {
+      const { rows } = await sql<{ def: string }>`
+        SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p
+         WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('tenant_purge_close', 'tenant_purge_run')`.execute(db);
+      expect(rows).toHaveLength(2);
+      for (const { def } of rows) {
+        const writes = [...def.matchAll(/\b(DELETE FROM|UPDATE) public\.[\s\S]*?(?=\n?\s*\)\s*(?:\n|\s)*SELECT)/g)];
+        const all = def.match(/\b(DELETE FROM|UPDATE) public\./g) ?? [];
+        expect(writes).toHaveLength(all.length);
+        for (const [statement] of writes) expect(statement).toMatch(/RETURNING (tenant_id|id)$/);
+      }
+    });
+
+    it('tenant_purger may read and delete every listed table, and a policy lets it', async () => {
+      const { rows } = await sql<{ table: string; ok: boolean }>`
+        SELECT t AS "table",
+               has_table_privilege('tenant_purger', 'public.' || t, 'SELECT')
+               AND has_table_privilege('tenant_purger', 'public.' || t, 'DELETE')
+               AND EXISTS (SELECT 1 FROM pg_policy p
+                            WHERE p.polrelid = ('public.' || t)::regclass AND p.polcmd IN ('d', '*')
+                              AND (p.polroles = '{0}' OR 'tenant_purger'::regrole = ANY (p.polroles))) AS ok
+          FROM unnest(tenant_purge_tables()) AS t`.execute(db);
+      expect(rows.filter((row) => !row.ok)).toEqual([]);
+      expect(rows).toHaveLength(TENANT_PURGE_ORDER.length);
+    });
+
     it('deletes the child before the parent for every blocking foreign key', async () => {
       expect(orderProblems(await readBlockingForeignKeys(db), TENANT_PURGE_ORDER)).toEqual([]);
     });

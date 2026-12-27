@@ -2405,7 +2405,13 @@
       "subscription_complimentary_set": "Hesap ücretsiz iç hesap olarak işaretlendi",
       "tenant_created": "İşletme açıldı",
       "tenant_export_requested": "İşletme verisi indirme dosyası istendi",
-      "tenant_export_downloaded": "İşletme verisi indirildi"
+      "tenant_export_downloaded": "İşletme verisi indirildi",
+      "tenant_closure_confirmed": "Veri silme onaylandı",
+      "tenant_closure_cancelled": "Veri silme onayı geri alındı",
+      "tenant_closure_held": "Veri silme bekletme durumu değişti",
+      "tenant_closure_notice_recorded": "Silme uyarısı elle kaydedildi",
+      "tenant_closed": "Hesap kapatıldı",
+      "tenant_purged": "İşletme verisi silindi"
     }
   },
   "accountExport": {
