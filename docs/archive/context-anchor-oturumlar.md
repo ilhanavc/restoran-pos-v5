@@ -2,6 +2,65 @@
 
 > ADR-059 (2026-12-05) gereği `docs/context-anchor.md` dosyasından **olduğu gibi** taşındı. En yeni üstte. Yeni oturum kapanışlarında anchor §2 "Şimdi" bloğunun önceki hâli bu başlığın altına, en üste eklenir.
 
+## Anchor §2 "Şimdi" — 2026-12-27 S169 kapanışı (S170 içinde kısmen güncellendi)
+
+> **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
+> **Son güncelleme:** 2026-12-27 · Session 170 (yayın `27327e1` + OTA) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+
+### Aktif görev ve kapsam
+- **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın. 26 Ara: "günde 1 iş çok az" → birbirine dokunmayan işler **aynı anda** yürür. Sıra ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
+- Canlı **`20261227T062550Z-27327e1`** (DB head `090`). Geri dönüş: `20261226T162953Z-67d2a59` (`deploy.md` §11.3'teki 087–090 alarmları beklenir). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku. Telefonlarda OTA `43a93d4f` (önceki `d804706a`).
+
+### Yayınlanan, ama henüz görülmeyen (27 Ara, S170)
+- Ana dal `#1018`'e kadar canlıda. `protected_tenants`: `dilan-pide` + `demo` (değiştirilemez).
+- **Açıldı (27 Ara 10:13):** "Verilerimi indir"; canlıda ilk gerçek dosya henüz indirilmedi [USER dener].
+- **Ana dalda, yayınlanmadı:** silme uyarıları (#1020, S7 PR-5).
+- **Kapalı duranlar, ayarı yazılmadı:** silme süreci (`TENANT_DATA_RETENTION_DAYS`, avukat).
+- **Doğrulanacak:** yayın sırasında dükkân kapalıydı → ilk açılışta yazıcı ajanları ve ilk gerçek sipariş/fiş. OTA gerçek telefonda denenmedi; uygulamanın kodu tarayıcıda denendi, güncelleme sunucusu iki platforma da yeni paketi veriyor.
+
+### Aktif dal / PR
+- Açık kod PR'ı yok. `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
+
+### Bu oturumda tamamlanan (S169)
+- **S6 platform yönetim ekranı (ADR-065), 6/7 parça:** #1006–#1009, #1012, #1013 + açılış yönergesi #1014 (`deploy.md` §20) + koruma tetikleyicisi (mig 089, #1015). Ekran geçici veritabanında gerçek API ile denendi: kurulum, giriş, liste, ödeme, uzatma, ödemesiz açma.
+- **S7 veri yaşam döngüsü (ADR-066), 4/8 parça:** tablo kaydı #1011, "verilerimi indir" sunucu tarafı #1015, ekranı #1017, silme hazırlığı #1018 (S170).
+- **ADR-048 imza:** yol ölçüldü ve kabul edildi (SSL.com IV + eSigner, yılda ~309 $). #822 kapandı.
+- Gece yarısı kırılan altı rapor testi düzeldi (#1010).
+
+### Son test / CI
+- Birleşen her PR head SHA'sında yeşildi. **Denenmedi:** nginx blokları ve `deploy.md` §20 komutları (sunucuda ilk koşum) · `index.ts` canlı ayarlarla platform bayrağı açıkken · indirilen dosyanın gerçek Excel'de açılması · telefondaki "bu telefondaki uygulamaya ekle" bağlantısı · canlıda ilk gerçek iade · indirimli fişin kâğıttaki hâli.
+- Mutfak ekranının görüntü testi bir kez farklı çıktı (#1012 ilk koşu), yeniden koşuda geçti; tekrar ederse araştır.
+
+### Onaylanan kararlar (yeniden sorma)
+- **S6:** listede müşteri e-postası yok · yeni süre kalan günün üstüne, kilitliyse bugünden · ekrana yalnız ürün sahibi girer · 30 dk işlemsizlik / 8 saat. Ekranda ödeme geri alma yok, düzeltme `deploy.md` §20.6.
+- **S7:** her silmeyi ürün sahibi onaylar · 30 ve 7 gün kala + kapanış günü haber · ödemeyenle ödeyip bırakan aynı süre · indirme düğmesi her zaman · indirmemiş müşteri bir kez aranır. Saklama süresi ayarı boşken **hiçbir şey silinmez**.
+- **İmza:** sertifika ilk müşteriden önce; şahıs şirketiyse kendi adına.
+- Sipariş ekranında her işlem Kaydet'i bekler · indirim ve iade kuralları (arşiv, S168) · yeşil + incelemesi onaylı paketler sorulmadan birleştirilir; **canlı yayın, sunucu ayarı, OTA ve mail her seferinde onay ister**.
+
+### Claude'un aldığı, ürün sahibinin değiştirebileceği kararlar
+- İndirme dosyası (ADR-066 Amd 1): personel adı, silinmiş ürünler, kara liste girer; silinmiş müşteri ve adres girmez.
+- Dosya indirilirken de şifre sorulur (ADR-066 Amd 2).
+
+### Bekleyen (sırayla)
+1. ~~S6 açılışı~~ ✅ 27 Ara: `yonetim.restoranpos.org` açık, hesap kuruldu (`deploy.md` §20).
+2. **S7 PR-6:** silme fonksiyonları, ops betiği, gece görevi (canlıda kapalı); şartlar ADR-066 K4, "Testler" ve Amendment 3–4. Sonra PR-7 → 8.
+4. **Yemek platformları cevabı** gelince araştırma belgesine işle (Yemeksepeti, Uber Eats Trendyol Go).
+5. **Sentry geçmiş taraması** [USER + Claude].
+6. **osv kalanı:** xlsx (npm'de düzeltme yok), kysely 0.28, zod 4.
+7. **4 Oca 2027 sır rotasyonu** · ADR-058 kademe 2 (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
+
+### Açık riskler
+- **Müşteriler ekranındaki "dışa aktar"** açık kalmış yönetici oturumunda bütün müşteri adı, telefonu ve adresini **şifresiz** verir (`routes/customers/index.ts`, `/customers/export`; canlıda, eskiden beri). Öneri: orada da şifre. Ürün sahibine soruldu, cevap bekleniyor.
+- `.env.example`'a şu adlar elle eklenmeli (Claude'a kapalı dosya): `PLATFORM_ENABLED`, `PLATFORM_ORIGIN`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`, `TENANT_EXPORT_DIR`.
+- **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]. Eski root anahtarı hâlâ geçerli ve parolasız.
+- Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
+
+### TEK sonraki adım
+- İlk gerçek siparişte yazıcıları doğrula; ardından S7 PR-6.
+
+### [USER] işleri
+- "dışa aktar"da şifre sorulsun mu · Namecheap'te `yonetim` A kaydı ve telefona Google Authenticator (S6 açılışı) · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti / Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
+
 ## Anchor §2 "Şimdi" — 2026-12-26 S168 kapanışı
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
