@@ -76,12 +76,16 @@ CREATE TABLE IF NOT EXISTS public.tenant_closures (
     notice_7_sent_at IS NULL
     OR (notice_30_sent_at IS NOT NULL AND notice_7_sent_at >= notice_30_sent_at)
   ),
-  CONSTRAINT tenant_closures_confirmed CHECK (confirmed_at IS NULL OR purge_due_at IS NOT NULL),
+  CONSTRAINT tenant_closures_confirmed CHECK (
+    confirmed_at IS NULL OR (purge_due_at IS NOT NULL AND confirmed_at >= notice_30_sent_at)
+  ),
   CONSTRAINT tenant_closures_closed CHECK (
     closed_at IS NULL
     OR (confirmed_at IS NOT NULL AND purge_due_at IS NOT NULL AND notice_7_sent_at IS NOT NULL
-        AND closed_at >= purge_due_at
-        AND closed_at >= notice_7_sent_at + interval '168 hours')
+        AND closed_at >= confirmed_at AND closed_at >= purge_due_at
+        AND closed_at >= notice_7_sent_at + interval '168 hours'
+        -- A hold set in the 24 hours after closing is fine, an earlier one is not.
+        AND (held_at IS NULL OR held_at >= closed_at))
   ),
   CONSTRAINT tenant_closures_purged CHECK (
     purged_at IS NULL
@@ -179,7 +183,10 @@ $$;
 -- === record_deletion_notice — K2.3 ===
 -- Does not believe the caller: the ledger must hold a `sent` row of this business, this
 -- template, this lock period and this kind. The stamp is that row's `sent_at`; the
--- ledger itself is emptied after 90 days. With several admins the LATEST one counts.
+-- ledger itself is emptied after 90 days. With several admins the LATEST e-mail sent so
+-- far counts, and the stamp is final → the caller waits until no e-mail of this warning
+-- is still queued or will be tried again (PR-5). The second warning must be the "7 days
+-- left" one: sent more than 8 days before the due date it is refused.
 -- The first warning also fixes the due date, computed here (K1.3) and never moved
 -- afterwards (K1.4). A second call changes nothing and returns the same date.
 CREATE OR REPLACE FUNCTION public.record_deletion_notice(
@@ -196,6 +203,7 @@ DECLARE
   v_created_at timestamptz;
   v_sent_at    timestamptz;
   v_due_at     timestamptz;
+  v_second_at  timestamptz;
 BEGIN
   IF p_retention_days IS NULL OR p_retention_days NOT BETWEEN 30 AND 3650 THEN
     RAISE EXCEPTION 'record_deletion_notice: saklama süresi 30 ile 3650 gün arasında olmalı (ADR-066 K1.2)'
@@ -256,14 +264,19 @@ BEGIN
     UPDATE public.tenant_closures c
        SET notice_7_sent_at = v_sent_at, notice_7_via = 'email'
      WHERE c.tenant_id = p_tenant_id AND c.locked_at = v_locked_at
-       AND c.notice_30_sent_at IS NOT NULL AND c.notice_7_sent_at IS NULL;
+       AND c.notice_30_sent_at IS NOT NULL AND c.notice_7_sent_at IS NULL
+       AND v_sent_at >= c.purge_due_at - interval '192 hours';
   END IF;
 
-  SELECT c.purge_due_at INTO v_due_at
+  SELECT c.purge_due_at, c.notice_7_sent_at INTO v_due_at, v_second_at
     FROM public.tenant_closures c
    WHERE c.tenant_id = p_tenant_id AND c.locked_at = v_locked_at;
   IF v_due_at IS NULL THEN
     RAISE EXCEPTION 'record_deletion_notice: önce 30 gün uyarısı kaydedilmeli (ADR-066 K2.1)'
+      USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+  IF p_kind = 7 AND v_second_at IS NULL THEN
+    RAISE EXCEPTION 'record_deletion_notice: ikinci uyarı erken, silme tarihine 8 günden çok var (ADR-066 K2.1)'
       USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
   RETURN v_due_at;

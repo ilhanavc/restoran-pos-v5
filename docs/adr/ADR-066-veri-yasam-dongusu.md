@@ -380,8 +380,9 @@ PR-1 her tablo ve kolonu tek tek sorunca bu ADR'nin cevaplamadığı yerler çı
 Migration B'nin numarası **090**'dır. Ürün sahibi değiştirebilir, henüz yayında değil.
 
 - **`tenant_closures` kilit dönemi başına bir satırdır** (anahtar: işletme + `locked_at`), işletme başına değil. Sebep: ödeyip yeniden kilitlenen işletmede eski uyarı ve onay kendi satırında kalır, yeni döneme sayılması için "boşaltmayı unutmamak" gerekmez (K1.5).
-- **K1'in sırası veritabanında da yazılıdır** (CHECK): uyarı olmadan tarih, tarih olmadan onay, onay ve iki uyarı olmadan kapanış, kapanıştan 24 saat geçmeden ya da "beklet" varken silme satırı yazılamaz. Sonraki PR'larda bir fonksiyon hatası aşama atlatamaz.
-- Birden çok yönetici varsa **en son** giden ileti damgalanır. Sebep: herkes en az 30 gün önce haber almış olsun.
+- **K1'in sırası veritabanında da yazılıdır** (CHECK): uyarı olmadan tarih, tarih olmadan onay, onay ve iki uyarı olmadan ya da "beklet" varken kapanış, kapanıştan 24 saat geçmeden silme satırı yazılamaz; onay ilk uyarıdan, kapanış onaydan önceye tarihlenemez. Sonraki PR'larda bir fonksiyon hatası aşama atlatamaz.
+- Birden çok yönetici varsa **en son** giden ileti damgalanır. Sebep: herkes en az 30 gün önce haber almış olsun. Damga kesindir → **PR-5'in şartı:** fonksiyon, bu uyarının bütün iletileri sonuçlanmadan (kuyrukta ya da yeniden denenecek ileti varken) çağrılmaz; iki yöneticili test yazılır.
+- "7 gün" uyarısı silme tarihine 8 günden çok varken gönderilmişse damgalanmaz, hata verir. Sebep: son uyarı gerçekten sona yakın gitsin.
 - "Beklet" uyarıdan **önce** de konabilir; uyarı damgası onu kaldırmaz.
 - Elle bildirimin yolu listeden seçilir: `phone`, `letter`, `in_person`, `other`.
 - `purged_at` dolu satır değiştirilemez ve silinemez, `migrator` dahil. Sebep: silmenin kanıtı (K5).
@@ -389,7 +390,7 @@ Migration B'nin numarası **090**'dır. Ürün sahibi değiştirebilir, henüz y
 - `ops_readonly` iki tabloyu okur, `confirmed_by` hariç (kişi adı).
 - **Bulgu c kapandı:** ödeme ile kapanış yarışı #1005'te düzeldi (`service.ts`, kilit önce).
 - `TENANT_DATA_RETENTION_DAYS`'i bugün hiçbir şey kullanmaz; yalnız bozuk değer açılışta alarm verir. İlk kullanan PR-5'tir.
-- **PR-6'ya kalan:** K6.1'in ortam kemeri (`TENANT_ID` koruma listesinde değilse görev çalışmaz), kapanış iletisinin durumunun nereye yazılacağı (K2.5; `tenant_purger` bugünkü listede yalnız üç kolona yazar).
+- **PR-6'ya kalan:** betik `locked_at`'i `tenant_subscriptions`'tan SQL içinde kopyalar (JavaScript tarihi mikrosaniyeyi kırpar, "beklet" ayrı bir satıra düşüp etkisiz kalırdı), K6.1'in ortam kemeri (`TENANT_ID` koruma listesinde değilse görev çalışmaz), kapanış iletisinin durumunun nereye yazılacağı (K2.5; `tenant_purger` bugünkü listede yalnız üç kolona yazar).
 - **Yerel geliştirme:** `complimentary` işletmesi olan eski bir yerel veritabanına 090 uygulanırsa o işletme silinemez olur. Test veritabanı yeniden oluşturulur.
 
 ### Sonuçlar

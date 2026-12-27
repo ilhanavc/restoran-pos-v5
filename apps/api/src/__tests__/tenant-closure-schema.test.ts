@@ -198,7 +198,10 @@ describe.skipIf(!DB_URL)('tenant closure schema (migration 090)', () => {
       ['closing without approval', { ...CLOSED, confirmed_at: null, confirmed_by: null }, 'tenant_closures_closed'],
       ['closing without the second warning', { ...CLOSED, notice_7_sent_at: null, notice_7_via: null }, 'tenant_closures_closed'],
       ['closing 6 days after the second warning', { ...CLOSED, notice_7_sent_at: daysAgo(74) }, 'tenant_closures_closed'],
-      ['closing before the due date', { ...CLOSED, closed_at: daysAgo(70.5) }, 'tenant_closures_closed'],
+      ['approval dated before the first warning', { ...APPROVED, confirmed_at: daysAgo(101) }, 'tenant_closures_confirmed'],
+      ['closing before the approval', { ...CLOSED, confirmed_at: daysAgo(67) }, 'tenant_closures_closed'],
+      ['closing while on hold', { ...CLOSED, held_at: daysAgo(69), hold_reason: 'legal' }, 'tenant_closures_closed'],
+      ['closing before the due date', { ...CLOSED, confirmed_at: daysAgo(75), closed_at: daysAgo(70.5) }, 'tenant_closures_closed'],
       ['deleting without closing', { ...PURGED, closed_at: null }, 'tenant_closures_purged'],
       ['deleting 23 hours after closing', { ...PURGED, purged_at: plusDays(CLOSED.closed_at, 23 / 24) }, 'tenant_closures_purged'],
       ['deleting while on hold', { ...PURGED, held_at: daysAgo(67), hold_reason: 'legal' }, 'tenant_closures_purged'],
@@ -277,17 +280,33 @@ describe.skipIf(!DB_URL)('tenant closure schema (migration 090)', () => {
 
     it('the second warning needs the first one, then is stamped beside it', async () => {
       await rolledBack(async (c) => {
-        const id = await addTenant(c, 'locked', LOCKED);
-        await addMail(c, id, noticeKey(id, LOCKED, 7), { sentAt: daysAgo(1) });
+        const locked = daysAgo(85); // due in 5 days
+        const id = await addTenant(c, 'locked', locked);
+        await addMail(c, id, noticeKey(id, locked, 7), { sentAt: daysAgo(1) });
         await c.query('SAVEPOINT before');
         await expect(record(c, id, 7)).rejects.toMatchObject(refused('önce 30 gün uyarısı'));
         await c.query('ROLLBACK TO before');
 
-        await addMail(c, id, noticeKey(id, LOCKED, 30), { sentAt: daysAgo(20) });
+        await addMail(c, id, noticeKey(id, locked, 30), { sentAt: daysAgo(26) });
         const due = await record(c, id, 30);
         expect(await record(c, id, 7)).toEqual(due);
+        expect(await record(c, id, 7)).toEqual(due); // again: no error, nothing changes
         const { rows } = await c.query<{ notice_7_via: string }>('SELECT notice_7_via FROM tenant_closures WHERE tenant_id = $1', [id]);
         expect(rows).toEqual([{ notice_7_via: 'email' }]);
+      });
+    });
+
+    it('a second warning sent weeks too early is not the "7 days left" one', async () => {
+      await rolledBack(async (c) => {
+        const id = await addTenant(c, 'locked', LOCKED); // due in 40 days
+        await addMail(c, id, noticeKey(id, LOCKED, 30));
+        await addMail(c, id, noticeKey(id, LOCKED, 7));
+        await record(c, id, 30);
+        await c.query('SAVEPOINT before');
+        await expect(record(c, id, 7)).rejects.toMatchObject({ code: '55000', ...refused('silme tarihine 8 günden çok') });
+        await c.query('ROLLBACK TO before');
+        const { rows } = await c.query('SELECT notice_7_sent_at FROM tenant_closures WHERE tenant_id = $1', [id]);
+        expect(rows).toEqual([{ notice_7_sent_at: null }]);
       });
     });
 
