@@ -21,7 +21,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Ana dal `#1018`'e kadar canlıda. `protected_tenants`: `dilan-pide` + `demo` (değiştirilemez).
 - **Açıldı (27 Ara 10:13):** "Verilerimi indir"; canlıda ilk gerçek dosya henüz indirilmedi [USER dener].
 - **Ana dalda, yayınlanmadı:** silme uyarıları (#1020, S7 PR-5).
-- **Kapalı duranlar, ayarı yazılmadı:** platform ekranı (`deploy.md` §20), silme süreci (`TENANT_DATA_RETENTION_DAYS`, avukat).
+- **Kapalı duranlar, ayarı yazılmadı:** silme süreci (`TENANT_DATA_RETENTION_DAYS`, avukat).
 - **Doğrulanacak:** yayın sırasında dükkân kapalıydı → ilk açılışta yazıcı ajanları ve ilk gerçek sipariş/fiş. OTA gerçek telefonda denenmedi; uygulamanın kodu tarayıcıda denendi, güncelleme sunucusu iki platforma da yeni paketi veriyor.
 
 ### Aktif dal / PR
@@ -48,7 +48,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - Dosya indirilirken de şifre sorulur (ADR-066 Amd 2).
 
 ### Bekleyen (sırayla)
-1. **S6 PR-7, açılış** (`deploy.md` §20): 20.1 ve 20.2 bitti (27 Ara). Bekleyen: DNS kaydı [USER] → 20.3 sertifika + nginx → 20.4 bayrak → 20.5 hesap [USER].
+1. **S6 PR-7, açılış** (`deploy.md` §20): 20.1–20.4 bitti (27 Ara), ekran açık. Bekleyen: 20.5 hesap [USER], sonra listeyi canlıdaki satırlarla karşılaştır.
 2. **S7 PR-6:** silme fonksiyonları, ops betiği, gece görevi (canlıda kapalı); şartlar ADR-066 K4, "Testler" ve Amendment 3–4. Sonra PR-7 → 8.
 4. **Yemek platformları cevabı** gelince araştırma belgesine işle (Yemeksepeti, Uber Eats Trendyol Go).
 5. **Sentry geçmiş taraması** [USER + Claude].
