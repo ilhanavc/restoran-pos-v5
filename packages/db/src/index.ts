@@ -9,6 +9,7 @@ export { readCatalogSnapshot } from './catalog-snapshot.js';
 export { checkOpsReadonly, readOpsReadonlyFacts, type OpsReadonlyFacts } from './ops-readonly.js';
 export {
   TENANT_DATA_REGISTRY,
+  TENANT_PURGE_ORDER,
   type ExportColumn,
   type ExportSheet,
   type TenantTableRule,

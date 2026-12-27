@@ -96,7 +96,7 @@ export const NOT_COUNTED_ERROR_CODE: EmailErrorCode = 'queue_full';
  * codes have their own limits (`LOGIN_CODE_CAPS`, `auth/two-step.ts`) — whoever knows the password
  * must not block the owner's password-reset mail — and the "switched off" warning
  * follows the same reasoning as the address one. ADR-065 K1.3: the operator's inbox
- * may be the one that receives `owner.newSignup`.
+ * may be the one that receives `owner.newSignup`; so may the one of `owner.closurePending`.
  */
 export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = [
   'owner.newSignup',
@@ -104,6 +104,7 @@ export const RECIPIENT_LIMIT_EXEMPT: readonly EmailTemplate[] = [
   'login.code',
   'account.twoStepOff',
   'platform.operatorEnrolled',
+  'owner.closurePending',
 ];
 
 export function createKyselyEmailLedger(db: Kysely<DB>): EmailLedger {

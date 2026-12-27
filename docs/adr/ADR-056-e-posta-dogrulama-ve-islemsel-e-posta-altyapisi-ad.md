@@ -47,6 +47,8 @@
    | `login.code` · `account.twoStepOff` | S9 | — | **ADR-062 K6** (2026-12-24; ikisi de alıcı başına 10/gün sınırından muaf) |
    | `platform.operatorEnrolled` | yönetim hesabı kuruldu | platform yöneticisi | **ADR-065 K1.3** (alıcı başına 10/gün sınırından muaf: aynı kutuya `owner.newSignup` da gelebilir) |
    | `subscription.deletionNotice` | verinin silinmesine 30 ve 7 gün kala | işletmenin yöneticileri | **ADR-066 K2** (2026-12-27; saklama süresi ayarı yokken gitmez) |
+   | `subscription.dataDeletion` | hesap kapatıldı (silmeden en az 24 saat önce) | işletmenin yöneticileri | **ADR-066 K2.5** (2026-12-27) |
+   | `owner.closurePending` | silme tarihi geldi, onay yok (haftada bir) | ürün sahibi (sunucu ayarı) | **ADR-066 K6** (2026-12-27; alıcı başına 10/gün sınırından muaf) |
 
 2. **Neden pazarlama yok:** (i) 6563 sayılı Kanun kapsamındaki **ticari elektronik ileti** onay + İYS kaydı ister; hesap doğrulama, güvenlik ve mevcut sözleşmeye dair bilgilendirme iletilerinin bu onaydan **muaf** olduğu varsayılır — *Doğrulanmamış → hukukçu* (K6 çerçevesine eklenir); (ii) pazarlama gönderimi alan adının itibarını riske atar ve doğrulama e-postasının teslimini bozar. **İçerik kuralı (şablon incelemesinde zorunlu):** hiçbir şablonda tanıtım, "yeni özellik", indirim, başka ürün **yok**; yalnız işlemin kendisi.
 3. **Restoranın müşterilerine e-posta yok** (bulgu: sipariş veren kişinin e-postası zaten tutulmuyor); bu kapı bu ADR ile açılmaz.

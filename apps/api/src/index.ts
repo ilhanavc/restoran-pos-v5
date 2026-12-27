@@ -27,6 +27,8 @@ import { createKyselyEmailLedger } from './email/email-ledger.js';
 import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './legal/legal-register-check.js';
 import { resolveSignupConfig } from './signup/config.js';
 import { startPlatform } from './platform/startup.js';
+import { readSupportContact } from './routes/subscription.js';
+import { startClosureJob } from './tenant-closure/closure-job.js';
 import { resolveTenantRetention } from './tenant-closure/config.js';
 import { resolveTenantExportDir } from './tenant-export/config.js';
 import { createTenantExports } from './tenant-export/tenant-exports.js';
@@ -511,6 +513,21 @@ if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {
             }),
       }),
     );
+    // ADR-066 K4 — closes and deletes what the owner approved; not even scheduled
+    // without a retention period.
+    if (retention.days !== null) {
+      cronTasks.push(
+        startClosureJob({
+          cronDb,
+          appDb: db,
+          sender: emailSender,
+          ownerEmail: readSupportContact(process.env)?.email ?? null,
+          liveTenantId: tenantId,
+          retentionDays: retention.days,
+          captureError,
+        }),
+      );
+    }
   } else {
     logger.warn(
       '[api] TTL-cleanup cron, retention watchdog VE abonelik süpürmesi BAŞLATILMADI: CRON_DATABASE_URL yok. audit_logs/call_logs/print_jobs retention KOŞMUYOR, süresi dolan abonelik kilitlenmiyor ve bunu bildirecek alarm da YOK (ADR-041 Amd5 K2 + Amd6 K5, ADR-053 K4).',

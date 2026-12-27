@@ -24,7 +24,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 1 | **İade** (ADR-063, 5 PR) | — | ✅ canlıda 26 Ara, web + telefon (#978, #979, #982) |
 | 2 | **İndirim** (ADR-064, 8 PR) | — | ✅ canlıda 26 Ara, düğme dâhil (#984, #986, #988–#991, #993, #995; Kaydet'i bekler #997) + OTA |
 | 3 | **Platform yönetim ekranı** (S6): işletme listesi, deneme uzatma, kilit açma, havale "alındı" | — | ✅ canlıda ve açık 27 Ara (#1006–#1009, #1012–#1015; `deploy.md` §20) |
-| 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | 4/8 parça canlıda 27 Ara, "Verilerimi indir" **açık** (#1011, #1015, #1017, #1018); PR-5 uyarılar ana dalda (#1020), yayınlanmadı; sırada PR-6; silme avukatın cevabına kadar kapalı |
+| 4 | **Veri yaşam döngüsü** (S7): saklama, dışa aktarma, silme | saklama süresi avukattan; kod süreyi ayardan okur, beklemez | 4/8 parça canlıda 27 Ara, "Verilerimi indir" **açık** (#1011, #1015, #1017, #1018); PR-5 uyarılar (#1020) ve PR-6 silme + onay betiği yazıldı, yayınlanmadı; sırada PR-7 (geri yükleme reçeteleri); silme avukatın cevabına kadar kapalı |
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |

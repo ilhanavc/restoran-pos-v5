@@ -583,6 +583,14 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
 
 **RLS'siz yeni tablo kuralı (ADR-054 K2.2, 2026-11-29):** yukarıdaki varsayılan yetki her yeni tabloya `app_tenant=arwd` verir — RLS'li tabloda policy korur, **RLS'siz tabloda tek sınır tablo yetkisidir**. Bu yüzden RLS'siz (force-RLS olmayan) her yeni tablonun migration'ı `REVOKE ALL ON <tablo> FROM app_tenant;` + `REVOKE ALL ON <tablo> FROM cron_purger;` + gereken **en dar** GRANT'i yazar ve tabloyu `packages/db/src/catalog-guard.ts` → `CATALOG_GUARD_POLICY.rlsFreeTables` beyaz listesine beklenen yetki kümesiyle ekler. Eklemezse CI'da katalog bekçisi (`packages/db/src/__tests__/catalog-guard.integration.test.ts`) ve prod'da açılış kontrolü M6 (§4) kırmızı verir. Aynısı yeni sequence (`sequences`), yeni şema (`schemas`) ve `SECURITY DEFINER` fonksiyon (`securityDefinerFunctions`) için geçerlidir. Emsal: mig `074` (`tenants`/`pgmigrations`). `ALTER DEFAULT PRIVILEGES`'e dokunulmaz (ADR-054 K2.1).
 
+**Şema yetkisini devretme — 091'den ÖNCE, BİR KEZ (ADR-066 K4, SUPERUSER):** silme fonksiyonlarının sahibi `migrator` değil, RLS'i aşamayan `tenant_purger`'dır. Sahiplik devri için `migrator`'ın şemadaki CREATE yetkisini bir an o role verebilmesi gerekir; `000` bunu devretme hakkı olmadan vermişti.
+
+```bash
+sudo -u postgres psql -d pos_prod -c "GRANT USAGE, CREATE ON SCHEMA public TO migrator WITH GRANT OPTION"
+```
+
+Unutulursa 091 ilk satırında bu komutu yazarak durur, hiçbir şey değişmez. Yeni sunucuda da (§5.0) aynı adım. Silme fonksiyonunu yenileyen her sonraki migration 091'in başındaki kalıbı izler.
+
 ### 6.1 RLS bootstrap — `migrator BYPASSRLS` (ADR-041 RLS serisi ön-koşulu: 054 F2 + 055 F3a + sonraki tablolar, SUPERUSER)
 
 **İlk RLS migration'ı (054: pilot `tables`+`areas`) uygulanmadan ÖNCE, `postgres` superuser ile BİR KEZ koşulur:**
@@ -1275,6 +1283,10 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 - Bu listedeki işletme bir daha silinemez ve kapatılamaz; `migrator` da yapamaz. Çıkarmak yeni migration ister.
 
 **090'ı aşan geri alma:** eski sürümün bekçisi `tenant_closures`, `protected_tenants` ve `record_deletion_notice` için `table-without-rls` + `security-definer-not-allowlisted`, `ops_readonly` için de `beklenen yetki kümesinde değil` alarmı verir. Kesinti değildir; tablolar ve koruma **kalır**, ileri deploy ile alarm kalkar.
+
+**091'in (ADR-066 silme fonksiyonları) yayını:** önce §6'daki tek seferlik adım. Yayın saati **03:00–06:00**: `orders` ve `order_item_batches` üzerinde iki indeks kurulurken yazma durur, beş tabloya politika eklenir (03:30 ve her saatin 10. dakikası hariç). Hiçbir şey silinmez; `TENANT_DATA_RETENTION_DAYS` yokken gece görevi kurulmaz bile.
+
+**091'i aşan geri alma:** eski sürümün bekçisi üç `tenant_purge_*` fonksiyonu için `security-definer-not-allowlisted`, `audit_logs` için `rls-insert-policy` alarmı verir. Kesinti değildir; yeni politikalar yalnız `tenant_purger` içindir. 🔴 Eski sürümde silme görevi yoktur: kapanmış işletme kapalı ve verisi tam bekler, ileri dönünce sürer.
 
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 
@@ -2602,3 +2614,56 @@ COMMIT;
 - **Sır envanteri (§12.2):** `PG_APP_PLATFORM_PASSWORD`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`. Parola değişimi: bayrağı kapat → §12.3 hazırlığı → `NEW=$(openssl rand -hex 32); set_role_pw app_platform && set_secret /root/pos-secrets.env PG_APP_PLATFORM_PASSWORD && set_url_pw /etc/restoran-pos/api.env PLATFORM_DATABASE_URL app_platform; unset NEW` → bayrağı aç; TOTP anahtarı değişirse hesaplar `reset` ister.
 - **Temizlik** gece görevindedir (`platform_purge()`): olaylar 2 yıl, başarısız giriş sayıları 90 gün.
 - **Yeni sunucu (§5.0):** 20.2–20.4 tekrarlanır; TOTP anahtarı `api.env` yedeğinden gelmezse hesaplar `reset` ister.
+
+## 21. Kilitli işletmenin verisini silme (ADR-066)
+
+🔴 **Silinen veri geri gelmez**, yalnız yedekten döner. `TENANT_DATA_RETENTION_DAYS` canlıda **yazılı değildir**: avukatın cevabı ve ADR-066 PR-8 gelene kadar uyarı gitmez, görev kurulmaz, bu bölümün `onayla` adımı da işlemez (uyarı olmadan onay verilemez).
+
+### 21.1 Akış
+
+| Ne | Kim | Ne zaman |
+|---|---|---|
+| İlk uyarı e-postası | program | silmeye 30 gün kala |
+| İkinci uyarı | program | 7 gün kala |
+| "Onay bekliyor" alarmı ve e-postası | program | silme tarihi gelince, sonra haftada bir |
+| **Onay** | ürün sahibi + bu betik | uyarıdan sonra istediği an |
+| Kapanış: giriş kapanır, müşteriye son e-posta | gece görevi (04:40) | tarih geçmiş **ve** onay varsa |
+| Silme | gece görevi, gecede tek işletme | kapanıştan en erken 24 saat sonra |
+
+### 21.2 Betik
+
+```bash
+ ssh -t -i ~/.ssh/restoran_pos_ed25519 root@167.233.78.127
+ cd /srv/restoran-pos/current/apps/api
+ ( set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+   MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+   ./node_modules/.bin/tsx scripts/tenant-closure.ts durum )
+```
+
+| Kip | Ne yapar |
+|---|---|
+| `durum [--tenant-id …]` | kilitli işletmeler ve aşamaları (yalnız okur) |
+| `onizle --tenant-id …` | silinecek satırlar, uyarılar, "hiç indirmedi" uyarısı (yalnız okur) |
+| `onayla --tenant-id … --operator ilhan` | önizlemeyi basar, **işletme kodunu elle yazdırır**, onaylar |
+| `beklet … --sebep dispute\|legal\|payment_talks\|other` | uyarı, kapanış ve silme durur |
+| `devam …` | bekletmeyi kaldırır; tarihi geçmiş ve onaylıysa ertesi gece işler |
+| `vazgec …` | onayı geri alır; 24 saat içindeyse hesabı da yeniden açar |
+| `bildirim-elle … --tur 30\|7 --tarih YYYY-AA-GG --yol phone\|letter\|in_person\|other` | e-posta ulaşmadıysa başka yolla verilen haberi kaydeder |
+
+Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma listesindekiler reddedilir.
+
+**Müşteri hiç indirmediyse** onaydan önce bir kez aranır (ürün sahibi kararı, 26 Aralık 2026).
+
+### 21.3 Alarmlar (`[closure-job] …`, `[closure-notices] …`)
+
+| Alarm | Ne yapılır |
+|---|---|
+| `hiçbir yöneticiye ulaştırılamadı` | müşteriyi ara, `bildirim-elle` ile kaydet |
+| `onay bekliyor` | `onizle` → `onayla`, `beklet` ya da hiçbir şey (veri durur) |
+| `kapatılamadı ya da silinemedi` | satırdaki sebebe bak; hiçbir şey değişmemiştir. `işletme yaşıyor` = kilitten sonra sipariş var, **onaylama, araştır** |
+| `günlerdir silinemiyor` | aynı işletme en az üç gece başarısız |
+| `TENANT_ID … koruma listesinde değil` | görev hiç çalışmaz; `protected_tenants` ile `TENANT_ID`'yi karşılaştır |
+
+**Durdurma düğmesi:** `TENANT_DATA_RETENTION_DAYS` satırını sil + `pm2 restart pos-api`.
+
+**Canlıda deneme amaçlı silme yapılmaz.** İlk gerçek silme ürün sahibiyle birlikte izlenir. Yedekten dönüşte silmeleri yeniden uygulama ve yanlış silmeyi geri getirme reçeteleri PR-7'dedir; **o PR gelmeden ayar yazılmaz.**

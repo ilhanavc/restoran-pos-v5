@@ -231,6 +231,29 @@ export const EMAIL_TEMPLATE_LAYOUTS: Readonly<
     },
     footer: "email.subscription.deletionNotice.footer",
   },
+  "subscription.dataDeletion": {
+    subject: "email.subscription.dataDeletion.subject",
+    heading: "email.subscription.dataDeletion.heading",
+    paragraphs: [
+      "email.subscription.dataDeletion.intro",
+      "email.subscription.dataDeletion.effect",
+      "email.subscription.dataDeletion.action",
+    ],
+    facts: [],
+    button: null,
+    footer: "email.subscription.dataDeletion.footer",
+  },
+  "owner.closurePending": {
+    subject: "email.owner.closurePending.subject",
+    heading: "email.owner.closurePending.heading",
+    paragraphs: ["email.owner.closurePending.intro", "email.owner.closurePending.action"],
+    facts: [
+      { label: "email.owner.closurePending.nameLabel", value: "tenantName" },
+      { label: "email.owner.closurePending.slugLabel", value: "tenantSlug" },
+    ],
+    button: null,
+    footer: "email.owner.closurePending.footer",
+  },
 };
 
 /** The line under a fact: what the business code is for, what to do about an unasked code. */

@@ -16,6 +16,8 @@
  * compared, so the expected sets are identical in every environment.
  */
 
+import { TENANT_PURGE_ORDER } from './tenant-data-registry.js';
+
 export const TABLE_PRIVILEGES = [
   'SELECT',
   'INSERT',
@@ -53,6 +55,8 @@ export interface CatalogPolicyRow {
   readonly command: string;
   readonly using: string | null;
   readonly check: string | null;
+  /** Roles the policy is limited to; absent or empty = every role. */
+  readonly roles?: readonly string[];
 }
 
 export interface CatalogTableRow {
@@ -89,6 +93,9 @@ export interface CatalogSecurityDefinerFunctionRow {
   readonly publicExecute: boolean;
   /** Roles granted EXECUTE, excluding PUBLIC and the function owner. */
   readonly executeRoles: readonly string[];
+  readonly owner: string;
+  /** The owner is a superuser or has BYPASSRLS. */
+  readonly ownerBypassesRls: boolean;
 }
 
 export interface CatalogSnapshot {
@@ -127,6 +134,18 @@ export interface CatalogGuardPolicy {
    * green when the policy fell back to the plain tenant match (ADR-065 K3.6).
    */
   readonly requiredInsertChecks: Readonly<Record<string, string>>;
+  /**
+   * ADR-066 K4 — functions owned by a role that must NOT bypass RLS (signature → owner).
+   * Every other SECURITY DEFINER function needs an owner that does, and never an
+   * application role.
+   */
+  readonly rlsBoundFunctionOwners: Readonly<Record<string, string>>;
+  /** ADR-066 K4 — the only role a row-deleting policy may be opened for, per table. */
+  readonly deletePolicyRole: Readonly<Record<string, string>>;
+  /** Exact table and column privileges on RLS tables, per role; an unlisted table = none. */
+  readonly rlsTablePrivileges: Readonly<
+    Record<string, Readonly<Record<string, { table: readonly TablePrivilege[]; column?: readonly ColumnPrivilege[] }>>>
+  >;
 }
 
 const TENANT_MATCH =
@@ -137,6 +156,8 @@ const TENANT_MATCH =
  * `app_signup` (ADR-055 K3, mig 079) holds EXECUTE on two functions and no table
  * privilege at all — every RLS-free table expects the empty set for it.
  * `app_platform` (ADR-065 K3, mig 087) likewise: EXECUTE on ten functions only.
+ * `tenant_purger` (ADR-066 K4, mig 091) owns the two deleting functions: exact set on
+ * every table, RLS ones included (`rlsTablePrivileges`).
  * `ops_readonly` is not here on purpose: this list applies to EVERY RLS-free table,
  * so its column grants would have to be repeated. `ops-readonly.ts` is their only
  * list and already reports any other access, the platform_* tables included.
@@ -147,7 +168,12 @@ export const CATALOG_GUARD_ROLES: readonly string[] = [
   'app_admin',
   'app_signup',
   'app_platform',
+  'tenant_purger',
 ];
+
+const PURGE_TABLES = Object.fromEntries(
+  TENANT_PURGE_ORDER.map((table) => [`public.${table}`, { table: ['SELECT', 'DELETE'] as const }]),
+);
 
 /**
  * The allowlist. A new RLS-free table, sequence, schema or SECURITY DEFINER
@@ -155,16 +181,21 @@ export const CATALOG_GUARD_ROLES: readonly string[] = [
  * + `security-reviewer` gate).
  */
 export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
-  restrictedRoles: ['app_tenant', 'cron_purger', 'app_signup', 'app_platform'],
+  restrictedRoles: ['app_tenant', 'cron_purger', 'app_signup', 'app_platform', 'tenant_purger'],
   schemas: ['public'],
   rlsFreeTables: {
     // Tenant resolution reads `tenants` before any tenant context (ADR-042/044).
-    'public.tenants': { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+    'public.tenants': { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'], tenant_purger: ['SELECT'] },
     'public.pgmigrations': { app_tenant: [], cron_purger: [], app_admin: ['SELECT'] },
     // ADR-053 K2 (mig 075): subscription state, read by the app's lock cache and by
     // the sweep's candidate list. No direct write for anyone but migrator — the only
     // write path for cron_purger is `lock_subscription(uuid)` below.
-    'public.tenant_subscriptions': { app_tenant: ['SELECT'], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+    'public.tenant_subscriptions': {
+      app_tenant: ['SELECT'],
+      cron_purger: ['SELECT'],
+      app_admin: ['SELECT'],
+      tenant_purger: ['SELECT'],
+    },
     // ADR-056 K3.2-K3.3 (mig 077): PII-free email delivery ledger. The sender writes it
     // with the app pool (no DELETE); the 90-day retention deletes with cron_purger.
     'public.email_deliveries': {
@@ -192,8 +223,8 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.platform_sign_in_failures': { app_tenant: [], cron_purger: [], app_admin: [] },
     // ADR-066 K8 (mig 090): closing a locked business. Approval and hold are written
     // only by the ops script as migrator, warnings by `record_deletion_notice` below.
-    'public.tenant_closures': { app_tenant: [], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
-    'public.protected_tenants': { app_tenant: [], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+    'public.tenant_closures': { app_tenant: [], cron_purger: ['SELECT'], app_admin: ['SELECT'], tenant_purger: ['SELECT'] },
+    'public.protected_tenants': { app_tenant: [], cron_purger: ['SELECT'], app_admin: ['SELECT'], tenant_purger: ['SELECT'] },
   },
   rlsFreeColumnGrants: {
     // ADR-055 K6.3 (mig 079): the IP fingerprint is NULLed after 30 days while the
@@ -201,7 +232,11 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // (the migration self-check pins the column).
     'public.signup_fingerprints': { cron_purger: ['UPDATE'] },
     // ADR-066 K8 (mig 090): tenant, lock period and due date, for the locked banner.
-    'public.tenant_closures': { app_tenant: ['SELECT'] },
+    // ADR-066 K4 (mig 091): `tenant_purger` writes name, code and closing date, the two
+    // stamps, and nothing of the approval (the migration self-check pins the columns).
+    'public.tenant_closures': { app_tenant: ['SELECT'], tenant_purger: ['UPDATE'] },
+    'public.tenants': { tenant_purger: ['UPDATE'] },
+    'public.tenant_subscriptions': { tenant_purger: ['UPDATE'] },
   },
   sequences: {
     'public.pgmigrations_id_seq': { app_tenant: [], cron_purger: [] },
@@ -229,11 +264,33 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.platform_purge()': ['cron_purger'],
     // ADR-066 K2.3 (mig 090): stamps a warning that the e-mail ledger proves.
     'public.record_deletion_notice(uuid, integer, integer)': ['cron_purger'],
+    // ADR-066 K4 (mig 091): close and delete, from the nightly job only; the preview is
+    // called by its owner (the ops script) and by nobody else.
+    'public.tenant_purge_close(uuid, integer)': ['cron_purger'],
+    'public.tenant_purge_run(uuid, integer)': ['cron_purger'],
+    'public.tenant_purge_preview(uuid)': [],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {
     // ADR-065 K3.6 (mig 087): app_tenant cannot forge payment evidence.
     'public.audit_logs': `(${TENANT_MATCH} AND (tenant_id IS NOT NULL) AND (event_type !~~ 'subscription.%'::text))`,
+  },
+  rlsBoundFunctionOwners: {
+    'public.tenant_purge_close(uuid, integer)': 'tenant_purger',
+    'public.tenant_purge_run(uuid, integer)': 'tenant_purger',
+  },
+  deletePolicyRole: {
+    'public.audit_logs': 'tenant_purger',
+    'public.refunds': 'tenant_purger',
+    'public.agent_registration_keys': 'tenant_purger',
+    'public.caller_bridge_keys': 'tenant_purger',
+    'public.tenant_exports': 'tenant_purger',
+  },
+  rlsTablePrivileges: {
+    tenant_purger: {
+      ...PURGE_TABLES,
+      'public.audit_logs': { table: ['SELECT', 'DELETE', 'INSERT'], column: ['UPDATE'] },
+    },
   },
 };
 
@@ -244,6 +301,8 @@ export type CatalogViolationRule =
   | 'table-without-rls'
   | 'rls-policy'
   | 'rls-insert-policy'
+  | 'rls-delete-policy'
+  | 'rls-table-privileges'
   | 'rls-free-table-privileges'
   | 'rls-free-table-column-privilege'
   | 'table-dangerous-privilege'
@@ -254,6 +313,7 @@ export type CatalogViolationRule =
   | 'security-definer-search-path'
   | 'security-definer-public-execute'
   | 'security-definer-execute-roles'
+  | 'security-definer-owner'
   | 'stale-allowlist-entry';
 
 export interface CatalogViolation {
@@ -339,6 +399,52 @@ const POLICY_EXPRESSIONS: readonly string[] = [
   `(${TENANT_MATCH} AND (tenant_id IS NOT NULL))`,
 ];
 
+const isPurgerOnly = (p: CatalogPolicyRow): boolean => p.roles?.length === 1 && p.roles[0] === 'tenant_purger';
+
+/**
+ * ADR-066 K4 — these tables have no DELETE policy for the application on purpose. One is
+ * opened for `tenant_purger`; losing its `TO` clause would let every restaurant session
+ * delete its own audit and refund records.
+ */
+function checkDeletePolicies(table: CatalogTableRow, role: string | undefined): CatalogViolation[] {
+  if (role === undefined) return [];
+  return table.policies
+    .filter((p) => p.command === 'd' || p.command === '*')
+    .filter((p) => !(p.roles?.length === 1 && p.roles[0] === role))
+    .map((p) => ({
+      rule: 'rls-delete-policy' as const,
+      object: table.name,
+      message: `${table.name} politikası ${p.name} silmeyi ${role} dışında bir role de açıyor`,
+    }));
+}
+
+/** ADR-066 K4 — the exact privileges of a role on every RLS table. */
+function checkRlsTablePrivileges(
+  table: CatalogTableRow,
+  policy: CatalogGuardPolicy,
+  roles: readonly string[],
+): CatalogViolation[] {
+  const out: CatalogViolation[] = [];
+  for (const [role, tables] of Object.entries(policy.rlsTablePrivileges)) {
+    if (!roles.includes(role)) continue;
+    const expected = tables[table.name];
+    const wantTable = expected?.table ?? [];
+    const actual = table.privileges[role] ?? [];
+    const wantColumn = new Set<string>([...wantTable, ...(expected?.column ?? [])]);
+    const columns = (table.columnPrivileges[role] ?? []).filter((p) => !wantColumn.has(p));
+    const missing = (expected?.column ?? []).filter((p) => !(table.columnPrivileges[role] ?? []).includes(p));
+    if (!sameSet(actual, wantTable) || columns.length > 0 || missing.length > 0) {
+      out.push({
+        rule: 'rls-table-privileges',
+        object: table.name,
+        role,
+        message: `${role} ${table.name} yetki kümesi ${formatSet([...actual, ...columns.map((p) => `${p} (kolon)`)])}, beklenen birebir ${formatSet([...wantTable, ...(expected?.column ?? []).map((p) => `${p} (kolon)`)])}`,
+      });
+    }
+  }
+  return out;
+}
+
 // Audit N-23 — RLS switched on says nothing about WHAT it lets through: `USING (true)`
 // would expose every tenant while the flags stay green.
 function checkRlsPolicies(table: CatalogTableRow, requiredInsertCheck: string | undefined): CatalogViolation[] {
@@ -346,7 +452,8 @@ function checkRlsPolicies(table: CatalogTableRow, requiredInsertCheck: string | 
   if (requiredInsertCheck !== undefined) {
     // Policies are OR-ed: one looser write policy (`*`, a second INSERT, an UPDATE
     // that rewrites the row) would undo the restriction, so none may exist.
-    const writes = table.policies.filter((p) => p.command !== 'r');
+    // One made for `tenant_purger` alone is judged by `checkDeletePolicies`.
+    const writes = table.policies.filter((p) => p.command !== 'r' && !isPurgerOnly(p));
     if (writes.length !== 1 || writes[0]?.command !== 'a' || writes[0].check !== requiredInsertCheck) {
       out.push({
         rule: 'rls-insert-policy',
@@ -363,7 +470,7 @@ function checkRlsPolicies(table: CatalogTableRow, requiredInsertCheck: string | 
     });
   }
   for (const p of table.policies) {
-    if (requiredInsertCheck !== undefined && p.command !== 'r') continue; // checked above
+    if (requiredInsertCheck !== undefined && p.command !== 'r' && !isPurgerOnly(p)) continue; // checked above
     // INSERT has only CHECK; for the others a missing CHECK falls back to USING.
     const main = p.command === 'a' ? p.check : p.using;
     const extra = p.command === 'a' ? p.using : p.check;
@@ -403,6 +510,8 @@ function checkTables(
       });
     } else {
       out.push(...checkRlsPolicies(table, policy.requiredInsertChecks[table.name]));
+      out.push(...checkDeletePolicies(table, policy.deletePolicyRole[table.name]));
+      out.push(...checkRlsTablePrivileges(table, policy, snapshot.roles));
       out.push(...checkNoTableAccess(table, snapshot.roles.filter((r) => policy.noTableAccessRoles.includes(r))));
     }
     out.push(...checkDangerousPrivileges(table, restricted));
@@ -566,6 +675,23 @@ function checkSecurityDefinerFunctions(
         rule: 'security-definer-search-path',
         object: fn.signature,
         message: `${fn.signature} proconfig'te sabit search_path yok ya da pg_temp en sonda değil (SET search_path = pg_catalog, public, pg_temp zorunlu)`,
+      });
+    }
+    // ADR-066 K4 — a deletion that could bypass RLS would reach every restaurant with
+    // one wrong WHERE; the others count rows and would silently count too few without it.
+    const boundOwner = policy.rlsBoundFunctionOwners[fn.signature];
+    const ownerOk =
+      boundOwner === undefined
+        ? fn.ownerBypassesRls && !policy.restrictedRoles.includes(fn.owner)
+        : fn.owner === boundOwner && !fn.ownerBypassesRls;
+    if (expected !== undefined && !ownerOk) {
+      out.push({
+        rule: 'security-definer-owner',
+        object: fn.signature,
+        message:
+          boundOwner === undefined
+            ? `${fn.signature} sahibi ${fn.owner} RLS'i aşamıyor ya da uygulama rolü`
+            : `${fn.signature} sahibi ${fn.owner} (RLS'i aşamayan ${boundOwner} olmalı)`,
       });
     }
     if (fn.publicExecute) {

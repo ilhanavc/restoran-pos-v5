@@ -166,6 +166,30 @@ export const EMAIL_CATALOG = {
   "email.subscription.deletionNotice.button": "Giriş yap",
   "email.subscription.deletionNotice.footer":
     "Bu e-postayı Restoran POS'ta bir işletmenin yöneticisi olduğunuz için aldınız.",
+
+  // subscription.dataDeletion — ADR-066 K2.5 (the day the account is closed, admin accounts only).
+  "email.subscription.dataDeletion.subject": "Hesabınız kapatıldı",
+  "email.subscription.dataDeletion.heading": "Hesabınız kapatıldı",
+  "email.subscription.dataDeletion.intro":
+    "{{tenantName}} işletmenizin Restoran POS hesabı kapatıldı. Artık giriş yapılamaz.",
+  "email.subscription.dataDeletion.effect":
+    "Verileriniz en erken 24 saat sonra kalıcı olarak silinir ve geri getirilemez. Şifreli yedeklerdeki kopyalar da en geç 180 gün içinde silinir.",
+  "email.subscription.dataDeletion.action":
+    "Bir yanlışlık olduğunu düşünüyorsanız hemen bu e-postayı yanıtlayın.",
+  "email.subscription.dataDeletion.footer":
+    "Bu e-postayı Restoran POS'ta bir işletmenin yöneticisi olduğunuz için aldınız.",
+
+  // owner.closurePending — ADR-066 K6 (to the support inbox; repeated weekly until decided).
+  "email.owner.closurePending.subject": "Veri silme onayınızı bekleyen işletme var",
+  "email.owner.closurePending.heading": "Onayınızı bekleyen bir silme var",
+  "email.owner.closurePending.intro":
+    "Aşağıdaki işletmenin hesabı kilitli, iki uyarı e-postası gitti ve saklama süresi doldu. Siz onaylamadan hiçbir veri silinmez.",
+  "email.owner.closurePending.action":
+    "Onaylamak, bekletmek ya da vazgeçmek için teknik yardımcınıza bu iletiyi gösterin. Karar verilene kadar haftada bir hatırlatılır.",
+  "email.owner.closurePending.nameLabel": "İşletme adı",
+  "email.owner.closurePending.slugLabel": "İşletme kodu",
+  "email.owner.closurePending.footer":
+    "Bu e-postayı, veri silme bildirimleri bu adrese geldiği için aldınız.",
 } as const satisfies Record<string, string>;
 
 export type EmailCatalogKey = keyof typeof EMAIL_CATALOG;

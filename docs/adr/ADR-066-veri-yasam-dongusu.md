@@ -409,6 +409,32 @@ Migration B'nin numarası **090**'dır. Ürün sahibi değiştirebilir, henüz y
 - `subscription.dataDeletion` (kapanış iletisi) kapanışla birlikte PR-6'da yazılır.
 - İletideki "yedekler 180 gün" cümlesi avukatın 5. sorusuna bağlıdır; PR-8'de kesinleşir. Ayar canlıya PR-8'den önce yazılmadığı için hiçbir müşteri bu metni daha önce görmez.
 
+### Amendment 5 (2026-12-27): PR-6'da netleşenler ve ölçülenler
+
+Migration C'nin numarası **091**'dir. Yayında değil; ayar yokken gece görevi kurulmaz.
+
+**Kabul şartları**
+
+- **Tasarım kanıtı tuttu** (`tenant-purge.test.ts`, 52 test). `WHERE`'i kasten bozulmuş bir silme öteki işletmenin tek satırına ulaşamadı; aynı kopya RLS'i aşan sahibe verilince ikinci kat (`RETURNING`) durdurdu. Ortasında öldürülen silmeden sonra her satır yerindeydi.
+- Aynı testler **canlı benzeri** ayrı bir PostgreSQL 17 kurulumunda da geçti: migration'ı süper kullanıcı olmayan `migrator` (CREATEROLE + BYPASSRLS) koştu, tabloların sahibi o, canlıda kaldırılmış DELETE yetkileri orada da kaldırılmıştı.
+- **K4 ölçümü** (geliştirme makinesi, Windows, varsayılan PostgreSQL ayarları; `apps/api/scripts/tenant-purge-load.ts`): 100.000 sipariş, 1.142.214 satır → **103 sn** (sınır 5 dk), günlük dosyası 252 MB. Aynı anda ikinci işletmede 3.353 satış: kilit bekleyen **0**, p95 12,1 ms (silme yokken 17,1 ms; sınır 1,2 kat). İki yeni indeks olmadan 8.000 siparişlik silme 80 saniyede bitmedi, indekslerle 7 sn. En yüksek bellek ölçülmedi
+
+**Netleşenler**
+
+- Şartlar tek yardımcı fonksiyondadır (`tenant_purge_check`); kapanış ve silme aynısını ölçer. Silme listesi ve kalan olaylar da iki küçük fonksiyondur, CI bunları kayıtla karşılaştırır (K7, 4. test).
+- **Onay, ilk uyarıdan sonra her an verilebilir**; erken onay silmeyi öne çekmez. Betik kipleri: `durum`, `onizle`, `onayla`, `beklet`, `devam`, `vazgec`, `bildirim-elle`.
+- **Kapanış iletisinin durumu** (K2.5) ayrı bir kolona yazılmaz: e-posta defterindeki satır (90 gün) ve gece günlüğü yeter. `tenant_purger` defteri okuyamaz.
+- **"Üç başarısız gece"** sayaçla değil durumdan ölçülür: kapanıştan 4 gün geçmiş ve hâlâ silinmemişse ayrı alarm. Yeniden başlatma sayacı sıfırlayamaz.
+- Silinemeyen işletme sıradakini **engellemez**: gecede yine tek silme, ama ilk başaranla.
+- Silme yalnız 04:00–04:59 arasında başlar (görev 04:40'ta). Kapanış ve hatırlatma saatten bağımsızdır.
+- Diskteki indirme dosyası ayrıca silinmez: kapanıştan sonra yenisi istenemez, eskisi 24 saatte silinir; satırı giden dosyayı saatlik temizlik zaten kaldırır.
+- Bekçi genişledi: fonksiyonların **sahibi**, `tenant_purger`'ın her tablodaki yetkisi ve beş silme politikasının **kime açık olduğu** ölçülür.
+
+**Kalan**
+
+- `yeniden-uygula` kipi (K6 "Geri yükleme") PR-7'de, reçetesi ve tatbikatıyla birlikte. 🔴 PR-7 gelmeden `TENANT_DATA_RETENTION_DAYS` canlıya yazılmaz.
+- Süre canlı sunucuda ölçülmedi; sunucu geliştirme makinesinden zayıftır.
+
 ### Sonuçlar
 
 - (+) Veri ne süresiz ne habersiz gider; müşteri verisini kilitliyken de alır.

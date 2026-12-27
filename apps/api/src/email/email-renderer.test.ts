@@ -48,6 +48,11 @@ const SAMPLE_VARS: Record<EmailTemplate, Record<string, string>> = {
     tenantName: "Lezzet Pide",
     deletesOn: "2027-03-07",
   },
+  "subscription.dataDeletion": { tenantName: "Lezzet Pide" },
+  "owner.closurePending": {
+    tenantName: "Lezzet Pide",
+    tenantSlug: "lezzet-pide-k7m2",
+  },
 };
 
 function message(
@@ -161,6 +166,8 @@ describe("renderer (K7.2)", () => {
       "İki adımlı giriş kapatıldı",
       "Yönetim hesabınız kuruldu",
       "Verileriniz 7 Mart 2027 tarihinden sonra silinecek",
+      "Hesabınız kapatıldı",
+      "Veri silme onayınızı bekleyen işletme var",
     ]);
   });
 
