@@ -26,6 +26,8 @@
  * override + kategori→çoklu istasyon v5.1 (ADR-032 Amd1 K12).
  */
 
+import { readPlatformSlipDetails } from '@restoran-pos/db';
+import { joinNotes, platformOrderLabel } from '../delivery/texts.js';
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
@@ -138,6 +140,7 @@ export async function enqueueKitchenJob(
       'order_type',
       'customer_id',
       'note',
+      'platform_order_id',
     ])
     .where('id', '=', ctx.orderId)
     .where('tenant_id', '=', ctx.tenantId)
@@ -146,6 +149,8 @@ export async function enqueueKitchenJob(
 
   // 3. Seçenek snapshot'ları (K6; enqueue-bill-job read-join paritesi).
   const itemIds = sentItems.map((it) => it.id);
+  // ADR-067 K9 — what the customer wrote is on the platform order, not on the bill.
+  const platform = await readPlatformSlipDetails(db, ctx.tenantId, order.platform_order_id);
   const attrRows = await db
     .selectFrom('order_item_attributes')
     .select(['order_item_id', 'option_name_snapshot'])
@@ -218,6 +223,9 @@ export async function enqueueKitchenJob(
   //    için kalem hiçbir kâğıtta ve hiçbir ekranda yoktu. Ayrıca iptal fişi
   //    (`enqueue-cancel-job.ts`) bölünmeyi ZATEN koşulsuz yapıyordu → aynı
   //    ürünün sipariş fişi FIRIN'dan, iptal fişi IZGARA'dan çıkıyordu.
+  // The kitchen gets the number to call out, not the person (K9).
+  if (platform !== null) customerName = platformOrderLabel(platform);
+
   const renderedAt = new Date().toISOString();
   const sentItemIds = sentItems.map((it) => it.id);
   const itemById = new Map(sentItems.map((it) => [it.id, it]));
@@ -247,7 +255,7 @@ export async function enqueueKitchenJob(
         qty: ctx.quantityOverrides?.get(it.id) ?? it.quantity,
         variantName: it.variant_name_snapshot,
         modifiers: modsByItem.get(it.id) ?? [],
-        note: it.note,
+        note: platform?.itemNotes.get(it.id) ?? it.note,
       });
     }
     if (groupItems.length === 0) continue;
@@ -266,7 +274,7 @@ export async function enqueueKitchenJob(
       delivery_address: null,
       delivery_note: null,
       planned_payment_type: null,
-      order_note: order.note,
+      order_note: joinNotes(platform?.note, order.note),
     });
 
     await db

@@ -153,6 +153,11 @@ export async function refundPaymentTx(
     throw new RepositoryError('check', 'REFUND_SAME_DAY');
   }
 
+  // ADR-067 K3 — no money left the drawer for a platform payment, and none can come back
+  // into it. The trigger of mig 093 says the same; this one has a name for the screen.
+  if ((payment.payment_type === 'platform') !== (params.refundType === 'platform')) {
+    throw new RepositoryError('check', 'REFUND_TYPE_MISMATCH', `paid=${payment.payment_type}`);
+  }
   const remainingBefore = payment.amount_cents - (await refundedCents());
   if (params.amountCents > remainingBefore) {
     throw new RepositoryError('check', 'REFUND_EXCEEDS_PAID', `remaining=${remainingBefore}`);

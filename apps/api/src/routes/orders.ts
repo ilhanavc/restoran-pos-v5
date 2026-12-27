@@ -1323,8 +1323,10 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               entityId: orderId,
               rawPayload: {
                 order_id: orderId,
-                payment_type:
-                  detailBefore.order.planned_payment_type ?? 'cash',
+                // ADR-067 K3 — a platform order: the rows that were really written.
+                ...(r.payments !== undefined
+                  ? { payments: r.payments.map((p) => ({ type: p.type, amount_cents: p.amountCents })) }
+                  : { payment_type: detailBefore.order.planned_payment_type ?? 'cash' }),
                 // 2026-11-26 — teslimde GERÇEKTEN tahsil edilen (kalan);
                 // önceden kısmi ödeme alındıysa toplam değil.
                 amount_cents: r.collectedCents ?? detailBefore.order.total_cents,
@@ -1356,6 +1358,12 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         });
         return;
       } catch (err) {
+        if (
+          err instanceof RepositoryError &&
+          (err.messageKey === 'PLATFORM_PAYMENT_UNCLEAR' || err.messageKey === 'PLATFORM_ORDER_CANCELLED')
+        ) {
+          return next(domainError(err.messageKey, 409));
+        }
         return next(err);
       }
     },

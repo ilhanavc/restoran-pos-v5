@@ -48,7 +48,8 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   // wrong_table | wrong_order | test_entry | other). Serbest metin YOK →
   // PII riski yok. Otomatik iptal (auto:true) yolunda null.
   'order.cancelled': ['order_id', 'auto', 'trigger_item_id', 'reason'],
-  'order.paid': ['order_id', 'payment_type', 'amount_cents'],
+  // `payments`: [{ type, amount_cents }] of a delivery platform's order (ADR-067 K3).
+  'order.paid': ['order_id', 'payment_type', 'amount_cents', 'payments'],
   // Session 53 — müşteri ata/kaldır. UUID (PII değil); ad/telefon yazılmaz.
   'order.customer_assigned': ['order_id', 'customer_id_before', 'customer_id_after'],
   // ADR-028 — masayı değiştir. UUID + kanonik masa etiketi (ör. "Masa 5");

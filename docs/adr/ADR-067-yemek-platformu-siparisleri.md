@@ -67,7 +67,7 @@ Akış: **geldi → kabul ediliyor → kabul edildi** ya da **reddedildi / iptal
 - `orders`'a iki kolon: `platform_order_id` (tekil, birleşik FK) ve `channel` (`yemeksepeti` | `trendyol_go`, boş = kendi siparişimiz).
 - Ad, telefon ve adres yalnız `platform_orders`'ta durur (K9); fişe ve ekrana oradan gelir.
 - Platform siparişinin **kalemleri değiştirilemez, indirimi değiştirilemez, birleştirilemez** (409). Müşteri o tutarı platformda onayladı. Ürün yoksa sipariş reddedilir; kısmi iptal ilk sürümde yok.
-- **Kilit repository katmanındadır**, ekranda düğme gizlemek yetmez (bulgu n). `platform_order_id` dolu siparişte iptal (`cancelOrderTx`, `cancelTakeawayOrder`), kalem ekleme/değiştirme/taşıma, indirim, birleştirme ve müşteri atama 409 `PLATFORM_ORDER_LOCKED` verir. Tek istisna K5 akışının açık parametresidir. Her yol için ayrı test yazılır.
+- **Kilit repository katmanındadır**, ekranda düğme gizlemek yetmez (bulgu n). `platform_order_id` dolu siparişte iptal (`cancelOrderTx`, `cancelTakeawayOrder`), kalem ekleme/değiştirme/taşıma, indirim, birleştirme ve müşteri atama 409 `PLATFORM_ORDER_LOCKED` verir. Tek istisna K5 akışının açık parametresidir. Her yol için ayrı test yazılır. Restoranın kendi sipariş notu (`updateNote`) açık kalır: paraya ve ürüne dokunmaz.
 
 ### K3 — Para: `total_cents` = restoranın satışı; platformun ödeyeceği kısım `platform` ödeme türüdür
 
@@ -100,7 +100,7 @@ Ciro ve satılan ürün platform siparişini de sayar. Gün sonunda ödeme dağ�
 ### K5 — Kabulden sonraki durumlar
 
 - Paket "Yola çıktı" ve "Teslim edildi" olunca platforma bildirilir (kendi kuryemizde). Platform kuryesinde bu aşamaları platformun haberi ilerletir. Bildirim gidemezse kuyrukta yeniden denenir; ekrandaki işlem beklemez.
-- **Platform iptal ederse:** `preparing` ise paket iptal edilir, mutfağa iptal fişi basılır, ekranda sesli uyarı çıkar. **Teslim edildiyse** paraya dokunulmaz, uyarı kalır, yönetici iadeyi (ADR-063) kendisi yapar. **Yoldaysa** ödeme satırı yoktur, iade de yapılamaz (bulgu m): yönetici "Platform iptal etti, kapat" der; paket **ödeme yazılmadan** `cancelled` olur. Bu geçiş yalnız platformun iptal ettiği siparişte açıktır (ADR-017 Amd5, PR 4 ile).
+- **Platform iptal ederse:** `preparing` ise paket iptal edilir, mutfağa iptal fişi basılır, ekranda sesli uyarı çıkar. **Teslim edildiyse** paraya dokunulmaz, uyarı kalır, yönetici iadeyi (ADR-063) kendisi yapar. **Yoldaysa** ödeme satırı yoktur, iade de yapılamaz (bulgu m): yönetici "Platform iptal etti, kapat" der; paket **ödeme yazılmadan** `cancelled` olur. İptal kaydı varken "Teslim edildi" reddedilir (409 `PLATFORM_ORDER_CANCELLED`): alınmamış para kasaya yazılmaz. Bu geçiş yalnız platformun iptal ettiği siparişte açıktır (ADR-017 Amd5).
 - **Biz iptal edersek** yalnız yönetici ve kasiyer başlatır, sebep zorunludur ve önce platforma gider; platform reddederse paket iptal olmaz.
 - Platform kuryesinin ilerlettiği aşamada kullanıcı boş, kaynak `platform` yazılır.
 
@@ -197,12 +197,15 @@ Yemeksepeti'nin üç kimlik bilgisi programa tek olduğu için `api.env`'dedir v
 | 1 | Şema + `payment_type` değeri + istek şemalarının ayrılması ve tetikleyici (K3) + web ve telefonun yeni değeri tanıması | kabul |
 | 2 | Saf fonksiyonlar (`shared-domain`): iki platformun siparişini ortak biçime çevirme, kuruş, indirim payı, sipariş türü. TDD, belgedeki örneklerle | — |
 | 3 | Kapı: kimlik, işletme eşleme (mig 094), tekrar koruması, `platform_orders` yazımı, Trendyol Go siparişini platformdan okuma | 1, 2 |
-| 4 | Kabul (elle ve otomatik; ilk kez hazırlanıyor ya da teslim edilmiş durumda görülen Trendyol Go paketi kabul edilmez, `packageStatus` denetlenir; kilitli işletmede kendiliğinden ret, K12.5), Yemeksepeti iptalinin doğrulanması (PR 3 yalnız `cancel_requested_at` yazar), giden adresin her gönderimde yeniden denetimi (K6.4), ret, `platform_outbox`, teslimde ödeme, iptal; `platform` ödemesinin iadesi (iade penceresinde nakit/kart seçimi gizlenir, "iade platform alacağından düşülür" yazar; bugün seçenekler seçilemeden duruyor); sahte platform sunucusuyla uçtan uca test | 3 |
-| 5 | Bağlantı doğrulama fonksiyonu ve uçları (K6.3); web ekranı: gelen sipariş, ses, süre, bağlantı ayarları, otomatik kabul anahtarı | 4 |
+| 4a | Kabul edilmiş siparişten hesap açma (ürün eşleme, indirim, mutfak), platform siparişinin kilidi, teslimde ödeme satırları, iptalin hesap tarafı, fiş ve mutfak ekranının kişisel bilgiyi `platform_orders`'tan okuması (ADR-017 Amd5). Dışarıya istek yok | 3 |
+| 4b | Kabul (elle ve otomatik; ödeme şekli belirsizse kabul eden nakit/kart seçer ve bu, platforma "kabul" demeden **önce** yazılır; doğrulanmayan Yemeksepeti iptalinde `cancel_requested_at` geri temizlenir; ilk kez hazırlanıyor ya da teslim edilmiş durumda görülen Trendyol Go paketi kabul edilmez, `packageStatus` denetlenir; kilitli işletmede kendiliğinden ret, K12.5), Yemeksepeti iptalinin doğrulanması (PR 3 yalnız `cancel_requested_at` yazar), giden adresin her gönderimde yeniden denetimi (K6.4), ret, `platform_outbox`, iptalin uçları ve fişleri; `platform` ödemesinin iadesi (tür denetimi 4a'da; iade penceresinde nakit/kart seçimi gizlenir, "iade platform alacağından düşülür" yazar; bugün seçenekler seçilemeden duruyor); sahte platform sunucusuyla uçtan uca test | 4a |
+| 5 | `PLATFORM_ORDER_LOCKED`, `PLATFORM_ORDER_CANCELLED`, `PLATFORM_PAYMENT_UNCLEAR`, `REFUND_TYPE_MISMATCH` için web ve telefon metinleri; bağlantı doğrulama fonksiyonu ve uçları (K6.3); web ekranı: gelen sipariş, ses, süre, bağlantı ayarları, otomatik kabul anahtarı | 4 |
 | 6 | Raporlar (gün sonunda satırın adı "Platform alacağı"; iade ve eğilim raporundaki sabit tür listeleri dâhil), fişte platform bilgisi, indirme dosyasında platform siparişi (093 kolonları) | 4 |
 | 7 | Trendyol Go çekme görevi, Yemeksepeti kaçmış iptal taraması, 30 günlük temizlik | 4 |
 | 8 | Ürün eşleme ekranı; tek siparişin kişisel bilgisini erken silme düğmesi (K9) | 5 |
 | 9 | Deneme ortamı, sonra kendi restoranında canlı | platform izinleri **[USER]** |
+
+🔴 **Kapı, PR 5, 6 ve 7 canlıda olmadan açılmaz:** 5 olmadan sipariş görünmez, 6 olmadan paket fişinde "ödendi / kapıda alınacak" yazmaz (kurye yanlış para ister), 7 olmadan kişisel bilgi silinmez.
 
 1–8 hiçbir izin beklemeden yazılır ve sahte platform sunucusuyla sınanır. PR 3, 4 ve 7 `security-reviewer`; PR 1 `db-migration-guard` ister.
 

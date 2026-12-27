@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RepositoryError } from '@restoran-pos/db';
+import { RepositoryError, PlatformOrderLockedError } from '@restoran-pos/db';
 
 /**
  * ADR-006: Tüm HTTP hata yanıtları bu zarfı kullanır.
@@ -129,6 +129,13 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   ORDER_HAS_PAYMENTS: 'error.order.hasPayments',
   // ADR-064 K7 — merge and item move, a discount on either bill.
   ORDER_HAS_DISCOUNT: 'error.order.hasDiscount',
+  // ADR-067 K2 — items, discount, customer, merge and cancel of a delivery platform's order.
+  PLATFORM_ORDER_LOCKED: 'error.order.platformLocked',
+  // ADR-067 K3 — how the money at the door is paid is not known yet.
+  PLATFORM_PAYMENT_UNCLEAR: 'error.order.platformPaymentUnclear',
+  // ADR-067 K5 — the platform cancelled it: a manager closes the package, it is not "delivered".
+  PLATFORM_ORDER_CANCELLED: 'error.order.platformCancelled',
+  REFUND_TYPE_MISMATCH: 'error.payment.refundTypeMismatch',
   // ADR-064 K6 — PUT /orders/:id/discount.
   DISCOUNT_EXCEEDS_TOTAL: 'error.order.discountExceedsTotal',
   ORDER_TOTAL_CHANGED: 'error.order.totalChanged',
@@ -446,6 +453,13 @@ export function toHttpError(err: unknown): {
           ...(err.details !== undefined && { details: err.details }),
         },
       },
+    };
+  }
+
+  if (err instanceof PlatformOrderLockedError) {
+    return {
+      status: 409,
+      body: { error: { code: err.code, message_key: AUTH_MESSAGE_KEYS[err.code] ?? 'error.internal' } },
     };
   }
 

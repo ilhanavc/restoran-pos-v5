@@ -19,6 +19,8 @@
  * onlara ŞEFFAF; yeni exe/MSI/config/migration GEREKMEZ (cutover-sıfır).
  */
 
+import { readPlatformSlipDetails } from '@restoran-pos/db';
+import { platformOrderLabel } from '../delivery/texts.js';
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
@@ -66,6 +68,7 @@ export async function enqueueCancelJob(
       'waiter_user_id',
       'customer_id',
       'note',
+      'platform_order_id',
     ])
     .where('id', '=', ctx.orderId)
     .where('tenant_id', '=', ctx.tenantId)
@@ -87,14 +90,15 @@ export async function enqueueCancelJob(
   //
   //    Denetim N-43 — menü ayarı gönderimden sonra değişmiş olabilir: kalem
   //    gerçekten bir istasyona gittiyse bugünkü `kitchen_print` sorulmaz.
+  // LEFT joins: food of a platform may match no product of ours (ADR-067 K10).
   const candidates = await db
     .selectFrom('order_items')
-    .innerJoin('products', (join) =>
+    .leftJoin('products', (join) =>
       join
         .onRef('products.id', '=', 'order_items.product_id')
         .onRef('products.tenant_id', '=', 'order_items.tenant_id'),
     )
-    .innerJoin('categories', (join) =>
+    .leftJoin('categories', (join) =>
       join
         .onRef('categories.id', '=', 'products.category_id')
         .onRef('categories.tenant_id', '=', 'products.tenant_id'),
@@ -107,6 +111,7 @@ export async function enqueueCancelJob(
       'order_items.variant_name_snapshot as variant_name_snapshot',
       'order_items.created_at as created_at',
       'categories.kitchen_print as kitchen_print',
+      'order_items.kitchen_override as kitchen_override',
     ])
     .where('order_items.order_id', '=', ctx.orderId)
     .where('order_items.tenant_id', '=', ctx.tenantId)
@@ -114,7 +119,7 @@ export async function enqueueCancelJob(
     .orderBy('order_items.created_at', 'asc')
     .execute();
   const sentStations = await findSentStations(db, ctx.tenantId, candidates);
-  const items = candidates.filter((it) => sentStations.has(it.id) || it.kitchen_print);
+  const items = candidates.filter((it) => sentStations.has(it.id) || (it.kitchen_override ?? it.kitchen_print ?? false));
   // Yalnız içecek iptal edildiyse burada 0 kalır → hiç fiş basılmaz (A5 guard).
   if (items.length === 0) return;
 
@@ -182,6 +187,9 @@ export async function enqueueCancelJob(
   //
   //    K4b (Layout B bölünmez) burada GEÇERLİ DEĞİL: iptal fişi sipariş-seviyesi
   //    tutar/müşteri PII basmaz, dolayısıyla paket siparişlerde de bölünür.
+  const platform = await readPlatformSlipDetails(db, ctx.tenantId, order.platform_order_id);
+  if (platform !== null) customerName = platformOrderLabel(platform);
+
   const renderedAt = new Date().toISOString();
   const itemById = new Map(items.map((it) => [it.id, it]));
   //
@@ -210,7 +218,7 @@ export async function enqueueCancelJob(
         qty: ctx.quantityOverrides?.get(it.id) ?? it.quantity,
         variantName: it.variant_name_snapshot,
         modifiers: modsByItem.get(it.id) ?? [],
-        note: it.note,
+        note: platform?.itemNotes.get(it.id) ?? it.note,
       });
     }
     if (receiptItems.length === 0) continue;

@@ -6,7 +6,8 @@ import {
   type Router as ExpressRouter,
 } from 'express';
 import type { Kysely } from 'kysely';
-import { withTenant, type DB } from '@restoran-pos/db';
+import { withTenant, type DB, readPlatformSlipDetails, type PlatformSlipDetails } from '@restoran-pos/db';
+import { platformOrderLabel } from '../delivery/texts.js';
 import { authenticate } from '../middleware/authenticate';
 import { authorize } from '../middleware/authorize';
 import { domainError } from '../errors.js';
@@ -80,7 +81,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
         // ADR-041 F3a — orders RLS'li → withTenant context. İki sorgu (orders
         // ve order_items+products+categories) TEK context'te koşar; orderIds
         // ilk sorgudan türer, ikinci sorgu orders'la aynı transaction'da kalır.
-        const { orders, items, options } = await withTenant(
+        const { orders, items, options, platforms } = await withTenant(
           deps.db,
           tenantId,
           async (trx) => {
@@ -104,6 +105,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
                 'orders.area_name_snapshot as area_name_snapshot',
                 'orders.created_at as created_at',
                 'customers.full_name as customer_name',
+                'orders.platform_order_id as platform_order_id',
               ])
               .where('orders.tenant_id', '=', tenantId)
               .where('orders.status', '=', 'open')
@@ -111,7 +113,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
               .execute();
 
             if (orders.length === 0) {
-              return { orders, items: [], options: [] };
+              return { orders, items: [], options: [], platforms: new Map<string, PlatformSlipDetails>() };
             }
 
             // 2) Tüm açık siparişlerin kitchen-routed kalemlerini TEK sorguda batch
@@ -132,12 +134,13 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
             const orderIds = orders.map((o) => o.id);
             const items = await trx
               .selectFrom('order_items')
-              .innerJoin('products', (join) =>
+              // LEFT: food of a platform may match no product of ours (ADR-067 K10).
+              .leftJoin('products', (join) =>
                 join
                   .onRef('products.id', '=', 'order_items.product_id')
                   .onRef('products.tenant_id', '=', 'order_items.tenant_id'),
               )
-              .innerJoin('categories', (join) =>
+              .leftJoin('categories', (join) =>
                 join
                   .onRef('categories.id', '=', 'products.category_id')
                   .onRef('categories.tenant_id', '=', 'products.tenant_id'),
@@ -156,7 +159,15 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
               .where('order_items.tenant_id', '=', tenantId)
               .where('order_items.order_id', 'in', orderIds)
               .where('order_items.status', 'in', ['sent', 'preparing', 'ready'])
-              .where('categories.kitchen_print', '=', true)
+              .where((eb) =>
+                eb.or([
+                  eb('order_items.kitchen_override', '=', true),
+                  eb.and([
+                    eb('order_items.kitchen_override', 'is', null),
+                    eb('categories.kitchen_print', '=', true),
+                  ]),
+                ]),
+              )
               .orderBy('order_items.created_at', 'asc')
               .execute();
 
@@ -174,7 +185,15 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
                     .execute()
                 : [];
 
-            return { orders, items, options };
+            // ADR-067 K9 — of a platform order the kitchen sees the number and the notes on
+            // the food, never the person.
+            const platforms = new Map<string, PlatformSlipDetails>();
+            for (const o of orders) {
+              const details = await readPlatformSlipDetails(trx, tenantId, o.platform_order_id);
+              if (details !== null) platforms.set(o.id, details);
+            }
+
+            return { orders, items, options, platforms };
           },
         );
 
@@ -212,7 +231,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
             productName: it.product_name,
             quantity: it.quantity,
             status: it.status,
-            note: it.note,
+            note: platforms.get(it.order_id)?.itemNotes.get(it.id) ?? it.note,
             variantNameSnapshot: it.variant_name_snapshot,
             options: optionsByItemId.get(it.id) ?? [],
             createdAt: it.created_at.toISOString(),
@@ -224,6 +243,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
         //    tüm kalemler içecek). KDS noise azaltma.
         const result = orders.flatMap((o) => {
           const orderItems = itemsByOrderId.get(o.id);
+          const platform = platforms.get(o.id);
           if (orderItems === undefined || orderItems.length === 0) return [];
           return [
             {
@@ -234,7 +254,7 @@ export function kdsRouter(deps: KdsRouterDeps): ExpressRouter {
               takeawayStage: o.takeaway_stage,
               tableCodeSnapshot: o.table_code_snapshot,
               areaNameSnapshot: o.area_name_snapshot,
-              customerName: o.customer_name,
+              customerName: platform === undefined ? o.customer_name : platformOrderLabel(platform),
               createdAt: o.created_at.toISOString(),
               items: orderItems,
             },
