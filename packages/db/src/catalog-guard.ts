@@ -190,12 +190,18 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.platform_sessions': { app_tenant: [], cron_purger: [], app_admin: [] },
     'public.platform_events': { app_tenant: [], cron_purger: [], app_admin: [] },
     'public.platform_sign_in_failures': { app_tenant: [], cron_purger: [], app_admin: [] },
+    // ADR-066 K8 (mig 090): closing a locked business. Approval and hold are written
+    // only by the ops script as migrator, warnings by `record_deletion_notice` below.
+    'public.tenant_closures': { app_tenant: [], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
+    'public.protected_tenants': { app_tenant: [], cron_purger: ['SELECT'], app_admin: ['SELECT'] },
   },
   rlsFreeColumnGrants: {
     // ADR-055 K6.3 (mig 079): the IP fingerprint is NULLed after 30 days while the
     // e-mail fingerprint stays 24 months → UPDATE on the `ip_hmac` column only
     // (the migration self-check pins the column).
     'public.signup_fingerprints': { cron_purger: ['UPDATE'] },
+    // ADR-066 K8 (mig 090): tenant, lock period and due date, for the locked banner.
+    'public.tenant_closures': { app_tenant: ['SELECT'] },
   },
   sequences: {
     'public.pgmigrations_id_seq': { app_tenant: [], cron_purger: [] },
@@ -221,6 +227,8 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // Called by `platform_subscription_apply` (as owner) and by migrator only.
     'public.platform_payment_reference_owner(text)': [],
     'public.platform_purge()': ['cron_purger'],
+    // ADR-066 K2.3 (mig 090): stamps a warning that the e-mail ledger proves.
+    'public.record_deletion_notice(uuid, integer, integer)': ['cron_purger'],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {

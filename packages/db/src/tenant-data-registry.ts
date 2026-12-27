@@ -550,6 +550,18 @@ export const TENANT_DATA_REGISTRY = {
     reason: 'işlem kanıtı, 2 yılda platform_purge() siler (ADR-065 K8)',
     export: PLATFORM_RECORD,
   },
+  tenant_closures: {
+    purge: 'keep',
+    keepWhen: 'true',
+    reason: 'silmenin kanıtı: kimlik, tarihler, onaylayan, tablo başına sayı (K5)',
+    export: PLATFORM_RECORD,
+  },
+  protected_tenants: {
+    purge: 'keep',
+    keepWhen: 'true',
+    reason: 'koruma listesi; silinen işletme burada zaten bulunamaz (K5)',
+    export: PLATFORM_RECORD,
+  },
   tenant_subscriptions: {
     purge: 'keep',
     keepWhen: 'true',

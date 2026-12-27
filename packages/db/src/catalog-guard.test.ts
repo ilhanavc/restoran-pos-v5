@@ -164,6 +164,19 @@ function cleanSnapshot(): CatalogSnapshot {
         privileges: {},
         columnPrivileges: {},
       })),
+      // ADR-066 mig 090: app_tenant reads three columns of the first one.
+      ...['public.tenant_closures', 'public.protected_tenants'].map((name) => ({
+        name,
+        rowSecurity: false,
+        forceRowSecurity: false,
+        policies: [],
+        privileges: { cron_purger: ['SELECT' as const], app_admin: ['SELECT' as const] },
+        columnPrivileges: {
+          app_tenant: name === 'public.tenant_closures' ? ['SELECT' as const] : [],
+          cron_purger: ['SELECT' as const],
+          app_admin: ['SELECT' as const],
+        },
+      })),
       auditLogs(),
       rlsTable('public.orders'),
     ],
@@ -174,6 +187,12 @@ function cleanSnapshot(): CatalogSnapshot {
     securityDefinerFunctions: [
       {
         signature: 'public.lock_subscription(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: ['cron_purger'],
+      },
+      {
+        signature: 'public.record_deletion_notice(uuid, integer, integer)',
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: ['cron_purger'],

@@ -72,6 +72,13 @@ const MIGRATION_087 = join(
   'migrations',
   '087_create_platform_admin_schema.sql',
 );
+const MIGRATION_090 = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'migrations',
+  '090_create_tenant_closures.sql',
+);
 const PLATFORM_APPLY =
   'public.platform_subscription_apply(text, uuid, uuid, text, text, timestamp with time zone, integer, integer, text)';
 const SIGNUP_COMPLETE = 'public.signup_complete(text, timestamp with time zone)';
@@ -170,6 +177,16 @@ function migration087SelfCheck(): string {
   const last = blocks.at(-1);
   if (last === undefined || !last.includes('ADR-065')) {
     throw new Error('self-check DO block not found in migration 087');
+  }
+  return last;
+}
+
+/** Migration 090's self-check = its LAST `DO` block (earlier ones check the backfill / transfer ownership). */
+function migration090SelfCheck(): string {
+  const blocks = readFileSync(MIGRATION_090, 'utf8').match(/^DO \$\$[\s\S]*?^\$\$;/gm) ?? [];
+  const last = blocks.at(-1);
+  if (last === undefined || !last.includes('silme hazırlığı şeması')) {
+    throw new Error('self-check DO block not found in migration 090');
   }
   return last;
 }
@@ -410,6 +427,27 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-054 K2.3 catal
     ];
     for (const [statement, message] of cases) {
       await expect(runSelfCheckAfter([statement], migration087SelfCheck), statement).rejects.toThrow(message);
+    }
+  });
+
+  it('migration 090 self-check passes, and RAISEs on every drift it is there for', async () => {
+    await expect(runSelfCheckAfter([], migration090SelfCheck)).resolves.toBeUndefined();
+    const NOTICE = 'public.record_deletion_notice(uuid, integer, integer)';
+    const cases: ReadonlyArray<[string, RegExp]> = [
+      ['GRANT INSERT ON public.tenant_closures TO cron_purger', /ADR-066: silme hazırlığı.*cron_purger public\.tenant_closures üzerinde INSERT yetkisi VAR/],
+      ['REVOKE SELECT ON public.protected_tenants FROM cron_purger', /cron_purger public\.protected_tenants üzerinde SELECT yetkisi YOK/],
+      ['GRANT UPDATE (confirmed_at) ON public.tenant_closures TO app_platform', /app_platform public\.tenant_closures üzerinde kolon düzeyi UPDATE/],
+      ['GRANT SELECT (hold_reason) ON public.tenant_closures TO app_tenant', /app_tenant: public\.tenant_closures\.hold_reason okuma yetkisi/],
+      ['GRANT SELECT (confirmed_by) ON public.tenant_closures TO ops_readonly', /ops_readonly: public\.tenant_closures\.confirmed_by okuma yetkisi/],
+      ['ALTER TABLE public.tenants DISABLE TRIGGER tenants_protected_close', /public\.tenants tetikleyicisi tenants_protected_close yok ya da etkin değil/],
+      ['DROP TRIGGER protected_tenants_immutable ON public.protected_tenants', /protected_tenants_immutable yok ya da etkin değil/],
+      [`GRANT EXECUTE ON FUNCTION ${NOTICE} TO PUBLIC`, /record_deletion_notice PUBLIC'e EXECUTE açık/],
+      [`GRANT EXECUTE ON FUNCTION ${NOTICE} TO app_platform`, /app_platform record_deletion_notice EXECUTE yetkisi/],
+      [`ALTER FUNCTION ${NOTICE} SET search_path = pg_temp, public`, /record_deletion_notice SECURITY DEFINER değil ya da search_path/],
+      [`ALTER FUNCTION ${NOTICE} OWNER TO app_admin`, /record_deletion_notice sahibi RLS'i aşamıyor/],
+    ];
+    for (const [statement, message] of cases) {
+      await expect(runSelfCheckAfter([statement], migration090SelfCheck), statement).rejects.toThrow(message);
     }
   });
 

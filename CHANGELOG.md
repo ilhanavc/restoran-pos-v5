@@ -13,6 +13,7 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Kayıt (PR-1):** işletmeye bağlı her tablonun indirme dosyasında ve silmede ne olacağı tek dosyada yazılı; yeni tablo ya da kolon eklenip burada kararlaştırılmazsa CI kırmızı olur. Kullanıcı bir değişiklik görmez.
 - **Sunucu (PR-2):** migration `088` (additive, `tenant_exports`) ve üç uç: yönetici kendi şifresiyle işletmesinin bütün verisini tek Excel dosyası olarak ister ve indirir; hesap kilitliyken de açıktır. Dosya 24 saat durur, en çok 5 kez iner. `TENANT_EXPORT_DIR` ayarı yokken kapalıdır, ekranı PR-3'te gelir.
 - **Ekran (PR-3):** Ayarlar sayfasında "Verilerimi indir" kartı: dosyayı hazırlat, hazır olunca indir; iki adımda da kendi şifresi sorulur. Hesap kilitliyken üstteki uyarıda karta giden düğme çıkar. Sunucuda `TENANT_EXPORT_DIR` yokken ikisi de görünmez.
+- **Silme hazırlığı (PR-4):** migration `090` (additive) — silme sürecinin kaydı (`tenant_closures`), asla kapatılamayacak işletmelerin değiştirilemez listesi (`protected_tenants`) ve uyarıyı yalnız gönderilmiş e-posta varsa damgalayan fonksiyon. Saklama süresi `TENANT_DATA_RETENTION_DAYS` ayarından okunur. **Hiçbir şey silinmez ve kapatılmaz**; kullanıcı bir değişiklik görmez.
 
 ### Eklendi — platform yönetim ekranı şeması (ADR-065, 2026-12-26)
 
