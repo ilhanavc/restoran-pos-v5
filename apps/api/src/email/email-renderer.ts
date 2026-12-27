@@ -215,6 +215,22 @@ export const EMAIL_TEMPLATE_LAYOUTS: Readonly<
     button: null,
     footer: "email.platform.operatorEnrolled.footer",
   },
+  "subscription.deletionNotice": {
+    subject: "email.subscription.deletionNotice.subject",
+    heading: "email.subscription.deletionNotice.heading",
+    paragraphs: [
+      "email.subscription.deletionNotice.intro",
+      "email.subscription.deletionNotice.effect",
+      "email.subscription.deletionNotice.download",
+      "email.subscription.deletionNotice.action",
+    ],
+    facts: [],
+    button: {
+      label: "email.subscription.deletionNotice.button",
+      link: (_vars, origin) => `${origin}${LOGIN_PATH}`,
+    },
+    footer: "email.subscription.deletionNotice.footer",
+  },
 };
 
 /** The line under a fact: what the business code is for, what to do about an unasked code. */
@@ -224,6 +240,8 @@ const FACT_HINTS: Partial<Record<EmailCatalogKey, EmailCatalogKey>> = {
 };
 
 const PLACEHOLDER = /\{\{([A-Za-z]+)\}\}/g;
+/** Vars that arrive as `YYYY-MM-DD` and are shown as "5 Aralık 2026". */
+const DATE_VALUES = ["trialEndsOn", "deletesOn"] as const;
 const CONTROL_CHARS = /\p{Cc}/gu;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TR_LONG_DATE = new Intl.DateTimeFormat("tr-TR", {
@@ -304,10 +322,11 @@ function buildValues(
   for (const [key, value] of Object.entries(vars)) {
     cleaned[key] = value.replace(/[\p{Cc}\p{Cf}]/gu, "");
   }
-  const trialEndsOn = cleaned["trialEndsOn"];
-  return trialEndsOn === undefined
-    ? cleaned
-    : { ...cleaned, trialEndsOn: formatTrDate(trialEndsOn) };
+  for (const name of DATE_VALUES) {
+    const date = cleaned[name];
+    if (date !== undefined) cleaned[name] = formatTrDate(date);
+  }
+  return cleaned;
 }
 
 function formatTrDate(isoDate: string): string {

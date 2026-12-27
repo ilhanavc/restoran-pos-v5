@@ -133,6 +133,20 @@ describe('SubscriptionBanner', () => {
     expect(container.querySelector('a')).toBeNull();
   });
 
+  it('locked and warned → the day of the deletion, in Turkish; before the warning nothing', async () => {
+    respond(sub({ status: 'locked', dataDeletesOn: '2027-03-07' }));
+    render();
+    await flush();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('verileriniz 7 Mart 2027 tarihinden sonra silinecek');
+  });
+
+  it('locked, no date from the server → no word about deletion', async () => {
+    respond(sub({ status: 'locked', dataDeletesOn: null }));
+    render();
+    await flush();
+    expect(container.textContent).not.toContain('silinecek');
+  });
+
   it('locked and the export feature is on → a link to "Verilerimi indir"', async () => {
     respond(sub({ status: 'locked' }), null, true);
     render();

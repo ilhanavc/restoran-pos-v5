@@ -5,6 +5,12 @@ import { AlertTriangle, Clock, Download, Lock, X } from 'lucide-react';
 import { DATA_EXPORT_ANCHOR, useDataExports } from '../account-export/api';
 import { bannerKindFor, useSubscription, type BannerKind } from './api';
 
+/** `2027-03-07` → "7 Mart 2027"; a calendar day, so no time zone may move it. */
+const formatDay = (day: string): string =>
+  new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(`${day}T00:00:00Z`),
+  );
+
 /**
  * ADR-053 K8.2 — thin subscription banner on top of the main column (admin
  * only; not a modal, never blocks service). Trial-ending and lock-tonight can
@@ -24,6 +30,7 @@ export function SubscriptionBanner() {
   const contact = [data?.support?.phone, data?.support?.email].filter(Boolean).join(' · ');
 
   if (kind === 'locked') {
+    const deletesOn = data?.subscription?.dataDeletesOn ?? null;
     return (
       <div
         role="alert"
@@ -33,6 +40,11 @@ export function SubscriptionBanner() {
         <div className="flex min-w-0 flex-1 flex-col items-start gap-2 sm:flex-row sm:gap-3">
           <div className="min-w-0 sm:flex-1">
             <p>{t('subscription.banner.locked')}</p>
+            {deletesOn !== null && (
+              <p className="mt-1 font-semibold">
+                {t('subscription.banner.dataDeletion', { deletionDate: formatDay(deletesOn) })}
+              </p>
+            )}
             <p className="mt-1 text-[13px] text-red-700">
               {contact !== ''
                 ? t('subscription.banner.contact', { contact })

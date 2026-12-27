@@ -100,6 +100,8 @@ export interface BuildAppOptions {
   platform?: Omit<PlatformRouterDeps, 'emailSender' | 'liveTenantId'>;
   /** ADR-066 K3 — `undefined`/`null` → `/account/exports` answers 404 `EXPORT_NOT_AVAILABLE`. */
   tenantExports?: TenantExports | null;
+  /** ADR-066 K1.2 — absent or `null`: no deletion date is ever shown. */
+  retentionDays?: number | null;
 }
 
 /**
@@ -356,7 +358,7 @@ export function buildApp(opts: BuildAppOptions): Express {
   );
 
   // ADR-053 K8.1 — own tenant's subscription state (admin; web banner, PR-5).
-  mount(app, '/subscription', subscriptionRouter({ db: opts.db, accessSecret: opts.accessSecret }));
+  mount(app, '/subscription', subscriptionRouter({ db: opts.db, accessSecret: opts.accessSecret, retentionDays: opts.retentionDays ?? null }));
 
   // ADR-066 K3 — "Verilerimi indir" (admin + own password; open while locked).
   mount(

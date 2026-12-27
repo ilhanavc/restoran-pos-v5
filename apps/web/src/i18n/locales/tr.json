@@ -2449,6 +2449,7 @@
       "locked": "Hesap kilitli. Geçmiş siparişlere ve raporlara bakabilir, raporları indirebilirsiniz. Yeni sipariş için ödeme gerekiyor.",
       "contact": "Ödeme için: {{contact}}",
       "exportData": "Verilerimi indir",
+      "dataDeletion": "Hesap yeniden açılmazsa verileriniz {{deletionDate}} tarihinden sonra silinecek.",
       "close": "Kapat",
       "contactFallback": "Ödeme için yazılım sağlayıcınızla iletişime geçin."
     }

@@ -149,6 +149,23 @@ export const EMAIL_CATALOG = {
     "Siz yapmadıysanız hemen teknik yardımcınızdan hesabı sunucudan sıfırlamasını isteyin. Bu hesapla müşterilerin abonelik süreleri değiştirilebilir.",
   "email.platform.operatorEnrolled.footer":
     "Bu e-postayı, yönetim hesabı bu adrese açıldığı için aldınız.",
+
+  // subscription.deletionNotice — ADR-066 K2.2 (30 and 7 days ahead, admin accounts only).
+  // "tarihinden sonra": the owner approves every deletion, it never happens on the day itself.
+  "email.subscription.deletionNotice.subject":
+    "Verileriniz {{deletesOn}} tarihinden sonra silinecek",
+  "email.subscription.deletionNotice.heading": "Verileriniz silinecek",
+  "email.subscription.deletionNotice.intro":
+    "{{tenantName}} işletmenizin Restoran POS hesabı kilitli. Hesap yeniden açılmazsa verileriniz {{deletesOn}} tarihinden sonra kalıcı olarak silinecek.",
+  "email.subscription.deletionNotice.effect":
+    "Siparişleriniz, ödeme kayıtlarınız, müşterileriniz, menünüz, personel hesaplarınız ve ayarlarınız silinir; silindikten sonra geri getirilemez. Şifreli yedeklerdeki kopyalar da en geç 180 gün içinde silinir.",
+  "email.subscription.deletionNotice.download":
+    "Silinmeden önce bütün verilerinizi Excel dosyası olarak indirebilirsiniz: yönetici hesabıyla giriş yapın, Ayarlar sayfasında \"Verilerimi indir\" bölümünü açın.",
+  "email.subscription.deletionNotice.action":
+    "Hesabınızı yeniden açmak isterseniz bu e-postayı yanıtlayın; ödeme için size dönelim. Hesap açılınca verileriniz silinmez.",
+  "email.subscription.deletionNotice.button": "Giriş yap",
+  "email.subscription.deletionNotice.footer":
+    "Bu e-postayı Restoran POS'ta bir işletmenin yöneticisi olduğunuz için aldınız.",
 } as const satisfies Record<string, string>;
 
 export type EmailCatalogKey = keyof typeof EMAIL_CATALOG;

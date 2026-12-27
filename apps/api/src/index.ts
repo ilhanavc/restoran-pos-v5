@@ -400,9 +400,10 @@ const tenantExports =
     ? createTenantExports({ db, dir: exportDirectory.dir, logger, captureError })
     : null;
 
-// ADR-066 K1.2 — how long the data of a locked business is kept. Nothing uses the number
-// yet (warnings: PR-5, deletion: PR-6); a broken value is reported from the first day.
-const retention = resolveTenantRetention(process.env);
+// ADR-066 K1.2 — how long the data of a locked business is kept. No number → no warning
+// is sent and no date is shown. The warning tells people to download their data, so it is
+// not sent either while that is switched off.
+const retention = resolveTenantRetention(process.env, tenantExports !== null);
 if (retention.problem !== null) {
   logger.error(`[tenant-closure] ${retention.problem}`);
   captureError(new Error(`[tenant-closure] ${retention.problem}`));
@@ -423,6 +424,7 @@ const app = buildApp({
   legalRegister,
   signup: { db: signupDb, config: signupConfig },
   tenantExports,
+  retentionDays: retention.days,
   platform: {
     runtime: platform.runtime,
     isMailSent: async (key) => (await createKyselyEmailLedger(db).findDelivery(key))?.status === 'sent',
@@ -495,6 +497,18 @@ if (process.env['NODE_ENV'] !== 'test' && process.env['DISABLE_CRON'] !== '1') {
           liveTenantId: tenantId,
           captureError,
         },
+        ...(retention.days === null
+          ? {}
+          : {
+              closureNotices: {
+                cronDb,
+                appDb: db,
+                sender: emailSender,
+                liveTenantId: tenantId,
+                retentionDays: retention.days,
+                captureError,
+              },
+            }),
       }),
     );
   } else {

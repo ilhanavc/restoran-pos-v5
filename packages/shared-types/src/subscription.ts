@@ -31,6 +31,8 @@ export const SUBSCRIPTION_LOCKED_ERROR_CODE = 'SUBSCRIPTION_LOCKED' as const;
  * - `lockPending`  period over, the night sweep has not locked yet (display only)
  * - `daysLeft`     local calendar days left including today; `null` for
  *                  `locked` / `complimentary` (nothing is due)
+ * - `dataDeletesOn` ADR-066 K2.6: a locked business that was warned by e-mail sees
+ *                  after which day (its own calendar) its data is deleted; otherwise `null`
  */
 export const SubscriptionSummarySchema = z.object({
   status: SubscriptionStatusSchema,
@@ -38,5 +40,6 @@ export const SubscriptionSummarySchema = z.object({
   paidUntil: z.string().datetime().nullable(),
   lockPending: z.boolean(),
   daysLeft: z.number().int().nonnegative().nullable(),
+  dataDeletesOn: z.string().date().nullable(),
 });
 export type SubscriptionSummary = z.infer<typeof SubscriptionSummarySchema>;
