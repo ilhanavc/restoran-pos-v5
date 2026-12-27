@@ -118,7 +118,7 @@
 1. Durum geçişleri `apps/api/src/subscriptions/` altında tek servis modülünde (`createTrial`, `extendTrial`, `recordPayment`, `unlock`, `setComplimentary`, `lockIfDue`); geçiş kuralları ve gün hesabı `packages/shared-domain`'de **saf fonksiyon** (`nextSubscriptionState(row, now, tz, openOrderCount)` + K1.3 sayımı) — birim testli.
 2. **S1 dikişi:** self-servis kayıt `createTrial(tenantId)`'yi tenant ile **aynı transaction'da** çağırır. S1 ADR'si bunu unutursa K3.5 (satır yok → açık) + K4.8 alarmı yakalar. 🔗 S1 ADR'si bu ADR'yi **ön koşul** olarak anar.
 3. **S5 dikişi:** kart sağlayıcısının başarılı tahsilat olayı `recordPayment(..., method: 'card')` çağırır; başarısız yenileme **kendi kipini icat etmez**, `paid_until` dolunca K4 süpürmesi kilitler. Ödeme defteri (fatura, iade) S5'in tablosudur, bu tablo değil.
-4. **S6 dikişi:** platform ekranı aynı servis fonksiyonlarını kendi ayrı rolü/yolu üzerinden çağırır; ops betiği o gün emekliye ayrılır.
+4. **S6 dikişi:** platform ekranı aynı servis fonksiyonlarını kendi ayrı rolü/yolu üzerinden çağırır; ops betiği o gün emekliye ayrılır. *(ADR-065 K8 ile değişti: betik yedek yol olarak kalır.)*
 
 ### K6 — Ops betiği `apps/api/scripts/subscription.ts` (S6 gelene kadar tek elle-değişim yolu) + `bootstrap-prod.ts` bayrağı
 

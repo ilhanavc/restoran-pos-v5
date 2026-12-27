@@ -56,6 +56,9 @@
 | `SIGNUP_ENABLED` | Kayıt uçlarını açar (ADR-055). **§14.4 duman testi geçmeden `1` yapılmaz**; e-posta kapalıyken `1` olsa da kayıt 404 kalır. Yalnız tam `1` açar; yoksa/başka değer → kapalı, `app_signup` havuzu **hiç açılmaz**. Açıkken bile `POST /signup*` şu durumlarda 404'tür: `SIGNUP_DATABASE_URL` yok · pepper kullanılamaz · e-posta kapalı **ya da sağlayıcı anahtarı reddetti** (`provider_auth` → devre kesici, ADR-055 Amd 2-1; anahtar düzeltilip `pm2 restart pos-api --update-env` ile kalkar) · hukuki metin kütüğü güncel değil (§15). **Bugün kapalı kalır** — aç/kapa reçetesi **§16.3** (PR-7 tatbikatından sonra, [USER]) |
 | `SIGNUP_MODE` | `invite` (varsayılan; davet kodu zorunlu) \| `open` (herkese açık — PoW PR-3 gelmeden kullanılmaz). Bilinmeyen değer → `invite` + alarm |
 | `SIGNUP_DATABASE_URL` | **Sır** — `app_signup` rolünün bağlantı dizesi (ADR-055 K3.1; yalnız iki kayıt fonksiyonunu çağırabilir, tablo yetkisi yok). Yalnız `SIGNUP_ENABLED=1` iken okunur; açılışta env'den silinir. Rol süper kullanıcı/BYPASSRLS ise API **çıkar** (M7). Rol `NOLOGIN` doğar: LOGIN + parola + bu satır **§16.1** (bir kez; ön koşul: gecelik kayıt temizliği canlıda koştu — güvenlik koşulu S3-3). Parola `pos-secrets.env`'de `PG_APP_SIGNUP_PASSWORD` (§12.2) |
+| `PLATFORM_ENABLED` | Platform yönetim ekranını açar (ADR-065, §20.4). Yalnız tam `1`; yoksa uçlar 404, `app_platform` havuzu açılmaz. Ayar ya da rol hatası ekranı kapatır, API'yi **durdurmaz** |
+| `PLATFORM_ORIGIN` | `https://yonetim.restoranpos.org`; `Host` ve `Origin` denetimi ile kurulum bağlantısı bundan çıkar |
+| `PLATFORM_DATABASE_URL` · `PLATFORM_TOTP_KEY` | **Sır** — §20.2 yazar. İkincisi 32 bayt, base64; değişirse bütün yönetim hesapları `reset` ister |
 
 Sırların tamamı, rotasyon sıklığı ve reçeteleri: **§12**.
 
@@ -1791,7 +1794,7 @@ Sonra §12.4 yeniden. JWT dönüşü kimseyi çıkarmaz (aynı sessiz yenileme).
 
 ## 13. Abonelik işlemleri (ADR-053 K6)
 
-Platform ekranı (S6) gelene kadar bir işletmenin aboneliğini **elle** değiştirmenin **tek** yolu `apps/api/scripts/subscription.ts`. Kilidi koyan saatlik süpürmedir (§13.4); bu betik kilit **koymaz**, yalnız açar/uzatır/işaretler. Her değişiklik `audit_logs`'a `subscription.*` satırı yazar; API değişikliği **≤ 30 sn** içinde görür (önbellek).
+Bir işletmenin aboneliğini elle değiştirmenin iki yolu var: platform yönetim ekranı (§20, açıldıktan sonra) ve her zaman çalışan yedek yol `apps/api/scripts/subscription.ts` (ADR-065 K8). Kilidi koyan saatlik süpürmedir (§13.4); bu betik kilit **koymaz**, yalnız açar/uzatır/işaretler. Her değişiklik `audit_logs`'a `subscription.*` satırı yazar; API değişikliği **≤ 30 sn** içinde görür (önbellek).
 
 ### 13.1 Nasıl koşulur
 
@@ -2370,3 +2373,215 @@ E-posta kutusuna ulaşamayan bir yönetici giriş kodunu alamaz. **Önce betiksi
 3. **Şifresini de bilmiyorsa bu betik yetmez:** şifre yenileme bağlantısı da aynı e-posta kutusuna gider. O durum için bugün hazır bir araç yok; ürün sahibine sorulur.
 
 **Geri alma:** betikte yok; kişi iki adımlı girişi kendi hesabından yeniden açar.
+
+## 20. Platform yönetim ekranı (ADR-065)
+
+Adres `https://yonetim.restoranpos.org`. İşletme listesi, abonelik geçmişi ve üç işlem: ödeme alındı, denemeyi uzat, ödemesiz aç. Restoran uygulamasından ayrı sayfa, ayrı hesap, ayrı DB rolü (`app_platform`: hiçbir tabloda yetkisi yok, yalnız mig 087'nin fonksiyonlarını çağırır). Kapalıyken `/platform/*` 404'tür ve havuz açılmaz.
+
+**Bu bölüm yazıldı, sunucuda henüz koşulmadı** (nginx blokları da denenmedi; 20.6'nın SQL'i 27 Aralık 2026'da yerelde denendi). Her adım ürün sahibinin o seferki onayıyla (§18.4).
+
+### 20.1 Ön koşullar
+
+1. Mig **087** canlıda: `sudo -u postgres psql -d pos_prod -Atc "SELECT max(name) FROM pgmigrations"` → `087_…` ya da sonrası. 087'nin yayın penceresi 03:00–06:00'dır (§11.3).
+   🔴 **DUR koşulu:** `cron_purger`'ın `subscription.*` satırı eklemesini ve erken silmesini engelleyen tetikleyicinin migration'ı da canlıda (ADR-065 PR-7, "Dürüst sınır"). O olmadan ekran açılmaz.
+2. Ekranı içeren sürüm canlıda: `ls /srv/restoran-pos/current/apps/web/dist/platform/platform.html`.
+3. **[USER] DNS:** Namecheap → Advanced DNS → A kaydı, Host `yonetim`, değer sunucu IP'si. `dig +short yonetim.restoranpos.org @1.1.1.1` IP'yi göstermeden 20.3'e geçilmez. `dig +short AAAA yonetim.restoranpos.org @1.1.1.1` **boş** olmalı.
+4. **[USER]** Telefonda bir doğrulama uygulaması (Google Authenticator) kurulu.
+
+### 20.2 Rol parolası ve ayarlar — BİR KEZ
+
+§16.1'in kalıbı. Bayrak **yazılmaz**; API yeniden başlatılmadan canlı davranış değişmez.
+
+```bash
+ echo "$HISTCONTROL"    # ignorespace/ignoreboth içermeli
+ umask 077; TS=$(date -u +%Y%m%dT%H%M%SZ)
+ A=/etc/restoran-pos/api.env; S=/root/pos-secrets.env
+ cp -p $A $A.bak-$TS; cp -p $S $S.bak-$TS
+ add_line() { [ -z "$(tail -c1 "$1")" ] || echo >> "$1"; printf '%s=%s\n' "$2" "$3" >> "$1"; }
+ has() { grep -q "^$2=" "$1"; }
+ if has $S PG_APP_PLATFORM_PASSWORD || has $A PLATFORM_DATABASE_URL || has $A PLATFORM_TOTP_KEY; then echo "VAR — DUR (bu adım bir kez)"
+ else
+   P=$(openssl rand -hex 32); export P
+   if sudo --preserve-env=P -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -q <<'SQL'
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_error_statement = 'panic';
+SET pg_stat_statements.track_utility = off;
+\getenv pw P
+ALTER ROLE app_platform LOGIN PASSWORD :'pw';
+SQL
+   then add_line $S PG_APP_PLATFORM_PASSWORD "$P"
+        add_line $A PLATFORM_DATABASE_URL "postgresql://app_platform:${P}@127.0.0.1:5432/pos_prod"
+        add_line $A PLATFORM_ORIGIN "https://yonetim.restoranpos.org"
+        add_line $A PLATFORM_TOTP_KEY "$(openssl rand -base64 32)"; echo "yazıldı"
+   else echo "DUR: ALTER ROLE başarısız — dosyalara yazılmadı"; fi
+   unset P
+ fi
+ # kontrol — yalnız adlar ve uzunluklar (TOTP anahtarı 44 karakter)
+ for f in $A $S; do echo "== $f"; grep -E '^(PLATFORM_[A-Z_]+|PG_APP_PLATFORM_PASSWORD)=' "$f" | awk -F= '{print $1" len="length(substr($0,index($0,"=")+1))}'; done
+ stat -c '%a %U %n' $S $A    # 600 root
+```
+
+**Doğrulama:**
+
+```bash
+ ( set -a; . /root/pos-secrets.env; set +a
+   PGPASSWORD="$PG_APP_PLATFORM_PASSWORD" psql -h 127.0.0.1 -U app_platform -d pos_prod -Atc "SELECT current_user"                    # → app_platform
+   PGPASSWORD="$PG_APP_PLATFORM_PASSWORD" psql -h 127.0.0.1 -U app_platform -d pos_prod -Atc "SELECT 1 FROM tenants LIMIT 1" )       # → permission denied BEKLENİR
+ sudo -u postgres psql -d pos_prod -Atc "SELECT rolcanlogin, rolbypassrls, rolsuper, rolcreaterole, rolcreatedb, rolreplication FROM pg_roles WHERE rolname = 'app_platform'"   # → t|f|f|f|f|f
+```
+
+`--preserve-env` reddedilirse ve sıfırdan migration tuzağı için §16.1'in notları burada da geçerlidir (079 yerine 087).
+
+### 20.3 Sertifika ve nginx
+
+Restoranın bloğu **kopyalanmaz**: onun `/api/` ve `index.html` yedeği restoran uygulamasını yönetimle aynı kökene taşır ve ADR-065'in ayrımını siler. Başlıklar tek dosyada durur, çünkü nginx bir `location`'da `add_header` görünce üsttekileri düşürür.
+
+```bash
+certbot certonly --nginx -d yonetim.restoranpos.org        # yalnız sertifika; site dosyasına dokunmaz
+```
+
+`/etc/nginx/snippets/pos-platform-headers.conf` (değerlerin kaynağı: `apps/web/vite.platform.config.ts` `PAGE_HEADERS`; biri değişince öteki de):
+
+```nginx
+add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "no-referrer" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Strict-Transport-Security "max-age=31536000" always;
+```
+
+`/etc/nginx/sites-available/pos-platform`:
+
+```nginx
+server {
+    listen 80;
+    server_name yonetim.restoranpos.org;
+    return 301 https://yonetim.restoranpos.org$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name yonetim.restoranpos.org;
+    ssl_certificate     /etc/letsencrypt/live/yonetim.restoranpos.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/yonetim.restoranpos.org/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    root /srv/restoran-pos/current/apps/web/dist/platform;
+    include snippets/pos-platform-headers.conf;
+
+    location = / {
+        rewrite ^ /platform.html break;
+        include snippets/pos-platform-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+    location /static/ {
+        try_files $uri =404;
+        include snippets/pos-platform-headers.conf;
+    }
+    location /api/platform/ {
+        proxy_pass http://127.0.0.1:3001/platform/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 8k;
+        include snippets/pos-platform-headers.conf;
+    }
+    location / { return 404; }
+}
+```
+
+`X-Forwarded-For` burada **üzerine yazılır**: istemcinin yolladığı değer deneme sınırını delemesin.
+
+**Restoranın dosyasına dokunmadan önce** yedek (canlı restoran aynı nginx'te) ve bugünkü `listen` satırları:
+
+```bash
+B=/root/restoranpos.nginx.bak-$(date -u +%Y%m%dT%H%M%SZ); cp -p /etc/nginx/sites-available/restoranpos $B   # sites-enabled'a kopya KOYMA
+nginx -T 2>/dev/null | grep -E 'listen|server_name'    # default_server ve http2 başka bir sitede mi; yeni blok onlarla çelişmemeli
+```
+
+Sonra restoranın kendi site dosyasına (`restoranpos`), 443 bloğuna, `location /api/`'den önce:
+
+```nginx
+    location ^~ /platform/     { return 404; }
+    location ^~ /api/platform  { return 404; }
+```
+
+```bash
+ln -s /etc/nginx/sites-available/pos-platform /etc/nginx/sites-enabled/pos-platform
+# Bozuk ayar diskte KALMAZ: kalsaydı bir sonraki nginx yeniden başlatması restoranı düşürürdü.
+geri() { rm -f /etc/nginx/sites-enabled/pos-platform; cp -p $B /etc/nginx/sites-available/restoranpos; nginx -t && systemctl reload nginx; }
+nginx -t && systemctl reload nginx || geri   # aşağıdaki doğrulama bozuksa da aynı kabukta: geri
+```
+
+**Doğrulama** (bayrak hâlâ kapalı):
+
+```bash
+Y=https://yonetim.restoranpos.org
+curl -sI $Y/ | grep -iE "^HTTP|content-security|x-frame|referrer|nosniff|cache-control"     # 200 + başlıkların hepsi
+for p in /index.html /platform.html /assets/ /tables /api/orders /api/auth/login /socket.io/ /api/platform/me; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' $Y$p)"; done   # hepsi 404
+for p in /platform/platform.html /api/platform/me; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' https://restoranpos.org$p)"; done   # ikisi de 404
+curl -s -o /dev/null -w '%{http_code}\n' https://restoranpos.org/api/health                   # 200: restoran etkilenmedi
+```
+
+### 20.4 Aç / kapat — **[USER]**
+
+Açma: `api.env`'e `PLATFORM_ENABLED=1` satırı → restoran kapalıyken `pm2 restart pos-api` → `api-log out`'ta **şart:** `[platform] M8 OK: app_platform + NOBYPASSRLS + non-superuser`. `M8 FAIL` ya da ayar hatasında ekran kapalı kalır ve alarm düşer; **API ve restoran çalışmaya devam eder**. Düzeltmeden sonra API yeniden başlatılmalıdır.
+
+Açıkken `curl -s -o /dev/null -w '%{http_code}' https://yonetim.restoranpos.org/api/platform/me` → **403** (tarayıcı başlıkları yok). 404 ise bayrak, `M8` ya da nginx'in `Host` başlığı.
+
+**Kapatma sırası:** (1) `PLATFORM_ENABLED` satırını sil + yeniden başlat: ekran 404, restoranlar etkilenmez; (2) şüphe varsa `sudo -u postgres psql -c "ALTER ROLE app_platform NOLOGIN"`; (3) sürüm geri alma en son. Tablolar ve denetim kaydı politikası kalır; 087'den eski sürüm bunlar için `M6` **alarmı** verir, kesinti değildir. Müşterinin hesabını açmanın yolu bu arada §13'teki betiktir.
+
+### 20.5 Hesap açma — ürün sahibi kendi terminalinde
+
+⚠️ Çıkan bağlantı **30 dakika boyunca hesabın kendisidir**: ilk açan alır. Sohbete, e-postaya, ekran paylaşımına girmez. Bu yüzden komutu Claude koşmaz ve betik, terminal olmayan çıktıya (`-t`'siz ssh, yönlendirme) yazmayı reddeder.
+
+```bash
+ssh -t -i ~/.ssh/restoran_pos_ed25519 root@167.233.78.127
+ cd /srv/restoran-pos/current/apps/api
+ ( set -a; . /etc/restoran-pos/api.env; . /root/pos-secrets.env; set +a
+   MIGRATOR_DATABASE_URL="postgresql://migrator:${PG_MIGRATOR_PASSWORD}@127.0.0.1:5432/pos_prod" \
+   ./node_modules/.bin/tsx scripts/platform-operator.ts create --handle ilhan --email <ürün sahibinin e-postası> )
+```
+
+Bağlantıyı aynı bilgisayarda hemen aç → şifre, kare kod, ilk kod → "Kurulum tamamlandı". Ardından "Yönetim hesabınız kuruldu" e-postası **gelmelidir**; gelmezse `[platform] Kurulum bildirimi gönderilemedi` alarmına bak.
+
+| Durum | Komut |
+|---|---|
+| Telefon kayboldu, şifre unutuldu, bağlantı "kullanılmış" dedi ama siz kullanmadınız | `platform-operator.ts reset --handle ilhan` (eski şifre, kod ve oturumlar **o anda** ölür; yeni bağlantı çıkar) |
+| Hesap kapatılacak | `platform-operator.ts disable --handle ilhan` |
+| `PLATFORM_TOTP_KEY` değişti ya da kayboldu | Bütün hesaplara `reset` |
+
+İlk girişten sonra listeyi canlıdaki abonelik satırlarıyla karşılaştır (§13.4'ün salt-okur SQL'i). Referans restoran ve demo "Ücretsiz hesap" görünür ve düğmesi yoktur. Canlıda deneme ödemesi **yazılmaz**; ilk ödeme gerçek müşterininkidir.
+
+### 20.6 Yanlış işaretlenen ödeme (ADR-065 K7)
+
+Ekranda geri alma yoktur. Satır **silinmez**; ayrıntı §18.4 tablosuna yazılır.
+
+1. Ne yazıldığını bul:
+
+```bash
+sudo -u postgres psql -d pos_prod -x -c "SELECT e.created_at, t.name, t.slug, e.tenant_id, e.amount_cents, e.reference, e.result->>'status_before' AS onceki_durum, e.ends_before AS onceki_bitis, e.ends_after FROM platform_events e JOIN tenants t ON t.id = e.tenant_id WHERE e.reference = '<dekont>'"
+```
+
+2. **Doğru** işletmeye aynı dekontu `-D` ekiyle yaz (§13.2 `record-payment … --reference <dekont>-D`), önce `--dry-run`.
+3. **Yanlış** işletmeyi önceki durumuna döndür. Yalnız o kayıttan sonra başka işlem yapılmadıysa; yapıldıysa DUR ve elle değerlendir. `onceki_durum`'a göre **tek** satır seçilir:
+
+```sql
+BEGIN;
+SELECT status, trial_ends_at, paid_until, locked_at, lock_reason FROM tenant_subscriptions WHERE tenant_id = '<uuid>' FOR UPDATE;
+-- active idi:
+UPDATE tenant_subscriptions SET paid_until = '<onceki_bitis>' WHERE tenant_id = '<uuid>' AND paid_until = '<ends_after>';
+-- trial idi (deneme bitişi satırda duruyor):
+UPDATE tenant_subscriptions SET status = 'trial', paid_until = NULL WHERE tenant_id = '<uuid>' AND paid_until = '<ends_after>';
+-- locked idi: onceki_bitis BOŞSA trial satırını, DOLUYSA active satırını koş; süresi geçmiş olduğundan süpürme gece yeniden kilitler
+-- UPDATE 1 değilse ROLLBACK
+COMMIT;
+```
+
+### 20.7 Bakım
+
+- **Alarmlar** (`[platform] …`): doğru şifreyle 5 yanlış kod (şifreyi bilen biri deniyor olabilir → `reset`) · saatte 10 başarısız giriş · kurulum bildirimi gitmedi · kod sırrı açılamadı.
+- **Sır envanteri (§12.2):** `PG_APP_PLATFORM_PASSWORD`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`. Parola değişimi: bayrağı kapat → §12.3 hazırlığı → `NEW=$(openssl rand -hex 32); set_role_pw app_platform && set_secret /root/pos-secrets.env PG_APP_PLATFORM_PASSWORD && set_url_pw /etc/restoran-pos/api.env PLATFORM_DATABASE_URL app_platform; unset NEW` → bayrağı aç; TOTP anahtarı değişirse hesaplar `reset` ister.
+- **Temizlik** gece görevindedir (`platform_purge()`): olaylar 2 yıl, başarısız giriş sayıları 90 gün.
+- **Yeni sunucu (§5.0):** 20.2–20.4 tekrarlanır; TOTP anahtarı `api.env` yedeğinden gelmezse hesaplar `reset` ister.
