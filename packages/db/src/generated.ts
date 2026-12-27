@@ -636,6 +636,11 @@ export interface ProductVariants {
   updated_at: Generated<Timestamp>;
 }
 
+export interface ProtectedTenants {
+  created_at: Generated<Timestamp>;
+  tenant_id: string;
+}
+
 export interface RefreshTokens {
   device_label: string | null;
   expires_at: Timestamp;
@@ -721,6 +726,31 @@ export interface Tables {
   id: string;
   tenant_id: string;
   updated_at: Generated<Timestamp>;
+}
+
+export interface TenantClosures {
+  closed_at: Timestamp | null;
+  confirmed_at: Timestamp | null;
+  /**
+   * Silmeyi onaylayan işletmecinin kısa adı; e-posta yazılmaz.
+   */
+  confirmed_by: string | null;
+  created_at: Generated<Timestamp>;
+  held_at: Timestamp | null;
+  hold_reason: string | null;
+  locked_at: Timestamp;
+  notice_30_sent_at: Timestamp | null;
+  notice_30_via: string | null;
+  notice_7_sent_at: Timestamp | null;
+  notice_7_via: string | null;
+  /**
+   * Silme tarihi: kilit + saklama süresi ile ilk uyarı + 30 günün geç olanı; ilk uyarıyla yazılır, öne çekilmez (K1.3-4).
+   */
+  purge_due_at: Timestamp | null;
+  purged_at: Timestamp | null;
+  purged_counts: Json | null;
+  tenant_created_at: Timestamp;
+  tenant_id: string;
 }
 
 export interface TenantExports {
@@ -853,12 +883,14 @@ export interface DB {
   product_attribute_groups: ProductAttributeGroups;
   product_variants: ProductVariants;
   products: Products;
+  protected_tenants: ProtectedTenants;
   refresh_tokens: RefreshTokens;
   refunds: Refunds;
   signup_fingerprints: SignupFingerprints;
   signup_invites: SignupInvites;
   signup_requests: SignupRequests;
   tables: Tables;
+  tenant_closures: TenantClosures;
   tenant_exports: TenantExports;
   tenant_settings: TenantSettings;
   tenant_subscriptions: TenantSubscriptions;

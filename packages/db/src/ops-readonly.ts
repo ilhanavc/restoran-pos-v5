@@ -276,6 +276,7 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'is_active',
     'sort_order',
   ],
+  protected_tenants: ['tenant_id', 'created_at'],
   refunds: [
     'id',
     'tenant_id',
@@ -297,6 +298,24 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'updated_at',
     'area_id',
     'display_no',
+  ],
+  // Without `confirmed_by`: it names a person.
+  tenant_closures: [
+    'tenant_id',
+    'locked_at',
+    'tenant_created_at',
+    'notice_30_sent_at',
+    'notice_30_via',
+    'notice_7_sent_at',
+    'notice_7_via',
+    'purge_due_at',
+    'held_at',
+    'hold_reason',
+    'confirmed_at',
+    'closed_at',
+    'purged_at',
+    'purged_counts',
+    'created_at',
   ],
   tenant_exports: [
     'id',

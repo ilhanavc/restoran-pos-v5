@@ -49,6 +49,7 @@
 | `PRINT_AGENT_EXPECTED_VERSION` | Yazıcı kartındaki "Güncelleme bekliyor" rozetinin referansı (§10.4); sır değil |
 | `SUPPORT_EMAIL` / `SUPPORT_PHONE` | Kilitli şeritteki iletişim satırı (ADR-053 PR-5) · `SUPPORT_EMAIL` ayrıca e-postaların **yanıt adresi** (Reply-To, ADR-056 K5.1) — yoksa e-posta açılmaz. Değerler depoya yazılmaz |
 | `TENANT_EXPORT_DIR=/var/lib/restoran-pos/exports` | "Verilerimi indir" dosyalarının klasörü (ADR-066 K3.8). Yoksa özellik **kapalıdır** (uçlar 404 `EXPORT_NOT_AVAILABLE`). Klasörü API kendisi 0700 açar; var olan klasör 0700 değilse, göreli yolsa ya da sürüm klasörünün içindeyse özellik kapalı kalır ve alarm düşer, API yine açılır. İçinde 24 saatlik müşteri listesi vardır: yedeğe ve Nginx köküne **alınmaz**. ⚠️ **Ayar kaldırılırsa temizlik de durur**, kalan dosyalar elle silinir. Güvenlik ağı: `/etc/tmpfiles.d/restoran-pos-exports.conf` içinde `e /var/lib/restoran-pos/exports 0700 root root m:1d` (sunucunun günlük temizliği bir günden eski dosyayı siler, API çalışmasa da). Diskte 2 GB'tan az boş yer varsa dosya hazırlanmaz, alarm düşer |
+| `TENANT_DATA_RETENTION_DAYS` | Kilitli işletmenin verisi kaç gün saklanır (ADR-066 K1.2): 30–3650 arası tam sayı. **Yoksa silme süreci kapalıdır**; bozuk değerde de kapalı kalır ve açılışta alarm düşer. 🔴 Avukatın cevabı gelmeden canlıya **yazılmaz** (ADR-066 PR-8) |
 | `EMAIL_PROVIDER` | `brevo` · `disabled` (varsayılan: satır yok = kapalı). `fake` üretimde **yok sayılır**, `ses` uygulanmadı. Bir ayar eksik/bozuksa API **düşmez**, e-posta kapalı kalır ve `out.log`'a `[email] …` satırı + Sentry yazar (§14.1) |
 | `EMAIL_PROVIDER_API_KEY` | **Sır** (§12.2) — Brevo panelinden; ekrana/sohbete/depoya asla |
 | `EMAIL_FROM_ADDRESS=bildirim@posta.restoranpos.org` | Gönderen adres (ADR-056 S2); alan adı Brevo'da doğrulanmış olmalı (§14.2) |
@@ -1266,6 +1267,14 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 **Beklenen alarm — 087'yi (ADR-065 platform şeması) aşan geri alma:** eski sürümün bekçisi (M6) dört `platform_*` tablosunu, on iki `platform_*` fonksiyonunu ve `audit_logs` ekleme politikasının yeni ifadesini tanımaz → her havuz için `table-without-rls` + `security-definer-not-allowlisted` + `rls-policy` Sentry alarmı. Kesinti değildir; tablolar ve politika **kalır**, ileri deploy ile alarm kalkar.
 
 **088'i (ADR-066 veri indirme) aşan geri alma:** açılışta 085 ile aynı `M6 FAIL: ops_readonly beklenen yetki kümesinde değil` alarmı beklenir, bu kez `tenant_exports` için; kesinti değildir. Eski sürüm dosyaları temizlemez → `TENANT_EXPORT_DIR` klasöründeki `.xlsx` ve `.part` dosyaları **elle silinir** (müşteri listesi taşırlar): `find /var/lib/restoran-pos/exports -maxdepth 1 -type f \( -name '*.xlsx' -o -name '*.part' \) -delete`. Tablo ve satırlar **kalır**.
+
+**090'ın (ADR-066 silme hazırlığı) yayını:** yalnız yeni iki tablo, bir fonksiyon ve `tenants` üzerinde üç tetikleyici; hiçbir veri silinmez. Migration o an `complimentary` olan her işletmeyi **koruma listesine** yazar ve liste sonradan değiştirilemez.
+
+- **Önce:** `SELECT t.id, t.name FROM tenants t JOIN tenant_subscriptions s ON s.tenant_id = t.id WHERE s.status = 'complimentary';` → yalnız canlı restoran ve demo hesabı görünmeli. 🔴 Canlı restoran listede **yoksa** ya da tanınmayan bir hesap varsa yayınlama.
+- **Sonra:** `SELECT tenant_id FROM protected_tenants;` → aynı liste, içinde API ayarındaki `TENANT_ID`.
+- Bu listedeki işletme bir daha silinemez ve kapatılamaz; `migrator` da yapamaz. Çıkarmak yeni migration ister.
+
+**090'ı aşan geri alma:** eski sürümün bekçisi `tenant_closures`, `protected_tenants` ve `record_deletion_notice` için `table-without-rls` + `security-definer-not-allowlisted`, `ops_readonly` için de `beklenen yetki kümesinde değil` alarmı verir. Kesinti değildir; tablolar ve koruma **kalır**, ileri deploy ile alarm kalkar.
 
 ### 11.4 Nginx (cutover'da uygulanır; §6.1'in yeni yollu hâli)
 

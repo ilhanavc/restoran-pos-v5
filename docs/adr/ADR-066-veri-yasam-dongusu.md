@@ -375,6 +375,23 @@ PR-1 her tablo ve kolonu tek tek sorunca bu ADR'nin cevaplamadığı yerler çı
 - Aynı sayfadaki alt kayıtlar (seçenekler, ödemenin ürünleri, porsiyonlar) bağlı oldukları satırın altına, ayrı satır olarak yazılır.
 - **K3.12 ölçümü** (200.003 satır, geliştirme makinesi, Windows): olay döngüsü gecikmesi p99 boşta 18,6 ms, üretirken 18,0 ms, en çok 35,6 ms; 22 sn, 16 MB dosya, en yüksek bellek 257 MB. Sınır 50 ms aşılmadı, `worker_threads` gerekmedi. Tekrar ölçmek: `apps/api/scripts/tenant-export-load.ts`.
 
+### Amendment 3 (2026-12-27): PR-4'te netleşenler
+
+Migration B'nin numarası **090**'dır. Ürün sahibi değiştirebilir, henüz yayında değil.
+
+- **`tenant_closures` kilit dönemi başına bir satırdır** (anahtar: işletme + `locked_at`), işletme başına değil. Sebep: ödeyip yeniden kilitlenen işletmede eski uyarı ve onay kendi satırında kalır, yeni döneme sayılması için "boşaltmayı unutmamak" gerekmez (K1.5).
+- **K1'in sırası veritabanında da yazılıdır** (CHECK): uyarı olmadan tarih, tarih olmadan onay, onay ve iki uyarı olmadan kapanış, kapanıştan 24 saat geçmeden ya da "beklet" varken silme satırı yazılamaz. Sonraki PR'larda bir fonksiyon hatası aşama atlatamaz.
+- Birden çok yönetici varsa **en son** giden ileti damgalanır. Sebep: herkes en az 30 gün önce haber almış olsun.
+- "Beklet" uyarıdan **önce** de konabilir; uyarı damgası onu kaldırmaz.
+- Elle bildirimin yolu listeden seçilir: `phone`, `letter`, `in_person`, `other`.
+- `purged_at` dolu satır değiştirilemez ve silinemez, `migrator` dahil. Sebep: silmenin kanıtı (K5).
+- Koruma tetikleyicisi `TRUNCATE tenants`'ı ve korunan işletmenin kimliğinin değişmesini de reddeder.
+- `ops_readonly` iki tabloyu okur, `confirmed_by` hariç (kişi adı).
+- **Bulgu c kapandı:** ödeme ile kapanış yarışı #1005'te düzeldi (`service.ts`, kilit önce).
+- `TENANT_DATA_RETENTION_DAYS`'i bugün hiçbir şey kullanmaz; yalnız bozuk değer açılışta alarm verir. İlk kullanan PR-5'tir.
+- **PR-6'ya kalan:** K6.1'in ortam kemeri (`TENANT_ID` koruma listesinde değilse görev çalışmaz), kapanış iletisinin durumunun nereye yazılacağı (K2.5; `tenant_purger` bugünkü listede yalnız üç kolona yazar).
+- **Yerel geliştirme:** `complimentary` işletmesi olan eski bir yerel veritabanına 090 uygulanırsa o işletme silinemez olur. Test veritabanı yeniden oluşturulur.
+
 ### Sonuçlar
 
 - (+) Veri ne süresiz ne habersiz gider; müşteri verisini kilitliyken de alır.

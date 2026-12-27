@@ -27,6 +27,7 @@ import { createKyselyEmailLedger } from './email/email-ledger.js';
 import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './legal/legal-register-check.js';
 import { resolveSignupConfig } from './signup/config.js';
 import { startPlatform } from './platform/startup.js';
+import { resolveTenantRetention } from './tenant-closure/config.js';
 import { resolveTenantExportDir } from './tenant-export/config.js';
 import { createTenantExports } from './tenant-export/tenant-exports.js';
 
@@ -398,6 +399,14 @@ const tenantExports =
   exportDirectory.dir !== null
     ? createTenantExports({ db, dir: exportDirectory.dir, logger, captureError })
     : null;
+
+// ADR-066 K1.2 — how long the data of a locked business is kept. Nothing uses the number
+// yet (warnings: PR-5, deletion: PR-6); a broken value is reported from the first day.
+const retention = resolveTenantRetention(process.env);
+if (retention.problem !== null) {
+  logger.error(`[tenant-closure] ${retention.problem}`);
+  captureError(new Error(`[tenant-closure] ${retention.problem}`));
+}
 
 // 3. Express app — io referansı ile build (deps.io tanımlı; ordersRouter
 //    ve diğer route'lar emit edebilir)
