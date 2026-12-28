@@ -78,7 +78,9 @@ export function createDeliveryPoller(deps: {
     const inTenant = <T>(run: (trx: Transaction<DB>) => Promise<T>): Promise<T> => withTenant(db, connection.tenantId, run);
     const since = Math.min(now.getTime() - LOOK_BACK_MS, (sync.syncedAt ?? now).getTime() - OVERLAP_MS);
     const from = new Date(Math.max(since, now.getTime() - LOOK_BACK_AT_MOST_MS));
-    const listed = await fetchTrendyolGoChanges(client, connection, from);
+    const { packages: listed, isCut } = await fetchTrendyolGoChanges(client, connection, from);
+    // Dealt with all the same: throwing it away would find the same list again a minute later.
+    if (isCut) reportOnce(connection, `cut-${String(Math.floor(now.getTime() / (15 * MINUTE)))}`, 'LIST_TOO_LONG');
     const packages = listed.flatMap((value) => {
       const header = HeaderSchema.safeParse(value);
       if (header.success) return [{ ...header.data, value }];

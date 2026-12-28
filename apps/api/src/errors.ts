@@ -148,6 +148,7 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   DELIVERY_SHOP_FIXED: 'error.delivery.shopFixed',
   DELIVERY_PRODUCT_NOT_FOUND: 'error.delivery.productNotFound',
   PLATFORM_ORDER_STILL_OPEN: 'error.platformOrder.stillOpen',
+  PLATFORM_SLIP_PRINTING: 'error.platformOrder.slipPrinting',
   DELIVERY_SHOP_UNAVAILABLE: 'error.delivery.shopUnavailable',
   DELIVERY_STORE_NOT_FOUND: 'error.delivery.storeNotFound',
   REFUND_TYPE_MISMATCH: 'error.payment.refundTypeMismatch',

@@ -78,9 +78,11 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
     .where('po.id', 'in', sql<string>`(
       SELECT id FROM platform_orders WHERE tenant_id = ${tenantId} AND status IN ('pending', 'accepting', 'rejecting')
       UNION
-      -- The 30-day clean-up touches old orders too; that is no news (K9).
+      -- Emptying the personal data touches old orders too; that is no news (K9). What the
+      -- platform says afterwards is, and so is the order of today whose guest was forgotten.
       SELECT id FROM platform_orders
-       WHERE tenant_id = ${tenantId} AND updated_at > now() - interval '24 hours' AND contact_purged_at IS NULL
+       WHERE tenant_id = ${tenantId} AND updated_at > now() - interval '24 hours'
+         AND (contact_purged_at IS NULL OR updated_at > contact_purged_at OR created_at > now() - interval '24 hours')
       UNION
       SELECT platform_order_id FROM platform_outbox
        WHERE tenant_id = ${tenantId} AND status = 'failed' AND updated_at > now() - interval '24 hours'

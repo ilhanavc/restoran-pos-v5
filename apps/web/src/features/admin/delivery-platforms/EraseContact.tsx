@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,6 +17,7 @@ export function EraseContact(): JSX.Element {
   const find = useFindPlatformContacts();
   const erase = useErasePlatformContact();
   const [code, setCode] = useState('');
+  const codeInput = useRef<HTMLInputElement>(null);
   /** Asked twice: what is emptied does not come back. */
   const [confirming, setConfirming] = useState<string | null>(null);
   const search = (e: FormEvent): void => {
@@ -31,6 +32,7 @@ export function EraseContact(): JSX.Element {
         setConfirming(null);
         find.reset();
         setCode('');
+        codeInput.current?.focus();
       },
       onError: (err) => toast.error(getErrorMessage(err)),
     });
@@ -40,7 +42,7 @@ export function EraseContact(): JSX.Element {
       <form onSubmit={search} className="mt-3 flex flex-wrap items-end gap-2">
         <div>
           <Label htmlFor={id} className="mb-1.5 block">{t('admin.deliveryPlatforms.erase.code')}</Label>
-          <Input id={id} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className="w-48" />
+          <Input ref={codeInput} id={id} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" className="w-48" />
         </div>
         <Button type="submit" variant="outline" className="h-11" disabled={code.trim() === '' || find.isPending}>
           {find.isPending && <Loader2 size={14} className="animate-spin" />}
@@ -66,8 +68,12 @@ export function EraseContact(): JSX.Element {
               {confirming === o.id && (
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-bold text-red-700">{t('admin.deliveryPlatforms.erase.sure')}</p>
-                  <Button type="button" variant="outline" className="h-11" disabled={erase.isPending} onClick={() => setConfirming(null)}>{t('common.cancel')}</Button>
-                  <Button type="button" variant="destructive" className="h-11" disabled={erase.isPending} onClick={() => run(o)}>{t('admin.deliveryPlatforms.erase.yes')}</Button>
+                  <Button type="button" variant="destructive" className="h-11" disabled={erase.isPending} onClick={() => run(o)}>
+                    {erase.isPending && <Loader2 size={14} className="animate-spin" />}
+                    {t('admin.deliveryPlatforms.erase.yes')}
+                  </Button>
+                  {/* Last, where the first button was: a double click must not erase. */}
+                  <Button type="button" variant="outline" className="h-11" autoFocus disabled={erase.isPending} onClick={() => setConfirming(null)}>{t('common.cancel')}</Button>
                 </div>
               )}
             </li>

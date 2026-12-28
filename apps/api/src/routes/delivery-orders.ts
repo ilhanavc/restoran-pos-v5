@@ -129,7 +129,7 @@ export function deliveryOrdersRouter(deps: DeliveryOrdersRouterDeps): Router {
 
   router.post(
     '/:id/erase-contact',
-    authenticate(deps.accessSecret),
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK erasure (data controller's right)
     authorize(['admin']),
     validateParams(idParamSchema),
     async (req: Request, res: Response, next: NextFunction) => {

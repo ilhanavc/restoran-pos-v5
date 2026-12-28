@@ -13,6 +13,7 @@ import { PlatformContactsResponseSchema, PlatformProductsResponseSchema, type Pl
 import { buildApp } from '../app';
 import { signAccessToken } from '../auth/jwt';
 import { PLATFORM_BILL_TEXTS } from '../delivery/texts';
+import { subscriptionCache } from '../subscriptions/cache';
 import { createAppTenantPool } from './helpers/appTenantPool';
 import { TGO_API } from './helpers/fakeDeliveryPlatforms';
 
@@ -136,6 +137,18 @@ describeDb('products and guests of the delivery platforms (ADR-067 PR-8)', () =>
       ]);
     });
 
+    it('the portion was deleted from the menu: the platform name again, on the screen and in the kitchen', async () => {
+      const half = randomUUID();
+      await pool.query(`INSERT INTO product_variants (id, tenant_id, product_id, name, price_delta_cents) VALUES ($1, $2, $3, 'Yarım', 0)`, [half, A, PIDE]);
+      await link('p-1', { productId: PIDE, variantId: half });
+      await pool.query('UPDATE product_variants SET deleted_at = now() WHERE id = $1', [half]);
+      const bill = await openBill(await order());
+      expect(await many('SELECT product_id, product_name, variant_name_snapshot, kitchen_override FROM order_items WHERE order_id = $1', [bill!.orderId])).toEqual([
+        { product_id: null, product_name: 'KIYMALI PİDE', variant_name_snapshot: null, kitchen_override: true },
+      ]);
+      expect((await products())[0]).toMatchObject({ externalProductId: 'p-1', link: null });
+    });
+
     it('the same choice again changes nothing', async () => {
       await link('p-1', { productId: PIDE, variantId: TAM });
       await link('p-1', { productId: PIDE, variantId: TAM });
@@ -202,6 +215,69 @@ describeDb('products and guests of the delivery platforms (ADR-067 PR-8)', () =>
       expect(await many(`SELECT actor_user_id, payload FROM audit_logs WHERE tenant_id = $1 AND event_type = 'platform_order.contact_erased'`, [A])).toEqual([
         { actor_user_id: users.get(`${A}admin`), payload: { platform_order_id: id, platform: 'yemeksepeti' } },
       ]);
+    });
+
+    it('a slip that waits is not printed any more; one that is being printed: not yet', async () => {
+      const id = await order({ external_code: '45' });
+      const { orderId } = (await openBill(id))!;
+      await pool.query(`UPDATE orders SET status = 'paid', takeaway_stage = 'delivered' WHERE id = $1`, [orderId]);
+      for (const status of ['queued', 'retry', 'printing']) {
+        await pool.query(`INSERT INTO print_jobs (id, tenant_id, status, payload) VALUES (gen_random_uuid(), $1, $2, $3)`, [A, status, JSON.stringify({ kind: 'bill', bytesBase64: 'QXnFn2U=', meta: { orderId } })]);
+      }
+      expect(codeOf(await erase(id))).toEqual([409, 'PLATFORM_SLIP_PRINTING']);
+      expect(await read(id)).toMatchObject({ customer_name: 'Ayşe Örnek' });
+      await pool.query(`UPDATE print_jobs SET status = 'success' WHERE tenant_id = $1 AND status = 'printing'`, [A]);
+      expect((await erase(id)).status).toBe(204);
+      expect(await many('SELECT 1 FROM print_jobs WHERE tenant_id = $1', [A])).toHaveLength(0);
+    });
+
+    it('accepted while the erasure waits for the row: the open package keeps its address', async () => {
+      const id = await order({ external_code: '46', status: 'expired' });
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`UPDATE platform_orders SET status = 'accepted' WHERE id = $1`, [id]);
+        const pending = erase(id).then((r) => r);
+        await new Promise((r) => setTimeout(r, 300));
+        await client.query(
+          `INSERT INTO orders (id, tenant_id, order_type, status, order_no, takeaway_stage, channel, platform_order_id) VALUES (gen_random_uuid(), $1, 'takeaway', 'open', 9046, 'preparing', 'yemeksepeti', $2)`,
+          [A, id],
+        );
+        await client.query('COMMIT');
+        expect(codeOf(await pending)).toEqual([409, 'PLATFORM_ORDER_STILL_OPEN']);
+      } finally {
+        client.release();
+      }
+      expect(await read(id)).toMatchObject({ customer_name: 'Ayşe Örnek' });
+    });
+
+    it('erasing hides no news: a cancellation after it still warns; an old warning does not come back', async () => {
+      const shown = async (): Promise<string[]> =>
+        ((await as(request(app).get('/platform-orders'))).body as { data: { alerts: Array<{ id: string }> } }).data.alerts.map((a) => a.id);
+      const old = await order({ external_code: '47', status: 'expired', reason_code: 'NO_ANSWER', created_at: new Date(Date.now() - 5 * 86_400_000), updated_at: new Date(Date.now() - 5 * 86_400_000) });
+      expect(await shown()).toEqual([]);
+      expect((await erase(old)).status).toBe(204);
+      expect(await shown()).toEqual([]);
+
+      const id = await order({ external_code: '48', created_at: new Date(Date.now() - 3 * 86_400_000) });
+      const { orderId } = (await openBill(id))!;
+      await pool.query(`UPDATE orders SET status = 'paid', takeaway_stage = 'delivered' WHERE id = $1`, [orderId]);
+      expect((await erase(id)).status).toBe(204);
+      await pool.query('UPDATE platform_orders SET cancel_requested_at = now() WHERE id = $1', [id]);
+      expect(await shown()).toEqual([id]);
+    });
+
+    it('a locked business can still do it: the law does not wait for the payment', async () => {
+      const id = await order({ external_code: '49', status: 'expired' });
+      subscriptionCache.markLocked(A);
+      try {
+        // It is locked: any other write is refused.
+        expect(codeOf(await link('p-1', null))).toEqual([403, 'SUBSCRIPTION_LOCKED']);
+        expect((await find('49')).map((o) => o.id)).toEqual([id]);
+        expect((await erase(id)).status).toBe(204);
+      } finally {
+        subscriptionCache.reset();
+      }
     });
 
     it('only the admin, only the own business', async () => {

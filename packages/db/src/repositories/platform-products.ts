@@ -131,30 +131,37 @@ export async function findPlatformContacts(trx: Transaction<DB>, tenantId: strin
 }
 
 /**
- * K9 — one guest wants to be forgotten before the 30 days are over. The printed copies go with
- * it: they hold the same name and address. `null` = it had been emptied before.
+ * K9 — one guest wants to be forgotten before the 30 days are over. The slips go with it, those
+ * that still wait included: they hold the same name and address, and the order is over. `null` =
+ * it had been emptied before.
  */
 export async function erasePlatformContactTx(trx: Transaction<DB>, tenantId: string, platformOrderId: string): Promise<{ platform: string } | null> {
   const row = await trx
     .selectFrom('platform_orders as po')
     .innerJoin('platform_connections as c', (j) => j.onRef('c.id', '=', 'po.connection_id').onRef('c.tenant_id', '=', 'po.tenant_id'))
-    .leftJoin('orders as b', (j) => j.onRef('b.platform_order_id', '=', 'po.id').onRef('b.tenant_id', '=', 'po.tenant_id'))
-    .select(['c.platform', 'po.contact_purged_at', 'b.id as bill_id', OVER.as('is_over')])
+    .select(['c.platform', 'po.contact_purged_at', 'po.status'])
     .where('po.tenant_id', '=', tenantId)
     .where('po.id', '=', platformOrderId)
     .forNoKeyUpdate('po')
     .executeTakeFirst();
   if (row === undefined) throw new RepositoryError('not_found', 'PLATFORM_ORDER_NOT_FOUND');
   if (row.contact_purged_at !== null) return null;
-  if (!row.is_over) throw new RepositoryError('check', 'PLATFORM_ORDER_STILL_OPEN');
-  await emptyPlatformContactTx(trx, tenantId, platformOrderId);
-  if (row.bill_id !== null) {
-    await trx
-      .deleteFrom('print_jobs')
-      .where('tenant_id', '=', tenantId)
-      .where(sql`payload->'meta'->>'orderId'`, '=', row.bill_id)
-      .where('status', 'in', ['success', 'failed', 'cancelled'])
-      .execute();
+  // Read AFTER the lock: the bill may have been opened while this waited for it.
+  const bill = await trx
+    .selectFrom('orders')
+    .select(['id', 'status'])
+    .where('tenant_id', '=', tenantId)
+    .where('platform_order_id', '=', platformOrderId)
+    .executeTakeFirst();
+  if (!['accepted', 'rejected', 'expired', 'cancelled'].includes(row.status) || bill?.status === 'open') {
+    throw new RepositoryError('check', 'PLATFORM_ORDER_STILL_OPEN');
   }
+  if (bill !== undefined) {
+    const slips = trx.selectFrom('print_jobs').select('id').where('tenant_id', '=', tenantId).where(sql`payload->'meta'->>'orderId'`, '=', bill.id);
+    // Its agent is about to report on it.
+    if ((await slips.where('status', '=', 'printing').executeTakeFirst()) !== undefined) throw new RepositoryError('check', 'PLATFORM_SLIP_PRINTING');
+    await trx.deleteFrom('print_jobs').where('id', 'in', slips.where('status', '<>', 'printing')).execute();
+  }
+  await emptyPlatformContactTx(trx, tenantId, platformOrderId);
   return { platform: row.platform };
 }
