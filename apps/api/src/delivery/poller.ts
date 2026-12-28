@@ -74,7 +74,7 @@ export function createDeliveryPoller(deps: {
 
   async function lookAtTrendyolGo(
     client: NonNullable<typeof trendyolGo>, connection: DeliveryConnection, sync: { syncedAt: Date | null; onSince: Date | null }, now: Date,
-  ): Promise<void> {
+  ): Promise<{ isDone: boolean }> {
     const inTenant = <T>(run: (trx: Transaction<DB>) => Promise<T>): Promise<T> => withTenant(db, connection.tenantId, run);
     const since = Math.min(now.getTime() - LOOK_BACK_MS, (sync.syncedAt ?? now).getTime() - OVERLAP_MS);
     const from = new Date(Math.max(since, now.getTime() - LOOK_BACK_AT_MOST_MS));
@@ -91,6 +91,7 @@ export function createDeliveryPoller(deps: {
     });
     const known = await inTenant((trx) => readKnownPlatformOrders(trx, connection, [...new Set(packages.map((p) => p.id))]));
     let created = false;
+    let isDone = true;
     for (const { id, packageStatus, packageCreationDate, value } of packages) {
       const here = known.get(id);
       // Dealt with elsewhere before the shop was switched on here: no missed order. One that
@@ -106,6 +107,8 @@ export function createDeliveryPoller(deps: {
         if (err instanceof DeliveryOrderFormatError) reportOnce(connection, id, `FIELD_${err.path}`);
         else if (err instanceof DeliveryPlatformError) reportOnce(connection, id, err.code);
         else {
+          // Mostly the database: it is tried again, however old the change is by then.
+          isDone = false;
           logger.error({ err: describeError(err), connectionId: connection.connectionId }, '[delivery] listedeki sipariş yazılamadı, yeniden denenecek');
           alarm(connection.connectionId, '[delivery] listedeki sipariş yazılamadı');
         }
@@ -115,6 +118,7 @@ export function createDeliveryPoller(deps: {
       desk.changed(connection.tenantId);
       deps.kick(connection.tenantId);
     }
+    return { isDone };
   }
 
   /** The list is not proof enough to throw food away: the report is asked, as after a webhook (K6.1). */
@@ -141,7 +145,10 @@ export function createDeliveryPoller(deps: {
     }));
     if (connection === null) return;
     try {
-      if (connection.platform === 'trendyol_go' && trendyolGo !== null) await lookAtTrendyolGo(trendyolGo, connection, sync, now);
+      if (connection.platform === 'trendyol_go' && trendyolGo !== null) {
+        const { isDone } = await lookAtTrendyolGo(trendyolGo, connection, sync, now);
+        if (!isDone) return;
+      }
       else if (connection.platform === 'yemeksepeti' && yemeksepeti !== null) await lookAtYemeksepeti(yemeksepeti, connection);
       else return;
       await withTenant(db, ref.tenantId, (trx) => markDeliverySynced(trx, ref, now));

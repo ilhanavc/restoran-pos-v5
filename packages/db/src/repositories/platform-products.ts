@@ -157,10 +157,18 @@ export async function erasePlatformContactTx(trx: Transaction<DB>, tenantId: str
     throw new RepositoryError('check', 'PLATFORM_ORDER_STILL_OPEN');
   }
   if (bill !== undefined) {
-    const slips = trx.selectFrom('print_jobs').select('id').where('tenant_id', '=', tenantId).where(sql`payload->'meta'->>'orderId'`, '=', bill.id);
+    // Locked first: a printer may be taking one of them at this very moment.
+    const slips = await trx
+      .selectFrom('print_jobs')
+      .select(['id', 'status'])
+      .where('tenant_id', '=', tenantId)
+      .where(sql`payload->'meta'->>'orderId'`, '=', bill.id)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
     // Its agent is about to report on it.
-    if ((await slips.where('status', '=', 'printing').executeTakeFirst()) !== undefined) throw new RepositoryError('check', 'PLATFORM_SLIP_PRINTING');
-    await trx.deleteFrom('print_jobs').where('id', 'in', slips.where('status', '<>', 'printing')).execute();
+    if (slips.some((s) => s.status === 'printing')) throw new RepositoryError('check', 'PLATFORM_SLIP_PRINTING');
+    if (slips.length > 0) await trx.deleteFrom('print_jobs').where('id', 'in', slips.map((s) => s.id)).execute();
   }
   await emptyPlatformContactTx(trx, tenantId, platformOrderId);
   return { platform: row.platform };

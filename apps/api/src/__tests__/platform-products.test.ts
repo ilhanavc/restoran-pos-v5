@@ -231,6 +231,26 @@ describeDb('products and guests of the delivery platforms (ADR-067 PR-8)', () =>
       expect(await many('SELECT 1 FROM print_jobs WHERE tenant_id = $1', [A])).toHaveLength(0);
     });
 
+    it('a printer takes the slip at the same moment: refused, nothing is half erased (Codex, #1035)', async () => {
+      const id = await order({ external_code: '50' });
+      const { orderId } = (await openBill(id))!;
+      await pool.query(`UPDATE orders SET status = 'paid', takeaway_stage = 'delivered' WHERE id = $1`, [orderId]);
+      const job = randomUUID();
+      await pool.query(`INSERT INTO print_jobs (id, tenant_id, status, payload) VALUES ($1, $2, 'queued', $3)`, [job, A, JSON.stringify({ kind: 'bill', bytesBase64: 'QXnFn2U=', meta: { orderId } })]);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`UPDATE print_jobs SET status = 'printing' WHERE id = $1`, [job]);
+        const pending = erase(id).then((r) => r);
+        await new Promise((r) => setTimeout(r, 300));
+        await client.query('COMMIT');
+        expect(codeOf(await pending)).toEqual([409, 'PLATFORM_SLIP_PRINTING']);
+      } finally {
+        client.release();
+      }
+      expect(await read(id)).toMatchObject({ customer_name: 'Ayşe Örnek' });
+    });
+
     it('accepted while the erasure waits for the row: the open package keeps its address', async () => {
       const id = await order({ external_code: '46', status: 'expired' });
       const client = await pool.connect();

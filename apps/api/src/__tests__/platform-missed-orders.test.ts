@@ -291,6 +291,22 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       expect(await byNumber(old.id)).toBeUndefined();
     });
 
+    it('one could not be written after a long absence: the next look goes as far back again (Codex, #1035)', async () => {
+      const [stuck, good] = [onPlatform({ packageModificationDate: Date.now() - 4 * 60 * MINUTE }), onPlatform()];
+      await pool.query(`UPDATE platform_connections SET synced_at = now() - interval '5 hours' WHERE id = $1`, [TGO]);
+      // The database refuses this one order, as it would during a short outage.
+      await pool.query(`ALTER TABLE platform_orders ADD CONSTRAINT test_refuses CHECK (external_id <> '${stuck.id}') NOT VALID`);
+      try {
+        await look();
+      } finally {
+        await pool.query('ALTER TABLE platform_orders DROP CONSTRAINT test_refuses');
+      }
+      expect(await byNumber(good.id)).toMatchObject({ status: 'pending' });
+      expect(await byNumber(stuck.id)).toBeUndefined();
+      await look();
+      expect(await byNumber(stuck.id)).toMatchObject({ status: 'pending' });
+    });
+
     it('two processes, or two looks within the minute: one request', async () => {
       await pool.query('UPDATE platform_connections SET polled_at = NULL WHERE tenant_id = $1', [T]);
       const taken = await Promise.all([claimDeliveryPolls(db, ['trendyol_go']), claimDeliveryPolls(db, ['trendyol_go']), claimDeliveryPolls(db, ['trendyol_go'])]);
