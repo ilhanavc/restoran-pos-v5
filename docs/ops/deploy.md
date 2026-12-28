@@ -2587,7 +2587,7 @@ Y=https://yonetim.restoranpos.org
 curl -sI $Y/ | grep -iE "^HTTP|content-security|x-frame|referrer|nosniff|cache-control"     # 200 + başlıkların hepsi
 for p in /index.html /platform.html /assets/ /tables /api/orders /api/auth/login /socket.io/ /api/platform/me; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' $Y$p)"; done   # hepsi 404
 for p in /platform/platform.html /api/platform/me /api/PLATFORM/me; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' https://restoranpos.org$p)"; done   # hepsi 404
-for p in /api/platform-orders /api/platform-connections; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' https://restoranpos.org$p)"; done   # ikisi de 401; 404 ise kural restoranın yolunu da kesiyor
+for p in /api/platform-orders /api/platform-connections; do echo "$p $(curl -s -w ' %{http_code}' https://restoranpos.org$p | head -c 60)"; done   # `{"error":…` = uygulama cevapladı (kapı açıkken 401, §22 kapalıyken 404); `<html>` = kural restoranın yolunu da kesiyor
 curl -s -o /dev/null -w '%{http_code}\n' https://restoranpos.org/api/health                   # 200: restoran etkilenmedi
 ```
 
