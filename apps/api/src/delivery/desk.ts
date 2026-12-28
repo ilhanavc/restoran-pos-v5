@@ -251,7 +251,7 @@ export function createDeliveryDesk(deps: { db: Kysely<DB>; io?: Server | undefin
         let last: 'out_for_delivery' | 'delivered' | null = null;
         // Step by step, as the buttons do it: nothing is delivered that has not left (ADR-017 Amd2).
         for (const [from, to] of [['preparing', 'out_for_delivery'], ['out_for_delivery', 'delivered']] as const) {
-          const at = last ?? bill.takeaway_stage;
+          const at: string | null = last ?? bill.takeaway_stage;
           // Somebody was faster: one step further would be a delivery nobody reported.
           if (at === o.to) break;
           if (from !== at) continue;
