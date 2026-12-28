@@ -5,7 +5,7 @@ import type { DB } from '@restoran-pos/db';
 import { CRON_LOCK_IDS } from '@restoran-pos/shared-domain';
 import { logger } from '../logger.js';
 import { captureError } from '../observability/sentry.js';
-import { REFRESH_TOKEN_GRACE_DAYS, tryAcquireLock } from './ttl-cleanup.js';
+import { PLATFORM_CONTACT_RETENTION_DAYS, REFRESH_TOKEN_GRACE_DAYS, tryAcquireLock } from './ttl-cleanup.js';
 
 /**
  * ADR-041 Amendment 6 — retention watchdog: **sessiz-bozulma alarmı**.
@@ -63,6 +63,18 @@ async function refreshTokensPendingWorkExists(
             OR device_label IS NOT NULL)
      LIMIT 1
   `.execute(db);
+  return res.rows.length > 0;
+}
+
+/**
+ * ADR-067 K9 — a day later than the clean-up itself: an order that turned 30 days old after
+ * last night's run is not late. Most nights there is nothing, so zero alone says nothing.
+ */
+async function platformContactsPending(db: Kysely<DB>): Promise<boolean> {
+  const res = await sql`
+    SELECT 1 FROM platform_orders
+     WHERE contact_purged_at IS NULL AND created_at < now() - make_interval(days => ${PLATFORM_CONTACT_RETENTION_DAYS + 1})
+     LIMIT 1`.execute(db);
   return res.rows.length > 0;
 }
 
@@ -145,6 +157,7 @@ const WATCHED_TASKS = [
   { table: 'trusted_devices', zeroIsSuspicious: false },
   // ADR-065 K8 — runs with the screen closed too.
   { table: 'platform_events', zeroIsSuspicious: false },
+  { table: 'platform_orders', zeroIsSuspicious: true, pendingWorkOracle: platformContactsPending },
 ] as const;
 
 export interface RetentionWatchdogDeps {

@@ -265,6 +265,14 @@ psql -d pos_prod_restore -c "SELECT count(*) FROM payments;"
 # 5b) 🔴 GERÇEK GERİ DÖNÜŞTE: §7.2-B (silinen müşteri/personel yeniden silinir, oturumlar kapanır)
 #     ve §7.2-C (silinmiş İŞLETMELER yeniden silinir)
 
+# 5c) GERÇEK GERİ DÖNÜŞTE (yedek mig 097'den yeniyse): 30 günü geçmiş platform siparişlerinin müşteri bilgisi
+#     hemen boşaltılır, gece 03:30 beklenmez (ADR-067 K9; gece görevinin yaptığının aynısı):
+#    sudo -u postgres psql -d pos_prod -c "UPDATE platform_orders SET customer_name = NULL, customer_phone = NULL,
+#      delivery_address = NULL, delivery_directions = NULL, customer_note = NULL, callback_urls = NULL, contact_purged_at = now(),
+#      items = coalesce((SELECT jsonb_agg(CASE WHEN l.line ? 'note' THEN l.line || '{\"note\": null}'::jsonb ELSE l.line END ORDER BY l.n)
+#                          FROM jsonb_array_elements(items) WITH ORDINALITY AS l(line, n)), '[]'::jsonb)
+#      WHERE contact_purged_at IS NULL AND created_at < now() - interval '30 days';"
+
 # 6) API'yi restore edilen DB'ye yönelt + restart (prod restore senaryosunda)
 ```
 

@@ -1,10 +1,8 @@
 import type { Kysely, Transaction } from 'kysely';
 import {
-  RepositoryError,
   autoAcceptBlocker,
   claimOutboxTx,
   clearCancelNewsTx,
-  describePgError,
   dropCancelRequestTx,
   listDeliveryWorkTenants,
   listPendingPlatformOrders,
@@ -24,7 +22,9 @@ import { createAlarmBudget } from './alarm-budget.js';
 import type { PlatformAnswer, PlatformClient, StageNews } from './answer.js';
 import type { DeliveryConfig } from './config.js';
 import type { DeliveryDesk } from './desk.js';
+import { describeError } from './describe-error.js';
 import { DeliveryPlatformError, resolveHost, type ResolveHost } from './http.js';
+import { createDeliveryPoller } from './poller.js';
 import { createTrendyolGoClient } from './trendyol-go-client.js';
 import { createYemeksepetiClient } from './yemeksepeti-client.js';
 
@@ -51,13 +51,6 @@ const ALIVE_ANSWERS = 3;
 const MAX_STAGE_ATTEMPTS = 12;
 const AUTO_ACCEPT_FRESH_SECONDS = 120;
 
-/** What went wrong, without what it went wrong with. */
-const describeError = (err: unknown): object =>
-  describePgError(err) ??
-  (err instanceof RepositoryError
-    ? { name: err.name, key: err.messageKey ?? err.cause }
-    : { name: err instanceof Error ? err.name : 'unknown', stack: err instanceof Error ? err.stack?.split('\n').slice(1, 4) : undefined });
-
 export interface DeliveryWorker {
   /** Something changed for this business. Never throws, never waits. */
   kick(tenantId: string): void;
@@ -65,6 +58,8 @@ export interface DeliveryWorker {
   workFor(tenantId: string): Promise<void>;
   /** One look at everything that is due; settles when it is done. */
   tick(): Promise<void>;
+  /** Reads the lists of the shops that are due (K7); settles when they have been dealt with. */
+  poll(): Promise<void>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -83,8 +78,10 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
   const { db, desk, config } = deps;
   const send = deps.fetch ?? fetch;
   const alarm = createAlarmBudget(deps.alarm);
+  // One client for both jobs: a second sign-in might end the first one.
+  const yemeksepeti = config.yemeksepeti && createYemeksepetiClient({ config: config.yemeksepeti, fetch: send, resolveHost: deps.resolveHost ?? resolveHost });
   const clients: Record<DeliveryPlatform, PlatformClient | null> = {
-    yemeksepeti: config.yemeksepeti && createYemeksepetiClient({ config: config.yemeksepeti, fetch: send, resolveHost: deps.resolveHost ?? resolveHost }),
+    yemeksepeti,
     trendyol_go: config.trendyolGo && createTrendyolGoClient({ config: config.trendyolGo, fetch: send }),
   };
 
@@ -320,17 +317,25 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
     }
   };
 
+  const poller = createDeliveryPoller({
+    db, desk, yemeksepeti, trendyolGo: config.trendyolGo && { config: config.trendyolGo, fetch: send }, alarm, kick: (tenantId) => void run(tenantId),
+  });
+
   return {
     kick: (tenantId) => void run(tenantId),
     workFor: run,
     tick,
+    poll: poller.poll,
     start() {
       timer = setInterval(() => void tick(), TICK_MS);
       timer.unref();
+      poller.start();
     },
     async stop() {
       stopped = true;
       if (timer !== null) clearInterval(timer);
+      // First: what it finds may still start a round.
+      await poller.stop();
       await Promise.all([...running.values()].map((r) => r.round));
     },
   };

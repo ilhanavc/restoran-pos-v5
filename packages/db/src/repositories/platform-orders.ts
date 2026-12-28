@@ -171,14 +171,3 @@ export async function notePlatformCancel(trx: Transaction<DB>, by: DeliveryConne
   await queueOutboxTx(trx, { tenantId: by.tenantId, platformOrderId: row.id, kind: 'verify_cancel' });
   return true;
 }
-
-export async function findPlatformOrderId(trx: Transaction<DB>, by: DeliveryConnectionRef & { externalId: string }): Promise<string | null> {
-  const row = await trx
-    .selectFrom('platform_orders')
-    .select('id')
-    .where('tenant_id', '=', by.tenantId)
-    .where('connection_id', '=', by.connectionId)
-    .where('external_id', '=', by.externalId)
-    .executeTakeFirst();
-  return row?.id ?? null;
-}

@@ -277,6 +277,8 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // ADR-067 Amd2 (mig 096): stamp a proved shop; the second one is called by hand only.
     'public.delivery_connection_prove(uuid)': ['app_tenant'],
     'public.delivery_connection_confirm(uuid, text)': [],
+    // ADR-067 K7 (mig 097): which shops are due for reading; two ids.
+    'public.delivery_poll_claim(text[])': ['app_tenant'],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {

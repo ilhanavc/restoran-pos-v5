@@ -245,6 +245,9 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'credentials_key_version',
     'created_at',
     'updated_at',
+    'polled_at',
+    'synced_at',
+    'on_since',
   ],
   platform_orders: [
     'id',

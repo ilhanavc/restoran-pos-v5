@@ -41,7 +41,8 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
     'planned_payment_type',
     'price_overrides',
   ],
-  'order.takeaway_stage_changed': ['order_id', 'from_stage', 'to_stage'],
+  // `source: 'platform'` = the courier of a delivery platform, no user (ADR-067 K5).
+  'order.takeaway_stage_changed': ['order_id', 'from_stage', 'to_stage', 'source'],
   // ADR-067 K13. `source`: user | auto | system | webhook | poll. `bill`: what became of the
   // bill (cancelled | on_road | delivered). `reason`: a code, ours or the platform's.
   'platform_order.accepted': ['platform_order_id', 'order_id', 'platform', 'source', 'total_cents'],

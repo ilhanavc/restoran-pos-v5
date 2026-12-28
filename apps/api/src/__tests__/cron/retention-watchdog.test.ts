@@ -115,6 +115,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       await writeTrace('trusted_devices', 0);
       // ADR-065
       await writeTrace('platform_events', 0);
+      // ADR-067 — nothing old enough on most nights.
+      await writeTrace('platform_orders', 0);
     };
 
     const writeHealthyNight = async (): Promise<void> => {
@@ -237,9 +239,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       expect(alerts[0]).toContain('audit.purge izi BIRAKMADI');
     });
 
-    it('hiç task koşmadı → on iki alarm (cron tamamen ölü)', async () => {
+    it('hiç task koşmadı → on üç alarm (cron tamamen ölü)', async () => {
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
-      expect(alerts).toHaveLength(12);
+      expect(alerts).toHaveLength(13);
     });
 
     it('print_jobs deleted_count=0 → alarm (retention sessizce kırılmış olabilir)', async () => {
@@ -477,9 +479,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
         pool: appPool,
         db: appDb,
       });
-      expect(wrongPoolAlerts).toHaveLength(12);
+      expect(wrongPoolAlerts).toHaveLength(13);
       // Her alarm Sentry'ye de gider → yanlış pool GÜNDE DÖRT yanlış event demek.
-      expect(captureError).toHaveBeenCalledTimes(12);
+      expect(captureError).toHaveBeenCalledTimes(13);
 
       vi.mocked(captureError).mockClear();
       // Doğru pool ile AYNI veride alarm YOK — fark tamamen rolden geliyor.
@@ -526,10 +528,10 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0 || !IS_TEST_DB)(
       expect(captureError).not.toHaveBeenCalled();
     });
 
-    it('hiç task koşmadıysa on iki alarmın on ikisi de Sentry kanalına gider', async () => {
+    it('hiç task koşmadıysa on üç alarmın on üçü de Sentry kanalına gider', async () => {
       const alerts = await runRetentionWatchdog({ pool: cronPool, db: cronDb });
-      expect(alerts).toHaveLength(12);
-      expect(captureError).toHaveBeenCalledTimes(12);
+      expect(alerts).toHaveLength(13);
+      expect(captureError).toHaveBeenCalledTimes(13);
     });
   },
 );

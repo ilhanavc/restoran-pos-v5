@@ -27,6 +27,8 @@
  *   - purgeAccountLinkTokens → account_link_tokens WHERE expires_at geçmiş (ADR-061)
  *   - purgeLoginChallenges → login_challenges 24 saatten eski · purgeTrustedDevices →
  *                        trusted_devices WHERE expires_at geçmiş (ADR-062)
+ *   - purgePlatformOrderContacts → platform_orders 30 günden eski siparişin müşteri bilgisi
+ *                        ve notları boşaltılır, satır ve tutarlar kalır (ADR-067 K9)
  *   - purgePlatform    → platform_purge(): olaylar 2 yıl, başarısız giriş sayaçları
  *                        90 gün, biten oturumlar (ADR-065 K8; ekran kapalıyken de koşar)
  *
@@ -42,7 +44,7 @@ import cron, { type ScheduledTask } from 'node-cron';
 import type { Pool } from 'pg';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
-import { withTenant, type DB } from '@restoran-pos/db';
+import { purgePlatformContacts, withTenant, type DB } from '@restoran-pos/db';
 import { CRON_LOCK_IDS } from '@restoran-pos/shared-domain';
 import { writeAudit } from '../audit/writeAudit.js';
 import { logger } from '../logger.js';
@@ -65,6 +67,8 @@ const AUDIT_LOG_RETENTION_DAYS = 365 * 2; // 2 yıl
 const CALL_LOG_RETENTION_DAYS = 30;
 // ADR-004 Amd5 — payload.bytesBase64 paket fişinde müşteri PII'si taşır (KVKK).
 const PRINT_JOB_RETENTION_DAYS = 30;
+// ADR-067 K9 — name, phone, address and notes of a delivery platform's order.
+export const PLATFORM_CONTACT_RETENTION_DAYS = 30;
 // ADR-056 K3.2 — PII-free email delivery ledger.
 const EMAIL_DELIVERY_RETENTION_DAYS = 90;
 /**
@@ -889,7 +893,7 @@ export function monthsAgoIso(months: number, now: Date = new Date()): string {
 
 interface SignupPurgeSpec {
   readonly task: string;
-  readonly table: 'signup_requests' | 'signup_invites' | 'signup_fingerprints' | 'account_link_tokens' | 'login_challenges' | 'trusted_devices' | 'platform_events';
+  readonly table: 'platform_orders' | 'signup_requests' | 'signup_invites' | 'signup_fingerprints' | 'account_link_tokens' | 'login_challenges' | 'trusted_devices' | 'platform_events';
   readonly lockId: bigint;
   readonly cutoff: string;
   readonly operation?: 'anonymize';
@@ -1113,6 +1117,39 @@ export async function purgePlatform(deps: TtlCleanupDeps): Promise<void> {
   });
 }
 
+/**
+ * ADR-067 K9 — runs with the delivery platforms switched off too: what they sent is still
+ * here. Closed businesses included. `deleted_count` = orders emptied, the rows stay.
+ */
+export async function purgePlatformOrderContacts(deps: TtlCleanupDeps): Promise<void> {
+  const tenantIds = await listTenantIds(deps.db);
+  await runSignupPurge(deps, {
+    task: 'platform_order_contacts',
+    table: 'platform_orders',
+    operation: 'anonymize',
+    lockId: CRON_LOCK_IDS.TTL_CLEANUP_PLATFORM_CONTACTS,
+    cutoff: cutoffIso(PLATFORM_CONTACT_RETENTION_DAYS),
+    batch: async (db, before) => {
+      // Business after business until one batch is full; the next batch goes on from there.
+      let emptied = 0;
+      while (emptied < BATCH_LIMIT && tenantIds[0] !== undefined) {
+        const [tenantId] = tenantIds;
+        const asked = BATCH_LIMIT - emptied;
+        let done = 0;
+        try {
+          done = await purgePlatformContacts(db, { tenantId, before, limit: asked });
+        } catch (err) {
+          // One business must not keep the data of the others.
+          reportFailure({ task: 'platform_order_contacts', tenant_id: tenantId, err }, '[ttl-cleanup] platform_order_contacts tenant batch failed');
+        }
+        emptied += done;
+        if (done < asked) tenantIds.shift();
+      }
+      return emptied;
+    },
+  });
+}
+
 /** ADR-055 K6.3 — fingerprint rows (email digest) deleted after 24 months. */
 export async function purgeSignupFingerprints(deps: TtlCleanupDeps): Promise<void> {
   await runSignupPurge(deps, {
@@ -1179,6 +1216,7 @@ export function startTtlCleanup(deps: TtlCleanupDeps): ScheduledTask {
           ['purgeLoginChallenges', purgeLoginChallenges],
           ['purgeTrustedDevices', purgeTrustedDevices],
           ['purgePlatform', purgePlatform],
+          ['purgePlatformOrderContacts', purgePlatformOrderContacts],
         ] as const) {
           try {
             await task(deps);

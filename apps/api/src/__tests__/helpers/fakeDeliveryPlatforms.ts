@@ -10,7 +10,7 @@ export const YS_API = 'https://middleware.example.com';
 export const YS_HOST = 'middleware.example.com';
 export const TGO_API = 'https://stageapi.tgoapis.com/integrator';
 
-export interface FakeOrder { status: string; prep?: number; acceptanceTime?: string; reason?: string }
+export interface FakeOrder { status: string; vendor?: string; prep?: number; acceptanceTime?: string; reason?: string }
 export interface Sent { method: string; url: string; body: Record<string, unknown>; authorization: string }
 type Failure = 'lost' | 'answer-lost' | number | { status: number; body: object };
 
@@ -78,6 +78,13 @@ export class FakeDeliveryPlatforms {
       return this.json({ access_token: token, expires_in: 1800, token_type: 'bearer' });
     }
     if (!this.tokens.has((headers['authorization'] ?? '').slice(7))) return this.json({ code: 'POS_ERROR' }, 401);
+    if (path.startsWith('/v2/chains/chain-1/orders/ids?')) {
+      const query = new URL(url).searchParams;
+      const hours = Number(query.get('pastNumberOfHours'));
+      if (query.get('status') !== 'cancelled' || !(hours >= 1 && hours <= 24)) return this.json({ code: 'INVALID_REQUEST' }, 400);
+      const ids = [...this.ys].filter(([, o]) => o.status === 'cancelled' && o.vendor === query.get('vendorId')).map(([token]) => token);
+      return this.json({ orderIdentifiers: ids, count: ids.length });
+    }
     const report = /^\/v2\/chains\/chain-1\/orders\/(.+)$/.exec(path);
     if (report !== null) {
       const order = this.ys.get(decodeURIComponent(report[1]!));
@@ -112,7 +119,22 @@ export class FakeDeliveryPlatforms {
     });
   }
 
+  /** The list of changes: by shop and time, at most 50 a page. */
+  private changes(url: string): Response {
+    const { pathname, searchParams } = new URL(url);
+    const seller = /\/suppliers\/(\d+)\/packages$/.exec(pathname)?.[1];
+    const from = Number(searchParams.get('packageModificationStartDate'));
+    const [page, size] = [Number(searchParams.get('page')), Number(searchParams.get('size'))];
+    if (size > 50) return this.json({}, 400);
+    const all = [...this.tgo.values()].filter((p) => {
+      const changed = Number(p['packageModificationDate'] ?? Date.now());
+      return String(p['supplierId']) === seller && (p['misfiled'] === true || String(p['storeId']) === searchParams.get('storeId')) && changed >= from;
+    });
+    return this.json({ page, size, totalPages: Math.ceil(all.length / size), totalCount: all.length, content: all.slice(page * size, (page + 1) * size) });
+  }
+
   private trendyolGo(url: string, body: Record<string, unknown>): Response {
+    if (url.includes('/packages?')) return this.changes(url);
     const tail = url.slice(url.indexOf('/packages/') + 10).split('/');
     const single = tail.length === 2 || !['picked', 'invoiced', 'unsupplied'].includes(tail[0]!);
     const pkg = this.tgo.get(single ? tail[0]! : String(body['packageId']));
