@@ -11,16 +11,16 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-28 · Session 173 (yemek platformları: PR-6, 7 ve 8 yazıldı, kod kısmı bitti; canlıda değişiklik yok) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-28 akşam · Session 173 KAPANIŞI (yemek platformlarının kodu bitti ve **canlıya alındı**, kapı kapalı) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın. 26 Ara: "günde 1 iş çok az" → birbirine dokunmayan işler **aynı anda** yürür. Sıra ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261227T160321Z-b637539`** (27 Ara 19:03, DB head `091`). Geri dönüş: `20261227T062550Z-27327e1` (`deploy.md` §11.3'teki 091 alarmı beklenir). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku. Telefonlarda OTA `43a93d4f`; bu yayında telefon kodu değişmedi, OTA gerekmedi.
+- Canlı **`20261228T171847Z-6dcf100`** (28 Ara 20:2x, DB head `097`). Geri dönüş: `20261227T160321Z-b637539` (`deploy.md` §11.3'teki 093–097 alarmları beklenir; kapı hiç açılmadığı için platform siparişi yoktur). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku. Telefonlarda OTA `43a93d4f`; bu yayında OTA gönderilmedi: telefonun yeni ödeme türünü ve hata metinlerini tanıması için (ADR-067 K12.2) kapı açılmadan ÖNCE gönderilmeli.
 - **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı `yonetim.restoranpos.org`. `protected_tenants`: `dilan-pide` + `demo` (değiştirilemez).
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **ADR-067 yemek platformları (Accepted 27 Ara): kod kısmı bitti.** #1026–#1032 (tasarım, PR-1…5) ve **PR-7 #1033 → PR-6 #1034 → PR-8 #1035** (bu sırayla birleşir; mig 092–097). Hiçbiri canlıda değil, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı. Kalan: **PR-9** gerçek siparişle deneme [USER: Yemeksepeti başvurusu].
+- **ADR-067 yemek platformları (Accepted 27 Ara): kod kısmı bitti.** #1026–#1032 (tasarım, PR-1…5) ve **PR-7 #1033 → PR-6 #1034 → PR-8 #1035** (mig 092–097). Hepsi birleşti ve **canlıda**, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı. Kalan: **PR-9** gerçek siparişle deneme [USER: Yemeksepeti başvurusu].
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
 ### Bu oturumda tamamlanan (S173)
@@ -63,9 +63,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **GitHub deposu herkese açık** (27 Ara'da görüldü). Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı. Gizli depoda ücretsiz test süresi sınırlıdır.
 
 ### TEK sonraki adım
-- **Canlı yayın (ayrıca onay ister):** 092–097 migration'ları + yeni kod. Önce `deploy.md` §6'daki tek seferlik `ALTER TYPE … OWNER` adımı, saat 03:00–06:00 (03:30 ve her saatin 10. dakikası hariç), yayından önce yedek ve açık sipariş kontrolü. Kapı yayında da **kapalı** kalır; restoran bir fark görmez (gün sonu CSV'sinde 0'lı bir sütun hariç).
-- Yayından sonraki ilk fişleri `ops` ile doğrula: paket ve mutfak fişi şablonu değişti (platform dışı fişin çizimi birebir aynı).
-- Kapı ancak PR-9'da, Yemeksepeti bilgileri gelince açılır.
+- **İlk iş:** yayından sonraki ilk siparişlerin fişlerini `ops` ile doğrula (paket ve mutfak fişi şablonu değişti; platform dışı fişin çizimi birebir aynı olmalı). Yayından hemen sonra yazıcılar bağlıydı ve hata yoktu, ama yeni sürümde henüz hiç sipariş girilmedi.
+- Sonra ürün sahibinin seçeceği yeni iş. Dışarıyı beklemeyen kod işi az: osv kalanı, küçük denetim bulguları, `docs/research/yemek-platformlari.md` sonundaki üç aday fikir (kapsam kararı ister).
+- **PR-9** (gerçek siparişle deneme) Yemeksepeti bilgileri gelince: önce telefon OTA'sı, `deploy.md` §22 ayarları, sonra kapı.
 
 ### [USER] işleri
 - **rakip denemesi (kendi isteği, 28 Ara):** Adisyo ve SepetTakip'i dükkânın platform hesabına bağlayıp telefondan üç sipariş (kartla ödenmiş ve notlu, kapıda nakit, sonradan iptal); ekran ve fiş görüntüleri · telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti "Get Credentials" başvurusu (PGP anahtarı gerekir; PR-9'dan önce) · Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.

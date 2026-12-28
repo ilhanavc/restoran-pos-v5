@@ -28,7 +28,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4, ADR-067) | canlı yayın onayı, sonra Yemeksepeti bilgileri [USER] | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, sahte platform sunucusuyla sınandı). Canlıda değil; kalan PR-9: gerçek siparişle deneme, sonra kapıyı açma |
+| 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti bilgileri [USER] | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, sahte platform sunucusuyla sınandı). **28 Ara'da canlıya alındı**, kapı kapalı; kalan PR-9: telefon OTA'sı, gerçek siparişle deneme, sonra kapıyı açma |
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
