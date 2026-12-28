@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — Trendyol Go siparişi daha çabuk düşer (2026-12-28)
+
+- Yeni siparişler dakikada bir yerine 10 saniyede bir sorulur (migration `098`, additive; ADR-067 Amd6).
+
 ### Düzeltildi — Trendyol Go siparişinde telefon (2026-12-28)
 
 - Müşteriyi arama numarası "90 0212 …" gibi iki başlangıçla yazılıyordu ve aranamıyordu; artık numara Trendyol'un verdiği gibi görünür. İlk gerçek deneme siparişinde bulundu.

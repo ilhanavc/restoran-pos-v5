@@ -20,7 +20,7 @@ function courierStage(known: KnownPlatformOrder, packageStatus: string): 'out_fo
   return at >= 0 && at < STAGES.indexOf(to) ? to : null;
 }
 
-/** Does the platform know more than we do? Asked for every package of the minutely list (K7). */
+/** Does the platform know more than we do? Asked for every package of every look at the list (K7). */
 export function isTrendyolGoNews(known: KnownPlatformOrder, packageStatus: string): boolean {
   if (TRENDYOL_GO_CANCELLED.includes(packageStatus)) return !known.cancelRequested && !OVER.includes(known.status);
   return (packageStatus !== 'Created' && known.status === 'pending') || courierStage(known, packageStatus) !== null;

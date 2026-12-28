@@ -121,7 +121,7 @@ Ciro ve satılan ürün platform siparişini de sayar. Gün sonunda ödeme dağ�
 
 ### K7 — Kaçan sipariş
 
-Trendyol Go üç denemeden sonra bırakıyor; internet ya da sunucu dört dakika giderse sipariş kaybolur. Bu yüzden her etkin Trendyol Go bağlantısında **dakikada bir liste çekilir** (son 2 saatte değişenler) ve bizde olmayan sipariş webhook'la gelmiş gibi işlenir. **Bizde olan siparişin durumu da karşılaştırılır:** kaçmış iptal, yola çıkma ya da teslim haberi K1 ve K5'teki aynı korumalı geçişlerle uygulanır; yoksa platformun iptal ettiği yemek pişmeye devam ederdi. Sınır 10 saniyede 50 istek; bir işletme dakikada 1 harcar. Aynı anda iki kopya koşmasın diye veritabanı kilidi kullanılır.
+Trendyol Go üç denemeden sonra bırakıyor; internet ya da sunucu dört dakika giderse sipariş kaybolur. Bu yüzden her etkin Trendyol Go bağlantısında **10 saniyede bir liste çekilir** (Amd6; son 2 saatte değişenler) ve bizde olmayan sipariş webhook'la gelmiş gibi işlenir. **Bizde olan siparişin durumu da karşılaştırılır:** kaçmış iptal, yola çıkma ya da teslim haberi K1 ve K5'teki aynı korumalı geçişlerle uygulanır; yoksa platformun iptal ettiği yemek pişmeye devam ederdi. Sınır 10 saniyede 50 istek; bir işletme 1 harcar. Aynı anda iki kopya koşmasın diye veritabanı kilidi kullanılır.
 
 Yemeksepeti'nin listesi yalnız kabul ve iptal edilmişleri veriyor: açılışta ve 5 dakikada bir **kaçmış iptalleri** yakalamak için okunur.
 
@@ -269,6 +269,18 @@ Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözü
 4. Eşleme **sonraki** siparişten itibaren geçerlidir; fiyat her zaman müşterinin platformda onayladığıdır. Değişiklik `platform_product_link.changed` olarak yazılır, aynı seçim ikinci kez yazılmaz.
 5. **Müşteri bilgisini erken silme:** yönetici, müşterinin söylediği sipariş koduyla arar (kısa ya da uzun kod; tam eşleşme). Bitmemiş sipariş silinmez (409 `PLATFORM_ORDER_STILL_OPEN`), kurye adrese muhtaçtır. Siparişin bütün fişleri (`print_jobs`, bekleyenler dâhil) da silinir; o anda basılan fiş varsa 409 `PLATFORM_SLIP_PRINTING`. Kilitli işletmede de çalışır (KVKK, ADR-053 K3.3). Silmeden sonra platformdan gelen haber uyarı olarak görünmeye devam eder. Denetim kaydı: `platform_order.contact_erased`, yalnız kimlik ve platform.
 6. **Logo kullanılmaz**, platformun adı yazıyla geçer: Uber ve Delivery Hero markaları için ön izin istiyor.
+
+### Amendment 6 (2026-12-28) — Trendyol Go'nun listesi 10 saniyede bir okunur
+
+**Neden:** ilk gerçek siparişte panelde 5 dakikalık bir sayaç göründü. Dakikada bir okumada sipariş 1–2 dakikada düştü; sürenin üçte birine kadarı gidebilir. Webhook bunu kaldırırdı, ama Trendyol onu canlıdan önce kendi deneme ortamında sınatıyor ve oraya giriş ayrı bir izin istiyor.
+
+**Karar (ürün sahibi, 28 Aralık):** Trendyol Go listesi **10 saniyede bir** okunur (`delivery_poll_claim`, mig 098: 55 sn → 9 sn; bakan döngü zaten 10 saniyede bir). Webhook kaydı ertelendi; gelen haberi alan kod durur. Yemeksepeti değişmez (5 dakika).
+
+- **Sınır:** Trendyol aynı uca 10 saniyede 50 istek tanıyor. Belge bunun satıcı başına mı, programın tamamına mı olduğunu yazmıyor; ikincisi sayılır. Dükkân başına bakışta bir istek (50'den çok değişen sipariş varsa sayfa başına bir) gider. **25 dükkânda** webhook'a geçilir ya da aralık açılır.
+- **Üst üste binme:** aynı süreçte bir dükkânın okuması bitmeden ikincisi başlamaz (`running`). İki ayrı süreç yavaş bir cevapta aynı dükkânı birlikte okuyabilir; zararsızdır, sipariş bir kez yazılır (`onConflict`). Canlıda tek süreç koşar.
+- **Yavaşlatmak** yeni bir migration ister: kod geri dönüşü aralığı geri almaz, 429'da kendiliğinden bekleme yoktur. Acil hâlde bağlantı "Kapalı" yapılır.
+- **Değişmeyenler:** son 2 saate bakma, 10 dakika okunamazsa alarm, K14'ün otomatik kabul koşulları.
+- **Bedel:** okunamayan dükkân günlüğe dakikada 1 yerine 6 satır yazar; alarm sınırı aynıdır.
 
 ### Reddedilenler
 

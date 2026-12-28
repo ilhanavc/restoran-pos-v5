@@ -4,7 +4,7 @@ import type { DeliveryConnectionRef, DeliveryPlatform } from './platform-orders.
 
 /** ADR-067 K7, K9 — what no webhook told us about, and what must not be kept. */
 
-/** Runs before any tenant context exists: the function of mig 097 marks and returns two ids. */
+/** Runs before any tenant context exists: the function of mig 098 marks and returns two ids. */
 export async function claimDeliveryPolls(db: Kysely<DB>, platforms: readonly DeliveryPlatform[]): Promise<DeliveryConnectionRef[]> {
   if (platforms.length === 0) return [];
   const { rows } = await sql<{ tenant_id: string; connection_id: string }>`
