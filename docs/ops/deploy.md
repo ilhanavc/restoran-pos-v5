@@ -1442,6 +1442,8 @@ Kabul kanıtı (o gece): `pm2 restart pos-api` → `pos-api-out.log`'da `Kapanı
 | IONOS erişim anahtarı (ikinci yedek kopyası, ADR-051 K3) | Platform | postgres kullanıcısının rclone'u (`ionos:` remote) | Yılda 1 + şüphede | Sızarsa: Object Lock sayesinde kopyalar **silinemez/değiştirilemez**, ama yedekler indirilebilir (`age` ile şifreli → okunamaz) | IONOS panelinde yeni anahtar → `sudo -u postgres rclone config update ionos … >/dev/null` (çıktı sırrı basabilir) → eski anahtarı sil → `pg-backup.service` + hc2 teyidi (`backup-strategy.md` §4.2) |
 | `HEALTHCHECK2_URL` | Platform | `/etc/restoran-pos/backup.env` | Şüphede | `HEALTHCHECK_URL` ile aynı (ikinci kopyanın alarmı) | aynı |
 | `HEALTHCHECK_URL` | Platform | `/etc/restoran-pos/backup.env` | Şüphede | Sızarsa biri sahte "yedek başarılı" sinyali gönderip yedek alarmını susturabilir | healthchecks.io'da check'in ping URL'ini yenile → `backup.env` → `systemctl start pg-backup.service` ile ping teyidi |
+| `TRENDYOL_GO_WEBHOOK_SECRET` (ADR-067) | Platform | `api.env` + `pos-secrets.env` | Şüphede | Yok: webhook kaydı yapılmadı, siparişler listeden okunur | §22.3 |
+| `DELIVERY_CREDENTIALS_KEY` (ADR-067) | Platform | `api.env` + `pos-secrets.env` | **Döndürülmez** (§22.3); yalnız sızıntıda | Kayıtlı Trendyol Go anahtarları açılamaz; her restoran anahtarını yeniden girer | §22.3 |
 | `SENTRY_DSN` / `VITE_SENTRY_DSN` | Platform | `api.env` / `shared/web.env.production` | **Sır sayılmaz** (web DSN'i zaten tarayıcı paketinde) — yalnız kötüye kullanımda | Yok | Sentry'de DSN'i yenile → env + `pm2 restart` / web için bir sonraki deploy |
 | SSH anahtarları, Hetzner/GitHub/Expo/Apple/Google/Sentry/healthchecks hesapları | Platform | ürün sahibinde | Yılda 1 **gözden geçirme** | — | §12.3 D |
 | TLS sertifikası | Platform | certbot | Otomatik | — | §12.3 D (yalnız kontrol) |
@@ -2388,6 +2390,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-27 | Platform ekranı **20.3 + 20.4**: `yonetim` A kaydı, sertifika, nginx (`pos-platform` + restoran dosyasına iki 404 satırı; yedek `/root/restoranpos.nginx.bak-20261227T073344Z`), `PLATFORM_ENABLED=1`, `pm2 restart pos-api` (10:34, 9 sn, 0 açık sipariş; `M8 OK`) | ürün sahibi, sohbette | §20.3, §20.4 |
 | 2026-12-27 | Platform ekranı **20.5**: `ilhan` hesabını ürün sahibi kendisi kurdu (10:38); giriş, bildirim e-postası ve liste (iki ücretsiz hesap) doğrulandı | ürün sahibi, sohbette | §20.5 |
 | 2026-12-28 | Yayın `20261228T171847Z-6dcf100` (ADR-067 yemek platformları, #1027–#1035; mig 092–097, additive; **servis saatinde 20:2x**, 0 açık sipariş; geçiş + kontrol 13 sn; üç yazıcı 12 sn'de taze, M4–M6 ve M8 temiz, webhook yolları 404); önce §6'daki `ALTER TYPE public.payment_type OWNER TO migrator` | ürün sahibi, sohbette | §6, §11.2, `--servis-icinde` |
+| 2026-12-28 | Yemek platformu kapısı **yalnız Trendyol Go** için açıldı (`DELIVERY_PLATFORMS_ENABLED` + dört ayar), `pm2 restart pos-api` (21:27, health 10 sn; 0 açık sipariş). Yedek: `api.env.bak-20261228T182746Z`, `pos-secrets.env.bak-20261228T182746Z`. Günlük: `[delivery] açık: trendyol_go`; Yemeksepeti yolu 404 | ürün sahibi, sohbette | §22.8 adım 1 |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
