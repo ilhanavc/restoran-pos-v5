@@ -30,15 +30,16 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
 | 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti cevabı | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, canlıda). **Trendyol Go 28 Ara'da gerçek hesapla bağlandı**, ilk sipariş ve iptal doğru düştü; kalan: yayın, telefon OTA'sı, "Açık" denemesi. Yemeksepeti başvurusu gönderildi, cevap bekleniyor |
 
-## Önümüzdeki 5 gün (öneri, 29 Ara – 2 Oca)
+## Önümüzdeki günler (ürün sahibi onayladı 28 Ara; dükkân 31 Ara – 2 Oca kapalı)
 
 | Gün | İş | Kim |
 |---|---|---|
 | 29 Ara Salı | İlk fişleri kontrol · onayla yayın: aranabilir telefon + 10 saniyede bir okuma · "Deneme"de sipariş süresini yeniden ölç | Claude + ürün sahibi |
-| 30 Ara Çarşamba | Telefon güncellemesi: bir garsonun Android telefonunda dene, onayla gönder · sakin saatte Trendyol "Açık": kapıda nakit ve internetten ödenmiş birer sipariş, fişler, gün sonu | birlikte |
-| 31 Ara Perşembe | Yılbaşı gecesi: canlıya dokunulmaz, yalnız izlenir. Programda "kalan süre" göstergesinin tasarımı | Claude |
-| 1 Oca Cuma | Aylık yedek tatbikatı | Claude |
-| 2 Oca Cumartesi | Yemeksepeti cevabı geldiyse kurulum ve deneme; gelmediyse Trendyol ilk günlerinin bulguları | birlikte |
+| 30 Ara Çarşamba | Telefon güncellemesi: bir garsonun Android telefonunda dene, onayla gönder · sakin saatte Trendyol "Açık" (otomatik kabul açık): kapıda nakit ve internetten ödenmiş birer sipariş, fişler, gün sonu | birlikte |
+| 31 Ara Perşembe | Dükkân kapalı. Canlıya dokunulmaz. Programda "kalan süre" göstergesinin tasarımı | Claude |
+| 1 Oca Cuma | Dükkân kapalı. Aylık yedek tatbikatı | Claude |
+| 2 Oca Cumartesi | Dükkân kapalı. Yemeksepeti cevabı geldiyse kurulum hazırlığı | Claude |
+| 3–8 Oca | 🔴 Trendyol panelinde **Cumartesi yeniden açılır** (11:30–19:00) · Trendyol ilk günlerinin bulguları · Yemeksepeti denemesi | birlikte |
 
 Ardından 4 Oca: sır rotasyonu.
 

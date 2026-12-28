@@ -2878,7 +2878,7 @@ Beklenen: günlükte `[delivery] açık: trendyol_go` · `trendyol-go/created` �
 | Ürün, adet, seçenek, not, adres, ödeme şekli, tutar | Trendyol panelindekiyle aynı |
 | Tabletten kabul | ~15 saniyede programdaki pencere kapanır |
 
-**4) Durum "Açık":** 🔴 Önce telefon OTA'sı gönderilmiş ve telefonlarda görülmüş olmalı (K12.2, `mobile-release.md` §9.2): eski telefon `platform` ödemesini tanımaz. Yazıcı programı bağlı olmalı; otomatik kabul **kapalı** kalır.
+**4) Durum "Açık":** 🔴 Önce telefon OTA'sı gönderilmiş ve telefonlarda görülmüş olmalı (K12.2, `mobile-release.md` §9.2): eski telefon `platform` ödemesini tanımaz. Yazıcı programı bağlı olmalı; otomatik kabul ürün sahibinin isteğiyle **açık** (29 Ara; 30 dk hazırlama): sipariş onay beklemeden kabul edilir, mutfak ve paket fişi basılır. Elle kabulü de denemek için ilk siparişten önce kapatılıp sonra yeniden açılabilir.
 
 | Sipariş | Bakılacak |
 |---|---|
