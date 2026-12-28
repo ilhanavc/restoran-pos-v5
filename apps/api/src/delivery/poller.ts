@@ -25,8 +25,8 @@ import type { YemeksepetiClient } from './yemeksepeti-client.js';
 
 /**
  * ADR-067 K7 — what no webhook told us about. Trendyol Go gives up after three attempts, so
- * its list of changes is read every minute; Yemeksepeti lists its cancelled orders, read every
- * five. How often is decided by the database (mig 097), which also keeps two processes apart.
+ * its list of changes is read every ten seconds; Yemeksepeti lists its cancelled orders, read every
+ * five. How often is decided by the database (mig 098), which also keeps two processes apart.
  */
 const LOOK_EVERY_MS = 10_000;
 const MINUTE = 60_000;
@@ -60,7 +60,7 @@ export function createDeliveryPoller(deps: {
   const { db, desk, yemeksepeti, trendyolGo, alarm } = deps;
   const platforms = [...(trendyolGo === null ? [] : (['trendyol_go'] as const)), ...(yemeksepeti === null ? [] : (['yemeksepeti'] as const))];
 
-  /** The same package comes back every minute for hours: one alarm for it is enough (K6.7). */
+  /** The same package comes back with every look for hours: one alarm for it is enough (K6.7). */
   const reported = new Set<string>();
   const reportOnce = (connection: DeliveryConnection, packageId: string, code: string): void => {
     const id = `${connection.connectionId}|${packageId}|${code}`;
@@ -79,7 +79,7 @@ export function createDeliveryPoller(deps: {
     const since = Math.min(now.getTime() - LOOK_BACK_MS, (sync.syncedAt ?? now).getTime() - OVERLAP_MS);
     const from = new Date(Math.max(since, now.getTime() - LOOK_BACK_AT_MOST_MS));
     const { packages: listed, isCut } = await fetchTrendyolGoChanges(client, connection, from);
-    // Dealt with all the same: throwing it away would find the same list again a minute later.
+    // Dealt with all the same: throwing it away would find the same list again ten seconds later.
     if (isCut) reportOnce(connection, `cut-${String(Math.floor(now.getTime() / (15 * MINUTE)))}`, 'LIST_TOO_LONG');
     const packages = listed.flatMap((value) => {
       const header = HeaderSchema.safeParse(value);

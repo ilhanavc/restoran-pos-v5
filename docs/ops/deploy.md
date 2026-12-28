@@ -1309,6 +1309,8 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **097'yi aşan geri alma:** `delivery_poll_claim` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir. Kesinti değildir. 🔴 Eski sürümde 30 günlük temizlik **yoktur**: tabloda platform siparişi varsa ve geri dönüş bir günden uzun sürecekse `backup-strategy.md` 5c adımındaki komut her gün elle koşulur.
 
+**098'i aşan geri alma:** yeni alarm gelmez. Fonksiyon kalır, eski sürüm de Trendyol Go listesini 10 saniyede bir okur; zararsızdır.
+
 **095'i aşan geri alma:** `delivery_work_tenants` için de `security-definer-not-allowlisted` alarmı gelir. Kuyrukta bekleyen bildirim (`platform_outbox.status = 'queued'`) eski sürümde **gönderilmez**: kapı açıkken geri dönülürse bekleyen kabul ve retler platformun ekranından elle yapılır.
 
 🔴 **Platform siparişi alınmaya başlandıysa (ADR-067 PR-4 ve sonrası)** `pos-release rollback` bunu **kendisi durdurmaz**. Eski sürüm açık platform paketini teslimde **nakit** yazar, kalem ve iptal kilidini tanımaz, `platform` ödemesi olan günün raporunu okuyamaz. Önce `DELIVERY_PLATFORMS_ENABLED` kapatılır, sonra şu üç sorgunun üçü de **0** olmalıdır (`postgres` ya da `migrator` ile; `ops_readonly` işletme seçilmeden hep 0 döner):
@@ -2777,7 +2779,7 @@ SELECT kind, status, last_error, count(*) FROM platform_outbox GROUP BY 1, 2, 3 
 
 **Eşlemeler (K10):** `SELECT count(*) FROM platform_product_links;` Eşleme zorunlu değildir; boş olması hata sayılmaz.
 
-**Kaçan siparişler (K7):** Trendyol Go'nun listesi dakikada bir, Yemeksepeti'nin iptal listesi 5 dakikada bir okunur. `sipariş listesi okunamıyor (LIST_401)` alarmı 10 dakikadır okunamadığını söyler; 401 ve 403 çoğunlukla restoranın API anahtarını değiştirdiğidir, yeni anahtar *Yemek Platformları* ekranından girilir. Son okuma:
+**Kaçan siparişler (K7):** Trendyol Go'nun listesi 10 saniyede bir (mig 098), Yemeksepeti'nin iptal listesi 5 dakikada bir okunur. `sipariş listesi okunamıyor (LIST_401)` alarmı 10 dakikadır okunamadığını söyler; 401 ve 403 çoğunlukla restoranın API anahtarını değiştirdiğidir, yeni anahtar *Yemek Platformları* ekranından girilir. Son okuma:
 
 ```sql
 SELECT id, platform, status, polled_at, synced_at FROM platform_connections;   -- synced_at birkaç dakikadan eski olmamalı
@@ -2844,7 +2846,7 @@ Best regards,
 
 ### 22.8 Yalnız Trendyol Go ile açılış ve deneme (ADR-067 PR-9)
 
-Yemeksepeti ayarları boş kalır, onun yolu 404 vermeye devam eder. Siparişler dakikada bir okunan listeden gelir (K7); webhook kaydı bu denemede **yapılmaz** (Trendyol onu önce kendi deneme ortamında ister, bizde kayıt adımı da yazılmadı). Belge canlıda IP izni ve ayrı onay istemiyor; **gerçek hesapla ilk kez burada denenir.**
+Yemeksepeti ayarları boş kalır, onun yolu 404 vermeye devam eder. Siparişler 10 saniyede bir okunan listeden gelir (K7, Amd6); webhook kaydı bu denemede **yapılmaz** (Trendyol onu önce kendi deneme ortamında ister, bizde kayıt adımı da yazılmadı). Belge canlıda IP izni ve ayrı onay istemiyor; **gerçek hesapla ilk kez burada denenir.**
 
 **Önce:** restoran kapalı ya da sakin, açık sipariş az · ürün sahibi hem programın hem Trendyol panelinin başında. Telefon OTA'sı 1–3. adımlar için **gerekmez**: "Deneme" durumunda `orders` ve `payments`'a satır yazılmaz, telefon hiçbir şey görmez.
 
@@ -2872,9 +2874,9 @@ Beklenen: günlükte `[delivery] açık: trendyol_go` · `trendyol-go/created` �
 
 | Bakılacak | Beklenen |
 |---|---|
-| Ürün sahibi kendi telefonundan bir sipariş verir | En geç ~1 dakikada programda, sesle |
+| Ürün sahibi kendi telefonundan bir sipariş verir | En geç ~15 saniyede programda, sesle |
 | Ürün, adet, seçenek, not, adres, ödeme şekli, tutar | Trendyol panelindekiyle aynı |
-| Tabletten kabul | ~1 dakikada programdaki pencere kapanır |
+| Tabletten kabul | ~15 saniyede programdaki pencere kapanır |
 
 **4) Durum "Açık":** 🔴 Önce telefon OTA'sı gönderilmiş ve telefonlarda görülmüş olmalı (K12.2, `mobile-release.md` §9.2): eski telefon `platform` ödemesini tanımaz. Yazıcı programı bağlı olmalı; otomatik kabul **kapalı** kalır.
 

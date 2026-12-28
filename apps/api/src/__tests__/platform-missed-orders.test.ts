@@ -148,7 +148,7 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
     await Promise.all([pool.end(), appPool.end()]);
   });
 
-  describe('Trendyol Go, every minute', () => {
+  describe('Trendyol Go, every ten seconds', () => {
     it('an order whose webhook never came waits here like any other; the next look adds nothing', async () => {
       const pkg = onPlatform();
       await look();
@@ -158,7 +158,7 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       expect(asked!.authorization).toBe(`Basic ${Buffer.from('k:s').toString('base64')}`);
       await look();
       expect(await many('SELECT 1 FROM platform_orders WHERE external_id = $1', [pkg.id])).toHaveLength(1);
-      // Read from the list; one request a minute, not one per order.
+      // Read from the list: one request a look, not one per order.
       expect(platforms.sent.filter((s) => s.url.includes('/suppliers/'))).toHaveLength(2);
       expect(alarm).not.toHaveBeenCalled();
     });
@@ -307,15 +307,19 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       expect(await byNumber(stuck.id)).toMatchObject({ status: 'pending' });
     });
 
-    it('two processes, or two looks within the minute: one request', async () => {
+    it('two processes, or two looks at once: one request', async () => {
       await pool.query('UPDATE platform_connections SET polled_at = NULL WHERE tenant_id = $1', [T]);
       const taken = await Promise.all([claimDeliveryPolls(db, ['trendyol_go']), claimDeliveryPolls(db, ['trendyol_go']), claimDeliveryPolls(db, ['trendyol_go'])]);
       expect(taken.flat().filter((r) => r.connectionId === TGO)).toEqual([{ tenantId: T, connectionId: TGO }]);
       await worker.poll();
       expect(platforms.sent.filter((s) => s.url.includes('/packages?'))).toHaveLength(0);
-      await pool.query(`UPDATE platform_connections SET polled_at = now() - interval '1 minute' WHERE tenant_id = $1`, [T]);
+      await pool.query(`UPDATE platform_connections SET polled_at = now() - interval '5 seconds' WHERE id = $1`, [TGO]);
       await worker.poll();
-      // Yemeksepeti at the first look; a minute later it is the turn of Trendyol Go only.
+      expect(platforms.sent.filter((s) => s.url.includes('/packages?'))).toHaveLength(0);
+      // Amendment 6: the loop comes round every ten seconds, a hair early must not cost a turn.
+      await pool.query(`UPDATE platform_connections SET polled_at = now() - interval '9.5 seconds' WHERE tenant_id = $1`, [T]);
+      await worker.poll();
+      // Yemeksepeti at the first look; ten seconds later it is the turn of Trendyol Go only.
       expect(platforms.sent.map((s) => s.url).filter((u) => u.includes('/packages?') || u.includes('/ids?'))).toEqual([
         expect.stringContaining('/ids?'), expect.stringContaining('/packages?'),
       ]);

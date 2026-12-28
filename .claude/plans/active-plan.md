@@ -28,14 +28,26 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti bilgileri [USER] | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, sahte platform sunucusuyla sınandı). **28 Ara'da canlıya alındı**, kapı kapalı; kalan PR-9: telefon OTA'sı, gerçek siparişle deneme, sonra kapıyı açma |
+| 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti cevabı | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, canlıda). **Trendyol Go 28 Ara'da gerçek hesapla bağlandı**, ilk sipariş ve iptal doğru düştü; kalan: yayın, telefon OTA'sı, "Açık" denemesi. Yemeksepeti başvurusu gönderildi, cevap bekleniyor |
+
+## Önümüzdeki 5 gün (öneri, 29 Ara – 2 Oca)
+
+| Gün | İş | Kim |
+|---|---|---|
+| 29 Ara Salı | İlk fişleri kontrol · onayla yayın: aranabilir telefon + 10 saniyede bir okuma · "Deneme"de sipariş süresini yeniden ölç | Claude + ürün sahibi |
+| 30 Ara Çarşamba | Telefon güncellemesi: bir garsonun Android telefonunda dene, onayla gönder · sakin saatte Trendyol "Açık": kapıda nakit ve internetten ödenmiş birer sipariş, fişler, gün sonu | birlikte |
+| 31 Ara Perşembe | Yılbaşı gecesi: canlıya dokunulmaz, yalnız izlenir. Programda "kalan süre" göstergesinin tasarımı | Claude |
+| 1 Oca Cuma | Aylık yedek tatbikatı | Claude |
+| 2 Oca Cumartesi | Yemeksepeti cevabı geldiyse kurulum ve deneme; gelmediyse Trendyol ilk günlerinin bulguları | birlikte |
+
+Ardından 4 Oca: sır rotasyonu.
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
 Bekleme süresi uzun olanlar önce başlamalı; kod bunları beklerken durmaz.
 
 1. Avukat (sözleşme, aydınlatma metni, kilitli hesabın saklama süresi) ve mali müşavir → kayıt ekranı bunlarsız açılamaz.
-2. Yemek platformları: **Yemeksepeti belgeleri gönderdi (27 Ara) → "Get Credentials" formu doldurulacak** (PGP anahtarı gerekir; ayrıntı `docs/research/yemek-platformlari.md` "Cevaplar"). Uber Eats Trendyol Go'nun cevabı bekleniyor; Migros aranacak (0850 319 29 29). Sözleşme imzadan önce avukata.
+2. Yemek platformları: **Yemeksepeti başvurusu 28 Ara'da gönderildi**, cevap bekleniyor. Trendyol Go aranacak (0850 210 75 55: kabul süresi); Migros aranacak (0850 319 29 29: "Pos Firması" listesi). Sözleşme imzadan önce avukata.
 3. Ödeme kuruluşu başvurusu (kart tahsilatı).
 4. İmza sertifikası (fiyat ve sağlayıcı karşılaştırması 5. işin başında hazırlanır).
 5. Dükkân ziyareti: yazıcı programı 0.0.8, arayan numara köprüsü.

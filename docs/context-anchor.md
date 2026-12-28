@@ -11,28 +11,28 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-28 akşam · Session 173 KAPANIŞI (yemek platformlarının kodu bitti ve **canlıya alındı**, kapı kapalı) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-28 gece · Session 174 (Yemeksepeti başvurusu gitti, Trendyol Go gerçek hesapla bağlandı ve ilk gerçek sipariş + iptal doğru düştü) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
-- **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın. 26 Ara: "günde 1 iş çok az" → birbirine dokunmayan işler **aynı anda** yürür. Sıra ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261228T171847Z-6dcf100`** (28 Ara 20:2x, DB head `097`). Geri dönüş: `20261227T160321Z-b637539` (`deploy.md` §11.3'teki 093–097 alarmları beklenir; kapı hiç açılmadığı için platform siparişi yoktur). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku. Telefonlarda OTA `43a93d4f`; bu yayında OTA gönderilmedi: telefonun yeni ödeme türünü ve hata metinlerini tanıması için (ADR-067 K12.2) kapı açılmadan ÖNCE gönderilmeli.
-- **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı `yonetim.restoranpos.org`. `protected_tenants`: `dilan-pide` + `demo` (değiştirilemez).
+- **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın; birbirine dokunmayan işler aynı anda yürür. Sıra ve önümüzdeki günler: [active-plan.md](../.claude/plans/active-plan.md).
+- Canlı **`20261228T171847Z-6dcf100`** (28 Ara 20:2x, DB head `097`). Geri dönüş: `20261227T160321Z-b637539` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku. Telefonlarda OTA `43a93d4f`: platform ödemesini **tanımaz**; "Açık" durumundan ÖNCE yenisi gönderilir (K12.2).
+- **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı · **yemek platformu kapısı, yalnız Trendyol Go** (28 Ara 21:27). Dükkân bağlı ve doğrulanmış (satıcı 858753, mağaza 295927), bağlantı durumu **Kapalı**. Yemeksepeti yolu 404.
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **ADR-067 yemek platformları (Accepted 27 Ara): kod kısmı bitti.** #1026–#1032 (tasarım, PR-1…5) ve **PR-7 #1033 → PR-6 #1034 → PR-8 #1035** (mig 092–097). Hepsi birleşti ve **canlıda**, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı. Kalan: **PR-9** gerçek siparişle deneme [USER: Yemeksepeti başvurusu].
+- **Yayın bekleyen (canlıda değil):** #1042 (platform telefonu aranabilir) ve Trendyol Go listesinin 10 saniyede bir okunması (mig `098`, ADR-067 Amd6).
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
-### Bu oturumda tamamlanan (S173)
-- **PR-7 (#1033):** Trendyol Go listesi dakikada bir, Yemeksepeti iptal listesi 5 dakikada bir okunur; platform kuryesi paketi ilerletir; kişisel bilgi 30 günde silinir (mig `097`).
-- **PR-6 (#1034):** "Platform alacağı" satırı, ciro kartında "komisyon düşülmemiş"; fişte platform adı + kod ve ÖDENDİ / KAPIDA NAKİT; indirme dosyasında "Platform siparişleri".
-- **PR-8 (#1035):** ürün eşleme (ada göre öneri, zorunlu değil) ve müşteri bilgisini sipariş koduyla erken silme.
-- Rakip araştırması (fiş, logo, eşleme, yönetim): `docs/research/yemek-platformlari.md` son bölüm. Logo kullanılmaz, platformun adı yazılır.
+### Bu oturumda tamamlanan (S174)
+- **Yemeksepeti:** "Get Credentials" formu ve haber e-postası gönderildi (Direct onayı, kabul süresi, IP'ler, ücret soruldu). PGP anahtarı ürün sahibinin bilgisayarında. 24 saat önceden bakım bildirimi `deploy.md` §22.7.
+- **Trendyol Go:** belge baştan okundu, deneme planı §22.8, kapı açıldı, dükkân bağlandı. İlk gerçek sipariş (kapıda nakit, porsiyonlu, satıcı indirimli) panelle birebir aynı düştü; müşteri iptali de geldi. Fiş ve satış yazılmadı ("Deneme").
+- **Bulunan iki hata:** nginx kuralı *Yemek Platformları* ekranını 404'lüyordu (canlıda düzeltildi, #1041) · telefon "90 0212…" yazılıyordu (#1042).
+- **Migros Yemek** araştırıldı: açık belge yok, program panelin "Pos Firması" listesine girmeli. Sade rapor ürün sahibinde.
 
 ### Son test / CI
-- PR-6…8 yerelde: etkilenen API, web ve paket testleri yeşil. Yerelde tek bilinen kırmızı: `catalog-guard` 075 testi, `pos_test`'teki eski kayıtlardan (temiz veritabanında yeşil).
-- **Denenmedi:** gerçek platformla hiçbir şey (PR-9) · platform fişi kâğıtta (yalnız ekranda çizdirildi) · geri dönüş betikleri sunucuda · 100.000 siparişlik silme süresi sunucuda · OTA gerçek telefonda.
-- **28 Ara, canlıda `ops` ile:** 27 Ara 19:03 yayınından sonraki ilk 6 siparişin 9 fişi ilk denemede basıldı, tutarlar tutuyor.
+- **Denenmedi:** programdan kabul ve ret, platform fişi kâğıtta, yola çıkış ve teslim bildirimi, internetten ödeme, platformun karşıladığı indirim · OTA gerçek telefonda · Yemeksepeti'nin hiçbir parçası · 100.000 siparişlik silme süresi sunucuda.
+- **28 Ara 20:19 yayınından beri dükkânda hiç sipariş girilmedi:** ilk mutfak ve paket fişi hâlâ doğrulanmadı.
+- Yerelde tek bilinen kırmızı: `catalog-guard` 075 testi, `pos_test`'te eski kayıt varsa.
 
 ### Onaylanan kararlar (yeniden sorma)
 - **S6:** listede müşteri e-postası yok · yeni süre kalan günün üstüne, kilitliyse bugünden · ekrana yalnız ürün sahibi girer · 30 dk işlemsizlik / 8 saat. Ekranda ödeme geri alma yok, düzeltme `deploy.md` §20.6.
@@ -42,32 +42,39 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 - **ADR-067 (27 Ara):** elle onay yönetici ve kasiyerde, ayrıca bağlantı başına **otomatik kabul** · kişisel bilgi 30 gün · önce restoranın kendi kuryesi. Ciro komisyon düşülmeden, yanında "komisyon düşülmemiş" yazısıyla (28 Ara'da onaylandı). PR-8 ekran taslağı 28 Ara'da onaylandı.
 
+- **28 Ara (S174):** Trendyol Go'da önce kendi kurye · anında haber (webhook) sonraya kaldı, liste 10 saniyede bir okunur · Trendyol panelinde kapıda **nakit** ürün sahibinin onayıyla açıldı, açık bırakıldı.
+
 ### Claude'un aldığı, ürün sahibinin değiştirebileceği kararlar
 - İndirme dosyası (ADR-066 Amd 1): personel adı, silinmiş ürünler, kara liste girer; silinmiş müşteri ve adres girmez.
 - Dosya indirilirken de şifre sorulur (ADR-066 Amd 2).
 
 ### Bekleyen (sırayla)
-1. **S7 PR-8:** avukatın saklama süreleri; sonra ayar yazılır, silme açılır.
-2. **OPS-9 imza** (sertifika [USER]) → **OPS-2b** yazıcı programının kendini güncellemesi.
-3. **S5 kartla tahsilat** (ödeme kuruluşu [USER]) · **yemek platformlarının canlı denemesi** (kod hazır; Yemeksepeti yazışması `pos-tr-support@deliveryhero.com`, "Tümünü yanıtla").
-4. **Sentry geçmiş taraması** [USER + Claude] · **osv kalanı:** xlsx (npm'de düzeltme yok), kysely 0.28, zod 4.
-5. **4 Oca 2027 sır rotasyonu** · ADR-058 kademe 2 (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
+1. **Trendyol Go "Açık"** (`deploy.md` §22.8 adım 4): yayın → telefon OTA'sı (bir garsonun Android telefonuyla denenir) → iki gerçek sipariş.
+2. **Yemeksepeti:** cevap ve şifreli bilgiler. Çözme ürün sahibinin terminalinde, değerler sohbete yazılmaz (§22.1).
+3. **S7 PR-8:** avukatın saklama süreleri; sonra ayar yazılır, silme açılır.
+4. **OPS-9 imza** (sertifika [USER]) → **OPS-2b** yazıcı programının kendini güncellemesi.
+5. **S5 kartla tahsilat** (ödeme kuruluşu [USER]).
+6. **Sentry geçmiş taraması** [USER + Claude] · **osv kalanı:** xlsx (npm'de düzeltme yok), kysely 0.28, zod 4.
+7. **4 Oca 2027 sır rotasyonu** · ADR-058 kademe 2 (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
 
 ### Açık riskler
-- `closure-notices.test.ts` "only after the first warning" testi ara sıra kırmızı verir: iki tarih ardışık hesaplanıyor, araya 1 ms girerse 30 gün kuralı tutmuyor. Düzeltilmedi.
-- **Müşteriler ekranındaki "dışa aktar"** şifresiz kalır: ürün sahibi kararı, 27 Ara (yeniden sorma). Açık kalmış yönetici oturumu riski bilinerek kabul edildi.
-- `.env.example`'a şu adlar elle eklenmeli (Claude'a kapalı dosya): `PLATFORM_ENABLED`, `PLATFORM_ORIGIN`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`, `TENANT_EXPORT_DIR`; ADR-067: `DELIVERY_PLATFORMS_ENABLED`, `YEMEKSEPETI_WEBHOOK_SECRET`, `YEMEKSEPETI_CALLBACK_HOSTS`, `YEMEKSEPETI_API_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_CHAIN_CODE`, `TRENDYOL_GO_WEBHOOK_SECRET`, `TRENDYOL_GO_API_URL`, `TRENDYOL_GO_EXECUTOR_EMAIL`, `DELIVERY_CREDENTIALS_KEY` (anlamları `deploy.md` §22).
+- **Trendyol Go'da kabul süresi** resmî belgede yok; panelde 5 dakikalık sayaç göründü. Programda kalan süre gösterilmiyor (`expiresAt` boş).
+- **Trendyol iadeleri** programda görünmez, panelden 4 saat içinde cevaplanır.
+- **Yemeksepeti Direct onayı** gelmezse kod çalışmaz (Indirect'te kabul adresi yok).
+- `closure-notices.test.ts` "only after the first warning" testi ara sıra kırmızı verir (iki tarih ardışık hesaplanıyor). Düzeltilmedi.
+- **Müşteriler ekranındaki "dışa aktar"** şifresiz kalır: ürün sahibi kararı, 27 Ara (yeniden sorma).
+- `.env.example`'a şu adlar elle eklenmeli (Claude'a kapalı dosya): `PLATFORM_*` dördü, `TENANT_EXPORT_DIR` ve `deploy.md` §22.1'deki yemek platformu ayarları.
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]. Eski root anahtarı hâlâ geçerli ve parolasız.
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
-- **GitHub deposu herkese açık** (27 Ara'da görüldü). Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı. Gizli depoda ücretsiz test süresi sınırlıdır.
+- **GitHub deposu herkese açık.** Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı.
 
 ### TEK sonraki adım
-- **İlk iş:** yayından sonraki ilk siparişlerin fişlerini `ops` ile doğrula (paket ve mutfak fişi şablonu değişti; platform dışı fişin çizimi birebir aynı olmalı). Yayından hemen sonra yazıcılar bağlıydı ve hata yoktu, ama yeni sürümde henüz hiç sipariş girilmedi.
-- Sonra ürün sahibinin seçeceği yeni iş. Dışarıyı beklemeyen kod işi az: osv kalanı, küçük denetim bulguları, `docs/research/yemek-platformlari.md` sonundaki üç aday fikir (kapsam kararı ister).
-- **PR-9** (gerçek siparişle deneme) Yemeksepeti bilgileri gelince: önce telefon OTA'sı, `deploy.md` §22 ayarları, sonra kapı.
+- **İlk iş:** ilk siparişlerin mutfak ve paket fişlerini `ops` ile doğrula (şablon 28 Ara yayınında değişti; platform dışı fiş aynı kalmalı).
+- Sonra onayla yayın (#1042 + mig `098`), ardından "Bekleyen" 1.
 
 ### [USER] işleri
-- **rakip denemesi (kendi isteği, 28 Ara):** Adisyo ve SepetTakip'i dükkânın platform hesabına bağlayıp telefondan üç sipariş (kartla ödenmiş ve notlu, kapıda nakit, sonradan iptal); ekran ve fiş görüntüleri · telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti "Get Credentials" başvurusu (PGP anahtarı gerekir; PR-9'dan önce) · Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
+- Bir garsonun Android telefonu (OTA denemesi) · Trendyol Go'yu ara: kabul süresi, "statik IP" cümlesi, Uber geçişi (0850 210 75 55) · Migros'u ara (0850 319 29 29) · Yemeksepeti cevabı gelince haber ver · imza sertifikası belgeleri · avukat (saklama süresi, sözleşme) ve mali müşavir · ödeme kuruluşu başvurusu · dükkân ziyareti (yazıcı programı 0.0.8, arayan numara köprüsü) · her ay ~14'ünde Hetzner ödemesi.
+- Rakip denemesi (kendi isteği): Adisyo ve SepetTakip'e aynı üç sipariş.
 
 ## 3. Senin rolün (Claude.ai)
 

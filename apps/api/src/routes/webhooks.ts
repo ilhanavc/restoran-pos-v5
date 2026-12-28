@@ -261,7 +261,7 @@ export function webhooksRouter(deps: WebhooksRouterDeps): Router {
         (res.locals as { delivery?: DeliveryConnectionRef }).delivery = ref;
         return true;
       }
-      // News about a package we never saw: the minutely list (PR-7) brings it, not a repeat.
+      // News about a package we never saw: the list (K7) brings it, not a repeat.
       if (byShop) unauthorized(res);
       else res.status(200).json({});
       return false;
