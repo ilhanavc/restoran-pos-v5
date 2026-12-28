@@ -45,7 +45,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **ADR-067 (27 Ara):** elle onay yönetici ve kasiyerde, ayrıca bağlantı başına **otomatik kabul** · kişisel bilgi 30 gün · önce restoranın kendi kuryesi. Ciro komisyon düşülmeden, yanında "komisyon düşülmemiş" yazısıyla (28 Ara'da onaylandı). PR-8 ekran taslağı 28 Ara'da onaylandı.
 
 - **28 Ara (S174):** Trendyol Go'da önce kendi kurye · anında haber (webhook) sonraya kaldı, liste 10 saniyede bir okunur · Trendyol panelinde kapıda **nakit** ürün sahibinin onayıyla açıldı, açık bırakıldı.
-- **29 Ara (S174), Trendyol Go paneli:** fiyat = program fiyatı + %10 (porsiyon farkı dâhil; program değişince Trendyol kendiliğinden değişmez) · satışta yalnız lahmacun, pide, içecek · her gün 11:30–19:00 · minimum sepet Bölge 1 = 400 TL, Bölge 2 = 800, Bölge 3 ve 4 = 1.000 TL · çay, kahve, litrelik içecek, Küçük Ayran, Kavurmalı Pide ve Sucuklu Pide satılmaz · Flaş İndirim açık kalır · malzemeler yalnız açıklama metninde yazar, "Malzemeler" bölümü **boş** kalır (oraya girileni müşteri çıkarabilir) · şalgamda acılı/acısız, pidelerde yumurtalı/yumurtasız seçimi **zorunlu**, ikisi de ücretsiz · bütün etler dana.
+- **29 Ara (S174), Trendyol Go paneli:** fiyat = program fiyatı + %10 (porsiyon farkı dâhil; program değişince Trendyol kendiliğinden değişmez) · satışta yalnız lahmacun, pide, içecek · her gün 11:30–19:00 · minimum sepet Bölge 1 = 400 TL, Bölge 2 = 800, Bölge 3 ve 4 = 1.000 TL · çay, kahve, litrelik içecek, Küçük Ayran, Kavurmalı Pide ve Sucuklu Pide satılmaz · Flaş İndirim açık kalır · malzemeler yalnız açıklama metninde yazar, "Malzemeler" bölümü **boş** kalır (oraya girileni müşteri çıkarabilir) · şalgamda acılı/acısız seçimi **zorunlu** (kuruldu); pidelerde yumurtalı/yumurtasız seçimi de **zorunlu olacak** (29 Ara 00:26: seçenek kayıtları Trendyol'un onayını bekliyor, onaylanınca 11 pideye bağlanır; önce panelde Ürün → Opsiyonlar'a bak); hepsi ücretsiz · bütün etler dana.
 - **Platform siparişi onay beklemesin:** normal paket gibi işlesin, mutfak ve kasa fişi kendiliğinden çıksın (ADR-067 K14; kod hazırdı, anahtar açıldı).
 
 ### Claude'un aldığı, ürün sahibinin değiştirebileceği kararlar
@@ -76,6 +76,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **İlk iş:** ilk siparişlerin mutfak ve paket fişlerini `ops` ile doğrula (şablon 28 Ara yayınında değişti; platform dışı fiş aynı kalmalı).
 - Sonra onayla yayın (#1042 + mig `098`), ardından "Bekleyen" 1.
 - **3–8 Ocak:** Trendyol panelinde Cumartesi yeniden açılır.
+- Trendyol panelinde **yumurta seçimi** pidelere bağlanmış mı ve 9 fotoğraf onaylanmış mı bak; değilse tamamla.
 
 ### [USER] işleri
 - Bir garsonun Android telefonu (OTA denemesi) · Trendyol Go'yu ara: kabul süresi, "statik IP" cümlesi, Uber geçişi (0850 210 75 55) · Migros'u ara (0850 319 29 29) · Yemeksepeti cevabı gelince haber ver · imza sertifikası belgeleri · avukat (saklama süresi, sözleşme) ve mali müşavir · ödeme kuruluşu başvurusu · dükkân ziyareti (yazıcı programı 0.0.8, arayan numara köprüsü) · her ay ~14'ünde Hetzner ödemesi.
