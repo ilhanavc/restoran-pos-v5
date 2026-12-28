@@ -1244,6 +1244,7 @@ Betik sırayla: commit'in CI'ı yeşil mi bakar (GitHub'dan; `ci` + `Playwright 
 - **Smoke başarısız + bu deploy'da migration YOK** → betik kendiliğinden önceki sürüme döner (S3).
 - **Smoke başarısız + migration VAR** → durur, K5 kararını basar; karar insanda.
 - **Acil düzeltme servis saatinde:** `--servis-icinde` (çıktıda uyarı). Agent-JWT yolu (`last_seen_at`) ve kâğıt smoke betiğin dışındadır — §4'teki sorgu aynen geçerli.
+- **Yemeksepeti bağlantısı açıkken** planlı bakımdan 24 saat önce platforma e-posta gider: §22.7.
 
 ### 11.3 Geri alma
 
@@ -2803,4 +2804,34 @@ UPDATE platform_connections SET status = 'off', verified_at = NULL, auto_accept 
 
 ```bash
 curl -sS -o /dev/null -w "%{http_code}\n" -X POST https://restoranpos.org/api/webhooks/trendyol-go/created   # açıkken 401, kapalıyken 404
+```
+
+### 22.7 Yemeksepeti'ne bakım bildirimi
+
+Kaynak: Delivery Hero, "Post-production agreement" (https://developers.deliveryhero.com/documentation/pos.html, 28 Aralık 2026'da okundu). Yalnız Yemeksepeti bağlantısı açıkken geçerlidir.
+
+- **Kural:** planlı bakım **en az 24 saat önce** `log-vendor-pos@deliveryhero.com` adresine e-postayla bildirilir. Bizim kullandığımız Direct Flow'da **zorunludur**. Şartlar yerine gelmezse bağlantıyı kısmen ya da tamamen kapatabilirler.
+- **Bakım sayılanlar:** API'nin durduğu her planlı iş: sunucu yeniden başlatma, PostgreSQL veya Node yükseltme, sır rotasyonu gecesi (§12.3), şema geri alma (§11.8).
+- **Normal yayın (birkaç saniyelik kesinti):** bakım sayılıp sayılmadığı 28 Aralık 2026'da soruldu, **cevap bekleniyor**. Cevap buraya yazılmadan bağlantı açılmaz.
+- **Acil düzeltme:** belge bu durumu yazmıyor. Yayın bekletilmez; aynı adrese hemen haber verilir.
+- **Kısa kesintide sipariş:** platform 429 ve 5xx cevabında siparişi en az 30 saniye arayla 10 kereye kadar yeniden gönderir. Kabul süresi yine de işler; uzun bakım restoran kapalıyken yapılır.
+- **İletişim kişisi:** platform sorun çıkınca verdiğimiz kişiye yazar, cevap alamazsa bağlantıyı kapatabilir. Kişi: ürün sahibi.
+
+E-postayı ürün sahibi gönderir ya da o seferki onayıyla gönderilir. Metin:
+
+```text
+Subject: Planned maintenance - Restoran POS - <tarih>
+
+Hello,
+
+We are planning maintenance on our POS plugin.
+
+Integration: Restoran POS (chain code: <YEMEKSEPETI_CHAIN_CODE>)
+Platform: Yemeksepeti, Turkey
+Start: <tarih saat> (UTC+3)
+End: <tarih saat> (UTC+3)
+Impact: our plugin will not answer during this time.
+Contact: <ad, telefon, e-posta>
+
+Best regards,
 ```
