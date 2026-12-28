@@ -13,6 +13,7 @@ import { platformReason } from './reasons.js';
  */
 const LoginSchema = z.object({ access_token: z.string().min(1), expires_in: z.number().positive() });
 const ReportSchema = z.object({ order: z.object({ status: z.string(), token: z.string().nullish() }) });
+const CancelledListSchema = z.object({ orderIdentifiers: z.array(z.string()) });
 const ConflictSchema = z.object({ currentState: z.string().nullish() });
 
 /**
@@ -39,7 +40,12 @@ export function acceptanceTime(order: Pick<PlatformOrderWork, 'requestedFor' | '
   return new Date(Math.max(order.requestedFor?.getTime() ?? 0, ready, now + MIN_LEAD_MS)).toISOString();
 }
 
-export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch: typeof fetch; resolveHost: ResolveHost }): PlatformClient {
+export interface YemeksepetiClient extends PlatformClient {
+  /** K7 — the numbers of the cancelled orders of one shop, from the last 24 hours. */
+  listCancelled(remoteId: string): Promise<string[]>;
+}
+
+export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch: typeof fetch; resolveHost: ResolveHost }): YemeksepetiClient {
   const { config } = deps;
   let session: { token: string; until: number } | null = null;
   /** Many messages can find the token gone at once; a second sign-in might end the first one. */
@@ -140,5 +146,13 @@ export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch
       return tell(order, address, to === 'picked_up' ? { status: 'order_picked_up' } : undefined, 'accepted');
     },
     checkCancelled: async (order) => ((await report(order)) === 'cancelled' ? cancelled : { kind: 'ok' }),
+    async listCancelled(remoteId) {
+      const query = new URLSearchParams({ status: 'cancelled', pastNumberOfHours: '24', vendorId: remoteId });
+      const { status, text } = await signed('GET', `${config.apiUrl}/v2/chains/${encodeURIComponent(config.chainCode)}/orders/ids?${query.toString()}`);
+      if (status !== 200) throw new DeliveryPlatformError(`LIST_${String(status)}`);
+      const parsed = CancelledListSchema.safeParse(parseJson(text));
+      if (!parsed.success) throw new DeliveryPlatformError('LIST_UNREADABLE');
+      return parsed.data.orderIdentifiers;
+    },
   };
 }

@@ -195,7 +195,8 @@ export async function updatePlatformConnection(
   await trx
     .updateTable('platform_connections')
     .set({
-      ...(change.status === undefined ? {} : { status: change.status }),
+      // What is over by now was nobody's business here (K7).
+      ...(change.status === undefined ? {} : { status: change.status, on_since: sql<Date>`now()` }),
       ...(change.autoAccept === undefined ? {} : { auto_accept: change.autoAccept }),
       ...(change.autoAcceptPrepMinutes === undefined ? {} : { auto_accept_prep_minutes: change.autoAcceptPrepMinutes }),
       ...(change.vendorId === undefined ? {} : { external_vendor_id: change.vendorId }),

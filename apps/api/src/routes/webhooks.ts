@@ -4,7 +4,6 @@ import type { Kysely } from 'kysely';
 import {
   describePgError,
   findDeliveryConnection,
-  findPlatformOrderId,
   notePlatformCancel,
   readDeliveryConnection,
   withTenant,
@@ -14,19 +13,14 @@ import {
 } from '@restoran-pos/db';
 import {
   DeliveryOrderFormatError,
-  normalizeTrendyolGoOrder,
   normalizeYemeksepetiOrder,
 } from '@restoran-pos/shared-domain';
 import type { DeliveryConfig, TrendyolGoConfig, YemeksepetiConfig } from '../delivery/config.js';
 import { pickCallbacks, storeOrder } from '../delivery/ingest.js';
 import { TrendyolGoEventSchema, YemeksepetiOrderSchema, YemeksepetiStatusSchema, parseBody } from '../delivery/schemas.js';
 import { createDeliveryDesk, type DeliveryDesk } from '../delivery/desk.js';
-import {
-  DeliveryPlatformError,
-  TRENDYOL_GO_CANCELLED,
-  fetchTrendyolGoPackage,
-  trendyolGoCancelReason,
-} from '../delivery/trendyol-go-client.js';
+import { DeliveryPlatformError, fetchTrendyolGoPackage } from '../delivery/trendyol-go-client.js';
+import { takeTrendyolGoPackage } from '../delivery/trendyol-go-intake.js';
 import { TRENDYOL_GO_SECRET_HEADER, isTrendyolGo, isYemeksepeti } from '../delivery/webhook-auth.js';
 import { logger } from '../logger.js';
 import { captureError } from '../observability/sentry.js';
@@ -281,35 +275,9 @@ export function webhooksRouter(deps: WebhooksRouterDeps): Router {
       const connection = await withTenant(db, ref.tenantId, (trx) => requireConnection(trx, ref));
       // Outside a transaction: a slow platform must not hold a database connection.
       const body = await fetchTrendyolGoPackage({ config: own, fetch: deps.fetch ?? fetch }, connection, packageId);
-      const cancelled = TRENDYOL_GO_CANCELLED.includes(body.packageStatus);
-      const reasonCode = trendyolGoCancelReason(body);
-      const heard = (platformOrderId: string): Promise<void> =>
-        desk.cancelled({ tenantId: ref.tenantId, platformOrderId, reasonCode, source: 'webhook' });
-      const knownId = await withTenant(db, ref.tenantId, (trx) => findPlatformOrderId(trx, { ...ref, externalId: packageId }));
-      if (knownId !== null && body.packageStatus !== 'Created') {
-        // First of all: a cancelled package may hold nothing that can still be read as an order.
-        if (cancelled) await heard(knownId);
-        // Accepted on the tablet while it waited here. Our own acceptance is `accepting` by now.
-        else {
-          await desk.close({
-            tenantId: ref.tenantId, platformOrderId: knownId, from: 'pending', to: 'expired', reasonCode: 'HANDLED_ELSEWHERE', source: 'webhook',
-          });
-        }
-        res.status(200).json({});
-        return;
-      }
-      // Cancelled, unknown and empty ends in a 500 on purpose: the older request may have read
-      // the package before the cancellation and be about to write it. The repeat finds it.
-      const order = normalizeTrendyolGoOrder(body);
-      const closed = cancelled
-        ? ({ status: 'cancelled', reasonCode } as const)
-        : body.packageStatus === 'Created' ? null : ({ status: 'expired', reasonCode: 'HANDLED_ELSEWHERE' } as const);
-      const stored = await withTenant(db, ref.tenantId, (trx) => storeOrder(trx, connection, order, { callbackUrls: null, closed }));
-      // The same package arrived twice at once, and the other one was not cancelled yet.
-      if (cancelled && !stored.created) await heard(stored.id);
-      logger.info({ platform: 'trendyol_go', platformOrderId: stored.id, created: stored.created, cancelled }, '[delivery] order received');
+      const { created } = await takeTrendyolGoPackage({ db, desk }, connection, body, 'webhook');
       res.status(200).json({});
-      if (stored.created) announce(ref.tenantId);
+      if (created) announce(ref.tenantId);
     }));
     return router;
 

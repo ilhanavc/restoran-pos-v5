@@ -19,6 +19,7 @@ import {
   KitchenOrderSentPayloadSchema,
   OrderCancelledPayloadSchema,
   OrderCreatedPayloadSchema,
+  OrderStatusChangedPayloadSchema,
   RealtimeEventBaseSchema,
   type AuditEventType,
   type PlatformOrderReason,
@@ -55,6 +56,8 @@ export interface DeliveryDesk {
     also?: (trx: Transaction<DB>) => Promise<void>;
   }): Promise<void>;
   requestCancel(o: { tenantId: string; platformOrderId: string; reason: PlatformOrderReason; actorUserId: string }): Promise<void>;
+  /** K5 — the platform's own courier has picked the package up, or delivered it. */
+  courierMoved(o: { tenantId: string; platformOrderId: string; to: 'out_for_delivery' | 'delivered' }): Promise<void>;
   closeOnRoad(o: { tenantId: string; platformOrderId: string; actorUserId: string }): Promise<void>;
   changed(tenantId: string): void;
 }
@@ -234,6 +237,47 @@ export function createDeliveryDesk(deps: { db: Kysely<DB>; io?: Server | undefin
         await requestPlatformCancelTx(trx, o);
       });
       changed(o.tenantId);
+    },
+
+    async courierMoved(o) {
+      const moved = await withTenant(db, o.tenantId, async (trx) => {
+        const order = await readPlatformOrderWork(trx, o.tenantId, o.platformOrderId);
+        if (order?.status !== 'accepted' || order.deliveryMode !== 'platform' || order.cancelRequestedAt !== null) return null;
+        const bill = await trx
+          .selectFrom('orders').select(['id', 'takeaway_stage']).where('tenant_id', '=', o.tenantId)
+          .where('platform_order_id', '=', o.platformOrderId).where('status', '=', 'open').executeTakeFirst();
+        if (bill === undefined) return null;
+        const repo = createOrdersRepository(trx);
+        let last: 'out_for_delivery' | 'delivered' | null = null;
+        // Step by step, as the buttons do it: nothing is delivered that has not left (ADR-017 Amd2).
+        for (const [from, to] of [['preparing', 'out_for_delivery'], ['out_for_delivery', 'delivered']] as const) {
+          if (from !== (last ?? bill.takeaway_stage)) continue;
+          const result = await repo.updateTakeawayStage(trx, o.tenantId, bill.id, from, to, null);
+          if (result.rowCount === 0) break;
+          last = to;
+          await writeAudit(trx, {
+            tenantId: o.tenantId, eventType: 'order.takeaway_stage_changed', actorUserId: null, entityType: 'order', entityId: bill.id,
+            rawPayload: { order_id: bill.id, from_stage: from, to_stage: to, source: 'platform' },
+          });
+          if (result.payments !== undefined) {
+            await writeAudit(trx, {
+              tenantId: o.tenantId, eventType: 'order.paid', actorUserId: null, entityType: 'order', entityId: bill.id,
+              rawPayload: {
+                order_id: bill.id, amount_cents: result.collectedCents,
+                payments: result.payments.map((p) => ({ type: p.type, amount_cents: p.amountCents })),
+              },
+            });
+          }
+          if (to === o.to) break;
+        }
+        return last === null ? null : { orderId: bill.id, stage: last };
+      });
+      if (moved === null) return;
+      changed(o.tenantId);
+      if (io === undefined) return;
+      emitToTenant({ io, eventName: 'orders.statusChanged', payloadSchema: OrderStatusChangedPayloadSchema }, o.tenantId, {
+        orderId: moved.orderId, takeawayStage: moved.stage, paid: moved.stage === 'delivered',
+      });
     },
 
     async closeOnRoad(o) {

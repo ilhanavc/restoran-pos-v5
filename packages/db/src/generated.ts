@@ -539,8 +539,11 @@ export interface PlatformConnections {
   external_supplier_id: string | null;
   external_vendor_id: string;
   id: Generated<string>;
+  on_since: Timestamp | null;
   platform: string;
+  polled_at: Timestamp | null;
   status: Generated<string>;
+  synced_at: Timestamp | null;
   tenant_id: string;
   updated_at: Generated<Timestamp>;
   verified_at: Timestamp | null;

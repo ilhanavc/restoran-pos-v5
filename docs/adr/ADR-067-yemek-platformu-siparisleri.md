@@ -239,6 +239,19 @@ Ekran taslağı ürün sahibine gösterildi ve kabul edildi; ses olarak **"Uyar�
 7. **Otomatik kabulü durdurma** yönetici ve kasiyerde, açma yalnız yöneticide (K14). Değişiklik `platform_connection.auto_accept_changed` olarak yazılır (K13 listesine ek).
 8. **Paket kartında** platform siparişinin adı "Yemeksepeti 42" görünür; karttaki "İptal" platforma sorulacak sebebi seçtirir (K5). Taslakta yoktu; bu yol olmadan kart 409 verirdi.
 
+### Amendment 3 (2026-12-28) — PR 7'nin ayrıntısı
+
+Belgeler yeniden okundu: Trendyol Go "Sipariş Paketlerini Çekme" (`GET packages`: `storeId`, `packageModificationStartDate`, sayfa başına en çok 50), Delivery Hero "POS Order Report" (`GET /v2/chains/{chainCode}/orders/ids`: `status=cancelled`, en çok 24 saat, `vendorId` = bizim `remoteId`).
+
+1. **Kim, ne zaman okur?** Kilit yerine tek cümlelik bir veritabanı fonksiyonu: `delivery_poll_claim()` (mig 097) sırası gelen dükkânı hem işaretler hem döndürür. İki kopya aynı dükkânı alamaz ve platform cevap verene kadar veritabanı bağlantısı tutulmaz (danışma kilidi tutardı). Trendyol Go dakikada bir, Yemeksepeti 5 dakikada bir.
+2. **Ne kadar geriye?** Son 2 saat; son başarılı okuma daha eskiyse ondan itibaren, en çok 24 saat. İstekte bitiş saati yoktur: platformun saati bizimkinden ileriyse son siparişler düşerdi.
+3. **Platformun "yola çıktı / teslim edildi" bilgisi paketi yalnız platform kuryesinde ilerletir.** Kendi kuryemizde platformda "teslim edildi" görünmesi kapıdaki parayı kasaya yazdırmaz; paketi bizim düğmelerimiz ilerletir. Platform kuryesinde kapıda alınan para zaten platformundur, ödeme satırı yalnız `platform`'dur.
+4. **Yemeksepeti kuryesinin adımları** kendiliğinden ilerlemez: sipariş raporu yalnız "kabul" ve "iptal" söyler, webhook ise tek başına kanıt değildir (K6.1). Bu dükkânlarda paketi personel ilerletir.
+5. **Bağlantı açılmadan önce başka yerde bitmiş sipariş** kaçmış sayılmaz (`platform_connections.on_since`); hâlâ cevap bekleyen sipariş ne kadar eski olursa olsun alınır.
+6. **Yemeksepeti'nin iptal listesi** paketi doğrudan iptal ettirmez; `verify_cancel` kuyruğa girer ve rapora sorulur (webhook ile aynı yol).
+7. **Alarm:** tek kayıp cevap sessizdir, 10 dakika okunamazsa alarm. Listede okunamayan bir sipariş için bir alarm.
+8. **30 günlük temizlik** gece 03:30 görevindedir (`purgePlatformOrderContacts`), kapı kapalıyken ve kapanmış işletmede de koşar. `cron_purger` ad, telefon ve adresi okuyamaz, yalnız boşaltabilir. `callback_urls` da boşalır (siparişin numarasını taşır). Yedekten dönüşte `backup-strategy.md` 5c.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.

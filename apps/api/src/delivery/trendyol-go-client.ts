@@ -35,8 +35,10 @@ function openCredentials(key: Buffer, connection: DeliveryConnection): TrendyolG
 type Deps = { config: TrendyolGoConfig; fetch: typeof fetch };
 type CallOptions = { timeoutMs: number; maxBytes: number; put?: object };
 
+const callPackages = (deps: Deps, connection: DeliveryConnection, path: string, o: CallOptions): Promise<PlatformResponse> =>
+  callSupplier(deps, connection.externalSupplierId ?? '', openCredentials(deps.config.credentialsKey, connection), 'order', path, o);
 const call = (deps: Deps, connection: DeliveryConnection, path: string, o: CallOptions): Promise<PlatformResponse> =>
-  callSupplier(deps, connection.externalSupplierId ?? '', openCredentials(deps.config.credentialsKey, connection), 'order', `packages/${path}`, o);
+  callPackages(deps, connection, `packages/${path}`, o);
 
 async function callSupplier(
   deps: Deps,
@@ -78,8 +80,36 @@ export async function fetchTrendyolGoPackage(deps: Deps, connection: DeliveryCon
   const found: unknown = Array.isArray(envelope?.content)
     ? envelope.content.find((p: unknown) => (p as { id?: unknown } | null)?.id === packageId)
     : body;
-  const order = parseBody(TrendyolGoPackageSchema, found);
-  if (order.id !== packageId || String(order.supplierId) !== connection.externalSupplierId || String(order.storeId) !== connection.externalVendorId) {
+  const order = readTrendyolGoPackage(connection, found);
+  if (order.id !== packageId) throw new DeliveryPlatformError('OTHER_SHOP');
+  return order;
+}
+
+const ListSchema = z.object({ content: z.array(z.unknown()), totalPages: z.number().int().nullish() });
+/** 1,000 packages of one shop in a few hours: more than that is not a restaurant. */
+const MAX_LIST_PAGES = 20;
+
+/** K7 — every package of this shop that changed since `from`, as the platform sent it. No end: their clock may be ahead of ours. */
+export async function fetchTrendyolGoChanges(deps: Deps, connection: DeliveryConnection, from: Date): Promise<unknown[]> {
+  const found: unknown[] = [];
+  for (let page = 0; ; page += 1) {
+    if (page >= MAX_LIST_PAGES) throw new DeliveryPlatformError('LIST_TOO_LONG');
+    const query = new URLSearchParams({
+      storeId: connection.externalVendorId, packageModificationStartDate: String(from.getTime()), page: String(page), size: '50',
+    });
+    const { status, text } = await callPackages(deps, connection, `packages?${query.toString()}`, { timeoutMs: 10_000, maxBytes: 4 * 1024 * 1024 });
+    if (status !== 200) throw new DeliveryPlatformError(`LIST_${String(status)}`);
+    const parsed = ListSchema.safeParse(parseJson(text));
+    if (!parsed.success) throw new DeliveryPlatformError('LIST_UNREADABLE');
+    found.push(...parsed.data.content);
+    if (page + 1 >= (parsed.data.totalPages ?? 1)) return found;
+  }
+}
+
+/** K6.1 — of the shop we asked for, and of no other. */
+export function readTrendyolGoPackage(connection: DeliveryConnection, value: unknown): TrendyolGoPackageBody {
+  const order = parseBody(TrendyolGoPackageSchema, value);
+  if (String(order.supplierId) !== connection.externalSupplierId || String(order.storeId) !== connection.externalVendorId) {
     throw new DeliveryPlatformError('OTHER_SHOP');
   }
   return order;

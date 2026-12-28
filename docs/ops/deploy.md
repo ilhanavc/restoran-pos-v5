@@ -1298,13 +1298,15 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **091'i aşan geri alma:** eski sürümün bekçisi üç `tenant_purge_*` fonksiyonu için `security-definer-not-allowlisted`, `audit_logs` için `rls-insert-policy` alarmı verir. Kesinti değildir; yeni politikalar yalnız `tenant_purger` içindir. 🔴 Eski sürümde silme görevi yoktur: kapanmış işletme kapalı ve verisi tam bekler, ileri dönünce sürer.
 
-**092–096'nın (ADR-067 yemek platformu tabloları) yayını:** beşi **tek işlemde** koşar, biri düşerse hiçbiri kalmaz; önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
+**092–097'nin (ADR-067 yemek platformu tabloları) yayını:** altısı **tek işlemde** koşar, biri düşerse hiçbiri kalmaz; önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
 
 **093'ü aşan geri alma:** eski sürümün bekçisi `ops_readonly` için `beklenen yetki kümesinde değil` alarmı verir (28 Aralık'ta canlıdaki sürümün bekçisi yerelde çalıştırılarak ölçüldü). Kesinti değildir; tablolar **kalır**.
 
 **094'ü aşan geri alma:** eski sürümün bekçisi iki `delivery_*_lookup` fonksiyonu için `security-definer-not-allowlisted` alarmı verir; aynı yayını geri alırken 093'ün alarmlarıyla birlikte gelir. Kesinti değildir, fonksiyonlar ve indeks kalır.
 
 **096'yı aşan geri alma:** `delivery_connection_prove` ve `delivery_connection_confirm` için de `security-definer-not-allowlisted` alarmı gelir. Kesinti değildir, kolon ve fonksiyonlar kalır.
+
+**097'yi aşan geri alma:** `delivery_poll_claim` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir. Kesinti değildir. 🔴 Eski sürümde 30 günlük temizlik **yoktur**: tabloda platform siparişi varsa ve geri dönüş bir günden uzun sürecekse `backup-strategy.md` 5c adımındaki komut her gün elle koşulur.
 
 **095'i aşan geri alma:** `delivery_work_tenants` için de `security-definer-not-allowlisted` alarmı gelir. Kuyrukta bekleyen bildirim (`platform_outbox.status = 'queued'`) eski sürümde **gönderilmez**: kapı açıkken geri dönülürse bekleyen kabul ve retler platformun ekranından elle yapılır.
 
@@ -2763,6 +2765,12 @@ Uygulama da yalnız küçük harfli adresi tanır (ikinci kat). Kurulumdan sonra
 
 ```sql
 SELECT kind, status, last_error, count(*) FROM platform_outbox GROUP BY 1, 2, 3 ORDER BY 1, 2;
+```
+
+**Kaçan siparişler (K7):** Trendyol Go'nun listesi dakikada bir, Yemeksepeti'nin iptal listesi 5 dakikada bir okunur. `sipariş listesi okunamıyor (LIST_401)` alarmı 10 dakikadır okunamadığını söyler; 401 ve 403 çoğunlukla restoranın API anahtarını değiştirdiğidir, yeni anahtar *Yemek Platformları* ekranından girilir. Son okuma:
+
+```sql
+SELECT id, platform, status, polled_at, synced_at FROM platform_connections;   -- synced_at birkaç dakikadan eski olmamalı
 ```
 
 `queued` ve `next_attempt_at` geçmişte kalmış satır, işçinin çalışmadığını gösterir (`ops` ile, işletme seçilerek: §18.1).

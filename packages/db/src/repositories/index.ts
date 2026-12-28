@@ -28,3 +28,4 @@ export * from './platform-payments.js';
 export * from './platform-bills.js';
 export * from './platform-decisions.js';
 export * from './platform-board.js';
+export * from './platform-sync.js';
