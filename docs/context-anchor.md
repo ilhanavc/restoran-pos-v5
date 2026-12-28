@@ -11,7 +11,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-27 21:00 · Session 171 KAPANIŞI (yemek platformları: PR-1…3 ana dalda, PR-4a açık; canlıda değişiklik yok) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2026-12-28 16:20 · Session 172 KAPANIŞI (yemek platformları: PR-4a, 4b ve 5 bitti; canlıda değişiklik yok) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın. 26 Ara: "günde 1 iş çok az" → birbirine dokunmayan işler **aynı anda** yürür. Sıra ve bitiş ölçütü: [active-plan.md](../.claude/plans/active-plan.md).
@@ -20,13 +20,13 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **ADR-067 yemek platformları (Accepted 27 Ara).** Ana dalda: #1026 tasarım, #1027–#1031 (PR-1…4b; mig 092–095). **PR-5 (gelen sipariş ekranı, ses, uyarılar, bağlantı ayarları; mig 096)** `feat/adr-067-pr5-order-screen`: açık PR; zorunlu kontroller yeşilse birleştir. Hiçbiri canlıda değil, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı: 6 ve 7 de canlıda olmadan açılmaz.
+- **ADR-067 yemek platformları (Accepted 27 Ara).** Ana dalda: #1026 tasarım, #1027–#1032 (PR-1…5; mig 092–096). Hiçbiri canlıda değil, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı; 6 ve 7 de canlıda olmadan açılmaz. Kalan: **PR-6** rapor, fiş, indirme dosyası · **PR-7** Trendyol Go çekme görevi, kaçmış iptal taraması, 30 günlük temizlik · **PR-8** ürün eşleme ekranı · **PR-9** gerçek deneme [USER].
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
-### Bu oturumda tamamlanan (S171)
-- Yemeksepeti belgeleri 27 Ara 19:00'da geldi; iki platformun teknik kuralları okundu (`docs/research/yemek-platformlari.md`).
-- ADR-067 yazıldı ve kabul edildi; PR-1, 2, 3 ve 4a yazıldı, her biri `security-reviewer` (şema olanlar ayrıca `db-migration-guard`) incelemesinden geçti, bulgular testle düzeltildi.
-- **Canlıda ölçüldü:** enum türleri hâlâ `postgres`'in → 092'den önce tek seferlik adım (`deploy.md` §6), yoksa yayın durur.
+### Bu oturumda tamamlanan (S172)
+- PR-4a birleşti; **PR-4b** (#1031): kabul, ret, otomatik kabul, bildirim kuyruğu, iptal; **PR-5** (#1032): gelen sipariş penceresi, ses, uyarılar, *Yemek Platformları* sayfası. Taslağı ürün sahibi onayladı, ses "Uyarı" (üç kısa bip, 3 sn'de bir).
+- Canlıda `ops` ile: 27 Ara 19:03 yayınından sonraki ilk 6 siparişin 9 fişi ilk denemede basıldı, tutarlar tutuyor.
+- Codex PR-4b'ye bakamadı (kullanım sınırı), PR-5'e baktı: iki bulgusu düzeltildi.
 
 ### Son test / CI
 - PR-1…3 ana dalda, zorunlu kontroller yeşildi. PR-4a yerelde: sipariş, fiş, ödeme ve iade testlerinin tamamı (51 dosya) + raporlar, silme, indirme, bekçiler yeşil. Yerelde tek bilinen kırmızı: `catalog-guard` 075 testi, `pos_test`'teki eski kayıtlardan (temiz veritabanında yeşil).
@@ -63,10 +63,12 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **GitHub deposu herkese açık** (27 Ara'da görüldü). Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı. Gizli depoda ücretsiz test süresi sınırlıdır.
 
 ### TEK sonraki adım
-- PR-5 yeşilse birleştir → ADR-067 **PR-6** (gün sonunda "Platform alacağı", fişte ödeme bilgisi, indirme dosyası). Başlamadan ürün sahibine sorulur: ciro komisyon düşülmeden mi gösterilsin?
+- **Bugün bitirilsin (ürün sahibi, 28 Ara):** ADR-067 PR-6 → PR-7 → PR-8. PR-7 ile PR-8 birbirine dokunmaz, aynı anda yürüyebilir. PR-6'dan önce **tek soru:** ciro komisyon düşülmeden, yanında "komisyon düşülmemiş" yazısıyla mı gösterilsin (öneri: evet)?
+- Üçü ana dalda ve yeşilse canlı yayın (092–096 + yenileri; önce `deploy.md` §6'daki `ALTER TYPE … OWNER` adımı, saat 03:00–06:00) **ayrıca onay ister**; kapı yayında da kapalı kalır.
+- PR-7'ye not: `updated_at`'e dokunan temizlik eski uyarıları geri getirmesin (`platform-board.ts` bunu `contact_purged_at` ile eler, test et).
 
 ### [USER] işleri
-- telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti "Get Credentials" başvurusu (PGP anahtarı gerekir; PR-9'dan önce) · Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
+- **rakip denemesi (kendi isteği, 28 Ara):** Adisyo ve SepetTakip'i dükkânın platform hesabına bağlayıp telefondan üç sipariş (kartla ödenmiş ve notlu, kapıda nakit, sonradan iptal); ekran ve fiş görüntüleri · telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti "Get Credentials" başvurusu (PGP anahtarı gerekir; PR-9'dan önce) · Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.
 
 ## 3. Senin rolün (Claude.ai)
 

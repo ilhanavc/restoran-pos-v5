@@ -306,6 +306,17 @@ describe('who and when', () => {
     expect(text()).toBe('');
   });
 
+  it('no longer a cashier while the page is open: the order, the guest and the sound are gone at once', async () => {
+    board = { ...board, waiting: [waiting(1)], alerts: [warning(2, 'no_answer')] };
+    await render('cashier');
+    expect(text()).toContain('Ayşe K.');
+    // As `syncRole` does it: the same user, another role; the cache stays.
+    act(() => useAuthStore.getState().setAuth('token', { id: 'u', email: 'k@example.test', tenantId: 't', role: 'waiter' }));
+    await flush();
+    expect(text()).toBe('');
+    expect(await beepsDuring(9_000)).toBe(0);
+  });
+
   it('a server without delivery platforms: asked once, then never again (K12.1)', async () => {
     h.get.mockRejectedValue(refused(404, 'NOT_FOUND'));
     await render();

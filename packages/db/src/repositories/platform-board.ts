@@ -88,8 +88,9 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
       -- Stays until a manager has closed the package, however long that takes.
       SELECT b.platform_order_id FROM orders b JOIN platform_orders o ON o.id = b.platform_order_id AND o.tenant_id = b.tenant_id
        WHERE b.tenant_id = ${tenantId} AND b.platform_order_id IS NOT NULL AND b.status = 'open' AND o.cancel_requested_at IS NOT NULL)`)
-    // What waits comes first: the limit may only ever cut off what is over.
-    .orderBy(sql`po.status IN ('pending', 'accepting', 'rejecting') DESC, po.updated_at DESC`)
+    // What still needs somebody comes first: the limit may only ever cut off what is over.
+    .orderBy(sql`(po.status IN ('pending', 'accepting', 'rejecting')
+      OR (po.status = 'accepted' AND po.cancel_requested_at IS NOT NULL AND b.status = 'open')) DESC, po.updated_at DESC`)
     .limit(500)
     .execute();
   return {

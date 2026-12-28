@@ -43,7 +43,7 @@ export function usePlatformBoard() {
   useSocketEvent('connect', refresh);
   useSocketEvent('platform_orders.changed', refresh);
 
-  return useQuery({
+  const query = useQuery({
     queryKey: PLATFORM_ORDERS_KEY,
     queryFn: async (): Promise<Board | null> => {
       try {
@@ -66,6 +66,8 @@ export function usePlatformBoard() {
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   });
+  // `enabled` stops the asking, not the showing: a role can be taken away while the page is open.
+  return { data: isAllowed ? query.data : undefined };
 }
 
 function useBoardMutation<T>(run: (input: T) => Promise<unknown>): UseMutationResult<unknown, unknown, T> {

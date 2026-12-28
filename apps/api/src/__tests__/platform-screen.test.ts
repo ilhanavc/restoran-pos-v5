@@ -173,7 +173,7 @@ describeDb('screen of the platform orders (ADR-067 PR-5)', () => {
       expect((await board()).alerts.map((a) => [a.kind, a.also])).toEqual([['cancel_refused', ['stage_failed']]]);
     });
 
-    it('a busy day: the order that waits is never cut off', async () => {
+    it('a busy day: neither the order that waits nor the package to be called back is cut off', async () => {
       const [row] = await many('SELECT id FROM platform_connections WHERE id = $1', [SHOP]);
       await pool.query(
         `INSERT INTO platform_orders (tenant_id, connection_id, external_id, external_code, delivery_mode, placed_at, status, reason_code, sale_total_cents, collect_cents, platform_due_cents, items, created_at)
@@ -181,7 +181,14 @@ describeDb('screen of the platform orders (ADR-067 PR-5)', () => {
         [A, row!['id']],
       );
       const id = await put('pending', { created_at: new Date() });
-      expect((await board()).waiting.map((o) => o.id)).toEqual([id]);
+      const onRoad = await put('accepting');
+      await withTenant(db, A, (trx) => openPlatformBillTx(trx, { tenantId: A, platformOrderId: onRoad, actorUserId: null, actorName: null, texts: PLATFORM_BILL_TEXTS }));
+      await pool.query(`UPDATE orders SET takeaway_stage = 'out_for_delivery' WHERE platform_order_id = $1`, [onRoad]);
+      await pool.query('ALTER TABLE platform_orders DISABLE TRIGGER platform_orders_set_updated_at');
+      await pool.query(`UPDATE platform_orders SET cancel_requested_at = now(), updated_at = now() - interval '2 days' WHERE id = $1`, [onRoad]);
+      await pool.query('ALTER TABLE platform_orders ENABLE TRIGGER platform_orders_set_updated_at');
+      const { waiting, alerts } = await board();
+      expect([waiting.map((o) => o.id), alerts.map((a) => [a.id, a.kind])]).toEqual([[id], [[onRoad, 'cancelled_on_road']]]);
     });
 
     it('cancelled on the road: stays, also after a day and after "Gördüm", until a manager has closed it', async () => {
