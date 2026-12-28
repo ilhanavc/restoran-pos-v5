@@ -92,7 +92,14 @@
 
 - **Yemeksepeti (27 Aralık 2026, 19:00):** talep kayda alındı ve belgeler geldi. Sıradaki adım **başvuru [USER]**: https://developers.deliveryhero.com/documentation/pos.html sayfasındaki "Get Credentials" formu. Form bir **PGP açık anahtarı** ister; onaydan sonra kullanıcı adı, şifre ve sır bu anahtarla şifrelenmiş gelir. Başvurudan sonra `pos-tr-support@deliveryhero.com`'a "Tümünü yanıtla" ile haber verilir. NDA, süre ve ücret soruları hâlâ **cevapsız**.
 - **Yemeksepeti teknik belgesi okundu (Resmî [Y2]):** ham dosyalar `/apidocs/pluginApi.yaml`, `pluginOrder.yaml`, `middlewareExternalApi.yaml`, `shared-components.yaml`. Kabul süresi siparişte `expiryDate` ile gelir, belge "genellikle 15 dakika" diyor. Direct bağlantıya **yerel ekip tek tek izin veriyor**. Menü için eski "Menu Import" yeni bağlantılara kapalı, yerine "Catalog Import".
-- **Uber Eats Trendyol Go, Migros:** 27 Aralık itibarıyla cevap yok.
+- **Yemeksepeti (28 Aralık 2026):** "Get Credentials" formu ve haber e-postası gönderildi; Direct onayı, kabul süresi, IP listesi, yedek tablet ve kısa güncellemelerin bakım sayılıp sayılmadığı soruldu. Cevap bekleniyor.
+- **Uber Eats Trendyol Go (28 Aralık):** 26 Aralık'taki e-postaya cevap yok. Belgesinin yemek sayfalarının tamamı okundu (Resmî):
+  - Canlıda IP izni gerekmiyor, restoranın kendi anahtarından başka şart yazmıyor. **Anında haber (webhook)** ise önce deneme ortamında test ister; kaydı bizde yazılmadı. Liste okuma bu şarta bağlı değil → deneme onunla başlar (`deploy.md` §22.8).
+  - Deneme ortamı için "statik IP'ler için yetkilendirme sağlanamamaktadır" yazıyor; anlamı sorulacak.
+  - İade talebine **4 saat** içinde cevap gerekiyor; programımız iadeleri göstermiyor.
+  - Kabul süresi yazmıyor; iptal sebepleri arasında 625 "Kabul edilmedi" var.
+  - GetirYemek siparişleri aynı bağlantıdan gelir (`appName = Galaxy`). Sunucu "belirli bir süre" kapalı kalırsa webhook kaydını kapatabilirler.
+- **Migros Yemek (28 Aralık):** açık teknik belge bulunamadı. Programın paneldeki "Pos Firması" listesinde olması gerekiyor (Üçüncü taraf: Akınsoft, Dinosoft, PaketServiste, Kitchrest). Onaylanmayan sipariş 10 dakikada iptal (yalnız Kitchrest). 0850 319 29 29 Migros'un başvuru sayfasında yazıyor (Resmî). Dilan Pide Tekirdağ listesinde yok; Şarköy merkezden 7 restoran var, Mürefte'den yok.
 
 ## Sorulacaklar (kopyala, gönder)
 
@@ -100,7 +107,7 @@
 
 **Uber Eats Trendyol Go destek:** "Adisyon programımı API ile bağlayacağım. Programımı başka restoranlar da kullanacaksa entegratör olarak kayıt ya da sözleşme gerekiyor mu? Gelen siparişi kaç dakika içinde kabul etmem gerekiyor? İlim Uber Eats altyapısına ne zaman geçecek?"
 
-**Migros Yemek (0850 319 29 29 — Üçüncü taraf [M1], arayınca doğrula):** "Kendi adisyon programımın POS Entegrasyonları listesine eklenmesi için ne yapmam gerekiyor? Teknik belgeyi nereden alabilirim?"
+**Migros Yemek (0850 319 29 29 — Resmî, başvuru sayfasında):** "Kendi adisyon programımın POS Entegrasyonları listesine eklenmesi için ne yapmam gerekiyor? Teknik belgeyi nereden alabilirim?"
 
 **Avukat:** platformdan gelen müşteri adı, adresi ve telefonunda sorumlu kim; ne kadar saklanabilir; aracı firma kullanılırsa hangi sözleşme gerekir. **Mali müşavir:** internetten ödenen platform siparişinde fiş/fatura ve platform indiriminin gösterimi.
 

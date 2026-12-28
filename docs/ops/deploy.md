@@ -2835,3 +2835,58 @@ Contact: <ad, telefon, e-posta>
 
 Best regards,
 ```
+
+### 22.8 Yalnız Trendyol Go ile açılış ve deneme (ADR-067 PR-9)
+
+Yemeksepeti ayarları boş kalır, onun yolu 404 vermeye devam eder. Siparişler dakikada bir okunan listeden gelir (K7); webhook kaydı bu denemede **yapılmaz** (Trendyol onu önce kendi deneme ortamında ister, bizde kayıt adımı da yazılmadı). Belge canlıda IP izni ve ayrı onay istemiyor; **gerçek hesapla ilk kez burada denenir.**
+
+**Önce (sırayla):** telefon OTA'sı gönderilmiş ve telefonlarda görülmüş (K12.2, `mobile-release.md` §9.2) · yazıcı programı bağlı · restoran sakin, açık sipariş az · ürün sahibi hem programın hem Trendyol panelinin başında.
+
+**1) Kapıyı aç — root, ürün sahibinin o seferki onayıyla, §18.4'e satır:**
+
+```bash
+F=/etc/restoran-pos/api.env; S=/root/pos-secrets.env; TS=$(date -u +%Y%m%dT%H%M%SZ); umask 077
+grep -hE '^(DELIVERY_|TRENDYOL_GO_)' $F $S | cut -d= -f1        # boş dönmeli; doluysa DUR
+cp -p $F $F.bak-$TS && cp -p $S $S.bak-$TS
+( K=$(openssl rand -base64 32); W=$(openssl rand -hex 32)       # ekrana basılmaz
+  printf '%s\n' "TRENDYOL_GO_WEBHOOK_SECRET=$W" "DELIVERY_CREDENTIALS_KEY=$K" | tee -a $F >> $S
+  printf '%s\n' 'DELIVERY_PLATFORMS_ENABLED=1' 'TRENDYOL_GO_API_URL=https://api.tgoapis.com/integrator' \
+    'TRENDYOL_GO_EXECUTOR_EMAIL=<iletişim adresi>' >> $F )
+stat -c '%a %U %n' $F $S                                        # 600 root
+pm2 restart pos-api --time
+```
+
+Beklenen: günlükte `[delivery] açık: trendyol_go` · `trendyol-go/created` → 401 · `yemeksepeti/order/x` → 404.
+
+**2) Bağla — ürün sahibi:** *Tanımlamalar → Yemek Platformları → Trendyol Go Bağla*; satıcı numarası, API anahtarı ve gizli anahtar panelden (Hesap Bilgilerim → Entegrasyon Bilgileri). Anahtarlar sohbete yazılmaz.
+
+**3) Durum "Deneme":** sipariş programda görünür, fiş basılmaz, satışa girmez.
+
+⚠️ Bu durumda **kabul ve ret Trendyol panelinden ya da tabletten verilir, programdan verilmez.** Programdaki "Kabul" platforma gerçekten gider ama mutfak fişi çıkmaz: müşterinin yemeği yapılmaz. O sırada gelen gerçek müşteri siparişleri de deneme sayılır.
+
+| Bakılacak | Beklenen |
+|---|---|
+| Ürün sahibi kendi telefonundan bir sipariş verir | En geç ~1 dakikada programda, sesle |
+| Ürün, adet, seçenek, not, adres, ödeme şekli, tutar | Trendyol panelindekiyle aynı |
+| Tabletten kabul | ~1 dakikada programdaki pencere kapanır |
+
+**4) Durum "Açık":** otomatik kabul **kapalı** kalır.
+
+| Sipariş | Bakılacak |
+|---|---|
+| İnternetten ödenmiş | Programdan kabul → Trendyol'da "hazırlanıyor" · mutfak ve paket fişi, üstünde ÖDENDİ · yola çıktı ve teslim Trendyol'a gider · gün sonunda "Platform alacağı" |
+| Kapıda nakit | Fişte KAPIDA NAKİT ve doğru tutar · teslimde nakit yazılır · gün sonunda kasa tutar |
+
+Ret ve iptal bilerek denenmez: dükkânın puanına etkisi bilinmiyor (Trendyol'a sorulacak). İlk gerçek iptalde izlenir.
+
+**İzleme (`ops`):**
+
+```sql
+SELECT platform, status, auto_accept, polled_at, synced_at FROM platform_connections;
+SELECT created_at, status, is_test, delivery_mode, sale_total_cents, collect_cents, collect_type, platform_due_cents, reason_code FROM platform_orders ORDER BY created_at DESC LIMIT 10;
+```
+
+**Dur:** tutar ya da adres yanlış · sipariş 3 dakikada düşmedi · kabul Trendyol'da görünmedi · fiş çıkmadı → bağlantı **"Kapalı"** yapılır, siparişler tabletten sürer. Bu, geri dönüşün tamamıdır; sunucuya dokunulmaz.
+**Kapıyı tamamen kapatmak:** önce açık platform paketleri bitirilir, sonra `DELIVERY_PLATFORMS_ENABLED` satırı silinir ve `pm2 restart pos-api --time`. `DELIVERY_CREDENTIALS_KEY` silinmez (kayıtlı anahtarı açan odur).
+
+**Bilinen eksik:** Trendyol iadeleri programda görünmez; panelden **4 saat** içinde cevaplanır.
