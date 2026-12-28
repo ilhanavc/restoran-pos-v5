@@ -83,6 +83,8 @@ export async function openPlatformBillTx(
           .where('l.connection_id', '=', source.connection_id)
           .where('l.external_product_id', 'in', externalIds)
           .where('p.deleted_at', 'is', null)
+          // A deleted portion: which one to cook is no longer known, so the platform's name says it.
+          .where((eb) => eb.or([eb('l.variant_id', 'is', null), eb.and([eb('v.id', 'is not', null), eb('v.deleted_at', 'is', null)])]))
           .execute();
   const linkOf = new Map(links.map((l) => [l.external_product_id, l]));
 

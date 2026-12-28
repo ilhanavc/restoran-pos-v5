@@ -3,7 +3,7 @@
 > Üzerinde çalışılan işin tek kaynağı. Faz değişince **tamamen yenilenir**; önceki içerik git geçmişindedir.
 > Oturum durumu: `docs/context-anchor.md` §2 · Yol haritası: `docs/roadmap-v51-coklu-sube.md` (PUSULA) · Kararlar: `.claude/memory/decisions.md`.
 
-**Son güncelleme:** 2026-12-27 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
+**Son güncelleme:** 2026-12-28 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
 
 ## Ürün sahibi kararları (2026-12-25)
 
@@ -28,7 +28,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4, ADR-067) | canlı deneme için platform izinleri [USER] | **sıradaki iş** (4–7 dışarıyı bekliyor). ADR-067 Accepted 27 Ara; PR-1…5 birleşti (#1027–#1032), sırada PR-6 (rapor, fiş, indirme dosyası), 7 (çekme, temizlik) ve 8 (ürün eşleme); 9 PR'ın ilk 8'i izin beklemeden yazılır, sahte platform sunucusuyla sınanır |
+| 8 | **Yemek platformları** (Katman 4, ADR-067) | canlı yayın onayı, sonra Yemeksepeti bilgileri [USER] | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, sahte platform sunucusuyla sınandı). Canlıda değil; kalan PR-9: gerçek siparişle deneme, sonra kapıyı açma |
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
@@ -55,6 +55,10 @@ Bekleme süresi uzun olanlar önce başlamalı; kod bunları beklerken durmaz.
 - **4 Oca 2027:** sır rotasyonu (`docs/ops/deploy.md`, ADR-050) · **Ocak gecesi:** sunucuda Node 24 (ADR-058 kademe 2).
 - **Şubat 2027:** Google Play kod karartma (R8) eşiği; bir sonraki mağaza sürümünden önce. RN'de küçültme çalışma zamanını bozabilir → cihazda dene.
 - Her ay ~14'ü: Hetzner ödemesi elle [USER] · her ayın 1'i: yedek tatbikatı.
+
+## Aday fikirler (kapsam kararı ürün sahibinde)
+
+- Dükkânı platformda süreli kapatma ("ara ver") · tükenen ürünü platformda kapatma · bağlantı kartında "son okuma" saati (`docs/research/yemek-platformlari.md`, 28 Ara).
 
 ## Bekleyen teknik borç
 

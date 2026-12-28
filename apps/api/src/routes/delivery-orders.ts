@@ -6,16 +6,21 @@ import {
   RepositoryError,
   acknowledgePlatformOrderTx,
   autoAcceptBlocker,
+  erasePlatformContactTx,
+  findPlatformContacts,
   listPlatformConnections,
   readPlatformBoard,
   readPlatformOrderWork,
   withTenant,
   type DB,
+  type DeliveryPlatform,
 } from '@restoran-pos/db';
 import {
+  PlatformContactsQuerySchema,
   PlatformOrderAcceptRequestSchema,
   PlatformOrderAcknowledgeRequestSchema,
   PlatformOrderReasonRequestSchema,
+  type PlatformContactsResponse,
   type PlatformOrderAcceptRequest,
   type PlatformOrderAcknowledgeRequest,
   type PlatformOrderBoardResponse,
@@ -25,7 +30,8 @@ import {
 } from '@restoran-pos/shared-types';
 import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
-import { validateBody, validateParams } from '../middleware/validate.js';
+import { validateBody, validateParams, validateQuery } from '../middleware/validate.js';
+import { writeAudit } from '../audit/writeAudit.js';
 import { domainError } from '../errors.js';
 import { alertKinds, toAlert, toWaiting } from '../delivery/board.js';
 import type { DeliveryDesk } from '../delivery/desk.js';
@@ -99,6 +105,53 @@ export function deliveryOrdersRouter(deps: DeliveryOrdersRouterDeps): Router {
       next(err);
     }
   });
+
+  // K9 — a guest asks to be forgotten before the 30 days are over. Looked up by the code the
+  // guest can read out; the sale stays.
+  router.get('/contacts', authenticate(deps.accessSecret), authorize(['admin']), validateQuery(PlatformContactsQuerySchema), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId } = req.user!;
+      const { code } = PlatformContactsQuerySchema.parse(req.query);
+      const rows = await withTenant(db, tenantId, (trx) => findPlatformContacts(trx, tenantId, code));
+      const body: PlatformContactsResponse = {
+        data: {
+          orders: rows.map((r) => ({
+            id: r.id, platform: r.platform as DeliveryPlatform, code: r.externalCode, placedAt: r.placedAt.toISOString(), saleTotalCents: r.saleTotalCents,
+            customerName: r.customerName, isOpen: r.isOpen,
+          })),
+        },
+      };
+      res.status(200).json(body);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/:id/erase-contact',
+    authenticate(deps.accessSecret, { allowWhenLocked: true }), // ADR-053 K3.3 KVKK erasure (data controller's right)
+    authorize(['admin']),
+    validateParams(idParamSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { tenantId, userId } = req.user!;
+        const platformOrderId = req.params['id'] as string;
+        await withTenant(db, tenantId, async (trx) => {
+          const erased = await erasePlatformContactTx(trx, tenantId, platformOrderId);
+          if (erased === null) return;
+          await writeAudit(trx, {
+            tenantId, eventType: 'platform_order.contact_erased', actorUserId: userId, entityType: 'platform_order', entityId: platformOrderId,
+            rawPayload: { platform_order_id: platformOrderId, platform: erased.platform },
+          });
+        });
+        desk.changed(tenantId);
+        res.status(204).end();
+      } catch (err) {
+        if (err instanceof RepositoryError && err.messageKey !== undefined) next(domainError(err.messageKey, err.cause === 'not_found' ? 404 : 409));
+        else next(err);
+      }
+    },
+  );
 
   // "Gördüm" — a write that changes no order; a package cancelled on the road stays (Amd2 item 2).
   router.post(

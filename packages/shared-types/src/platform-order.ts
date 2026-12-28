@@ -212,3 +212,43 @@ export const PlatformConnectionUpdateRequestSchema = z
   .strict()
   .refine((o) => Object.keys(o).length > 0);
 export type PlatformConnectionUpdateRequest = z.infer<typeof PlatformConnectionUpdateRequestSchema>;
+
+// === Products of a shop (ADR-067 K10, PR-8) ===
+
+/** One product as the platform sells it, seen in the orders of the last 30 days or linked before. */
+export const PlatformProductSchema = z.object({
+  externalProductId: z.string(),
+  /** `null`: linked, but not ordered lately. */
+  name: z.string().nullable(),
+  quantity: z.number().int().min(0),
+  link: z.object({ productId: z.string().uuid(), productName: z.string(), variantId: z.string().uuid().nullable(), variantName: z.string().nullable() }).nullable(),
+});
+export type PlatformProduct = z.infer<typeof PlatformProductSchema>;
+export const PlatformProductsResponseSchema = z.object({ data: z.object({ products: z.array(PlatformProductSchema) }) });
+export type PlatformProductsResponse = z.infer<typeof PlatformProductsResponseSchema>;
+
+export const PlatformProductLinkRequestSchema = z
+  .object({
+    externalProductId: z.string().min(1).max(255),
+    /** `null` takes the link away. */
+    link: z.object({ productId: z.string().uuid(), variantId: z.string().uuid().nullable() }).strict().nullable(),
+  })
+  .strict();
+export type PlatformProductLinkRequest = z.infer<typeof PlatformProductLinkRequestSchema>;
+
+// === Personal data of one order (ADR-067 K9, PR-8) ===
+
+export const PlatformContactsQuerySchema = z.object({ code: z.string().trim().min(1).max(255) }).strict();
+export const PlatformContactSchema = z.object({
+  id: z.string().uuid(),
+  platform: DeliveryPlatformSchema,
+  code: z.string(),
+  placedAt: z.string().datetime(),
+  saleTotalCents: z.number().int(),
+  customerName: z.string().nullable(),
+  /** The courier still needs the address. */
+  isOpen: z.boolean(),
+});
+export type PlatformContact = z.infer<typeof PlatformContactSchema>;
+export const PlatformContactsResponseSchema = z.object({ data: z.object({ orders: z.array(PlatformContactSchema) }) });
+export type PlatformContactsResponse = z.infer<typeof PlatformContactsResponseSchema>;

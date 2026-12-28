@@ -259,6 +259,17 @@ Belgeler yeniden okundu: Trendyol Go "Sipariş Paketlerini Çekme" (`GET package
 3. **Mutfak fişi** platform adını ve kodunu büyük basar; para ve kişi bilgisi basmaz (ADR-032 Amd3).
 4. **İndirme dosyası:** yeni "Platform siparişleri" sayfası (reddedilen ve süresi dolanlar dâhil); "Siparişler" sayfasında "Platform" ve "Platform sipariş kodu" sütunları.
 
+### Amendment 5 (2026-12-28) — PR 8'in ayrıntısı
+
+Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözümleri incelendi (`docs/research/yemek-platformlari.md`).
+
+1. **Ürün listesi** son 30 günün siparişlerinden ve kayıtlı eşlemelerden dolar, en çok satılan üstte. Dükkân kartındaki "Ürünleri Eşle" ile açılır, yalnız yönetici görür.
+2. **Öneri** ada bakılarak ekranda hesaplanır: platformdaki ad bizim ürünün (ve porsiyonun) bütün kelimelerini taşıyorsa ve en iyi uyan tek ürünse gösterilir. Kendiliğinden **hiçbir zaman kaydedilmez**: yanlış eşleme yanlış yemek pişirir.
+3. **Porsiyonu olan ürün porsiyonuyla seçilir.** Porsiyonun o ürüne ait olduğunu sunucu denetler. Silinmiş ürüne ya da porsiyona bağlı eşleme yok sayılır.
+4. Eşleme **sonraki** siparişten itibaren geçerlidir; fiyat her zaman müşterinin platformda onayladığıdır. Değişiklik `platform_product_link.changed` olarak yazılır, aynı seçim ikinci kez yazılmaz.
+5. **Müşteri bilgisini erken silme:** yönetici, müşterinin söylediği sipariş koduyla arar (kısa ya da uzun kod; tam eşleşme). Bitmemiş sipariş silinmez (409 `PLATFORM_ORDER_STILL_OPEN`), kurye adrese muhtaçtır. Siparişin bütün fişleri (`print_jobs`, bekleyenler dâhil) da silinir; o anda basılan fiş varsa 409 `PLATFORM_SLIP_PRINTING`. Kilitli işletmede de çalışır (KVKK, ADR-053 K3.3). Silmeden sonra platformdan gelen haber uyarı olarak görünmeye devam eder. Denetim kaydı: `platform_order.contact_erased`, yalnız kimlik ve platform.
+6. **Logo kullanılmaz**, platformun adı yazıyla geçer: Uber ve Delivery Hero markaları için ön izin istiyor.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.

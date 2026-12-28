@@ -105,3 +105,10 @@ export async function purgePlatformContacts(db: Kysely<DB>, o: { tenantId: strin
     RETURNING id`.execute(db);
   return rows.length;
 }
+
+/** The same for one order (PR-8), under row security. */
+export async function emptyPlatformContactTx(trx: Transaction<DB>, tenantId: string, platformOrderId: string): Promise<void> {
+  await sql`
+    UPDATE platform_orders SET ${EMPTIED}
+     WHERE tenant_id = ${tenantId}::uuid AND id = ${platformOrderId}::uuid AND contact_purged_at IS NULL`.execute(trx);
+}

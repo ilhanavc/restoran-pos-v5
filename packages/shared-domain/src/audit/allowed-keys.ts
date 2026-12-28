@@ -51,6 +51,9 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   'platform_order.cancelled_by_platform': ['platform_order_id', 'order_id', 'platform', 'source', 'reason', 'bill'],
   'platform_order.cancelled_by_us': ['platform_order_id', 'order_id', 'platform', 'source', 'reason', 'bill'],
   'platform_order.closed_on_road': ['platform_order_id', 'order_id', 'platform'],
+  'platform_order.contact_erased': ['platform_order_id', 'platform'],
+  // `product_id: null` = the link was taken away.
+  'platform_product_link.changed': ['connection_id', 'platform', 'external_product_id', 'product_id', 'variant_id'],
   // The shop's number and the key itself are never written here.
   'platform_connection.created': ['connection_id', 'platform'],
   'platform_connection.status_changed': ['connection_id', 'platform', 'from_status', 'to_status'],

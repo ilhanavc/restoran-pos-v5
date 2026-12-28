@@ -86,14 +86,14 @@ export async function fetchTrendyolGoPackage(deps: Deps, connection: DeliveryCon
 }
 
 const ListSchema = z.object({ content: z.array(z.unknown()), totalPages: z.number().int().nullish() });
-/** 1,000 packages of one shop in a few hours: more than that is not a restaurant. */
-const MAX_LIST_PAGES = 20;
+/** 2,000 packages of one shop: a day of a very busy one, the longest we look back. */
+const MAX_LIST_PAGES = 40;
 
-/** K7 — every package of this shop that changed since `from`, as the platform sent it. No end: their clock may be ahead of ours. */
-export async function fetchTrendyolGoChanges(deps: Deps, connection: DeliveryConnection, from: Date): Promise<unknown[]> {
+/** K7 — every package of this shop that changed since `from`, as the platform sent it. No end: their clock may be ahead of ours. `isCut`: there was more; what was read counts all the same. */
+export async function fetchTrendyolGoChanges(deps: Deps, connection: DeliveryConnection, from: Date): Promise<{ packages: unknown[]; isCut: boolean }> {
   const found: unknown[] = [];
   for (let page = 0; ; page += 1) {
-    if (page >= MAX_LIST_PAGES) throw new DeliveryPlatformError('LIST_TOO_LONG');
+    if (page >= MAX_LIST_PAGES) return { packages: found, isCut: true };
     const query = new URLSearchParams({
       storeId: connection.externalVendorId, packageModificationStartDate: String(from.getTime()), page: String(page), size: '50',
     });
@@ -102,7 +102,7 @@ export async function fetchTrendyolGoChanges(deps: Deps, connection: DeliveryCon
     const parsed = ListSchema.safeParse(parseJson(text));
     if (!parsed.success) throw new DeliveryPlatformError('LIST_UNREADABLE');
     found.push(...parsed.data.content);
-    if (page + 1 >= (parsed.data.totalPages ?? 1)) return found;
+    if (page + 1 >= (parsed.data.totalPages ?? 1)) return { packages: found, isCut: false };
   }
 }
 

@@ -31,6 +31,7 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
   let db: Kysely<DB>;
   let app: Express;
   let worker: DeliveryWorker;
+  let config: DeliveryConfig | null = null;
   const platforms = new FakeDeliveryPlatforms();
   const alarm = vi.fn();
   // A look takes up every shop of the test database; those of other files have another key.
@@ -103,7 +104,7 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
     pool = new Pool({ connectionString: DATABASE_URL, max: 2 });
     appPool = createAppTenantPool(DATABASE_URL ?? '');
     db = createKysely(appPool);
-    const config: DeliveryConfig = {
+    config = {
       yemeksepeti: { webhookSecrets: ['ys-secret'], callbackHosts: [YS_HOST], apiUrl: YS_API, username: 'pos', password: 'pw', chainCode: 'chain-1' },
       trendyolGo: { webhookSecrets: ['t'.repeat(40)], apiUrl: TGO_API, executorEmail: 'destek@example.com', credentialsKey: KEY },
     };
@@ -166,6 +167,24 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       const ids = Array.from({ length: 53 }, () => onPlatform().id);
       await look();
       expect(await many('SELECT 1 FROM platform_orders WHERE external_id = ANY($1)', [ids])).toHaveLength(53);
+    });
+
+    it('a list without an end: what was read is not thrown away, one alarm (Codex, #1034)', async () => {
+      const [pkg] = [onPlatform()];
+      const real = platforms.fetch;
+      const pages = vi.spyOn(platforms, 'fetch').mockImplementation(async (input, init) => {
+        if (!String(input).includes('/packages?')) return real(input, init);
+        platforms.sent.push({ method: 'GET', url: String(input), body: {}, authorization: '' });
+        return new Response(JSON.stringify({ content: String(input).includes('page=0&') ? [pkg] : [], totalPages: 1_000 }), { status: 200 });
+      });
+      const own = createDeliveryWorker({ db, desk: createDeliveryDesk({ db }), config: config!, alarm: ownAlarm, fetch: platforms.fetch, isLocked: () => false, resolveHost: async () => ['93.184.216.34'] });
+      await pool.query('UPDATE platform_connections SET polled_at = NULL WHERE id = $1', [TGO]);
+      await own.poll();
+      await own.stop();
+      pages.mockRestore();
+      expect(await byNumber(pkg!.id)).toMatchObject({ status: 'pending' });
+      expect(platforms.sent.filter((s) => s.url.includes('/packages?'))).toHaveLength(40);
+      expect(alarm.mock.calls.map((c) => (c[0] as Error).message)).toEqual(['[delivery] trendyol_go: listedeki sipariş alınamadı (LIST_TOO_LONG)']);
     });
 
     it('a missed cancellation: the food stops, the kitchen gets its slip', async () => {
@@ -270,6 +289,22 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       await change('active');
       await look();
       expect(await byNumber(old.id)).toBeUndefined();
+    });
+
+    it('one could not be written after a long absence: the next look goes as far back again (Codex, #1035)', async () => {
+      const [stuck, good] = [onPlatform({ packageModificationDate: Date.now() - 4 * 60 * MINUTE }), onPlatform()];
+      await pool.query(`UPDATE platform_connections SET synced_at = now() - interval '5 hours' WHERE id = $1`, [TGO]);
+      // The database refuses this one order, as it would during a short outage.
+      await pool.query(`ALTER TABLE platform_orders ADD CONSTRAINT test_refuses CHECK (external_id <> '${stuck.id}') NOT VALID`);
+      try {
+        await look();
+      } finally {
+        await pool.query('ALTER TABLE platform_orders DROP CONSTRAINT test_refuses');
+      }
+      expect(await byNumber(good.id)).toMatchObject({ status: 'pending' });
+      expect(await byNumber(stuck.id)).toBeUndefined();
+      await look();
+      expect(await byNumber(stuck.id)).toMatchObject({ status: 'pending' });
     });
 
     it('two processes, or two looks within the minute: one request', async () => {

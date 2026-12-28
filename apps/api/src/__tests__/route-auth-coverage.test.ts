@@ -159,6 +159,7 @@ const LOCKED_WRITE_ALLOWLIST = new Set<string>([
   // the same for the package of a delivery platform, which the lines above refuse (ADR-053 Amd 2026-12-28)
   'delivery-orders.ts POST /:id/cancel',
   'delivery-orders.ts POST /:id/close-on-road',
+  'delivery-orders.ts POST /:id/erase-contact',
   // account security
   'users.ts PATCH /:id/password',
   'users.ts DELETE /:id',

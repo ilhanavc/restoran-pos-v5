@@ -133,3 +133,18 @@
 - **K1** Genelge metni: https://www.alomaliye.com/2026/03/13/ticaret-bakanligindan-yemek-siparis-platformlarina-seffaflik-genelgesi/ (mevzuat sitesindeki tam metin; Bakanlığın kendi sayfası aranmadı)
 - **A1** https://www.apimerkezi.com/fiyatlandirma.html · **A2** https://www.apimerkezi.com/platformlar.html
 - **U1** https://developer.uber.com/docs/eats/introduction
+
+## Başka programlar nasıl yapıyor? (28 Aralık 2026)
+
+Çoğu satıcıların kendi tanıtım ve yardım sayfasından; hiçbiri çalışırken görülmedi. *(ö)* = yalnız arama özeti.
+
+| Konu | Bulunan | Bizde |
+|---|---|---|
+| Mutfak fişi | Kitchrest fişin başına "Getir Yemek · #kod" yazıyor ([kaynak](https://kitchrest.com/getir-yemek-entegrasyonu)) | platform adı + kod, büyük punto |
+| Paket fişi | Padisyon, kendi kuryede müşteri PIN'ini büyük basıyor ([kaynak](https://padisyon.com/entegrasyonlar/trendyol-yemek)); "ödendi / kapıda nakit" basan örnek bulunamadı | PIN telefonun yanında; ödeme satırı büyük |
+| Logo | Fişte ya da ekranda platform logosu kullanan resmî örnek bulunamadı. Uber markası yazılı izinsiz kullanılamaz ([kaynak](https://www.uber.com/ca/en/legal/uber-eats-api-terms-of-use/)); Delivery Hero ön yetki istiyor *(ö)* | yalnız ad |
+| Eşleşmeyen ürün | Deliverect'te sipariş "Failed" olur ([kaynak](https://help.deliverect.com/en/articles/7979018-solve-invalid-plu-order-issues)); HubRise'da siparişin tamamı gelmez ([kaynak](https://www.hubrise.com/apps/uber-eats/troubleshooting)) | sipariş durmaz, platformdaki adla mutfağa gider |
+| Eşleme | Padisyon ada göre öneri sunup onay istiyor | aynı yöntem |
+| Yönetim | Toast ve Square: süreli duraklatma, tükenen ürünü platformda kapatma, menü gönderme ([Toast](https://support.toasttab.com/en/article/Getting-Started-Uber-Eats-Integration), [Square](https://squareup.com/help/us/en/article/8515)); Kitchrest "ara ver" düğmesi ([kaynak](https://kitchrest.com/trendyol-go-entegrasyonu)) | otomatik kabulü durdurma var, ötekiler yok |
+
+**Aday fikirler (kapsam kararı ürün sahibinde, ADR-067'de yok):** dükkânı platformda süreli kapatma ("ara ver") · tükenen ürünü platformda kapatma · bağlantı kartında "son okuma" saati.

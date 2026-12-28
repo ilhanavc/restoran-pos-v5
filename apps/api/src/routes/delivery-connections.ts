@@ -7,8 +7,10 @@ import {
   RepositoryError,
   insertPlatformConnection,
   listPlatformConnections,
+  listPlatformProducts,
   lockPlatformConnection,
   provePlatformConnection,
+  setPlatformProductLinkTx,
   updatePlatformConnection,
   withTenant,
   type DB,
@@ -17,6 +19,7 @@ import {
 import {
   PlatformConnectionUpdateRequestSchema,
   PlatformCredentialsRequestSchema,
+  PlatformProductLinkRequestSchema,
   TrendyolGoConnectRequestSchema,
   YemeksepetiConnectRequestSchema,
   type AuditEventType,
@@ -24,6 +27,8 @@ import {
   type PlatformConnectionUpdateRequest,
   type PlatformConnectionsResponse,
   type PlatformCredentialsRequest,
+  type PlatformProductLinkRequest,
+  type PlatformProductsResponse,
   type TrendyolGoConnectRequest,
   type TrendyolGoConnectResponse,
   type YemeksepetiConnectRequest,
@@ -97,7 +102,8 @@ export function deliveryConnectionsRouter(deps: DeliveryConnectionsRouterDeps): 
         const { tenantId, userId } = req.user!;
         await run(req, res, { tenantId, userId });
       } catch (err) {
-        if (isTaken(err)) next(domainError('DELIVERY_SHOP_UNAVAILABLE', 409));
+        if (err instanceof RepositoryError && err.messageKey === 'DELIVERY_PRODUCT_NOT_FOUND') next(domainError(err.messageKey, 404));
+        else if (isTaken(err)) next(domainError('DELIVERY_SHOP_UNAVAILABLE', 409));
         else if (err instanceof DeliveryPlatformError) {
           logger.warn({ code: err.code }, '[delivery] bağlantı denemesi başarısız');
           next(['HTTP_401', 'HTTP_403'].includes(err.code) ? domainError('DELIVERY_KEY_REFUSED', 409) : domainError('DELIVERY_PLATFORM_UNREACHABLE', 503));
@@ -239,6 +245,44 @@ export function deliveryConnectionsRouter(deps: DeliveryConnectionsRouterDeps): 
         await audit(trx, ctx, 'platform_connection.credentials_changed', { id, platform: shop.platform });
       });
       res.status(200).json({ data: { connection: await reread(ctx.tenantId, id) } });
+    }),
+  );
+
+  // K10 — optional in every case: an order with unknown products is cooked under the
+  // platform's names.
+  router.get(
+    '/:id/products',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    validateParams(idParamSchema),
+    handled(async (req, res, { tenantId }) => {
+      const { id } = await reread(tenantId, req.params['id'] as string);
+      const products = await withTenant(db, tenantId, (trx) => listPlatformProducts(trx, tenantId, id));
+      const body: PlatformProductsResponse = { data: { products } };
+      res.status(200).json(body);
+    }),
+  );
+
+  router.put(
+    '/:id/product-link',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    validateParams(idParamSchema),
+    validateBody(PlatformProductLinkRequestSchema),
+    handled(async (req, res, ctx) => {
+      const { externalProductId, link } = req.body as PlatformProductLinkRequest;
+      await withTenant(db, ctx.tenantId, async (trx) => {
+        const shop = await lockPlatformConnection(trx, ctx.tenantId, req.params['id'] as string);
+        if (shop === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+        if (!(await setPlatformProductLinkTx(trx, { tenantId: ctx.tenantId, connectionId: shop.id, externalProductId, link }))) return;
+        await writeAudit(trx, {
+          tenantId: ctx.tenantId, eventType: 'platform_product_link.changed', actorUserId: ctx.userId, entityType: 'platform_connection', entityId: shop.id,
+          rawPayload: {
+            connection_id: shop.id, platform: shop.platform, external_product_id: externalProductId, product_id: link?.productId ?? null, variant_id: link?.variantId ?? null,
+          },
+        });
+      });
+      res.status(204).end();
     }),
   );
 

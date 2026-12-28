@@ -2767,6 +2767,8 @@ Uygulama da yalnız küçük harfli adresi tanır (ikinci kat). Kurulumdan sonra
 SELECT kind, status, last_error, count(*) FROM platform_outbox GROUP BY 1, 2, 3 ORDER BY 1, 2;
 ```
 
+**Eşlemeler (K10):** `SELECT count(*) FROM platform_product_links;` Eşleme zorunlu değildir; boş olması hata sayılmaz.
+
 **Kaçan siparişler (K7):** Trendyol Go'nun listesi dakikada bir, Yemeksepeti'nin iptal listesi 5 dakikada bir okunur. `sipariş listesi okunamıyor (LIST_401)` alarmı 10 dakikadır okunamadığını söyler; 401 ve 403 çoğunlukla restoranın API anahtarını değiştirdiğidir, yeni anahtar *Yemek Platformları* ekranından girilir. Son okuma:
 
 ```sql

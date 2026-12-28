@@ -137,7 +137,7 @@ Denetim raporu 73 bulgu getirdi; Kova A **25/25** kapandı, Kova B'nin 4 kritiğ
 
 ### Katman 4 — PLATFORM ENTEGRASYONLARI (Trendyol · Uber Eats · Getir · Yemeksepeti)
 
-✅ **Kapsamda** (ADR-046, sırası en sonda) → tasarım [ADR-067](adr/ADR-067-yemek-platformu-siparisleri.md) (Accepted, 2026-12-27). 🔗 **Katman 3'ün indirimi ve iadesine bağlı** (platform siparişi kampanyalı gelir, iptali iade ister) (ikisi de canlıda); sipariş kanalı alanı ADR-067 K2'de. *(`OPS-3` ön koşulu 2026-11-24 kapandı — ADR-047.)* Ürün sahibinin kendi sırası da en son.
+✅ **Kapsamda** (ADR-046, sırası en sonda) → tasarım [ADR-067](adr/ADR-067-yemek-platformu-siparisleri.md) (Accepted, 2026-12-27). **Kod 28 Ara'da bitti** (PR-1…8), canlıda değil; gerçek deneme platform bilgilerini bekliyor. 🔗 **Katman 3'ün indirimi ve iadesine bağlı** (platform siparişi kampanyalı gelir, iptali iade ister) (ikisi de canlıda); sipariş kanalı alanı ADR-067 K2'de. *(`OPS-3` ön koşulu 2026-11-24 kapandı — ADR-047.)* Ürün sahibinin kendi sırası da en son.
 
 ### Paralel kulvar — hiçbir katmanı beklemeyenler
 

@@ -12,6 +12,8 @@ import { Label } from '../../../components/ui/label';
 import { getErrorMessage } from '../../../lib/error';
 import { Choices } from '../../platform-orders/Choices';
 import { PREP_CHOICES } from '../../platform-orders/PlatformOrderPopup';
+import { EraseContact } from './EraseContact';
+import { ProductLinks } from './ProductLinks';
 import {
   useChangeCredentials,
   useConnectTrendyolGo,
@@ -71,6 +73,11 @@ export default function DeliveryPlatformsPage(): JSX.Element {
                 </section>
               );
             })}
+            {query.data.connections.length > 0 && (
+              <Card title={t('admin.deliveryPlatforms.erase.title')}>
+                <EraseContact />
+              </Card>
+            )}
           </div>
         )}
       </div>
@@ -95,6 +102,7 @@ function ConnectionCard({ connection: c }: { connection: PlatformConnection }): 
   const ids = { status: useId(), auto: useId(), prep: useId() };
   const update = useUpdateConnection();
   const [form, setForm] = useState<'key' | 'vendor' | null>(null);
+  const [showsProducts, setShowsProducts] = useState(false);
   const platform = t(`platformOrders.platform.${c.platform}`);
   const save = (change: PlatformConnectionUpdateRequest): void =>
     update.mutate({ id: c.id, ...change }, { onError: (err) => toast.error(getErrorMessage(err)) });
@@ -176,6 +184,14 @@ function ConnectionCard({ connection: c }: { connection: PlatformConnection }): 
             update.mutate({ id: c.id, vendorId }, { onSuccess: () => setForm(null), onError: (err) => toast.error(getErrorMessage(err)) })
           }
         />
+      )}
+      {c.verified && (
+        <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--v3-border-subtle)' }}>
+          <Button type="button" variant="outline" className="h-11" aria-expanded={showsProducts} onClick={() => setShowsProducts((v) => !v)}>
+            {t(showsProducts ? 'admin.deliveryPlatforms.products.hide' : 'admin.deliveryPlatforms.products.show')}
+          </Button>
+          {showsProducts && <ProductLinks connectionId={c.id} platform={platform} />}
+        </div>
       )}
     </Card>
   );
