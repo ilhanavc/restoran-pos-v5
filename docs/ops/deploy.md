@@ -2840,7 +2840,7 @@ Best regards,
 
 Yemeksepeti ayarları boş kalır, onun yolu 404 vermeye devam eder. Siparişler dakikada bir okunan listeden gelir (K7); webhook kaydı bu denemede **yapılmaz** (Trendyol onu önce kendi deneme ortamında ister, bizde kayıt adımı da yazılmadı). Belge canlıda IP izni ve ayrı onay istemiyor; **gerçek hesapla ilk kez burada denenir.**
 
-**Önce (sırayla):** telefon OTA'sı gönderilmiş ve telefonlarda görülmüş (K12.2, `mobile-release.md` §9.2) · yazıcı programı bağlı · restoran sakin, açık sipariş az · ürün sahibi hem programın hem Trendyol panelinin başında.
+**Önce:** restoran kapalı ya da sakin, açık sipariş az · ürün sahibi hem programın hem Trendyol panelinin başında. Telefon OTA'sı 1–3. adımlar için **gerekmez**: "Deneme" durumunda `orders` ve `payments`'a satır yazılmaz, telefon hiçbir şey görmez.
 
 **1) Kapıyı aç — root, ürün sahibinin o seferki onayıyla, §18.4'e satır:**
 
@@ -2870,7 +2870,7 @@ Beklenen: günlükte `[delivery] açık: trendyol_go` · `trendyol-go/created` �
 | Ürün, adet, seçenek, not, adres, ödeme şekli, tutar | Trendyol panelindekiyle aynı |
 | Tabletten kabul | ~1 dakikada programdaki pencere kapanır |
 
-**4) Durum "Açık":** otomatik kabul **kapalı** kalır.
+**4) Durum "Açık":** 🔴 Önce telefon OTA'sı gönderilmiş ve telefonlarda görülmüş olmalı (K12.2, `mobile-release.md` §9.2): eski telefon `platform` ödemesini tanımaz. Yazıcı programı bağlı olmalı; otomatik kabul **kapalı** kalır.
 
 | Sipariş | Bakılacak |
 |---|---|
