@@ -63,6 +63,25 @@ export async function readKnownPlatformOrders(
   );
 }
 
+/**
+ * Of these orders, the ones whose cancellation the platform's report did not confirm in the
+ * last hour. Its list and its report can disagree for a day; asking every five minutes would
+ * keep the order locked. A webhook still asks at once.
+ */
+export async function recentlyUnconfirmedCancels(trx: Transaction<DB>, tenantId: string, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await trx
+    .selectFrom('platform_outbox')
+    .select('platform_order_id')
+    .where('tenant_id', '=', tenantId)
+    .where('platform_order_id', 'in', [...ids])
+    .where('kind', '=', 'verify_cancel')
+    .where('status', '=', 'failed')
+    .where('updated_at', '>', sql<Date>`now() - interval '1 hour'`)
+    .execute();
+  return new Set(rows.map((r) => r.platform_order_id));
+}
+
 // === Personal data (K9) ===
 
 /**

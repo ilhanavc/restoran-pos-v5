@@ -6,6 +6,7 @@ import {
   readDeliveryConnection,
   readDeliverySync,
   readKnownPlatformOrders,
+  recentlyUnconfirmedCancels,
   withTenant,
   type DB,
   type DeliveryConnection,
@@ -81,7 +82,9 @@ export function createDeliveryPoller(deps: {
     const packages = listed.flatMap((value) => {
       const header = HeaderSchema.safeParse(value);
       if (header.success) return [{ ...header.data, value }];
-      reportOnce(connection, '', 'HEADER_UNREADABLE');
+      // Only to tell them apart; without a number, once in a quarter of an hour. Never logged.
+      const id = (value as { id?: unknown } | null)?.id;
+      reportOnce(connection, typeof id === 'string' ? id.slice(0, 128) : `quarter-${String(Math.floor(now.getTime() / (15 * MINUTE)))}`, 'HEADER_UNREADABLE');
       return [];
     });
     const known = await inTenant((trx) => readKnownPlatformOrders(trx, connection, [...new Set(packages.map((p) => p.id))]));
@@ -117,7 +120,9 @@ export function createDeliveryPoller(deps: {
     const cancelled = await client.listCancelled(connection.connectionId);
     const missed = await withTenant(db, connection.tenantId, async (trx) => {
       const known = await readKnownPlatformOrders(trx, connection, [...new Set(cancelled)]);
-      const news = [...known.values()].filter((o) => !o.cancelRequested && !['rejected', 'expired', 'cancelled'].includes(o.status));
+      const open = [...known.values()].filter((o) => !o.cancelRequested && !['rejected', 'expired', 'cancelled'].includes(o.status));
+      const denied = await recentlyUnconfirmedCancels(trx, connection.tenantId, open.map((o) => o.id));
+      const news = open.filter((o) => !denied.has(o.id));
       for (const { id } of news) await notePlatformCancel(trx, { tenantId: connection.tenantId, connectionId: connection.connectionId, id });
       return news.length;
     });

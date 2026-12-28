@@ -248,9 +248,9 @@ Belgeler yeniden okundu: Trendyol Go "Sipariş Paketlerini Çekme" (`GET package
 3. **Platformun "yola çıktı / teslim edildi" bilgisi paketi yalnız platform kuryesinde ilerletir.** Kendi kuryemizde platformda "teslim edildi" görünmesi kapıdaki parayı kasaya yazdırmaz; paketi bizim düğmelerimiz ilerletir. Platform kuryesinde kapıda alınan para zaten platformundur, ödeme satırı yalnız `platform`'dur.
 4. **Yemeksepeti kuryesinin adımları** kendiliğinden ilerlemez: sipariş raporu yalnız "kabul" ve "iptal" söyler, webhook ise tek başına kanıt değildir (K6.1). Bu dükkânlarda paketi personel ilerletir.
 5. **Bağlantı açılmadan önce başka yerde bitmiş sipariş** kaçmış sayılmaz (`platform_connections.on_since`); hâlâ cevap bekleyen sipariş ne kadar eski olursa olsun alınır.
-6. **Yemeksepeti'nin iptal listesi** paketi doğrudan iptal ettirmez; `verify_cancel` kuyruğa girer ve rapora sorulur (webhook ile aynı yol).
+6. **Yemeksepeti'nin iptal listesi** paketi doğrudan iptal ettirmez; `verify_cancel` kuyruğa girer ve rapora sorulur (webhook ile aynı yol). Rapor doğrulamazsa liste aynı siparişi 1 saat yeniden sordurmaz: yoksa sipariş her 5 dakikada kısa süre kilitlenirdi (güvenlik incelemesi).
 7. **Alarm:** tek kayıp cevap sessizdir, 10 dakika okunamazsa alarm. Listede okunamayan bir sipariş için bir alarm.
-8. **30 günlük temizlik** gece 03:30 görevindedir (`purgePlatformOrderContacts`), kapı kapalıyken ve kapanmış işletmede de koşar. `cron_purger` ad, telefon ve adresi okuyamaz, yalnız boşaltabilir. `callback_urls` da boşalır (siparişin numarasını taşır). Yedekten dönüşte `backup-strategy.md` 5c.
+8. **30 günlük temizlik** gece 03:30 görevindedir (`purgePlatformOrderContacts`), kapı kapalıyken ve kapanmış işletmede de koşar. `cron_purger` ad, telefon ve adresi okuyamaz, yalnız boşaltabilir. `callback_urls` da boşalır (siparişin numarasını taşır). Yedekten dönüşte `backup-strategy.md` 5c. **Bilinen sınır:** eski bir siparişin fişi yeniden bastırılırsa fişin kopyası (`print_jobs`) basıldığı günden 30 gün sonra silinir; bütün paketlerde böyledir.
 
 ### Reddedilenler
 

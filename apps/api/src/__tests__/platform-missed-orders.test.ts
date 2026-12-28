@@ -8,7 +8,7 @@ import type { Kysely } from 'kysely';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { claimDeliveryPolls, createKysely, type DB } from '@restoran-pos/db';
+import { claimDeliveryPolls, createKysely, updatePlatformConnection, withTenant, type DB } from '@restoran-pos/db';
 import { buildApp } from '../app';
 import { signAccessToken } from '../auth/jwt';
 import type { DeliveryConfig } from '../delivery/config';
@@ -245,6 +245,33 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       expect(JSON.stringify(said)).not.toMatch(/gizli|Gizli|Oms/);
     });
 
+    it('packages without a readable head: each is reported once, not only the first one ever', async () => {
+      const one = onPlatform({ packageCreationDate: 'dün' });
+      await look();
+      await look();
+      expect(alarm).toHaveBeenCalledTimes(1);
+      const two = onPlatform({ packageCreationDate: 'bugün' });
+      await look();
+      expect(alarm.mock.calls.map((c) => (c[0] as Error).message)).toEqual(Array.from({ length: 2 }, () => '[delivery] trendyol_go: listedeki sipariş alınamadı (HEADER_UNREADABLE)'));
+      expect([await byNumber(one.id), await byNumber(two.id)]).toEqual([undefined, undefined]);
+    });
+
+    it('from trying to working: a missed order is not taken for an old one', async () => {
+      const pkg = onPlatform({ packageStatus: 'Delivered', packageCreationDate: Date.now() - MINUTE });
+      const change = async (status: string): Promise<void> =>
+        withTenant(db, T, (trx) => updatePlatformConnection(trx, T, TGO, { status }));
+      await change('test');
+      await change('active');
+      await look();
+      expect(await byNumber(pkg.id)).toMatchObject({ status: 'expired' });
+      // Off and on again is a new start.
+      const old = onPlatform({ packageStatus: 'Delivered', packageCreationDate: Date.now() - MINUTE });
+      await change('off');
+      await change('active');
+      await look();
+      expect(await byNumber(old.id)).toBeUndefined();
+    });
+
     it('two processes, or two looks within the minute: one request', async () => {
       await pool.query('UPDATE platform_connections SET polled_at = NULL WHERE tenant_id = $1', [T]);
       const taken = await Promise.all([claimDeliveryPolls(db, ['trendyol_go']), claimDeliveryPolls(db, ['trendyol_go']), claimDeliveryPolls(db, ['trendyol_go'])]);
@@ -358,6 +385,31 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       };
       await look();
       expect(await byNumber(token)).toMatchObject({ status: 'accepted' });
+    });
+
+    it('the two keep contradicting each other: the order is not locked again every five minutes', async () => {
+      const token = await ysOrder('accepted');
+      const lists = async (): Promise<void> => {
+        platforms.ys.get(token)!.status = 'cancelled';
+        platforms.before = async (url) => {
+          if (url.endsWith(token)) platforms.ys.get(token)!.status = 'accepted';
+        };
+        await look();
+      };
+      await lists();
+      for (let i = 0; i < 2; i += 1) {
+        await pool.query(`UPDATE platform_outbox SET next_attempt_at = now() WHERE tenant_id = $1 AND status = 'queued'`, [T]);
+        await worker.workFor(T);
+      }
+      expect(await byNumber(token)).toMatchObject({ status: 'accepted', cancel_requested_at: null });
+      await lists();
+      expect(await byNumber(token)).toMatchObject({ status: 'accepted', cancel_requested_at: null });
+      // An hour later it is worth asking once more.
+      await pool.query('ALTER TABLE platform_outbox DISABLE TRIGGER platform_outbox_set_updated_at');
+      await pool.query(`UPDATE platform_outbox SET updated_at = now() - interval '61 minutes' WHERE tenant_id = $1 AND kind = 'verify_cancel'`, [T]);
+      await pool.query('ALTER TABLE platform_outbox ENABLE TRIGGER platform_outbox_set_updated_at');
+      await lists();
+      expect(await byNumber(token)).toMatchObject({ cancel_requested_at: expect.any(Date) as Date });
     });
   });
 });

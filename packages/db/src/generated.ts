@@ -539,10 +539,19 @@ export interface PlatformConnections {
   external_supplier_id: string | null;
   external_vendor_id: string;
   id: Generated<string>;
+  /**
+   * ADR-067 K7: bağlantı ne zaman açıldı. Bundan önce başka yerde bitmiş sipariş kaçmış sayılmaz.
+   */
   on_since: Timestamp | null;
   platform: string;
+  /**
+   * ADR-067 K7: bu dükkânın listesi en son ne zaman okunmaya alındı. Yalnız delivery_poll_claim() yazar.
+   */
   polled_at: Timestamp | null;
   status: Generated<string>;
+  /**
+   * ADR-067 K7: platformun listesi en son hangi ana kadar okunabildi.
+   */
   synced_at: Timestamp | null;
   tenant_id: string;
   updated_at: Generated<Timestamp>;
