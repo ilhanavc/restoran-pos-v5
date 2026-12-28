@@ -15,6 +15,8 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 - **Sipariş çevirme (PR-2):** Yemeksepeti ve Trendyol Go siparişini tek biçime çeviren, satışı, kapıda alınacak parayı ve platform alacağını kuruşu kuruşuna ayıran saf fonksiyonlar (`shared-domain/delivery`). Tutarı tutmayan sipariş reddedilmez, işaretlenir.
 - **Kapı (PR-3):** `/webhooks/yemeksepeti` ve `/webhooks/trendyol-go` — platformun siparişi güvenle alınır ve onay beklemek üzere yazılır; Trendyol Go siparişi restoranın kendi anahtarıyla platformdan yeniden okunur. Migration `094` (additive). `DELIVERY_PLATFORMS_ENABLED` kapalıyken adres yoktur (404); onay ekranı henüz yok.
 - **Hesap (PR-4a):** kabul edilen platform siparişi normal paket siparişi olur; eşleşmeyen ürün de mutfağa düşer, kalemleri ve indirimi değiştirilemez, teslimde kapıda alınan para ile platform alacağı ayrı yazılır. Kabul düğmesi henüz yok, bu yüzden ekranda değişiklik yok.
+- **Kabul, ret, iptal (PR-4b):** platform "tamam" demeden fiş basılmaz ve hesap açılmaz; ret ve iptal de önce platforma gider. İsteğe bağlı otomatik kabul, kilitli işletmede kendiliğinden ret, "yola çıktı" ve "teslim edildi" bildirimi. Cevap gelmezse yeniden denenir, süresi dolan sipariş sessizce kaybolmaz. Yemeksepeti'nin iptal haberi önce platformdan doğrulanır. Migration `095` (additive). Ekranı PR-5'te; kapı hâlâ kapalı.
+- **İade:** platformun ödediği tutar artık iade edilebilir; pencere nakit/kart sormaz, tutarın platform alacağından düşüleceğini yazar.
 
 ### Eklendi — veri yaşam döngüsü (ADR-066, 2026-12-27)
 

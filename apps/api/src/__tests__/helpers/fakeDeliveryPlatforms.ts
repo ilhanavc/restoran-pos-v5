@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 
 /**
@@ -23,12 +24,15 @@ export class FakeDeliveryPlatforms {
   readonly sent: Sent[] = [];
   /** Answered in turn before anything else; matched by a piece of the address. */
   fail: Array<{ at: string; how: Failure }> = [];
+  /** Runs while a message is on its way. */
+  before: ((url: string) => Promise<void>) | null = null;
   logins = 0;
   tokens = new Set<string>();
 
   reset(): void {
     this.sent.length = 0;
     this.fail = [];
+    this.before = null;
     this.logins = 0;
   }
   /** Messages that change something, without the reading and the sign-in. */
@@ -45,6 +49,9 @@ export class FakeDeliveryPlatforms {
     if (init?.redirect !== 'error') throw new Error('a redirect must not be followed');
     const i = this.fail.findIndex((f) => url.includes(f.at));
     const how = i < 0 ? undefined : this.fail.splice(i, 1)[0]!.how;
+    // A real line takes time: without it, two messages at once would never overlap here.
+    await new Promise((r) => setTimeout(r, 5));
+    await this.before?.(url);
     if (how === 'lost') throw new TypeError('fetch failed');
     if (typeof how === 'number') return this.json({}, how);
     if (typeof how === 'object') return this.json(how.body, how.status);
@@ -62,7 +69,7 @@ export class FakeDeliveryPlatforms {
     if (path === '/v2/login') {
       if (body['username'] !== 'pos' || body['password'] !== 'pw' || body['grant_type'] !== 'client_credentials') return this.json({ code: 'AUTHORIZATION_ERROR' }, 401);
       this.logins += 1;
-      const token = jwt.sign({ n: this.logins }, 'fake');
+      const token = jwt.sign({ n: this.logins, jti: randomUUID() }, 'fake');
       this.tokens = new Set([token]);
       return this.json({ access_token: token, expires_in: 1800, token_type: 'bearer' });
     }

@@ -20,7 +20,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **ADR-067 yemek platformları (Accepted 27 Ara).** Ana dalda: #1026 tasarım, #1027 şema (mig 092–093), #1028 sipariş çevirme, #1029 kapı (mig 094, `DELIVERY_PLATFORMS_ENABLED` kapalı). **PR-4a (hesap açma, kilit, teslim ödemesi)** `feat/adr-067-pr4a-open-bill`: açık PR; zorunlu kontroller yeşilse birleştir. Hiçbiri canlıda değil, ekranda değişiklik yok.
+- **ADR-067 yemek platformları (Accepted 27 Ara).** Ana dalda: #1026 tasarım, #1027–#1030 (PR-1…4a; mig 092–094). **PR-4b (kabul, ret, otomatik kabul, bildirim kuyruğu, iptal; mig 095)** `feat/adr-067-pr4b-accept-reject`: açık PR; zorunlu kontroller yeşilse birleştir. Hiçbiri canlıda değil, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı, sipariş ekranı yok.
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
 ### Bu oturumda tamamlanan (S171)
@@ -30,7 +30,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Son test / CI
 - PR-1…3 ana dalda, zorunlu kontroller yeşildi. PR-4a yerelde: sipariş, fiş, ödeme ve iade testlerinin tamamı (51 dosya) + raporlar, silme, indirme, bekçiler yeşil. Yerelde tek bilinen kırmızı: `catalog-guard` 075 testi, `pos_test`'teki eski kayıtlardan (temiz veritabanında yeşil).
-- **Denenmedi:** yayından sonraki ilk gerçek sipariş ve fiş (yayın anında açık hesap yoktu) · geri dönüş betikleri sunucuda (yerelde gerçek yedekle denendi, son iki düzeltme yalnız testle) · 100.000 siparişlik silme süresi sunucuda (geliştirme makinesinde 103 sn) · OTA gerçek telefonda.
+- **Denenmedi:** geri dönüş betikleri sunucuda (yerelde gerçek yedekle denendi, son iki düzeltme yalnız testle) · 100.000 siparişlik silme süresi sunucuda (geliştirme makinesinde 103 sn) · OTA gerçek telefonda.
+- **28 Ara 14:10, canlıda `ops` ile:** 19:03 yayınından sonraki ilk 6 siparişin 9 fiş işi ilk denemede basıldı, tutarlar tutuyor, hata kaydı yok. Fişin üstündeki yazı `ops` ile görünmez.
 - **Ürün sahibi doğruladı (27 Ara, sabahki yayın):** fişler doğru, "Verilerimi indir" çalışıyor.
 
 ### Onaylanan kararlar (yeniden sorma)
@@ -56,13 +57,13 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Canlı nginx, `location ^~ /api/platform`:** harfe bakıyor, `/api/PLATFORM/…` ilk katı aşıyor (27 Ara'da ölçüldü). Uygulamanın tam `Host` denetimi isteği yine 404'lüyor, yani açık değil; bir sonraki sunucu işinde `~* ^/api/platform` yapılmalı (`deploy.md` §20).
 - `closure-notices.test.ts` "only after the first warning" testi ara sıra kırmızı verir: iki tarih ardışık hesaplanıyor, araya 1 ms girerse 30 gün kuralı tutmuyor. Düzeltilmedi.
 - **Müşteriler ekranındaki "dışa aktar"** şifresiz kalır: ürün sahibi kararı, 27 Ara (yeniden sorma). Açık kalmış yönetici oturumu riski bilinerek kabul edildi.
-- `.env.example`'a şu adlar elle eklenmeli (Claude'a kapalı dosya): `PLATFORM_ENABLED`, `PLATFORM_ORIGIN`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`, `TENANT_EXPORT_DIR`; ADR-067: `DELIVERY_PLATFORMS_ENABLED`, `YEMEKSEPETI_WEBHOOK_SECRET`, `YEMEKSEPETI_CALLBACK_HOSTS`, `TRENDYOL_GO_WEBHOOK_SECRET`, `TRENDYOL_GO_API_URL`, `TRENDYOL_GO_EXECUTOR_EMAIL`, `DELIVERY_CREDENTIALS_KEY` (anlamları `deploy.md` §22).
+- `.env.example`'a şu adlar elle eklenmeli (Claude'a kapalı dosya): `PLATFORM_ENABLED`, `PLATFORM_ORIGIN`, `PLATFORM_DATABASE_URL`, `PLATFORM_TOTP_KEY`, `TENANT_EXPORT_DIR`; ADR-067: `DELIVERY_PLATFORMS_ENABLED`, `YEMEKSEPETI_WEBHOOK_SECRET`, `YEMEKSEPETI_CALLBACK_HOSTS`, `YEMEKSEPETI_API_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_CHAIN_CODE`, `TRENDYOL_GO_WEBHOOK_SECRET`, `TRENDYOL_GO_API_URL`, `TRENDYOL_GO_EXECUTOR_EMAIL`, `DELIVERY_CREDENTIALS_KEY` (anlamları `deploy.md` §22).
 - **Hetzner kart çekimi her ay düşüyor** → her ay ~14'ünde elle ödeme [USER]. Eski root anahtarı hâlâ geçerli ve parolasız.
 - Prod'a push yalnız `GIT_SSH_COMMAND="ssh -i ~/.ssh/restoran_pos_ed25519 -o IdentitiesOnly=yes" git push prod <sha>:refs/heads/main` ile geçiyor.
 - **GitHub deposu herkese açık** (27 Ara'da görüldü). Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı. Gizli depoda ücretsiz test süresi sınırlıdır.
 
 ### TEK sonraki adım
-- PR-4a yeşilse birleştir → ADR-067 **PR-4b**: kabul (elle, otomatik), ret, platforma bildirim kuyruğu, iptalin uçları (içeriği ADR'nin 4b satırında). Ayrıca 28 Ara'nın ilk gerçek siparişinin fişini `ops` ile doğrula (19:03 yayınından sonra 27 Ara'da hiç sipariş olmadı; yazıcı programları 19:42'ye kadar bağlıydı).
+- PR-4b yeşilse birleştir → ADR-067 **PR-5** (gelen sipariş ekranı, ses, süre, bağlantı ayarları, otomatik kabul anahtarı, yeni hata kodlarının metinleri; liste ucu da burada yazılır). Başlamadan ekran taslağı ürün sahibine gösterilir.
 
 ### [USER] işleri
 - telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti "Get Credentials" başvurusu (PGP anahtarı gerekir; PR-9'dan önce) · Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.

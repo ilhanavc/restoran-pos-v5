@@ -341,7 +341,7 @@ export type PlatformCancelResult =
   | { state: 'none' }
   /** We were rejecting it anyway. */
   | { state: 'rejected' }
-  /** `byUs`: the platform confirms OUR request. `news`: said for the first time. */
+  /** `byUs`: the platform confirms OUR request. `news`: certain for the first time. */
   | (PlatformBillCancel & { byUs: boolean; news: boolean; reasonCode: string | null; decidedByUserId: string | null });
 
 /**
@@ -367,16 +367,40 @@ export async function applyPlatformCancelTx(
     .where('tenant_id', '=', o.tenantId)
     .where('id', '=', o.platformOrderId)
     .execute();
+  // It is known for certain now: a later answer of the report must not take it back.
+  const settled = await trx
+    .updateTable('platform_outbox')
+    .set({ status: 'done', last_error: null })
+    .where('tenant_id', '=', o.tenantId)
+    .where('platform_order_id', '=', o.platformOrderId)
+    .where('kind', '=', 'verify_cancel')
+    .where('status', '=', 'queued')
+    .returning('id')
+    .executeTakeFirst();
   if (rejecting) return { state: 'rejected' };
   const result: PlatformBillCancel =
     row.status === 'pending'
       ? { state: 'cancelled', orderId: null, cancelledItemIds: [] }
       : await cancelPlatformBillTx(trx, { tenantId: o.tenantId, platformOrderId: o.platformOrderId, onRoad: false, reasonCode, actorUserId: null });
-  return { ...result, byUs, news: row.cancel_requested_at === null, reasonCode, decidedByUserId: row.decided_by_user_id };
+  return { ...result, byUs, news: row.cancel_requested_at === null || settled !== undefined, reasonCode, decidedByUserId: row.decided_by_user_id };
 }
 
-/** Amd1 item 6 — the platform did not confirm it: the order goes on as if nothing was said. */
-export async function clearCancelNewsTx(trx: Transaction<DB>, tenantId: string, platformOrderId: string): Promise<void> {
+/**
+ * Amd1 item 6 — the platform did not confirm it: the order goes on as if nothing was said.
+ * `false` = it was confirmed on another way while the report was being asked.
+ */
+export async function clearCancelNewsTx(trx: Transaction<DB>, tenantId: string, item: OutboxItem, error: string): Promise<boolean> {
+  const { platformOrderId } = item;
+  await lockOrder(trx, tenantId, platformOrderId);
+  const open = await trx
+    .updateTable('platform_outbox')
+    .set({ status: 'failed', last_error: error })
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', item.id)
+    .where('status', '=', 'queued')
+    .returning('id')
+    .executeTakeFirst();
+  if (open === undefined) return false;
   await trx
     .updateTable('platform_orders')
     .set({ cancel_requested_at: null })
@@ -384,6 +408,7 @@ export async function clearCancelNewsTx(trx: Transaction<DB>, tenantId: string, 
     .where('id', '=', platformOrderId)
     .where('status', 'not in', ['rejected', 'expired', 'cancelled'])
     .execute();
+  return true;
 }
 
 /** Amd1 item 8 — we want out of an accepted order: the platform is asked first. */

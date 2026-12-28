@@ -282,7 +282,9 @@ function RefundForm({
         <DialogTitle className="pr-8 leading-snug">
           {t('payment.refund.title', { who: identity })}
         </DialogTitle>
-        <DialogDescription>{t('payment.refund.body')}</DialogDescription>
+        <DialogDescription>
+          {t(paidAs === 'platform' ? 'payment.refund.bodyPlatform' : 'payment.refund.body')}
+        </DialogDescription>
       </DialogHeader>
 
       {paymentsQuery.isLoading ? (

@@ -15,6 +15,19 @@ const LoginSchema = z.object({ access_token: z.string().min(1), expires_in: z.nu
 const ReportSchema = z.object({ order: z.object({ status: z.string(), token: z.string().nullish() }) });
 const ConflictSchema = z.object({ currentState: z.string().nullish() });
 
+/**
+ * K6.1 — the address comes from the webhook, so it could name ANOTHER order: the platform
+ * would say yes to that one, and we would cook this one. Every documented address holds the
+ * token of its order (`/v2/order/status/{orderToken}`).
+ */
+const namesOrder = (url: string, externalId: string): boolean => {
+  try {
+    return new URL(url).pathname.split('/').some((part) => decodeURIComponent(part) === externalId);
+  } catch {
+    return false;
+  }
+};
+
 /** "Should be retried every ~10 seconds for the next 5 minutes": the order is not ready there yet. */
 const NOT_READY: readonly string[] = ['ASSIGNED_TO_TRANSPORT', 'WAITING_FOR_ACKNOWLEDGEMENT'];
 const LIMITS = { timeoutMs: 10_000, maxBytes: 64 * 1024 };
@@ -29,6 +42,8 @@ export function acceptanceTime(order: Pick<PlatformOrderWork, 'requestedFor' | '
 export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch: typeof fetch; resolveHost: ResolveHost }): PlatformClient {
   const { config } = deps;
   let session: { token: string; until: number } | null = null;
+  /** Many messages can find the token gone at once; a second sign-in might end the first one. */
+  let signingIn: Promise<string> | null = null;
 
   const request = async (url: string, init: Pick<RequestInit, 'method' | 'headers' | 'body'>): Promise<PlatformResponse> => {
     if (!isAllowedCallback(url, config.callbackHosts)) throw new DeliveryPlatformError('ADDRESS_NOT_ALLOWED');
@@ -36,8 +51,15 @@ export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch
     return callPlatform({ fetch: deps.fetch, url, ...LIMITS, ...init });
   };
 
-  const login = async (): Promise<string> => {
-    if (session !== null && session.until > Date.now()) return session.token;
+  const login = (): Promise<string> => {
+    if (session !== null && session.until > Date.now()) return Promise.resolve(session.token);
+    signingIn ??= signIn().finally(() => {
+      signingIn = null;
+    });
+    return signingIn;
+  };
+
+  const signIn = async (): Promise<string> => {
     const { status, text } = await request(`${config.apiUrl}/v2/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
@@ -84,6 +106,7 @@ export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch
   const tell = async (order: PlatformOrderWork, address: string, body: object | undefined, wanted: 'accepted' | 'cancelled'): Promise<PlatformAnswer> => {
     const url = order.callbackUrls[address];
     if (url === undefined) return { kind: 'refused', code: 'NO_ADDRESS' };
+    if (!namesOrder(url, order.externalId)) return { kind: 'refused', code: 'ADDRESS_OF_ANOTHER_ORDER' };
     const { status, text } = await signed('POST', url, body);
     if (status !== 409) return answerForStatus(status);
     let state: string | null = null;

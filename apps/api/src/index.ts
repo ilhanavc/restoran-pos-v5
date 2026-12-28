@@ -578,6 +578,9 @@ const shutdown = createGracefulShutdown({
     () => emailSender.drain(5_000),
     // Its transaction holds a connection the pool would wait for.
     () => tenantExports?.stop() ?? Promise.resolve(),
+    // ADR-067 — a platform that has just said yes should still get its bill. What does not
+    // fit in is tried again after the start.
+    () => Promise.race([deliveryWorker?.stop() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 5_000).unref())]),
   ],
   pools: [pool, ...(cronPool !== null ? [cronPool] : []), ...(signupPool !== null ? [signupPool] : []), ...(platform.pool !== null ? [platform.pool] : [])],
   log: (msg, extra) => logger.info(extra ?? {}, msg),

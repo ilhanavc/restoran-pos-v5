@@ -15,10 +15,12 @@ import {
   type DB,
   type DeliveryPlatform,
   type OutboxItem,
+  type OutboxKind,
   type PlatformOrderWork,
 } from '@restoran-pos/db';
 import { DeliveryOrderFormatError } from '@restoran-pos/shared-domain';
 import { logger } from '../logger.js';
+import { createAlarmBudget } from './alarm-budget.js';
 import type { PlatformAnswer, PlatformClient, StageNews } from './answer.js';
 import type { DeliveryConfig } from './config.js';
 import type { DeliveryDesk } from './desk.js';
@@ -36,6 +38,8 @@ const TICK_MS = 5_000;
 const LEASE_SECONDS = 90;
 const PER_ROUND = 5;
 const RETRY_SECONDS = 10;
+/** The messages of ONE order go one after the other, in the order the platform expects them. */
+const SEQUENCE: readonly OutboxKind[] = ['verify_cancel', 'accept', 'reject', 'prepared', 'picked_up', 'delivered', 'cancel'];
 const MINUTE = 60_000;
 /** Amd1 item 3. */
 const ACCEPT_AT_LEAST_MS = 5 * MINUTE;
@@ -78,6 +82,7 @@ export interface DeliveryWorkerDeps {
 export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
   const { db, desk, config } = deps;
   const send = deps.fetch ?? fetch;
+  const alarm = createAlarmBudget(deps.alarm);
   const clients: Record<DeliveryPlatform, PlatformClient | null> = {
     yemeksepeti: config.yemeksepeti && createYemeksepetiClient({ config: config.yemeksepeti, fetch: send, resolveHost: deps.resolveHost ?? resolveHost }),
     trendyol_go: config.trendyolGo && createTrendyolGoClient({ config: config.trendyolGo, fetch: send }),
@@ -87,7 +92,7 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
   const report = (order: PlatformOrderWork, what: string, code: string): void => {
     const message = `[delivery] ${order.platform}: ${what} (${code})`;
     logger.error({ platform: order.platform, platformOrderId: order.id, code }, message);
-    deps.alarm(new Error(message));
+    alarm(order.connection.connectionId, message);
   };
 
   const ask = async (order: PlatformOrderWork, run: (client: PlatformClient) => Promise<PlatformAnswer>): Promise<PlatformAnswer> => {
@@ -110,7 +115,7 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
       inTenant((trx) => retryOutboxTx(trx, tenantId, item, { delaySeconds, error: code }));
     const cancelled = (reasonCode: string | null): Promise<void> =>
       desk.cancelled({
-        tenantId, platformOrderId: item.platformOrderId, reasonCode, source: 'system', announced: item.kind === 'verify_cancel', also: done,
+        tenantId, platformOrderId: item.platformOrderId, reasonCode, source: 'system', also: done,
       });
 
     const order = await inTenant((trx) => readPlatformOrderWork(trx, tenantId, item.platformOrderId));
@@ -195,10 +200,7 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
       if (answer.kind === 'cancelled') return cancelled(answer.reasonCode);
       const code = answer.kind === 'ok' || answer.kind === 'elsewhere' ? 'NOT_CANCELLED' : answer.code;
       if (item.attempts < (code === 'NOT_CANCELLED' ? ALIVE_ANSWERS : MAX_ATTEMPTS)) return later(code);
-      await inTenant(async (trx) => {
-        await clearCancelNewsTx(trx, tenantId, order.id);
-        await failed(code)(trx);
-      });
+      if (!(await inTenant((trx) => clearCancelNewsTx(trx, tenantId, item, code)))) return;
       desk.changed(tenantId);
       report(order, 'iptal haberi doğrulanamadı, sipariş sürüyor', code);
     };
@@ -229,12 +231,10 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
   async function sweepPending(tenantId: string): Promise<void> {
     const pending = await withTenant(db, tenantId, (trx) => listPendingPlatformOrders(trx, tenantId, AUTO_ACCEPT_FRESH_SECONDS));
     for (const { id: platformOrderId, overdue, fresh } of pending) {
-      if (overdue) {
-        await desk.close({ tenantId, platformOrderId, from: 'pending', to: 'expired', reasonCode: 'NO_ANSWER', source: 'system' });
-        continue;
-      }
       try {
-        if (deps.isLocked(tenantId)) {
+        if (overdue) {
+          await desk.close({ tenantId, platformOrderId, from: 'pending', to: 'expired', reasonCode: 'NO_ANSWER', source: 'system' });
+        } else if (deps.isLocked(tenantId)) {
           // K12.5 — silence would get the restaurant punished on the platform.
           await desk.decide({ tenantId, platformOrderId, decision: { kind: 'reject', reason: 'closed' }, source: 'system', actorUserId: null });
         } else if (fresh) {
@@ -256,18 +256,25 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
   }
 
   async function work(tenantId: string): Promise<void> {
-    await sweepPending(tenantId);
     for (;;) {
+      // Every round, not once: while one platform hangs, orders of the other one keep coming.
+      await sweepPending(tenantId);
       const items = await withTenant(db, tenantId, (trx) => claimOutboxTx(trx, tenantId, { leaseSeconds: LEASE_SECONDS, limit: PER_ROUND }));
       if (items.length === 0) return;
+      const byOrder = new Map<string, OutboxItem[]>();
+      for (const item of items) byOrder.set(item.platformOrderId, [...(byOrder.get(item.platformOrderId) ?? []), item]);
       await Promise.all(
-        items.map((item) =>
-          handle(tenantId, item).catch((err: unknown) => {
-            // Mostly the database. The reservation runs out and the message is tried again.
-            logger.error({ kind: item.kind, platformOrderId: item.platformOrderId, err: describeError(err) }, '[delivery] iş yarım kaldı, yeniden denenecek');
-            if (item.attempts === 1) deps.alarm(new Error(`[delivery] iş yarım kaldı (${item.kind})`));
-          }),
-        ),
+        [...byOrder.values()].map(async (ofOneOrder) => {
+          for (const item of ofOneOrder.sort((x, y) => SEQUENCE.indexOf(x.kind) - SEQUENCE.indexOf(y.kind))) {
+            try {
+              await handle(tenantId, item);
+            } catch (err) {
+              // Mostly the database. The reservation runs out and the message is tried again.
+              logger.error({ kind: item.kind, platformOrderId: item.platformOrderId, err: describeError(err) }, '[delivery] iş yarım kaldı, yeniden denenecek');
+              alarm(tenantId, `[delivery] iş yarım kaldı (${item.kind})`);
+            }
+          }
+        }),
       );
     }
   }
@@ -294,6 +301,7 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
         } while (state.again && !stopped);
       } catch (err) {
         logger.error({ err: describeError(err) }, '[delivery] işletmenin platform işleri okunamadı');
+        alarm('', '[delivery] platform işleri okunamadı');
       } finally {
         running.delete(tenantId);
       }
@@ -308,6 +316,7 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
       await Promise.all(tenants.map(run));
     } catch (err) {
       logger.error({ err: describeError(err) }, '[delivery] iş listesi okunamadı');
+      alarm('', '[delivery] platform işleri okunamadı');
     }
   };
 

@@ -52,8 +52,6 @@ export interface DeliveryDesk {
   /** The platform itself confirmed the cancellation. */
   cancelled(o: {
     tenantId: string; platformOrderId: string; reasonCode: string | null; source: NewsSource;
-    /** Yemeksepeti said it before, unproved: this is the first time it is known for certain. */
-    announced?: boolean;
     also?: (trx: Transaction<DB>) => Promise<void>;
   }): Promise<void>;
   requestCancel(o: { tenantId: string; platformOrderId: string; reason: PlatformOrderReason; actorUserId: string }): Promise<void>;
@@ -201,7 +199,7 @@ export function createDeliveryDesk(deps: { db: Kysely<DB>; io?: Server | undefin
           return r;
         }
         // A repeated message about a package that still waits for the manager: said already.
-        if (r.state === 'cancelled' || r.news || r.byUs || o.announced === true) {
+        if (r.state === 'cancelled' || r.news || r.byUs) {
           await audit(
             trx, o.tenantId, r.byUs ? 'platform_order.cancelled_by_us' : 'platform_order.cancelled_by_platform', o.platformOrderId,
             r.byUs ? r.decidedByUserId : null,

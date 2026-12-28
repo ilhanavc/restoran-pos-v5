@@ -1298,11 +1298,13 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **091'i aşan geri alma:** eski sürümün bekçisi üç `tenant_purge_*` fonksiyonu için `security-definer-not-allowlisted`, `audit_logs` için `rls-insert-policy` alarmı verir. Kesinti değildir; yeni politikalar yalnız `tenant_purger` içindir. 🔴 Eski sürümde silme görevi yoktur: kapanmış işletme kapalı ve verisi tam bekler, ileri dönünce sürer.
 
-**092, 093 ve 094'ün (ADR-067 yemek platformu tabloları) yayını:** üçü **tek işlemde** koşar, biri düşerse hiçbiri kalmaz; önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
+**092, 093, 094 ve 095'in (ADR-067 yemek platformu tabloları) yayını:** dördü **tek işlemde** koşar, biri düşerse hiçbiri kalmaz; önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
 
 **093'ü aşan geri alma:** eski sürümün bekçisi üç yeni tablo için `rls-delete-policy`, `tenant_purger` için `rls-table-privileges`, `ops_readonly` için `beklenen yetki kümesinde değil` alarmı verir. Kesinti değildir; tablolar **kalır**.
 
 **094'ü aşan geri alma:** eski sürümün bekçisi iki `delivery_*_lookup` fonksiyonu için `security-definer-not-allowlisted` alarmı verir; aynı yayını geri alırken 093'ün alarmlarıyla birlikte gelir. Kesinti değildir, fonksiyonlar ve indeks kalır.
+
+**095'i aşan geri alma:** `delivery_work_tenants` için de `security-definer-not-allowlisted` alarmı gelir. Kuyrukta bekleyen bildirim (`platform_outbox.status = 'queued'`) eski sürümde **gönderilmez**: kapı açıkken geri dönülürse bekleyen kabul ve retler platformun ekranından elle yapılır.
 
 🔴 **Platform siparişi alınmaya başlandıysa (ADR-067 PR-4 ve sonrası)** `pos-release rollback` bunu **kendisi durdurmaz**. Eski sürüm açık platform paketini teslimde **nakit** yazar, kalem ve iptal kilidini tanımaz, `platform` ödemesi olan günün raporunu okuyamaz. Önce `DELIVERY_PLATFORMS_ENABLED` kapatılır, sonra şu üç sorgunun üçü de **0** olmalıdır (`postgres` ya da `migrator` ile; `ops_readonly` işletme seçilmeden hep 0 döner):
 
@@ -2713,6 +2715,9 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 | `DELIVERY_PLATFORMS_ENABLED` | `1`; başka her değer kapalı demektir |
 | `YEMEKSEPETI_WEBHOOK_SECRET` | platformun PGP ile gönderdiği "secret"; boşsa Yemeksepeti yolu yoktur |
 | `YEMEKSEPETI_CALLBACK_HOSTS` | kabul ve ret cevabının gidebileceği **tam** alan adları, virgülle; joker yok. Değeri platformdan teyit edilir |
+| `YEMEKSEPETI_API_URL` | giriş ve sipariş raporu adresi: `https://<alan adı>`, sonunda `/` yok; alan adı yukarıdaki listede olmalı |
+| `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD` | platformun PGP ile gönderdiği giriş bilgisi (programa tek) |
+| `YEMEKSEPETI_CHAIN_CODE` | programımızın platformdaki adı; kurulumda platform verir, iptal haberini doğrulamak için gerekir |
 | `TRENDYOL_GO_WEBHOOK_SECRET` | bizim ürettiğimiz, en az 32 karakter: `openssl rand -hex 32`. Webhook tanımlanırken `x-webhook-secret` başlığı olarak verilir |
 | `TRENDYOL_GO_API_URL` | deneme `https://stageapi.tgoapis.com/integrator`, canlı `https://api.tgoapis.com/integrator` |
 | `TRENDYOL_GO_EXECUTOR_EMAIL` | platformun istediği iletişim adresi (bizim) |
@@ -2750,7 +2755,17 @@ Uygulama da yalnız küçük harfli adresi tanır (ikinci kat). Kurulumdan sonra
 2. Platform tarafında yeni sır tanımlanır; bir sipariş geldiği görülür.
 3. `…_PREVIOUS` silinir, API yeniden başlatılır. `DELIVERY_CREDENTIALS_KEY` bu yolla **değişmez**: kayıtlı anahtarlar yeniden şifrelenmeden açılamaz.
 
-### 22.4 Kontrol
+### 22.4 Günlükte ne aranır
+
+`[delivery]` ile başlayan alarmlar yalnız platform adını ve bir kod taşır. Kabul iletilemedi, hesap açılamadı, ret iletilemedi, iptal haberi doğrulanamadı, paket durumu bildirilemedi. Kuyruk:
+
+```sql
+SELECT kind, status, last_error, count(*) FROM platform_outbox GROUP BY 1, 2, 3 ORDER BY 1, 2;
+```
+
+`queued` ve `next_attempt_at` geçmişte kalmış satır, işçinin çalışmadığını gösterir (`ops` ile, işletme seçilerek: §18.1).
+
+### 22.5 Kontrol
 
 ```bash
 curl -sS -o /dev/null -w "%{http_code}\n" -X POST https://restoranpos.org/api/webhooks/trendyol-go/created   # açıkken 401, kapalıyken 404

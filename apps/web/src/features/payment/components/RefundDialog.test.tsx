@@ -113,6 +113,7 @@ describe('RefundDialog', () => {
   it('a platform payment: no way to choose, the text says where it is taken from (ADR-067 K3)', async () => {
     await open([payment({ payment_type: 'platform' })]);
     expect(text()).toContain(t('payment.refund.platformNote'));
+    expect(text()).toContain(t('payment.refund.bodyPlatform'));
     expect(text()).not.toContain(t('payment.refund.wayLabel'));
     await press(REASON());
     await press(NEXT());

@@ -57,6 +57,10 @@ BEGIN
         FROM pg_proc p WHERE p.oid = fn) THEN
     ihlal := ihlal || format('%s SECURITY DEFINER değil ya da search_path sabit değil', fn);
   END IF;
+  -- An owner that row security applies to would see nothing, without an error.
+  IF NOT (SELECT o.rolsuper OR o.rolbypassrls FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner WHERE p.oid = fn) THEN
+    ihlal := ihlal || format('%s sahibi satır güvenliğini aşamıyor, liste hep boş döner', fn);
+  END IF;
   FOREACH r IN ARRAY ARRAY['app_tenant', 'app_admin', 'app_signup', 'app_platform', 'cron_purger', 'ops_readonly', 'tenant_purger'] LOOP
     IF has_function_privilege(r, fn, 'EXECUTE') <> (r = 'app_tenant') THEN
       ihlal := ihlal || format('%s: %s EXECUTE yetkisi beklenen durumda değil', r, fn);

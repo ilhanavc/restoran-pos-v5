@@ -376,18 +376,31 @@ describeDb('deciding on platform orders (ADR-067 PR-4b)', () => {
       const id = await ysOrder();
       await press(id, 'accept', { prepMinutes: 20 });
       await pool.query('ALTER TABLE platform_orders DISABLE TRIGGER platform_orders_callback_guard');
-      await pool.query(`UPDATE platform_orders SET callback_urls = '{"accepted":"https://evil.example/x"}' WHERE id = $1`, [id]);
+      await pool.query(`UPDATE platform_orders SET callback_urls = jsonb_build_object('accepted', 'https://evil.example/' || external_id) WHERE id = $1`, [id]);
       await pool.query('ALTER TABLE platform_orders ENABLE TRIGGER platform_orders_callback_guard');
       await worker.workFor(T);
       expect(platforms.sent.filter((s) => s.url.includes('evil'))).toHaveLength(0);
       expect(await outbox(id)).toEqual(['accept:queued:ADDRESS_NOT_ALLOWED']);
     });
 
-    it('one sign-in serves many orders; a withdrawn token is replaced once', async () => {
-      const ids = [await ysOrder(), await ysOrder()];
-      for (const id of ids) await press(id, 'accept', { prepMinutes: 20 });
+    it("a forged order that borrows another order's address accepts nothing and cooks nothing (K6.1)", async () => {
+      const real = await ysOrder();
+      const address = `${YS_API}/v2/order/status/${String((await order(real))['external_id'])}`;
+      const forged = await ysOrder({ token: `forged-${randomUUID()}`, callbackUrls: { orderAcceptedUrl: address, orderRejectedUrl: address } });
+      await press(forged, 'accept', { prepMinutes: 20 });
       await worker.workFor(T);
-      expect(platforms.logins).toBeLessThanOrEqual(2);
+      expect(await bill(forged)).toBeUndefined();
+      expect(await order(forged)).toMatchObject({ status: 'expired', reason_code: 'ACCEPT_FAILED' });
+      expect(await ysState(real)).toMatchObject({ status: 'received' });
+      expect(await outbox(forged)).toEqual(['accept:failed:ADDRESS_OF_ANOTHER_ORDER']);
+    });
+
+    it('one sign-in serves many orders, also at the same moment; a withdrawn token is replaced once', async () => {
+      const ids = [await ysOrder(), await ysOrder(), await ysOrder()];
+      for (const id of ids) await press(id, 'accept', { prepMinutes: 20 });
+      platforms.tokens.clear();
+      await worker.workFor(T);
+      expect(platforms.logins).toBe(1);
       const before = platforms.logins;
       platforms.tokens.clear();
       const id = await ysOrder();
@@ -522,6 +535,23 @@ describeDb('deciding on platform orders (ADR-067 PR-4b)', () => {
       expect(await audits(id)).toEqual([['accepted', null]]);
     });
 
+    it('one platform hangs: a new order of the other one is still accepted in time', async () => {
+      await auto(false);
+      const stuck = await ysOrder();
+      await press(stuck, 'accept', { prepMinutes: 20 });
+      await auto(true);
+      let fresh = '';
+      // While the first message is on its way, the next order comes in.
+      platforms.before = async (url) => {
+        if (!url.includes('/v2/order/status') || fresh !== '') return;
+        fresh = 'being written';
+        fresh = (await tgoOrder()).id;
+      };
+      platforms.fail = [{ at: '/v2/order/status', how: 503 }];
+      await worker.workFor(T);
+      expect(await order(fresh)).toMatchObject({ status: 'accepted', decided_source: 'auto' });
+    });
+
     it('switched off (it starts that way): waits for a person', async () => {
       await auto(false);
       const id = await ysOrder();
@@ -596,6 +626,20 @@ describeDb('deciding on platform orders (ADR-067 PR-4b)', () => {
       await ysSaysCancelled(id);
       await worker.workFor(T);
       expect(await order(id)).toMatchObject({ status: 'cancelled' });
+    });
+
+    it('proved by another message first: a late report cannot take it back', async () => {
+      const id = await accepted('ys');
+      await stage(id, 'out_for_delivery');
+      await ysSaysCancelled(id);
+      // "Picked up" hears "cancelled" while the report still says "accepted".
+      platforms.fail = [{ at: '/v2/order/status', how: { status: 409, body: { code: 'INVALID_REQUEST', currentState: 'CANCELLED' } } }];
+      await worker.workFor(T);
+      for (let i = 0; i < 4; i += 1) await later();
+      expect(await order(id)).toMatchObject({ status: 'accepted', cancel_requested_at: expect.any(Date) as Date });
+      expect(codeOf(await stage(id, 'delivered'))).toEqual([409, 'PLATFORM_ORDER_CANCELLED']);
+      expect((await audits(id)).map(([event]) => event)).toEqual(['accepted', 'cancelled_by_platform']);
+      expect((await press(id, 'close-on-road', {}, 'admin')).status).toBe(202);
     });
 
     it('said while it waits here: cannot be accepted until it is clear', async () => {
