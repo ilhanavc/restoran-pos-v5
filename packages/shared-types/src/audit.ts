@@ -17,6 +17,9 @@ export const AuditEventTypeSchema = z.enum([
   'order.created', 'order.cancelled', 'order.paid',
   // ADR-017 — paket servis stage transition (preparing → out_for_delivery → delivered).
   'order.takeaway_stage_changed',
+  // ADR-067 K13 — orders of the delivery platforms. Payload: ids, codes and the amount only.
+  'platform_order.accepted', 'platform_order.rejected', 'platform_order.expired',
+  'platform_order.cancelled_by_platform', 'platform_order.cancelled_by_us', 'platform_order.closed_on_road',
   // Session 53 — PATCH /orders/:id/customer (persisted siparişe müşteri ata/kaldır).
   // dine_in opsiyonel; takeaway için unassign yasak (Migration 028 CHECK constraint).
   // PII yazmıyoruz: payload yalnız order_id + customer_id_before + customer_id_after.

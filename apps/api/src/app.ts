@@ -34,6 +34,7 @@ import {
   twoStepRouter,
   platformRouter,
   webhooksRouter,
+  deliveryOrdersRouter,
   type WebhooksRouterDeps,
   accountRouter,
   type AccountLinkLimits,
@@ -42,6 +43,7 @@ import {
 } from './routes';
 import { createOwnPasswordGuard } from './auth/own-password.js';
 import type { EmailSender } from './email/email-sender.js';
+import { createDeliveryDesk } from './delivery/desk.js';
 import type { TenantExports } from './tenant-export/tenant-exports.js';
 import type { LegalRegisterGate } from './legal/legal-register-check.js';
 import { SIGNUP_DISABLED, type SignupConfig } from './signup/config.js';
@@ -104,7 +106,7 @@ export interface BuildAppOptions {
   tenantExports?: TenantExports | null;
   /** ADR-066 K1.2 — absent or `null`: no deletion date is ever shown. */
   retentionDays?: number | null;
-  /** ADR-067 — absent or `config: null`: `/webhooks` answers the ordinary 404. */
+  /** ADR-067 — absent or `config: null`: `/webhooks` and `/platform-orders` answer the ordinary 404. */
   delivery?: Omit<WebhooksRouterDeps, 'db'>;
 }
 
@@ -245,6 +247,17 @@ export function buildApp(opts: BuildAppOptions): Express {
       db: opts.db,
       accessSecret: opts.accessSecret,
       ...(opts.io !== undefined ? { io: opts.io } : {}),
+    }),
+  );
+  // ADR-067 K5, K8 — accept, reject and cancel an order of a delivery platform.
+  mount(
+    app,
+    '/platform-orders',
+    deliveryOrdersRouter({
+      db: opts.db,
+      accessSecret: opts.accessSecret,
+      desk: opts.delivery?.config ? (opts.delivery.desk ?? createDeliveryDesk({ db: opts.db, io: opts.io })) : null,
+      ...(opts.delivery?.kick !== undefined ? { kick: opts.delivery.kick } : {}),
     }),
   );
   // ADR-020 — KDS endpoints (Phase 3 Sprint 12 PR-2b).

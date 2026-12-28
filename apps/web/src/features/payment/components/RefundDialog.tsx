@@ -20,7 +20,7 @@ import { Label } from '../../../components/ui/label';
 import { getErrorMessage } from '../../../lib/error';
 import { OwnPasswordField } from '../../admin/users/components/OwnPasswordField';
 import type { ClosedOrderSummary } from '../../dashboard/api/reports';
-import { usePaymentsForOrder, useRefundPayment, type ApiPayment, type PaymentType } from '../api';
+import { usePaymentsForOrder, useRefundPayment, type ApiPayment } from '../api';
 
 interface RefundDialogProps {
   /** null = closed. */
@@ -80,7 +80,7 @@ function RefundForm({
   const [step, setStep] = useState<'details' | 'confirm'>('details');
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [amountText, setAmountText] = useState<string | null>(null);
-  const [chosenWay, setChosenWay] = useState<PaymentType | null>(null);
+  const [chosenWay, setChosenWay] = useState<ApiPayment['payment_type'] | null>(null);
   const [reason, setReason] = useState<RefundReason | null>(null);
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
@@ -102,9 +102,9 @@ function RefundForm({
   const amountInput = amountText ?? (payment === undefined ? '' : toInput(remaining));
   const amountCents = parsePriceInput(amountInput);
   const amountOk = amountCents !== null && amountCents > 0 && amountCents <= remaining;
-  // A platform payment has no way here: it can only be given back as platform (ADR-067 K3).
+  // No choice for a platform payment: it goes back the way it came (ADR-067 K3).
   const paidAs = payment?.payment_type;
-  const way = paidAs === 'platform' ? null : (chosenWay ?? paidAs ?? null);
+  const way = paidAs === 'platform' ? paidAs : (chosenWay ?? paidAs ?? null);
   const ready = payment !== undefined && amountOk && way !== null && reason !== null;
   const describe = (p: ApiPayment, cents: number): string =>
     [
@@ -234,7 +234,7 @@ function RefundForm({
             onChange={setPassword}
             touched={touched}
             disabled={refund.isPending}
-            help={t('payment.refund.passwordHelp')}
+            help={t(way === 'platform' ? 'payment.refund.passwordHelpPlatform' : 'payment.refund.passwordHelp')}
             describedBy={ids.summary}
             autoFocus
           />
@@ -282,7 +282,9 @@ function RefundForm({
         <DialogTitle className="pr-8 leading-snug">
           {t('payment.refund.title', { who: identity })}
         </DialogTitle>
-        <DialogDescription>{t('payment.refund.body')}</DialogDescription>
+        <DialogDescription>
+          {t(paidAs === 'platform' ? 'payment.refund.bodyPlatform' : 'payment.refund.body')}
+        </DialogDescription>
       </DialogHeader>
 
       {paymentsQuery.isLoading ? (
@@ -343,17 +345,23 @@ function RefundForm({
                 </p>
               </div>
 
-              <Choices
-                labelId={ids.way}
-                label={t('payment.refund.wayLabel')}
-                columns={2}
-                value={way}
-                onChange={setChosenWay}
-                options={(payment.payment_type === 'transfer'
-                  ? (['cash', 'card', 'transfer'] as const)
-                  : (['cash', 'card'] as const)
-                ).map((w) => ({ value: w, label: t(`dashboard.paymentType.${w}`) }))}
-              />
+              {payment.payment_type === 'platform' ? (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+                  {t('payment.refund.platformNote')}
+                </p>
+              ) : (
+                <Choices
+                  labelId={ids.way}
+                  label={t('payment.refund.wayLabel')}
+                  columns={2}
+                  value={way}
+                  onChange={setChosenWay}
+                  options={(payment.payment_type === 'transfer'
+                    ? (['cash', 'card', 'transfer'] as const)
+                    : (['cash', 'card'] as const)
+                  ).map((w) => ({ value: w, label: t(`dashboard.paymentType.${w}`) }))}
+                />
+              )}
 
               <Choices
                 labelId={ids.reason}

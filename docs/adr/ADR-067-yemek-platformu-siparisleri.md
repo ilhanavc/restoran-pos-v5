@@ -209,6 +209,23 @@ Yemeksepeti'nin üç kimlik bilgisi programa tek olduğu için `api.env`'dedir v
 
 1–8 hiçbir izin beklemeden yazılır ve sahte platform sunucusuyla sınanır. PR 3, 4 ve 7 `security-reviewer`; PR 1 `db-migration-guard` ister.
 
+### Amendment 1 (2026-12-28) — PR 4b'nin ayrıntısı
+
+Platform belgeleri yeniden okundu (`pos-middleware-api`, `pos-plugin-api`; Trendyol Go "Siparişi Kabul Etme", "Paket Modelleri", "Yola Çıkma", "Teslim", "Sipariş İptali").
+
+1. **Bir işçi, bir kuyruk.** Kullanıcının kararı ile `platform_outbox` satırı aynı işlemde yazılır; isteği arka plandaki işçi yollar; aynı siparişin bildirimleri sırayla, farklı siparişlerinki aynı anda gider. Satır, gönderilmeden önce 90 sn'liğine ayrılır (`next_attempt_at`): aynı istek iki kez çıkmaz, sunucu ortada kapanırsa kendiliğinden yeniden denenir. İşçi yalnız kapı açıkken çalışır.
+2. **Hangi işletmede iş var?** RLS'ten önce sorulması gerekir → mig 095 `delivery_work_tenants()`: `SECURITY DEFINER`, yalnız işletme kimliği döner, EXECUTE yalnız `app_tenant`.
+3. **Kabulün süresi:** karardan sonra en az 5 dk, siparişin `expires_at`'i daha geçse ona kadar; süresi olmayan siparişte 15 dk. Dolarsa `expired` + `ACCEPT_FAILED`, alarm. Yemeksepeti 409'unda `currentState` `CANCELLED` ise iptal, `ASSIGNED_TO_TRANSPORT` / `WAITING_FOR_ACKNOWLEDGEMENT` ise yeniden dene; başka her durumda **sipariş raporuna sorulur** (cevabı kaybolmuş kabul ikinci kez gidince böyle görünür). Yemeksepeti'nde cevap adresi siparişin **kendi numarasını** taşımalıdır, yoksa gönderilmez: sahte bir sipariş başka bir siparişin adresini verip "kabul edildi" cevabı alabilirdi (güvenlik incelemesi, 28 Aralık). Trendyol Go'da önce paket okunur: `Created` ise kabul gider, önceki denememizden sonra `Picking` ise kabul edilmiş sayılır.
+4. **Başka yerde ele alınmış Trendyol Go paketi** (ilk görüldüğünde ya da karar verilmeden önce `Created` değil): `expired` + `HANDLED_ELSEWHERE`. Hesap açılmaz, ekranda kalır.
+5. **Teslim saati (`acceptanceTime`)** = platformun beklediği saat, karar anı + hazırlama süresi ve şimdi + 2 dk'nın en geçi.
+6. **Yemeksepeti iptal haberi** kuyruğa `verify_cancel` olarak girer (mig 095 izin listesini genişletir) ve sipariş raporundan doğrulanır. Doğrulanana kadar sipariş ne kabul ne teslim edilebilir. Rapor üç kez "iptal değil" derse ya da 5 dk okunamazsa `cancel_requested_at` temizlenir, satır `failed` kalır (ekran uyarıyı buradan gösterir), alarm düşer.
+7. **Sebepler** bizim kendi kısa listemizdir, platformun koduna çevrilir; platformun o aşamada kabul etmediği sebep 409 `PLATFORM_REASON_NOT_ALLOWED`. Yemeksepeti kabulden sonra "ürün yok" sebebini tanımaz.
+8. **Biz iptal edersek** yalnız `preparing` aşamasında; yoldaki paketi platform iptal eder, yönetici kapatır (K5). Cevap beklenirken paket yola çıkarsa ve platform iptali onaylarsa iptal kaydı yazılır, paket yöneticiyi bekler.
+9. **Durum bildirimi:** kendi kuryemizde "yola çıktı" ve (Trendyol Go) "teslim edildi"; Yemeksepeti'nin "teslim edildi" ucu yok. Trendyol Go paketi eksik adımlar tamamlanarak hedefe getirilir (`Picking → Invoiced → Shipped → Delivered`). Platform kuryesinde yalnız "hazır" bildirilir; platform kuryesinin haberiyle aşama ilerletmek PR 7'dedir (aynı durum karşılaştırması).
+10. **Otomatik kabulde "yazıcı bağlı"** = son 60 saniyede görülmüş, iptal edilmemiş bir mutfak ve bir kasa yazıcısı. Koşul ilk 2 dakikada düzelirse sipariş yine kendiliğinden kabul edilir; sonra elle onaya kalır.
+11. **Kilitli işletmenin** kendiliğinden reddi yöneticiye ekranda görünür (PR 5); e-posta gitmez.
+12. **Yeni ortam ayarları:** `YEMEKSEPETI_API_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_CHAIN_CODE` (raporun adresinde geçer, Delivery Hero kurulumda verir).
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.
@@ -226,6 +243,7 @@ Yemeksepeti'nin üç kimlik bilgisi programa tek olduğu için `api.env`'dedir v
 ### Doğrulanmamış (deneme ortamında ölçülecek)
 
 - Yemeksepeti: `paidPrice` ek malzemeyi içeriyor mu (belgedeki örnek içerdiğini düşündürüyor); Türkiye'de `platformKey` değeri; kabul süresinin gerçek uzunluğu (belge "genellikle 15 dk" diyor); 3 IP izni ve 24 saat bakım bildirimi hâlâ geçerli mi.
+- Yemeksepeti, PR 4b: cevap adresleri gerçekten siparişin numarasını taşıyor mu (belgede öyle; taşımıyorsa hiçbir kabul gitmez); sipariş raporu iptali kaç saniyede gösteriyor; kabulü tekrarlayınca hangi `currentState` dönüyor.
 - Trendyol Go: `totalPrice` indirimden önceki tutar mı (belgedeki iki örnekten hesaplandı: birim fiyat ek malzemeyi içeriyor, `totalPrice` teslimat ücretini içermiyor); kabul süresi; programa ayrı sözleşme gerekip gerekmediği.
 - Migros Yemek: belgesi elimizde yok, bu ADR'nin dışında.
 

@@ -24,12 +24,13 @@ describe('payment type "platform"', () => {
     expect(PaymentTypeSchema.safeParse('platform').success).toBe(true);
   });
 
-  it('is refused in a payment, a refund and the planned type of a takeaway', () => {
+  it('is refused in a payment and the planned type of a takeaway; a refund may name it (ADR-067 PR-4b)', () => {
+    // The server checks that a `platform` refund belongs to a `platform` payment.
     // The same bodies with `cash` pass, so only the type can be what is refused.
     expect(PaymentCreateRequestSchema.safeParse(payment('cash')).success).toBe(true);
     expect(PaymentCreateRequestSchema.safeParse(payment('platform')).success).toBe(false);
     expect(RefundCreateRequestSchema.safeParse(refund('cash')).success).toBe(true);
-    expect(RefundCreateRequestSchema.safeParse(refund('platform')).success).toBe(false);
+    expect(RefundCreateRequestSchema.safeParse(refund('platform')).success).toBe(true);
     expect(PlannedPaymentTypeSchema.safeParse('cash').success).toBe(true);
     expect(PlannedPaymentTypeSchema.safeParse('platform').success).toBe(false);
   });

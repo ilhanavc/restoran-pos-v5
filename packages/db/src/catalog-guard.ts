@@ -272,6 +272,8 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     // ADR-067 K6.3 (mig 094): webhook → two ids, before any tenant context exists.
     'public.delivery_connection_lookup(text, uuid, text, text)': ['app_tenant'],
     'public.delivery_order_lookup(text, text)': ['app_tenant'],
+    // ADR-067 Amd1 (mig 095): business ids with something to do, for the delivery worker.
+    'public.delivery_work_tenants()': ['app_tenant'],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {

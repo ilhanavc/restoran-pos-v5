@@ -109,7 +109,7 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
 
   afterAll(async () => {
     for (const table of [
-      'print_jobs', 'refunds', 'payments', 'order_item_attributes', 'order_items', 'order_item_batches', 'orders', 'order_no_counters', 'platform_orders',
+      'print_jobs', 'refunds', 'payments', 'order_item_attributes', 'order_items', 'order_item_batches', 'orders', 'order_no_counters', 'platform_outbox', 'platform_orders',
       'platform_product_links', 'platform_connections', 'tables', 'customers', 'products', 'categories', 'audit_logs', 'users', 'tenant_subscriptions', 'tenant_settings',
     ]) await pool.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [T]);
     await pool.query('DELETE FROM tenants WHERE id = $1', [T]);
@@ -362,9 +362,16 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
     const rows = await many<{ id: string; payment_type: string }>('SELECT id, payment_type FROM payments WHERE order_id = $1', [orderId]);
     const platform = rows.find((r) => r.payment_type === 'platform')!;
     await pool.query(`UPDATE users SET password_hash = $2 WHERE id = $1`, [ADMIN, await (await import('../auth/password')).hashPassword('adminpass1234')]);
-    const res = await auth(request(app).post(`/payments/${platform.id}/refunds`)).send({
-      amountCents: 500, refundType: 'cash', reasonCode: 'other', idempotencyKey: randomUUID(), currentPassword: 'adminpass1234',
-    });
-    expect([res.status, (res.body as { error: { code: string } }).error.code]).toEqual([409, 'REFUND_TYPE_MISMATCH']);
+    const cash = rows.find((r) => r.payment_type === 'cash')!;
+    const refund = async (paymentId: string, refundType: string): Promise<[number, string | undefined]> => {
+      const res = await auth(request(app).post(`/payments/${paymentId}/refunds`)).send({
+        amountCents: 500, refundType, reasonCode: 'other', idempotencyKey: randomUUID(), currentPassword: 'adminpass1234',
+      });
+      return [res.status, (res.body as { error?: { code: string } }).error?.code];
+    };
+    expect(await refund(platform.id, 'cash')).toEqual([409, 'REFUND_TYPE_MISMATCH']);
+    expect(await refund(cash.id, 'platform')).toEqual([409, 'REFUND_TYPE_MISMATCH']);
+    expect(await refund(platform.id, 'platform')).toEqual([201, undefined]);
+    expect(await many('SELECT refund_type, amount_cents FROM refunds WHERE tenant_id = $1', [T])).toEqual([{ refund_type: 'platform', amount_cents: 500 }]);
   });
 });

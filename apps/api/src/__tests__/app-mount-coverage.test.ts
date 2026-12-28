@@ -37,7 +37,7 @@ describe('app.ts — mount() kapsamı', () => {
     expect(direct, `mount() atlanmış: ${direct.join(', ')}`).toEqual([]);
   });
 
-  it('mount() ile kayıtlı router sayısı 28', () => {
+  it('mount() ile kayıtlı router sayısı 29', () => {
     // Sayı bilinçli olarak sabit: yeni bir router eklenince bu test kırılır ve
     // ekleyen kişi mount() kullandığını teyit etmiş olur. Sayıyı güncellemek
     // bilinçli bir adım olmalı, sessiz bir artış değil.
@@ -47,7 +47,8 @@ describe('app.ts — mount() kapsamı', () => {
     // 25 — ADR-062 second sign-in step (also under `/auth`).
     // 26 — ADR-065 platform admin screen. 27 — ADR-066 `/account`.
     // 28 — ADR-067 `/webhooks` of the delivery platforms.
-    expect(mounted).toHaveLength(28);
+    // 29 — ADR-067 `/platform-orders`, deciding on them.
+    expect(mounted).toHaveLength(29);
   });
 
   it('parametreli mount desenleri hâlâ kayıtlı (PII vakasının kaynağı)', () => {

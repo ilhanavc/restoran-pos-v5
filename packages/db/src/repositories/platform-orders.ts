@@ -1,5 +1,6 @@
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { DB } from '../generated.js';
+import { queueOutboxTx } from './platform-decisions.js';
 
 /** ADR-067 — orders of the delivery platforms, up to the moment somebody decides on them. */
 export type DeliveryPlatform = 'yemeksepeti' | 'trendyol_go';
@@ -41,8 +42,8 @@ export interface PlatformOrderInsert {
   items: readonly unknown[];
   contact: { name: string | null; phone: string | null; address: string | null; directions: string | null; note: string | null };
   callbackUrls: Readonly<Record<string, string>> | null;
-  /** Set when the platform had cancelled the order before we saw it (K1). */
-  cancelledReason: string | null;
+  /** Set when there was nothing left to decide the first time we saw it (K1, Amd1 item 4). */
+  closed: { status: 'cancelled' | 'expired'; reasonCode: string } | null;
 }
 
 type Lookup =
@@ -121,9 +122,15 @@ export async function insertPlatformOrder(
       delivery_directions: o.contact.directions,
       customer_note: o.contact.note,
       callback_urls: o.callbackUrls === null ? null : JSON.stringify(o.callbackUrls),
-      ...(o.cancelledReason === null
+      ...(o.closed === null
         ? {}
-        : { status: 'cancelled', reason_code: o.cancelledReason, decided_source: 'system', decided_at: sql<Date>`now()`, cancel_requested_at: sql<Date>`now()` }),
+        : {
+            status: o.closed.status,
+            reason_code: o.closed.reasonCode,
+            decided_source: 'system',
+            decided_at: sql<Date>`now()`,
+            ...(o.closed.status === 'cancelled' ? { cancel_requested_at: sql<Date>`now()` } : {}),
+          }),
     })
     .onConflict((oc) => oc.columns(['connection_id', 'external_id']).doNothing())
     .returning('id')
@@ -140,38 +147,38 @@ export async function insertPlatformOrder(
 }
 
 /**
- * The platform says the order is cancelled. `verified` = read back from the platform with
- * the restaurant's own key: an order nobody decided on is closed at once. Otherwise the
- * news is only remembered (K6.1); acting on an accepted order is PR-4.
+ * Yemeksepeti says the order is cancelled. Its token is the same for every restaurant, so
+ * this is only remembered, and the worker asks the platform (K6.1, Amd1 item 6).
  * Returns false when there is no such order.
  */
-export async function notePlatformCancel(
-  trx: Transaction<DB>,
-  by: DeliveryConnectionRef & ({ id: string } | { externalId: string }),
-  options: { verified: boolean; reasonCode: string | null },
-): Promise<boolean> {
+export async function notePlatformCancel(trx: Transaction<DB>, by: DeliveryConnectionRef & { id: string }): Promise<boolean> {
   const row = await trx
     .selectFrom('platform_orders')
     .select(['id', 'status', 'cancel_requested_at'])
     .where('tenant_id', '=', by.tenantId)
     .where('connection_id', '=', by.connectionId)
-    .where((eb) => ('id' in by ? eb('id', '=', by.id) : eb('external_id', '=', by.externalId)))
-    .forUpdate()
+    .where('id', '=', by.id)
+    .forNoKeyUpdate()
     .executeTakeFirst();
   if (row === undefined) return false;
-  if (['rejected', 'expired', 'cancelled'].includes(row.status)) return true;
-  const closes = options.verified && row.status === 'pending';
-  if (row.cancel_requested_at !== null && !closes) return true;
+  if (['rejected', 'expired', 'cancelled'].includes(row.status) || row.cancel_requested_at !== null) return true;
   await trx
     .updateTable('platform_orders')
-    .set({
-      cancel_requested_at: row.cancel_requested_at ?? sql<Date>`now()`,
-      ...(closes
-        ? { status: 'cancelled', reason_code: options.reasonCode, decided_source: 'system', decided_at: sql<Date>`now()` }
-        : {}),
-    })
+    .set({ cancel_requested_at: sql<Date>`now()` })
     .where('tenant_id', '=', by.tenantId)
     .where('id', '=', row.id)
     .execute();
+  await queueOutboxTx(trx, { tenantId: by.tenantId, platformOrderId: row.id, kind: 'verify_cancel' });
   return true;
+}
+
+export async function findPlatformOrderId(trx: Transaction<DB>, by: DeliveryConnectionRef & { externalId: string }): Promise<string | null> {
+  const row = await trx
+    .selectFrom('platform_orders')
+    .select('id')
+    .where('tenant_id', '=', by.tenantId)
+    .where('connection_id', '=', by.connectionId)
+    .where('external_id', '=', by.externalId)
+    .executeTakeFirst();
+  return row?.id ?? null;
 }

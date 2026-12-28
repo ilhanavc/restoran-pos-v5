@@ -397,6 +397,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
       tenantId: T_LOCKED, // legacy bridge tenant (K3.7 test); NOT the gate's live tenant
       webOrigin: 'http://localhost:5173',
       bridgeToken: BRIDGE_TOKEN,
+      // The routes of the delivery platforms exist only while that door is open (ADR-067 K12.1).
+      delivery: { config: { yemeksepeti: null, trendyolGo: null } },
     });
 
     subscriptionCache.reset();
@@ -473,7 +475,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
     expect(routes.filter((r) => r.url === null).map((r) => r.id)).toEqual([]);
 
     const gated = routes.filter((r) => !/\ballowWhenLocked\b/.test(r.call));
-    expect(gated.length).toBe(routes.length - 19);
+    expect(gated.length).toBe(routes.length - 21);
 
     const before = await tenantFingerprint(T_LOCKED);
     const wrong: string[] = [];

@@ -110,6 +110,35 @@ afterEach(() => {
 });
 
 describe('RefundDialog', () => {
+  it('a platform payment: no way to choose, the text says where it is taken from (ADR-067 K3)', async () => {
+    await open([payment({ payment_type: 'platform' })]);
+    expect(text()).toContain(t('payment.refund.platformNote'));
+    expect(text()).toContain(t('payment.refund.bodyPlatform'));
+    expect(text()).not.toContain(t('payment.refund.wayLabel'));
+    await press(REASON());
+    await press(NEXT());
+    expect(text()).toContain(t('payment.refund.wayInSentence.platform'));
+    expect(text()).toContain(t('payment.refund.passwordHelpPlatform'));
+    await password();
+    h.post.mockResolvedValue({ data: { data: {} } });
+    await press(SAVE());
+    expect(sent(0)).toMatchObject({ amountCents: 12000, refundType: 'platform' });
+  });
+
+  it('on a split bill the way chosen for the cash part does not reach the platform part', async () => {
+    await open([payment(), payment({ id: 'pay-2', payment_type: 'platform', amount_cents: 1000 })]);
+    const pick = (type: string, cents: string): Promise<void> => press(`${t(`dashboard.paymentType.${type}`)} · ${cents}`);
+    await pick('cash', '₺120,00');
+    await press(t('dashboard.paymentType.card'));
+    await pick('platform', '₺10,00');
+    await press(REASON());
+    await press(NEXT());
+    await password();
+    h.post.mockResolvedValue({ data: { data: {} } });
+    await press(SAVE());
+    expect(sent(0)).toMatchObject({ amountCents: 1000, refundType: 'platform' });
+  });
+
   it('starts with the whole remainder and the way it was paid; sends exactly what was confirmed', async () => {
     await open([payment({ refunded_cents: 2000 })]);
     expect(document.body.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value).toBe('100,00');

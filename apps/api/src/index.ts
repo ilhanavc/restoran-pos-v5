@@ -28,6 +28,9 @@ import { createKyselyLegalRegisterReader, startLegalRegisterCheck } from './lega
 import { resolveSignupConfig } from './signup/config.js';
 import { startPlatform } from './platform/startup.js';
 import { startDelivery } from './delivery/startup.js';
+import { createDeliveryDesk } from './delivery/desk.js';
+import { createDeliveryWorker } from './delivery/worker.js';
+import { subscriptionCache } from './subscriptions/cache.js';
 import { readSupportContact } from './routes/subscription.js';
 import { startClosureJob } from './tenant-closure/closure-job.js';
 import { resolveTenantRetention } from './tenant-closure/config.js';
@@ -415,6 +418,16 @@ if (retention.problem !== null) {
   captureError(new Error(`[tenant-closure] ${retention.problem}`));
 }
 
+// ADR-067 Amd1 — tells the platforms what was decided. Exists only while the door is open.
+const deliveryDesk = createDeliveryDesk({ db, io: realtime.io });
+const deliveryWorker =
+  delivery === null
+    ? null
+    : createDeliveryWorker({
+        db, desk: deliveryDesk, config: delivery, alarm: captureError,
+        isLocked: (id) => subscriptionCache.isLocked(id),
+      });
+
 // 3. Express app — io referansı ile build (deps.io tanımlı; ordersRouter
 //    ve diğer route'lar emit edebilir)
 const app = buildApp({
@@ -435,7 +448,11 @@ const app = buildApp({
     runtime: platform.runtime,
     isMailSent: async (key) => (await createKyselyEmailLedger(db).findDelivery(key))?.status === 'sent',
   },
-  delivery: { config: delivery },
+  delivery: {
+    config: delivery,
+    desk: deliveryDesk,
+    ...(deliveryWorker !== null ? { kick: (id: string) => deliveryWorker.kick(id) } : {}),
+  },
 });
 
 // 4. HTTP request handler olarak app'i bağla (Socket.IO upgrade events
@@ -456,6 +473,12 @@ const cronTasks: Array<{ stop: () => unknown }> = [];
 // on: it is enforcement, not housekeeping, so DISABLE_CRON does not switch it off.
 // Fail-open on DB errors (K3.5); `tenantId` (TENANT_ID) is never refused (K3.6).
 cronTasks.push(startSubscriptionCacheRefresher({ db, liveTenantId: tenantId, logger, captureError }));
+
+// ADR-067 Amd1 — a decision that is waiting to be sent is not housekeeping either.
+if (deliveryWorker !== null) {
+  deliveryWorker.start();
+  cronTasks.push(deliveryWorker);
+}
 
 // ADR-066 K3.8 — files with customer data must go after 24 hours, so DISABLE_CRON does
 // not switch this off either. The first run also closes jobs a dead process left.
@@ -555,6 +578,9 @@ const shutdown = createGracefulShutdown({
     () => emailSender.drain(5_000),
     // Its transaction holds a connection the pool would wait for.
     () => tenantExports?.stop() ?? Promise.resolve(),
+    // ADR-067 — a platform that has just said yes should still get its bill. What does not
+    // fit in is tried again after the start.
+    () => Promise.race([deliveryWorker?.stop() ?? Promise.resolve(), new Promise<void>((r) => setTimeout(r, 5_000).unref())]),
   ],
   pools: [pool, ...(cronPool !== null ? [cronPool] : []), ...(signupPool !== null ? [signupPool] : []), ...(platform.pool !== null ? [platform.pool] : [])],
   log: (msg, extra) => logger.info(extra ?? {}, msg),

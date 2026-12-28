@@ -156,6 +156,9 @@ const LOCKED_WRITE_ALLOWLIST = new Set<string>([
   'orders.ts PATCH /:id/takeaway-stage',
   // only the exact body { status: 'paid' } passes (`closesPaidBill`, audit N-77)
   'orders.ts PATCH /:id',
+  // the same for the package of a delivery platform, which the lines above refuse (ADR-053 Amd 2026-12-28)
+  'delivery-orders.ts POST /:id/cancel',
+  'delivery-orders.ts POST /:id/close-on-road',
   // account security
   'users.ts PATCH /:id/password',
   'users.ts DELETE /:id',

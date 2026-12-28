@@ -9,6 +9,12 @@ export interface YemeksepetiConfig {
   readonly webhookSecrets: readonly string[];
   /** Exact host names our answers may be sent to (K6.4). */
   readonly callbackHosts: readonly string[];
+  /** Sign-in and order report; its host is one of `callbackHosts`. */
+  readonly apiUrl: string;
+  readonly username: string;
+  readonly password: string;
+  /** Names our program at Delivery Hero, the same for every restaurant (Amd1 item 12). */
+  readonly chainCode: string;
 }
 
 export interface TrendyolGoConfig {
@@ -42,6 +48,7 @@ const HOST = /^(?=.{4,253}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const SECRET_NAMES = [
   'YEMEKSEPETI_WEBHOOK_SECRET',
   'YEMEKSEPETI_WEBHOOK_SECRET_PREVIOUS',
+  'YEMEKSEPETI_PASSWORD',
   'TRENDYOL_GO_WEBHOOK_SECRET',
   'TRENDYOL_GO_WEBHOOK_SECRET_PREVIOUS',
   'DELIVERY_CREDENTIALS_KEY',
@@ -54,6 +61,7 @@ export function resolveDeliveryConfig(env: Env): DeliveryConfigResult {
     yemeksepeti: secrets('YEMEKSEPETI_WEBHOOK_SECRET'),
     trendyolGo: secrets('TRENDYOL_GO_WEBHOOK_SECRET'),
     key: text('DELIVERY_CREDENTIALS_KEY'),
+    password: text('YEMEKSEPETI_PASSWORD'),
   };
   const enabled = env['DELIVERY_PLATFORMS_ENABLED'] === '1';
   // As CRON_DATABASE_URL (S134): no dependency may read a secret and use it itself.
@@ -67,7 +75,15 @@ export function resolveDeliveryConfig(env: Env): DeliveryConfigResult {
     if (callbackHosts.length === 0 || !callbackHosts.every((h) => HOST.test(h))) {
       problems.push('YEMEKSEPETI_CALLBACK_HOSTS yok ya da geçersiz (virgülle ayrılmış tam alan adları, joker yok)');
     }
-    yemeksepeti = { webhookSecrets: values.yemeksepeti, callbackHosts };
+    const apiUrl = text('YEMEKSEPETI_API_URL');
+    if (!callbackHosts.some((h) => apiUrl === `https://${h}`)) {
+      problems.push('YEMEKSEPETI_API_URL yok ya da YEMEKSEPETI_CALLBACK_HOSTS içindeki bir alan adı değil (https://alan-adı, sonunda / yok)');
+    }
+    const username = text('YEMEKSEPETI_USERNAME');
+    const chainCode = text('YEMEKSEPETI_CHAIN_CODE');
+    if (username === '' || values.password === '') problems.push('YEMEKSEPETI_USERNAME ya da YEMEKSEPETI_PASSWORD yok');
+    if (chainCode === '') problems.push('YEMEKSEPETI_CHAIN_CODE yok');
+    yemeksepeti = { webhookSecrets: values.yemeksepeti, callbackHosts, apiUrl, username, password: values.password, chainCode };
   }
 
   let trendyolGo: TrendyolGoConfig | null = null;

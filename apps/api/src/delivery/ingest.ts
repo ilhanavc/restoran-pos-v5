@@ -12,7 +12,7 @@ export function storeOrder(
   trx: Transaction<DB>,
   connection: DeliveryConnection,
   order: NormalizedDeliveryOrder,
-  extra: { callbackUrls: PlatformOrderInsert['callbackUrls']; cancelledReason: string | null },
+  extra: Pick<PlatformOrderInsert, 'callbackUrls' | 'closed'>,
 ): Promise<{ id: string; created: boolean }> {
   return insertPlatformOrder(trx, {
     ...order,
@@ -32,7 +32,7 @@ export const CALLBACK_FIELDS = {
   prepared: 'orderPreparedUrl',
 } as const;
 
-/** K6.4 — our key is sent there. Checked here and again before every request (PR-4). */
+/** K6.4 — our key is sent there. Checked here and again before every request. */
 export function isAllowedCallback(value: string, hosts: readonly string[]): boolean {
   let url: URL;
   try {

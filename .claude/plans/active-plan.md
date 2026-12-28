@@ -28,7 +28,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4, ADR-067) | canlı deneme için platform izinleri [USER] | **sıradaki iş** (4–7 dışarıyı bekliyor). ADR-067 Accepted 27 Ara; PR-1…3 birleşti (#1027–#1029), PR-4a (hesap) açık, sırada 4b; 9 PR'ın ilk 8'i izin beklemeden yazılır, sahte platform sunucusuyla sınanır |
+| 8 | **Yemek platformları** (Katman 4, ADR-067) | canlı deneme için platform izinleri [USER] | **sıradaki iş** (4–7 dışarıyı bekliyor). ADR-067 Accepted 27 Ara; PR-1…4a birleşti (#1027–#1030), PR-4b (kabul, ret, iptal) açık, sırada PR-5 (ekran); 9 PR'ın ilk 8'i izin beklemeden yazılır, sahte platform sunucusuyla sınanır |
 
 ## Yalnız ürün sahibinin yapabileceği işler
 

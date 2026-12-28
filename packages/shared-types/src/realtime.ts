@@ -38,6 +38,8 @@ export type RealtimeEventName =
   | 'categories.changed' // menu router CRUD (created/updated/deleted/products_reordered)
   // ADR-004 Amendment 15 K7 — lost kitchen ticket alert list changed.
   // Invalidate-only, admin + cashier role rooms: client refetches ['printAlerts'].
+  // ADR-067 — invalidate-only, admin + cashier role rooms: a platform order changed.
+  | 'platform_orders.changed'
   | 'print_alerts.changed'; // job → cancelled (K1 kinds), acknowledge, reprint
 
 /**
@@ -300,6 +302,8 @@ export interface ServerToClientEvents {
   'categories.changed': (payload: CategoriesChangedPayload) => void;
   // ADR-004 Amendment 15 K7 — lost kitchen ticket alert (admin + cashier).
   'print_alerts.changed': (payload: PrintAlertsChangedPayload) => void;
+  // ADR-067 — the list of delivery platform orders changed (admin + cashier).
+  'platform_orders.changed': (payload: RealtimeEventBase) => void;
   // Phase 3'te genişleyecek: 'tables.statusChanged', 'payments.recorded', vs.
 }
 

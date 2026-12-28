@@ -108,6 +108,17 @@ type EnumeratedFamily = { name: string; file: string; entries: RouteEntry[] };
 
 const ENUMERATED: readonly EnumeratedFamily[] = [
   {
+    // ADR-067 K8 (admin + cashier decide), K5 (only a manager closes a package on the road).
+    name: 'delivery-orders',
+    file: 'delivery-orders.ts',
+    entries: [
+      { method: 'POST', path: '/:id/accept', roles: ['admin', 'cashier'], action: null },
+      { method: 'POST', path: '/:id/reject', roles: ['admin', 'cashier'], action: null },
+      { method: 'POST', path: '/:id/cancel', roles: ['admin', 'cashier'], action: null },
+      { method: 'POST', path: '/:id/close-on-road', roles: ['admin'], action: null },
+    ],
+  },
+  {
     name: 'orders',
     file: 'orders.ts',
     entries: [

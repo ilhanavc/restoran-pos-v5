@@ -44,7 +44,7 @@ export async function openPlatformBillTx(
     ])
     .where('po.tenant_id', '=', o.tenantId)
     .where('po.id', '=', o.platformOrderId)
-    .forUpdate('po')
+    .forNoKeyUpdate('po')
     .executeTakeFirst();
   if (source === undefined) return null;
   const existing = await trx
@@ -216,7 +216,8 @@ export async function cancelPlatformBillTx(
     .select(['status', 'cancel_requested_at'])
     .where('tenant_id', '=', o.tenantId)
     .where('id', '=', o.platformOrderId)
-    .forUpdate()
+    // Not a full lock: see `lockOrder` in platform-decisions.ts.
+    .forNoKeyUpdate()
     .executeTakeFirst();
   if (source === undefined || !['accepted', 'accepting', 'cancelled'].includes(source.status)) throw new PlatformOrderLockedError();
   const bill = await trx
