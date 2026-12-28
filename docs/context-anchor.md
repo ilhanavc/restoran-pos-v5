@@ -20,7 +20,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **Yayın bekleyen (canlıda değil):** #1042 (platform telefonu aranabilir) ve Trendyol Go listesinin 10 saniyede bir okunması (mig `098`, ADR-067 Amd6).
+- **Yayın bekleyen (canlıda değil):** #1042 (platform telefonu aranabilir) ve #1043 (Trendyol Go listesi 10 saniyede bir okunur; mig `098`, ADR-067 Amd6).
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
 ### Bu oturumda tamamlanan (S174)
