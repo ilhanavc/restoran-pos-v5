@@ -24,6 +24,7 @@ vi.mock('./Sidebar', () => ({
 }));
 vi.mock('../../features/subscription/SubscriptionBanner', () => ({ SubscriptionBanner: () => null }));
 vi.mock('../../features/print-alerts/PrintAlertBanner', () => ({ PrintAlertBanner: () => null }));
+vi.mock('../../features/platform-orders/PlatformOrderAlerts', () => ({ PlatformOrderAlerts: () => null }));
 
 const { AppShell } = await import('./AppShell');
 const { useAuthStore } = await import('../../store/auth');

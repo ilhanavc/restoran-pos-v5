@@ -141,3 +141,11 @@ export function cardTapTarget(batch: {
 export function isStageConflict(error: unknown): boolean {
   return isApiError(error) && error.code === 'INVALID_TRANSITION';
 }
+
+/** ADR-067 — a package of a delivery platform can be refused for a reason the user has to know. */
+export function stageFailureKey(error: unknown): string {
+  const code = isApiError(error) ? error.code : null;
+  if (code === 'PLATFORM_ORDER_CANCELLED') return 'kitchen.takeawayQueue.platformCancelled';
+  if (code === 'PLATFORM_PAYMENT_UNCLEAR') return 'kitchen.takeawayQueue.platformPaymentUnclear';
+  return 'kitchen.takeawayQueue.stageFailed';
+}

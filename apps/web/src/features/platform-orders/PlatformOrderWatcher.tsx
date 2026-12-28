@@ -1,0 +1,139 @@
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import type { WaitingPlatformOrder } from '@restoran-pos/shared-types';
+import { getErrorMessage } from '../../lib/error';
+import { PlatformOrderPopup, clockText, timeLeft, useNow } from './PlatformOrderPopup';
+import { useAcceptPlatformOrder, usePlatformBoard, useRejectPlatformOrder, type Board } from './api';
+import { RING_EVERY_MS, beep, unlockSound, useSoundBlocked } from './sound';
+import { usePlatformOrdersStore } from './store';
+
+const TOP = 'fixed left-1/2 top-3 z-[10040] w-[min(680px,calc(100vw-24px))] -translate-x-1/2';
+
+/**
+ * ADR-067 K8, Amd2 — watches the orders of the delivery platforms on every page, for admin
+ * and cashier. It rings until each waiting order has an answer. Without the feature, or
+ * without a shop, it draws nothing and makes no sound.
+ */
+export function PlatformOrderWatcher(): JSX.Element | null {
+  const { data: board } = usePlatformBoard();
+  if (!board) return null;
+  return <Watching board={board} />;
+}
+
+function Watching({ board }: { board: Board }): JSX.Element {
+  const { t } = useTranslation();
+  const { minimized, setMinimized, heard, underWay, remember } = usePlatformOrdersStore();
+  const accept = useAcceptPlatformOrder();
+  const reject = useRejectPlatformOrder();
+  const isSoundBlocked = useSoundBlocked();
+
+  const pending = board.waiting.filter((o) => o.status === 'pending');
+  const answering = board.waiting.filter((o) => o.status !== 'pending');
+  // One that can be answered comes first; an order under inquiry must not hold it up.
+  const current = pending.find((o) => !o.cancelBeingChecked) ?? pending[0];
+  // While a cancellation is being checked nobody can do anything: no reason to ring.
+  const isRinging = pending.some((o) => !o.cancelBeingChecked);
+
+  useEffect(() => {
+    if (!isRinging) return;
+    beep(3);
+    const handle = setInterval(() => beep(3), RING_EVERY_MS);
+    return () => clearInterval(handle);
+  }, [isRinging]);
+
+  useEffect(() => {
+    window.addEventListener('pointerdown', unlockSound);
+    window.addEventListener('keydown', unlockSound);
+    return () => {
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
+    };
+  }, []);
+
+  // Every warning is heard once, also across pages.
+  useEffect(() => {
+    const keys = board.alerts.map((a) => `${a.id}:${a.kind}`);
+    const fresh = board.alerts.filter((a) => !heard.has(`${a.id}:${a.kind}`));
+    if (fresh.length === 0 && keys.length === heard.size) return;
+    remember({ heard: new Set(keys) });
+    if (fresh.length > 0) beep(fresh.every((a) => a.kind === 'auto_accepted') ? 1 : 3);
+  }, [board.alerts, heard, remember]);
+
+  // The platform has answered: said once. If it said no, the warning says it.
+  useEffect(() => {
+    const now = new Map(answering.map((o) => [o.id, o.status as 'accepting' | 'rejecting']));
+    if (now.size === underWay.size && [...now].every(([id, status]) => underWay.get(id) === status)) return;
+    for (const [id, status] of underWay) {
+      if (now.has(id) || board.alerts.some((a) => a.id === id) || pending.some((o) => o.id === id)) continue;
+      toast.success(t(status === 'accepting' ? 'platformOrders.accepted' : 'platformOrders.rejected'));
+    }
+    remember({ underWay: now });
+  }, [answering, board.alerts, pending, underWay, remember, t]);
+
+  // The next first order opens the window again only if it was closed by being answered.
+  useEffect(() => {
+    if (pending.length === 0 && minimized) setMinimized(false);
+  }, [pending.length, minimized, setMinimized]);
+
+  const failed = (err: unknown): void => {
+    toast.error(getErrorMessage(err));
+  };
+
+  return (
+    <>
+      {current !== undefined && minimized && (
+        <Minimized order={current} count={pending.length} skewMs={board.skewMs} onOpen={() => setMinimized(false)} />
+      )}
+      {current !== undefined && !minimized && (
+        <PlatformOrderPopup
+          key={current.id}
+          order={current}
+          next={pending.filter((o) => o.id !== current.id)}
+          skewMs={board.skewMs}
+          isSending={accept.isPending || reject.isPending}
+          onAccept={(input) => accept.mutate({ id: current.id, ...input }, { onError: failed })}
+          onReject={(reason) => reject.mutate({ id: current.id, reason }, { onError: failed })}
+          onMinimize={() => setMinimized(true)}
+        />
+      )}
+      {current === undefined && answering.length > 0 && (
+        <p role="status" className={`${TOP} rounded-lg border border-indigo-300 bg-white px-4 py-3 text-center text-sm font-semibold text-indigo-900 shadow-lg`}>
+          {t(answering[0]!.status === 'accepting' ? 'platformOrders.accepting' : 'platformOrders.rejecting', {
+            order: `${t(`platformOrders.platform.${answering[0]!.platform}`)} ${answering[0]!.code}`,
+          })}
+        </p>
+      )}
+      {isSoundBlocked && isRinging && (
+        <button
+          type="button"
+          onClick={unlockSound}
+          className="fixed bottom-4 left-1/2 z-[10041] inline-flex min-h-12 -translate-x-1/2 items-center rounded-lg bg-amber-500 px-5 text-[15px] font-bold text-stone-950 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          {t('platformOrders.soundBlocked')}
+        </button>
+      )}
+    </>
+  );
+}
+
+function Minimized({ order, count, skewMs, onOpen }: { order: WaitingPlatformOrder; count: number; skewMs: number; onOpen: () => void }): JSX.Element {
+  const { t } = useTranslation();
+  const left = timeLeft(order, skewMs, useNow());
+  return (
+    <div className={`${TOP} flex items-center justify-between gap-3 rounded-lg bg-red-700 py-2 pl-4 pr-2 font-bold text-white shadow-lg`}>
+      <p className="min-w-0 truncate" aria-live="off">
+        {[t('platformOrders.waitingCount', { orderCount: count }), `${t(`platformOrders.platform.${order.platform}`)} ${order.code}`, left === null ? null : clockText(left)]
+          .filter((part) => part !== null)
+          .join(' · ')}
+      </p>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="inline-flex min-h-11 shrink-0 items-center rounded-md bg-white px-4 text-sm font-bold text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      >
+        {t('platformOrders.open')}
+      </button>
+    </div>
+  );
+}

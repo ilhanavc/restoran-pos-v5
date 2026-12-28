@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { useAuthStore } from '../../store/auth';
+import { usePlatformBoard } from '../../features/platform-orders/api';
 import { useLiveClock } from '../../lib/useLiveClock';
 import { cn } from '../../lib/utils';
 
@@ -109,6 +110,8 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
   // ADR-032 Amd2 — yazıcı yönetim ekranı yalnız admin (printer.settings).
   // Route gardı + sidebar görünürlüğü birlikte (defense-in-depth, KDS paritesi).
   const isAdmin = user?.role === 'admin';
+  // ADR-067 K12.1 — `null`: this server has no delivery platforms, so there is nothing to set.
+  const hasDeliveryPlatforms = Boolean(usePlatformBoard().data);
 
   const tanimlamalarGroup: NavCollapsibleGroup = {
     label: t('sidebar.tanimlamalar'),
@@ -130,6 +133,9 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
               label: t('sidebar.receiptSettings'),
               icon: FolderTree,
             },
+            ...(hasDeliveryPlatforms
+              ? [{ to: '/tanimlamalar/yemek-platformlari', label: t('sidebar.deliveryPlatforms'), icon: FolderTree }]
+              : []),
           ]
         : []),
     ],

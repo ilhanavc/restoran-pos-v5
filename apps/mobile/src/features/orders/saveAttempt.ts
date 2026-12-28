@@ -73,3 +73,8 @@ export function isAmbiguousSaveFailure(error: unknown): boolean {
 export function isMissingRequiredOption(error: unknown): boolean {
   return isApiError(error) && error.code === 'MISSING_REQUIRED_ATTRIBUTE';
 }
+
+/** ADR-067 K2 — the guest approved exactly these items on the platform: trying again does not help. */
+export function isPlatformOrderLocked(error: unknown): boolean {
+  return isApiError(error) && error.code === 'PLATFORM_ORDER_LOCKED';
+}

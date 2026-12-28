@@ -24,6 +24,7 @@ const PrintersPage = lazy(() => import('./features/admin/PrintersPage'));
 const ReceiptSettingsPage = lazy(
   () => import('./features/admin/receipt-settings/ReceiptSettingsPage'),
 );
+const DeliveryPlatformsPage = lazy(() => import('./features/admin/delivery-platforms/DeliveryPlatformsPage'));
 const UsersPage = lazy(() => import('./features/admin/UsersPage'));
 const AuditLogPage = lazy(() => import('./features/admin/AuditLogPage'));
 const OrderScreenPage = lazy(() => import('./features/orders/OrderScreenPage'));
@@ -242,6 +243,17 @@ export const routes: RouteObject[] = [
       <ProtectedRoute requiredRoles={['admin']}>
         <Suspense fallback={<LoadingSkeleton />}>
           <PrintersPage />
+        </Suspense>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    // ADR-067 Amd2 — admin only, like the printers.
+    path: '/tanimlamalar/yemek-platformlari',
+    element: (
+      <ProtectedRoute requiredRoles={['admin']}>
+        <Suspense fallback={<LoadingSkeleton />}>
+          <DeliveryPlatformsPage />
         </Suspense>
       </ProtectedRoute>
     ),

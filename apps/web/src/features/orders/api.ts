@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OrderDiscountRequest } from '@restoran-pos/shared-types';
+import type { OrderDiscountRequest, PlatformOrderReason } from '@restoran-pos/shared-types';
 import { api } from '../../lib/api';
 
 /**
@@ -591,6 +591,8 @@ export interface OpenTakeawayOrderRow {
   takeawayStage: TakeawayStage;
   plannedPaymentType: PlannedPaymentType | null;
   createdAt: string;
+  /** ADR-067 — an order of a delivery platform; the reasons it takes for a cancellation. */
+  platform?: { orderId: string; cancelReasons: PlatformOrderReason[] } | null;
 }
 
 interface OpenTakeawayListEnvelope {

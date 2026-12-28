@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useAuthStore } from '../store/auth';
 import { homePathFor } from '../lib/homePath';
 import { IncomingCallProvider } from '../features/caller-id/IncomingCallProvider';
+import { PlatformOrderWatcher } from '../features/platform-orders/PlatformOrderWatcher';
 
 type Role = 'admin' | 'cashier' | 'waiter' | 'kitchen';
 
@@ -34,5 +35,11 @@ export function ProtectedRoute({
   ) {
     return <Navigate to={homePathFor(user.role)} replace />;
   }
-  return <IncomingCallProvider>{children}</IncomingCallProvider>;
+  return (
+    <IncomingCallProvider>
+      {children}
+      {/* ADR-067 K8 — on every page, for admin and cashier. */}
+      <PlatformOrderWatcher />
+    </IncomingCallProvider>
+  );
 }

@@ -157,7 +157,7 @@ describeDb('platform order tables (ADR-067 mig 092, 093)', () => {
   it.each([
     'UPDATE platform_orders SET sale_total_cents = 1',
     'UPDATE platform_orders SET external_id = external_id',
-    'UPDATE platform_connections SET external_vendor_id = external_vendor_id',
+    'UPDATE platform_connections SET external_supplier_id = external_supplier_id',
     'UPDATE platform_outbox SET kind = kind',
     'UPDATE platform_connections SET verified_at = now()',
     'DELETE FROM platform_orders',
