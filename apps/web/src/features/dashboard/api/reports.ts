@@ -20,6 +20,8 @@ export interface TodayRevenue {
   refundCents: number;
   /** ADR-064 K8 — already out of the revenue; shown beside it. */
   discountCents: number;
+  /** ADR-015 Amd17 — inside the revenue; commission not taken off. */
+  platformSalesCents: number;
   paidOrderCount: number;
   asOf: string;
   windowStart: string;

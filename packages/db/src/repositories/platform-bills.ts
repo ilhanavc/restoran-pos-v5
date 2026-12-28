@@ -155,11 +155,17 @@ export interface PlatformSlipDetails {
   address: string | null;
   directions: string | null;
   note: string | null;
+  deliveryMode: string;
+  /** What is taken at the door; the platform owes the rest (K3). */
+  collectCents: number;
+  collectExtraCents: number;
+  collectType: string | null;
+  platformDueCents: number;
   /** Bill row → what the customer wrote beside that product. */
   itemNotes: ReadonlyMap<string, string>;
 }
 
-/** K9 — the personal part of a platform order, for the slips. Empty after 30 days. */
+/** K4, K9 — what the slips say about a platform order. The personal part is empty after 30 days. */
 export async function readPlatformSlipDetails(
   exec: Kysely<DB> | Transaction<DB>,
   tenantId: string,
@@ -171,7 +177,8 @@ export async function readPlatformSlipDetails(
     .innerJoin('platform_connections as c', (j) => j.onRef('c.id', '=', 'po.connection_id').onRef('c.tenant_id', '=', 'po.tenant_id'))
     .select([
       'c.platform', 'po.external_code', 'po.customer_name', 'po.customer_phone', 'po.delivery_address',
-      'po.delivery_directions', 'po.customer_note', 'po.items',
+      'po.delivery_directions', 'po.customer_note', 'po.items', 'po.delivery_mode', 'po.collect_cents', 'po.collect_extra_cents',
+      'po.collect_type', 'po.platform_due_cents',
     ])
     .where('po.tenant_id', '=', tenantId)
     .where('po.id', '=', platformOrderId)
@@ -185,6 +192,11 @@ export async function readPlatformSlipDetails(
     address: row.delivery_address,
     directions: row.delivery_directions,
     note: row.customer_note,
+    deliveryMode: row.delivery_mode,
+    collectCents: row.collect_cents,
+    collectExtraCents: row.collect_extra_cents,
+    collectType: row.collect_type,
+    platformDueCents: row.platform_due_cents,
     itemNotes: new Map(
       (row.items as unknown as StoredLine[]).flatMap((l) => (l.orderItemId !== undefined && l.note !== null ? [[l.orderItemId, l.note] as const] : [])),
     ),

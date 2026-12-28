@@ -27,7 +27,7 @@
  */
 
 import { readPlatformSlipDetails } from '@restoran-pos/db';
-import { joinNotes, platformOrderLabel } from '../delivery/texts.js';
+import { PLATFORM_NAMES, joinNotes, platformOrderLabel } from '../delivery/texts.js';
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
@@ -223,9 +223,6 @@ export async function enqueueKitchenJob(
   //    için kalem hiçbir kâğıtta ve hiçbir ekranda yoktu. Ayrıca iptal fişi
   //    (`enqueue-cancel-job.ts`) bölünmeyi ZATEN koşulsuz yapıyordu → aynı
   //    ürünün sipariş fişi FIRIN'dan, iptal fişi IZGARA'dan çıkıyordu.
-  // The kitchen gets the number to call out, not the person (K9).
-  if (platform !== null) customerName = platformOrderLabel(platform);
-
   const renderedAt = new Date().toISOString();
   const sentItemIds = sentItems.map((it) => it.id);
   const itemById = new Map(sentItems.map((it) => [it.id, it]));
@@ -275,6 +272,8 @@ export async function enqueueKitchenJob(
       delivery_note: null,
       planned_payment_type: null,
       order_note: joinNotes(platform?.note, order.note),
+      // The kitchen gets the number to call out, not the person (K9).
+      platform: platform === null ? null : { name: PLATFORM_NAMES[platform.platform], label: platformOrderLabel(platform) },
     });
 
     await db

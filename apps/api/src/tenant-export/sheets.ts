@@ -62,6 +62,7 @@ const PLANS: Readonly<Record<ExportedTable, TablePlan>> = {
     keys: [['m.created_at', 'timestamptz'], ['m.id', 'uuid']],
     parent: { table: 'order_items', column: 'order_item_id', repeat: ['Sipariş no', 'Sipariş tarihi', 'Ürün'] },
   },
+  platform_orders: { keys: [['m.placed_at', 'timestamptz'], ['m.id', 'uuid']] },
   payments: {
     joins: ORDER_JOIN,
     keys: [['o.store_date', 'date'], ['o.order_no', 'int'], ['m.created_at', 'timestamptz'], ['m.id', 'uuid']],
@@ -211,7 +212,8 @@ function sourceColumns(
   }
   if (writes !== undefined) {
     const [target = '', targetColumn = ''] = writes.split('.');
-    return [{ heading, kind: 'text', value: sql.raw(lookup(target, targetColumn, stored)) }];
+    const words = EXPORT_LABELS[writes];
+    return [{ heading, kind: 'text', value: sql.raw(lookup(target, targetColumn, stored)), ...(words === undefined ? {} : { labels: words }) }];
   }
 
   const labels = EXPORT_LABELS[name];

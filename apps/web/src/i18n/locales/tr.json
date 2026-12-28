@@ -228,7 +228,7 @@
       "cash": "Nakit",
       "card": "Kart",
       "transfer": "Havale",
-      "platform": "Platform"
+      "platform": "Platform alacağı"
     },
     "total": "Toplam",
     "itemsShort": "ürün",
@@ -389,6 +389,8 @@
     "refundDeducted": "İade düşüldü",
     "beforeRefunds": "İadeler düşülmeden",
     "discountNote": "İndirim düşüldü: {{amount}}",
+    "platformNote": "Platform siparişi: {{amount}} (komisyon düşülmemiş)",
+    "platformCommission": "komisyon düşülmemiş",
     "beforeDiscounts": "İndirimler düşülmeden",
     "salesTotal": "Satış toplamı",
     "afterRefunds": "İadeden sonra kalan",
@@ -425,7 +427,7 @@
         "cash": "Nakit",
         "card": "Kart",
         "transfer": "Havale",
-        "platform": "Platform"
+        "platform": "Platform alacağı"
       },
       "mix": {
         "title": "Kategori / Ürün Kırılımı",

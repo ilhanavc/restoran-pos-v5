@@ -177,6 +177,7 @@ export default function ReportsPage(): JSX.Element {
         grossCents: todayRevenue.data.totalRevenueCents,
         refundCents: todayRevenue.data.refundCents,
         discountCents: todayRevenue.data.discountCents,
+        platformSalesCents: todayRevenue.data.platformSalesCents,
       })
     : { value: VALUE_FALLBACK };
   // ADR-064 K8 — lists made of items show list prices; said only when it matters.

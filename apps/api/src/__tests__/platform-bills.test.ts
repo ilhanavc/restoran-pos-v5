@@ -272,6 +272,46 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
       expect(await payments(orderId)).toEqual([{ payment_type: 'platform', amount_cents: 10000 }]);
     });
 
+    it('reports: the platform money is its own line, never in the drawer (ADR-015 Amd17)', async () => {
+      const get = async (path: string): Promise<Record<string, unknown>> => {
+        const res = await auth(request(app).get(`/reports/${path}`));
+        expect([path, res.status]).toEqual([path, 200]);
+        return (res.body as { data: Record<string, unknown> }).data;
+      };
+      type ByType = Array<{ paymentType: string; totalCents: number }>;
+      const read = async (): Promise<Record<string, number>> => {
+        const [kpi, split, trend] = [await get('kpi/today-revenue'), await get('payment-distribution'), await get('trend/payment-mix?range=today')];
+        const of = (rows: ByType, type: string): number => rows.find((r) => r.paymentType === type)?.totalCents ?? 0;
+        const [day] = trend['points'] as Array<{ paymentTypes: ByType; totalCents: number }>;
+        return {
+          revenue: Number(kpi['totalRevenueCents']), platformSales: Number(kpi['platformSalesCents']), cash: of(split['segments'] as ByType, 'cash'),
+          platform: of(split['segments'] as ByType, 'platform'), refunded: of(split['refunds'] as ByType, 'platform'),
+          trendCash: of(day!.paymentTypes, 'cash'), trendPlatform: of(day!.paymentTypes, 'platform'), trendTotal: day!.totalCents,
+        };
+      };
+      const before = await read();
+      const { orderId, platformOrderId } = await openBill({ sale: 9000, vendor: 1000, collect: 8000, due: 1000, type: 'cash' });
+      expect((await deliver(orderId)).status).toBe(200);
+      const paid = await one<{ id: string }>(`SELECT id FROM payments WHERE order_id = $1 AND payment_type = 'platform'`, [orderId]);
+      await pool.query(
+        `INSERT INTO refunds (id, tenant_id, payment_id, amount_cents, refund_type, reason_code, store_date, created_by_user_id, idempotency_key)
+         SELECT gen_random_uuid(), $1, $2, 400, 'platform', 'complaint', store_date, $3, gen_random_uuid() FROM orders WHERE id = $4`,
+        [T, paid.id, ADMIN, orderId],
+      );
+      const after = await read();
+      expect(Object.fromEntries(Object.entries(after).map(([k, v]) => [k, v - before[k]!]))).toEqual({
+        revenue: 9000, platformSales: 9000, cash: 8000, platform: 1000, refunded: 400, trendCash: 8000, trendPlatform: 1000, trendTotal: 9000,
+      });
+      for (const path of ['daily-close', 'snapshot']) {
+        const [head, row] = (await auth(request(app).get(`/reports/${path}?format=csv`))).text.trim().split('\n').slice(-2).map((l) => l.trim().split(';'));
+        expect([path, head!.at(-1), Number(row!.at(-1))]).toEqual([path, 'platform_receivable_cents', after['platform']]);
+      }
+      const code = (await one<{ external_code: string }>('SELECT external_code FROM platform_orders WHERE id = $1', [platformOrderId])).external_code;
+      const listed = (await get('closed-orders?limit=50'))['orders'] as Array<{ orderId: string; customerName: string }>;
+      expect(listed.find((o) => o.orderId === orderId)?.customerName).toBe(`Yemeksepeti ${code}`);
+      await pool.query('DELETE FROM refunds WHERE tenant_id = $1', [T]);
+    });
+
     it('a tip is not a payment of the bill', async () => {
       const { orderId } = await openBill({ collect: 10500, extra: 500, due: 0, type: 'card' });
       expect((await deliver(orderId)).status).toBe(200);

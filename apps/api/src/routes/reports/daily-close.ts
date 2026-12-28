@@ -93,6 +93,7 @@ export function dailyCloseRoute(deps: {
           'net_revenue_cents',
           'discount_count',
           'discount_cents',
+          'platform_receivable_cents',
         ],
         rows: [
           {
@@ -110,6 +111,8 @@ export function dailyCloseRoute(deps: {
             net_revenue_cents: data.netRevenueCents,
             discount_count: data.discountCount,
             discount_cents: data.discountCents,
+            // Amd17 — owed by the delivery platforms, commission not taken off; not in the drawer.
+            platform_receivable_cents: data.paymentBreakdown.find((p) => p.paymentType === 'platform')?.amountCents ?? 0,
           },
         ],
       };

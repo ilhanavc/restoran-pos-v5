@@ -35,7 +35,11 @@ import {
   PAYMENT_TYPE_LABELS,
   moneyDigits,
   pushDiscountLines,
+  pushPlatformLabel,
+  pushPlatformPayment,
   type ReceiptDiscount,
+  type ReceiptPlatform,
+  type ReceiptPlatformPayment,
 } from './receipt-layout.js';
 
 /** Kalem girdisi — mutfak fişinden farkı: tutar BASILIR. */
@@ -85,6 +89,8 @@ export interface PackingReceiptParams {
    * şablon DB okumaz). `DEFAULT_RECEIPT_TEXT` → bugünkü fiş birebir.
    */
   receipt_text: ResolvedReceiptText;
+  /** ADR-067 K4 — verilmezse fiş birebir eski fiştir. */
+  platform?: (ReceiptPlatform & { payment: ReceiptPlatformPayment }) | null;
 }
 
 /** Sipariş-seviyesi not — ÜST BİLGİ bloğunun son satırı (kitchen-receipt ikizi). */
@@ -123,13 +129,14 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
     rc.centered(line, { size: SIZES.meta });
   }
   rc.centered('PAKET SİPARİŞ', { size: SIZES.header, bold: true });
+  pushPlatformLabel(rc, params.platform);
   rc.centered(params.created_at_local, { size: SIZES.small });
   rc.rule('solid');
 
   // Meta.
   rc.left(`Adisyon No: ${params.order_no}`, { size: SIZES.meta, bold: true });
   rc.left(params.server_name ?? '-', { size: SIZES.meta, bold: true });
-  rc.left(`Sipariş Kanalı: ${ORDER_TYPE_LABELS[params.order_type]}`, {
+  rc.left(`Sipariş Kanalı: ${params.platform?.name ?? ORDER_TYPE_LABELS[params.order_type]}`, {
     size: SIZES.meta,
     bold: true,
   });
@@ -155,7 +162,8 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
   if (params.delivery_note !== null && params.delivery_note.length > 0) {
     label('Tarif', params.delivery_note);
   }
-  if (params.planned_payment_type !== null) {
+  // A platform order says it below, with the amount.
+  if (params.planned_payment_type !== null && !params.platform) {
     label('Ödeme', PAYMENT_TYPE_LABELS[params.planned_payment_type]);
   }
   if (hasCustomerBlock) rc.rule('solid');
@@ -189,6 +197,7 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
     size: SIZES.total,
     bold: true,
   });
+  if (params.platform) pushPlatformPayment(rc, params.platform.payment);
   rc.rule('solid');
 
   // ADR-045 K3.2: `default` → gömülü kapanış AYNEN; `custom` → işletmenin
