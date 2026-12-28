@@ -29,6 +29,7 @@ import { parseResponse } from '../../utils/parse-response.js';
 type TodayRevenueData = RefundSummary & DiscountSummary & {
   totalRevenueCents: number;
   paidOrderCount: number;
+  platformSalesCents: number;
   asOf: string;
   windowStart: string;
   windowEnd: string;
@@ -65,6 +66,8 @@ export function todayRevenueRoute(deps: {
         .select((eb) => [
           eb.fn.coalesce(eb.fn.sum<number>('total_cents'), sql<number>`0`).as('total'),
           eb.fn.countAll<number>().as('paid_orders'),
+          // Amd17 — inside the total: the platform takes its commission from these.
+          sql<string>`COALESCE(SUM(total_cents) FILTER (WHERE platform_order_id IS NOT NULL), 0)`.as('platform_sales'),
           ...discountTotalColumns,
         ])
         .where('tenant_id', '=', tenantId)
@@ -85,6 +88,7 @@ export function todayRevenueRoute(deps: {
     return parseResponse(TodayRevenueResponseSchema, {
       totalRevenueCents: Number(row.total),
       paidOrderCount: Number(row.paid_orders),
+      platformSalesCents: Number(row.platform_sales),
       ...summarizeRefunds(refunds, Number(row.total)),
       ...summarizeDiscounts(row),
       asOf: new Date().toISOString(),

@@ -1160,3 +1160,16 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 - **K5.** "İptal ve Düzeltmeler" indirimi `discount` türüyle listeler: tutar, indirimin yapıldığı saat ve yapanın adı (`actorName`, diğer türlerde `null`). Pencere siparişin iş günüdür. `totalLossCents`'e katılmaz; toplamı `today-revenue.discountCents`'e eşittir. Ad, siparişte saklanan addır; kullanıcı silinse de kalır.
 - **K6.** Kalemden toplanan raporlar (`top-selling`, `category-sales`, `trend/product-mix`, Z'deki ilk 5 kategori) liste fiyatıyla kalır. İndirim olan dönemde ekranda "İndirimler düşülmeden" yazar.
 - **K7.** CSV'de yeni kolonlar **en sondadır** (Amd15 kolonlarının arkasında). Geçmiş günlerin rakamı değişmez, yalnız sıfır dolu kolon eklenir. İndirim yoksa ekran da değişmez.
+
+---
+
+## Amendment 17 — Platform siparişi ciroda sayılır, parası ayrı satırdır (2026-12-28)
+
+**Durum:** Accepted (ADR-067 K4'ün rapor karşılığı; cironun komisyon düşülmeden gösterimi öneri olarak uygulandı)
+
+- **K1.** Platform siparişi teslim edilince ciroya, sipariş sayısına ve satılan ürüne girer; ek bir kural yoktur, çünkü bildiğimiz paket siparişidir.
+- **K2.** Platformun ödeyeceği para `platform` ödeme türüdür, ekranda **"Platform alacağı"** yazar. Nakit ve kart toplamlarına girmez. İade kendi türünden düşer (`refund-totals.ts` listesine eklendi).
+- **K3.** `trend/payment-mix` günlük kırılımında `platform`, yalnız pencerede platform ödemesi ya da iadesi olan işletmede dördüncü satırdır. Diğerlerinde yanıt ve CSV değişmez.
+- **K4.** `today-revenue` yanıtına `platformSalesCents` eklenir: cironun içinde platformdan gelen satış. Sıfırdan büyükse ciro kartının altında "Platform siparişi: ₺… (komisyon düşülmemiş)" yazar. Komisyon hesaplanmaz.
+- **K5.** Gün sonu (Z) ve anlık (X) CSV'sine **en sona** `platform_receivable_cents` eklenir: platform ödemelerinin toplamı, iade düşülmeden.
+- **K6.** Kapanan ve son siparişler listesinde platform siparişinin adı müşteri adı yerine "Yemeksepeti 42" görünür. Müşterinin kendi adı raporda görünmez. `closed-orders` CSV'si değişmez.

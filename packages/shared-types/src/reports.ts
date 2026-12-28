@@ -152,6 +152,8 @@ export const TodayRevenueResponseSchema = z.object({
   ...refundSummaryFields,
   ...discountSummaryFields,
   totalRevenueCents: MoneyCentsSchema,
+  /** ADR-015 Amd17 — how much of it came through a delivery platform; commission not taken off. */
+  platformSalesCents: MoneyCentsSchema,
   paidOrderCount: z.number().int().min(0),
   asOf: z.string().datetime(),
   windowStart: z.string().datetime(),
@@ -701,7 +703,7 @@ export const TrendPaymentMixPointSchema = z.object({
   totalCents: MoneyCentsSchema,
   refundCents: MoneyCentsSchema,
   netTotalCents: SignedCentsSchema,
-  paymentTypes: z.array(TrendPaymentBucketSchema).length(3),
+  paymentTypes: z.array(TrendPaymentBucketSchema).min(3).max(4),
 });
 export type TrendPaymentMixPoint = z.infer<typeof TrendPaymentMixPointSchema>;
 

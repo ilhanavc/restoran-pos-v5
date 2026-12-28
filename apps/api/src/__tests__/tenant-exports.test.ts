@@ -358,6 +358,7 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       const expected = {
         Siparişler: await n('orders'),
         'Sipariş ürünleri': (await n('order_items')) + (await n('order_item_attributes')),
+        'Platform siparişleri': await n('platform_orders'),
         Ödemeler: (await n('payments')) + (await n('payment_items')),
         İadeler: await n('refunds'),
         Müşteriler: await n('customers', 'deleted_at IS NULL'),
@@ -393,6 +394,30 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       expect(sheets['Ödemeler']?.find((line) => line['Tutar (TL)'] === 70)).toMatchObject({ Ödeyen: null, 'Ödeme notu': null });
       expect(sheets['Ödemeler']?.find((line) => line['Ödenen ürün tutarı (TL)'] === 70)).toMatchObject({ 'Ürünü ödeyen': null });
       expect(sheets['Sipariş ürünleri']?.find((line) => line['Tutar (TL)'] === 70)).toMatchObject({ 'Ürün notu': null });
+    });
+
+    it('platform orders: names instead of codes, the rejected ones too (ADR-067)', async () => {
+      const { rows: [shop] } = await sql<{ id: string }>`INSERT INTO platform_connections (tenant_id, platform, external_vendor_id) VALUES (${a.tenant}, 'yemeksepeti', 'indir') RETURNING id`.execute(db);
+      const insert = (code: string, status: string): Promise<unknown> => sql`
+        INSERT INTO platform_orders (tenant_id, connection_id, external_id, external_code, status, delivery_mode, placed_at, sale_total_cents, collect_cents, collect_type, platform_due_cents, items, customer_name)
+        VALUES (${a.tenant}, ${shop!.id}, ${`t-${code}`}, ${code}, ${status}, 'vendor', now(), 9000, 8000, 'cash', 1000, '[]', 'Platform Misafiri')`.execute(db);
+      await insert('42', 'accepted');
+      await insert('43', 'rejected');
+      await sql`
+        INSERT INTO orders (id, tenant_id, order_no, store_date, status, order_type, takeaway_stage, channel, platform_order_id, total_cents)
+        SELECT gen_random_uuid(), tenant_id, 9042, '2026-01-02', 'open', 'takeaway', 'preparing', 'yemeksepeti', id, 9000 FROM platform_orders WHERE tenant_id = ${a.tenant} AND external_code = '42'`.execute(db);
+      try {
+        const { sheets } = await fileOf(a);
+        expect(sheets['Platform siparişleri']).toMatchObject([
+          { Platform: 'Yemeksepeti', 'Platform sipariş kodu': '42', Durum: 'Kabul edildi', 'Teslim eden': 'Restoran kuryesi', 'Kapıda alınan (TL)': 80, 'Platform alacağı (TL)': 10, 'Kapıda ödeme türü': 'Nakit', Müşteri: 'Platform Misafiri' },
+          { 'Platform sipariş kodu': '43', Durum: 'Reddedildi' },
+        ]);
+        expect(sheets['Siparişler']?.find((line) => line['Sipariş no'] === 9042)).toMatchObject({ Platform: 'Yemeksepeti', 'Platform sipariş kodu': '42', Müşteri: null });
+      } finally {
+        await sql`DELETE FROM orders WHERE tenant_id = ${a.tenant} AND order_no = 9042`.execute(db);
+        await sql`DELETE FROM platform_orders WHERE tenant_id = ${a.tenant}`.execute(db);
+        await sql`DELETE FROM platform_connections WHERE tenant_id = ${a.tenant}`.execute(db);
+      }
     });
 
     it('gives a living customer completely', async () => {

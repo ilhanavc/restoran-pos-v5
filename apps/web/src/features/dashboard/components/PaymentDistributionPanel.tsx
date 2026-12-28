@@ -71,7 +71,9 @@ export function PaymentDistributionPanel({ range }: PaymentDistributionPanelProp
               <span className="font-medium text-foreground">
                 {t(`dashboard.paymentType.${s.paymentType}`)}
               </span>
-              <span className="text-xs text-muted-foreground">({s.count})</span>
+              <span className="text-xs text-muted-foreground">
+                ({s.count}){s.paymentType === 'platform' && ` ${t('reports.platformCommission')}`}
+              </span>
             </span>
             <span className="flex items-baseline gap-2 tabular-nums">
               <span className="text-foreground">{formatTryFromCents(s.totalCents)}</span>

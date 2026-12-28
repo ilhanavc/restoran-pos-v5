@@ -20,7 +20,7 @@
  */
 
 import { readPlatformSlipDetails } from '@restoran-pos/db';
-import { joinNotes, platformOrderLabel } from '../delivery/texts.js';
+import { PLATFORM_NAMES, joinNotes, platformOrderLabel } from '../delivery/texts.js';
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
@@ -224,7 +224,7 @@ export async function enqueuePackingJob(
   // ADR-067 K9 — contact and notes of a platform order live there, never on the bill.
   const platform = await readPlatformSlipDetails(db, tenantId, order.platform_order_id);
   if (platform !== null) {
-    customerName = joinNotes(platformOrderLabel(platform), platform.name);
+    customerName = platform.name;
     customerPhone = platform.phone;
   }
 
@@ -287,6 +287,20 @@ export async function enqueuePackingJob(
     discount: receiptDiscount(order),
     order_note: joinNotes(platform?.note, order.note),
     receipt_text: receiptText,
+    platform:
+      platform === null
+        ? null
+        : {
+            name: PLATFORM_NAMES[platform.platform],
+            label: platformOrderLabel(platform),
+            payment: {
+              delivery_mode: platform.deliveryMode,
+              collect_cents: platform.collectCents,
+              collect_extra_cents: platform.collectExtraCents,
+              collect_type: platform.collectType,
+              platform_due_cents: platform.platformDueCents,
+            },
+          },
   });
 
   await db

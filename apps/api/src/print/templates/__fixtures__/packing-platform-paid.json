@@ -1,0 +1,184 @@
+[
+  {
+    "method": "centered",
+    "args": [
+      "Pide Salonu",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "PAKET SİPARİŞ",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "Trendyol Go 047 (9)",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "28.12.2026  19:10",
+      {
+        "size": 24
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Adisyon No: 23",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Kasa",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Sipariş Kanalı: Trendyol Go",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Müşteri: Ayşe Yılmaz",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Telefon: 0212 000 00 00",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Adres: Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "itemRow",
+    "args": [
+      "1",
+      "Karışık Pide",
+      "360,00",
+      {
+        "size": 30,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "leftRight",
+    "args": [
+      "TUTAR",
+      "360,00 ₺",
+      {
+        "size": 34,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "ÖDENDİ",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "Müşteriden para alınmaz",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "AFİYET OLSUN",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  }
+]

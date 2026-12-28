@@ -11,13 +11,17 @@ import { formatTryFromCents } from './format';
  */
 export function netOfRefunds(
   t: TFunction,
-  data: { grossCents: number; refundCents: number; discountCents: number },
+  data: { grossCents: number; refundCents: number; discountCents: number; platformSalesCents?: number },
 ): { value: string; note?: string } {
   const refunded = data.refundCents > 0;
   const notes = [
     ...(refunded ? [t('reports.refundNote', { amount: formatTryFromCents(data.refundCents) })] : []),
     ...(data.discountCents > 0
       ? [t('reports.discountNote', { amount: formatTryFromCents(data.discountCents) })]
+      : []),
+    // ADR-015 Amd17 — the platform will keep a part of these; how much, nobody here knows.
+    ...((data.platformSalesCents ?? 0) > 0
+      ? [t('reports.platformNote', { amount: formatTryFromCents(data.platformSalesCents ?? 0) })]
       : []),
   ];
   return {

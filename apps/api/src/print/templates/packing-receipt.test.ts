@@ -77,6 +77,15 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
     expect(() => renderPackingReceipt(baseParams({ items: [] }))).not.toThrow();
   });
 
+  it('platform siparişinde her ödeme biçimi basılır (ADR-067 K4)', () => {
+    for (const delivery_mode of ['vendor', 'pickup', 'platform']) {
+      for (const [collect_cents, collect_type] of [[0, null], [8000, 'cash'], [8500, 'card']] as const) {
+        const payment = { delivery_mode, collect_cents, collect_type, collect_extra_cents: collect_cents === 8500 ? 500 : 0, platform_due_cents: 1000 };
+        expect(() => renderPackingReceipt(baseParams({ platform: { name: 'Yemeksepeti', label: 'Yemeksepeti 42', payment } }))).not.toThrow();
+      }
+    }
+  });
+
   it('tüm paket kanalları ve ödeme türleri ile THROW etmez', () => {
     for (const order_type of ['takeaway', 'delivery'] as const) {
       for (const planned_payment_type of ['cash', 'card', 'transfer', null] as const) {

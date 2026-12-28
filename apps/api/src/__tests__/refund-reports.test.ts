@@ -361,7 +361,9 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds in the rep
     const summary = ['refund_count', 'refund_cents', 'net_revenue_cents'];
     for (const path of ['kpi/today-revenue', 'daily-close', 'trend/daily']) {
       const { head, rows } = await table(path);
-      expect(head.slice(-5, -2), path).toEqual(summary); // the discount columns follow (Amd16)
+      // The discount columns follow (Amd16), at the day's end also the platform money (Amd17).
+      const own = head.filter((h) => h !== 'platform_receivable_cents');
+      expect(own.slice(-5, -2), path).toEqual(summary);
       expect(rows[0], path).toMatchObject({ refund_count: '3', refund_cents: '6500', net_revenue_cents: String(NET) });
     }
     const dist = await table('payment-distribution');
@@ -378,6 +380,6 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('refunds in the rep
       ['transfer', '0', '6500'],
     ]);
     const x = (await get('snapshot', { format: 'csv' })).text.replace(/^\uFEFF/, '').split(/\r?\n/)[0]!.split(/[;,]/);
-    expect(x.slice(-5, -2)).toEqual(summary);
+    expect(x.slice(-6)).toEqual([...summary, 'discount_count', 'discount_cents', 'platform_receivable_cents']);
   });
 });

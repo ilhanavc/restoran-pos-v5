@@ -82,7 +82,7 @@ export interface RefundsByType {
   totalCents: number;
 }
 
-const TYPES: readonly PaymentType[] = ['cash', 'card', 'transfer'];
+const TYPES: readonly PaymentType[] = ['cash', 'card', 'transfer', 'platform'];
 
 /** One entry per type that was refunded, in a fixed order. */
 export function refundsByType(rows: readonly RefundRowTotal[]): RefundsByType[] {

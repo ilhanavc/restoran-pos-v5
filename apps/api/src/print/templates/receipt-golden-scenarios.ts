@@ -77,7 +77,42 @@ export const BILL_SCENARIOS: Readonly<Record<string, BillReceiptParams>> = {
   },
 };
 
+const PLATFORM_PACKAGE: PackingReceiptParams = {
+  tenant_header: 'Pide Salonu',
+  order_type: 'takeaway',
+  order_no: 23,
+  server_name: 'Kasa',
+  created_at_local: '28.12.2026  19:10',
+  items: [{ name: 'Karışık Pide', qty: 1, variantName: null, lineTotalCents: 36000, modifiers: [], note: null }],
+  customer_name: 'Ayşe Yılmaz',
+  customer_phone: '0212 000 00 00',
+  delivery_address: 'Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4',
+  delivery_note: null,
+  planned_payment_type: 'cash',
+  total_cents: 36000,
+  order_note: null,
+  receipt_text: DEFAULT_RECEIPT_TEXT,
+};
+
 export const PACKING_SCENARIOS: Readonly<Record<string, PackingReceiptParams>> = {
+  // ADR-067 K3 — the guest pays 320 at the door, the platform 40; the restaurant sold 360.
+  'packing-platform-cash': {
+    ...PLATFORM_PACKAGE,
+    platform: {
+      name: 'Yemeksepeti',
+      label: 'Yemeksepeti 42 (n0s1-w0k1)',
+      payment: { delivery_mode: 'vendor', collect_cents: 32000, collect_extra_cents: 0, collect_type: 'cash', platform_due_cents: 4000 },
+    },
+  },
+  'packing-platform-paid': {
+    ...PLATFORM_PACKAGE,
+    planned_payment_type: null,
+    platform: {
+      name: 'Trendyol Go',
+      label: 'Trendyol Go 047 (9)',
+      payment: { delivery_mode: 'vendor', collect_cents: 0, collect_extra_cents: 0, collect_type: null, platform_due_cents: 36000 },
+    },
+  },
   'packing-delivery-full-customer': {
     tenant_header: 'Pide Salonu',
     order_type: 'delivery',

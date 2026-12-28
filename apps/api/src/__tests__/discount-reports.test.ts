@@ -314,8 +314,11 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('discounts in the r
       ['snapshot', {}] as const,
     ]) {
       const [head, row] = await csv(path, query);
-      expect(head!.slice(-3), path).toEqual(['net_revenue_cents', 'discount_count', 'discount_cents']);
-      expect(row!.slice(-3), path).toEqual([String(REVENUE), '2', '6333']);
+      // Amd17 put the platform money behind them, in the two day-end files.
+      const end = head!.at(-1) === 'platform_receivable_cents' ? -1 : undefined;
+      expect([path, end]).toEqual([path, ['daily-close', 'snapshot'].includes(path) ? -1 : undefined]);
+      expect(head!.slice(0, end).slice(-3), path).toEqual(['net_revenue_cents', 'discount_count', 'discount_cents']);
+      expect(row!.slice(0, end).slice(-3), path).toEqual([String(REVENUE), '2', '6333']);
     }
     const [closedHead, ...closed] = await csv('closed-orders', dayQuery('closed-orders', today));
     expect(closedHead!.at(-1)).toBe('discount_cents');

@@ -15,6 +15,7 @@ export type ExportSheet =
   | 'Özet'
   | 'Siparişler'
   | 'Sipariş ürünleri'
+  | 'Platform siparişleri'
   | 'Ödemeler'
   | 'İadeler'
   | 'Müşteriler'
@@ -62,8 +63,6 @@ const RETRY_KEY = { skip: 'tekrar gönderim anahtarı (teknik)' };
 const SORT = { skip: 'ekran sırası; satırlar bu sırayla yazılır' };
 const DISPLAY = { skip: 'ekran görünümü ayarı' };
 const PRINTING = { skip: 'yazıcı yönlendirme ayarı; K3.2 ayarlardan yalnız fiş metni ve saat dilimini sayar' };
-// ADR-067: nothing writes these rows yet; what goes into the file comes with PR-6.
-const PLATFORM_ORDER = { skip: 'yemek platformu siparişi; dosyaya ADR-067 PR-6 ile girer' };
 const FROM_ORDERS = { skip: 'aynı dosyadaki siparişlerden hesaplanır' };
 const NOT_IN_SETTINGS = { skip: 'K3.2 ayarlardan yalnız fiş metinleri ve saat dilimini sayar' };
 
@@ -173,8 +172,8 @@ export const TENANT_DATA_REGISTRY = {
         discount_by_user_id: STAFF_ID,
         discount_by_name: { heading: 'İndirim yapan' },
         discounted_at: { heading: 'İndirim zamanı' },
-        channel: PLATFORM_ORDER,
-        platform_order_id: PLATFORM_ORDER,
+        channel: { heading: 'Platform' },
+        platform_order_id: { heading: 'Platform sipariş kodu', writes: 'platform_orders.external_code' },
       },
     },
   },
@@ -233,7 +232,52 @@ export const TENANT_DATA_REGISTRY = {
   },
 
   platform_outbox: { purge: 'delete', export: { skip: 'teknik: platforma gidecek bildirim kuyruğu' } },
-  platform_orders: { purge: 'delete', export: PLATFORM_ORDER },
+  // Rejected and expired ones too: the file is the only place that still shows them (ADR-067 K1).
+  platform_orders: {
+    purge: 'delete',
+    export: {
+      sheet: 'Platform siparişleri',
+      columns: {
+        id: ID,
+        tenant_id: TENANT,
+        connection_id: { heading: 'Platform', writes: 'platform_connections.platform' },
+        external_id: { skip: 'platformun teknik sipariş kimliği; yerine görünen kod yazılır' },
+        external_code: { heading: 'Platform sipariş kodu' },
+        status: { heading: 'Durum' },
+        is_test: { heading: 'Deneme siparişi' },
+        delivery_mode: { heading: 'Teslim eden' },
+        placed_at: { heading: 'Sipariş zamanı' },
+        expires_at: { skip: 'cevap süresi; sipariş sonuçlanınca anlamı kalmaz' },
+        requested_for: { heading: 'İstenen teslim zamanı' },
+        sale_total_cents: { heading: 'Satış tutarı (TL)' },
+        vendor_discount_cents: { heading: 'Restoran indirimi (TL)' },
+        platform_discount_cents: { heading: 'Platform indirimi (TL)' },
+        collect_cents: { heading: 'Kapıda alınan (TL)' },
+        collect_extra_cents: { heading: 'Kapıda alınan bahşiş (TL)' },
+        platform_due_cents: { heading: 'Platform alacağı (TL)' },
+        collect_type: { heading: 'Kapıda ödeme türü' },
+        payment_label: { skip: 'platformun ödeme kodu; türü yanındaki kolonda' },
+        flags: { skip: 'teknik: tutar ve ödeme uyarı işaretleri' },
+        items: { skip: 'kabul edilen siparişin ürünleri "Sipariş ürünleri" sayfasında' },
+        customer_name: { heading: 'Müşteri' },
+        customer_phone: { heading: 'Telefon' },
+        delivery_address: { heading: 'Teslimat adresi' },
+        delivery_directions: { heading: 'Adres tarifi' },
+        customer_note: { heading: 'Müşteri notu' },
+        contact_purged_at: { heading: 'Müşteri bilgisinin silindiği zaman' },
+        callback_urls: { skip: 'teknik: platforma cevap adresleri' },
+        prep_minutes: { heading: 'Hazırlama süresi (dk)' },
+        decided_at: { heading: 'Karar zamanı' },
+        decided_by_user_id: { heading: 'Karar veren', writes: STAFF_NAME },
+        decided_source: { heading: 'Kararın kaynağı' },
+        reason_code: { skip: 'ret ya da iptalin teknik kodu' },
+        cancel_requested_at: { heading: 'Platformun iptal zamanı' },
+        acknowledged_version: { skip: 'teknik: "Gördüm" işareti' },
+        created_at: ROW_TIME,
+        updated_at: ROW_TIME,
+      },
+    },
+  },
   platform_product_links: { purge: 'delete', export: { skip: 'platform ürün eşlemesi (ayar)' } },
   platform_connections: { purge: 'delete', export: SECRET },
 

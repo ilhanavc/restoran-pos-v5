@@ -35,6 +35,9 @@ import { parseResponse } from '../../utils/parse-response.js';
 
 /** Ödeme türü kırılımının sabit anahtar kümesi (K5) — 0 olsa bile HER GÜN basılır. */
 const PAYMENT_TYPES: readonly PaymentType[] = ['cash', 'card', 'transfer'];
+/** Amd17 — platform money is a series of its own, but only for who has any in the window. */
+const typesOf = (used: ReadonlyArray<string>): readonly PaymentType[] =>
+  used.includes('platform') ? [...PAYMENT_TYPES, 'platform'] : PAYMENT_TYPES;
 
 export function trendPaymentMixRoute(deps: {
   db: Kysely<DB>;
@@ -96,11 +99,12 @@ export function trendPaymentMixRoute(deps: {
       byDate.set(r.store_date, day);
     }
 
+    const types = typesOf([...rows.map((r) => r.payment_type), ...refunds.map((r) => r.refundType)]);
     // K4 — tam seri + K5 — sabit anahtarlı, sıfır dolgulu kırılım.
     const points = enumerateCalendarDates(startDate, endDate).map((date) => {
       const day = byDate.get(date);
       const dayRefunds = refunds.filter((r) => r.day === date);
-      const paymentTypes = PAYMENT_TYPES.map((paymentType) => {
+      const paymentTypes = types.map((paymentType) => {
         const cell = day?.get(paymentType);
         return {
           paymentType,

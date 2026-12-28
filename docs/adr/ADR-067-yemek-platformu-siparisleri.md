@@ -252,6 +252,13 @@ Belgeler yeniden okundu: Trendyol Go "Sipariş Paketlerini Çekme" (`GET package
 7. **Alarm:** tek kayıp cevap sessizdir, 10 dakika okunamazsa alarm. Listede okunamayan bir sipariş için bir alarm.
 8. **30 günlük temizlik** gece 03:30 görevindedir (`purgePlatformOrderContacts`), kapı kapalıyken ve kapanmış işletmede de koşar. `cron_purger` ad, telefon ve adresi okuyamaz, yalnız boşaltabilir. `callback_urls` da boşalır (siparişin numarasını taşır). Yedekten dönüşte `backup-strategy.md` 5c. **Bilinen sınır:** eski bir siparişin fişi yeniden bastırılırsa fişin kopyası (`print_jobs`) basıldığı günden 30 gün sonra silinir; bütün paketlerde böyledir.
 
+### Amendment 4 (2026-12-28) — PR 6'nın ayrıntısı
+
+1. **Raporlar:** ADR-015 Amendment 17.
+2. **Paket fişi:** başlığın altında büyük yazıyla "Yemeksepeti 42"; "Sipariş Kanalı" platformun adıdır, "Müşteri" yalnız kişinin adı. TUTAR'ın altında ödeme satırı: "ÖDENDİ", ya da "KAPIDA NAKİT / KAPIDA KART" + alınacak tutar (müşteri gelip alıyorsa "KASADA …"). TUTAR ile alınacak para farklıysa "Kalanı platform öder" satırı, bahşiş varsa ayrı satır basılır. Platform kuryesinde "ÖDEMEYİ PLATFORM ALIR" yazar: müşteri kuryeye nakit veriyor olabilir, "ÖDENDİ" yanlış olurdu.
+3. **Mutfak fişi** platform adını ve kodunu büyük basar; para ve kişi bilgisi basmaz (ADR-032 Amd3).
+4. **İndirme dosyası:** yeni "Platform siparişleri" sayfası (reddedilen ve süresi dolanlar dâhil); "Siparişler" sayfasında "Platform" ve "Platform sipariş kodu" sütunları.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.

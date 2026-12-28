@@ -2,7 +2,8 @@
  * Turkish words the export file writes instead of a stored code (ADR-066 K3.2),
  * keyed by `table.column`. A test compares them with the database's own lists.
  */
-const PAYMENT_TYPE = { cash: 'Nakit', card: 'Kart', transfer: 'Havale', platform: 'Platform' };
+const PAYMENT_TYPE = { cash: 'Nakit', card: 'Kart', transfer: 'Havale', platform: 'Platform alacağı' };
+const PLATFORM = { yemeksepeti: 'Yemeksepeti', trendyol_go: 'Trendyol Go' };
 
 export const EXPORT_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'orders.order_type': { dine_in: 'Salon', takeaway: 'Paket', delivery: 'Adrese teslim' },
@@ -17,6 +18,20 @@ export const EXPORT_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     void: 'Silindi',
     merged: 'Birleştirildi',
   },
+  'orders.channel': PLATFORM,
+  'platform_connections.platform': PLATFORM,
+  'platform_orders.status': {
+    pending: 'Cevap bekliyor',
+    accepting: 'Onaylanıyor',
+    accepted: 'Kabul edildi',
+    rejecting: 'Reddediliyor',
+    rejected: 'Reddedildi',
+    expired: 'Süresi doldu',
+    cancelled: 'İptal',
+  },
+  'platform_orders.delivery_mode': { vendor: 'Restoran kuryesi', platform: 'Platform kuryesi', pickup: 'Müşteri alır' },
+  'platform_orders.collect_type': PAYMENT_TYPE,
+  'platform_orders.decided_source': { user: 'Personel', auto: 'Otomatik kabul', system: 'Program' },
   'orders.takeaway_stage': {
     preparing: 'Hazırlanıyor',
     out_for_delivery: 'Yolda',
@@ -59,6 +74,7 @@ export const YES_NO = { true: 'Evet', false: 'Hayır' };
 export const HOW_TO_READ: readonly string[] = [
   'Tutarlar Türk lirasıdır, saatler işletmenizin saat dilimindedir.',
   'Toplam ciro: "Siparişler" sayfasında durumu "Ödendi" olan satırların "Toplam (TL)" sütunu.',
+  '"Platform alacağı" yemek platformunun size sonradan ödeyeceği paradır, komisyon düşülmemiştir.',
   '"Ödemeler" sayfasında "İptal zamanı" dolu olan ödeme geri alınmıştır, paraya sayılmaz.',
   'Ürünün seçenekleri ve ödemenin ürünleri, ait oldukları satırın hemen altındaki satırlardadır.',
   'Silinen müşterilerin adı, adresi ve notları dosyada yoktur; siparişleri bu bilgiler boş olarak durur.',

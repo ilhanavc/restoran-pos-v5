@@ -75,6 +75,7 @@ export default function DashboardPage() {
           grossCents: todayRevenue.data.totalRevenueCents,
           refundCents: todayRevenue.data.refundCents,
           discountCents: todayRevenue.data.discountCents,
+          platformSalesCents: todayRevenue.data.platformSalesCents,
         })
       : { value: '—' };
   /**

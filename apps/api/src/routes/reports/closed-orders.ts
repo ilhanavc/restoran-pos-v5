@@ -4,7 +4,7 @@ import {
   type Router as ExpressRouter,
 } from 'express';
 import { sql, type Kysely } from 'kysely';
-import { orderNeedsRefund, withTenant, type DB } from '@restoran-pos/db';
+import { orderNeedsRefund, withTenant, type DB, type DeliveryPlatform } from '@restoran-pos/db';
 import {
   ClosedOrdersQuerySchema,
   ClosedOrdersResponseSchema,
@@ -13,6 +13,7 @@ import {
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { resolveRangeWindow, storeDateBound } from '../../utils/business-day';
+import { platformOrderLabel } from '../../delivery/texts.js';
 import { resolveTenantTimezone } from './tz';
 import { domainError } from '../../errors.js';
 import { withCsvFormat, type CsvSpec } from '../../utils/csv-format-handler';
@@ -92,11 +93,15 @@ export function closedOrdersRoute(deps: {
           // ADR-015 Amd11 — paket satırı müşteri adı gösterir (takeaway'de
           // customer_id ZORUNLU, ADR-017 §2); dine_in → customer_id NULL → null.
           .leftJoin('customers as c', 'c.id', 'o.customer_id')
+          // ADR-067 K4 — a platform order has no customer record: "Yemeksepeti 42".
+          .leftJoin('platform_orders as po', (jb) => jb.onRef('po.id', '=', 'o.platform_order_id').onRef('po.tenant_id', '=', 'o.tenant_id'))
           .select([
             'o.id as order_id',
             't.code as table_code',
             't.display_no as table_display_no',
             'c.full_name as customer_name',
+            'o.channel',
+            'po.external_code',
             'o.total_cents',
             'o.discount_cents',
             // Ödemesiz kapanışta an = siparişin son güncellemesi (kapanış yazımı).
@@ -183,7 +188,10 @@ export function closedOrdersRoute(deps: {
       orderId: r.order_id,
       tableCode: r.table_code,
       tableDisplayNo: r.table_display_no,
-      customerName: r.customer_name,
+      customerName:
+        r.channel === null || r.external_code === null
+          ? r.customer_name
+          : platformOrderLabel({ platform: r.channel as DeliveryPlatform, externalCode: r.external_code }),
       totalCents: Number(r.total_cents),
       discountCents: r.discount_cents,
       paidAt: new Date(r.paid_at as unknown as string | Date).toISOString(),

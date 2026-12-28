@@ -27,6 +27,50 @@ export const PAYMENT_TYPE_LABELS: Readonly<Record<PaymentType, string>> = {
   platform: 'Platform ödemesi',
 };
 
+/** ADR-067 K4 — on the slips of a delivery platform's order. */
+export interface ReceiptPlatform {
+  /** "Yemeksepeti" */
+  name: string;
+  /** "Yemeksepeti 42" — what the courier and the kitchen call out. */
+  label: string;
+}
+
+/** Who pays what when the package is handed over. */
+export interface ReceiptPlatformPayment {
+  /** `vendor` our courier · `pickup` the guest comes · `platform` their courier, their money. */
+  delivery_mode: string;
+  /** What we take, kuruş; 0 = nothing. */
+  collect_cents: number;
+  /** Part of it that is no sale, e.g. a tip. */
+  collect_extra_cents: number;
+  collect_type: string | null;
+  /** What the platform pays later of an order that is partly paid at the door. */
+  platform_due_cents: number;
+}
+
+/** The order number of the platform, as large as the title: the bag is found by it. */
+export function pushPlatformLabel(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined): void {
+  if (platform === null || platform === undefined) return;
+  rc.centered(platform.label, { size: SIZES.header, bold: true });
+}
+
+/** Under TUTAR, because the two can differ: the platform may pay a part of it (K3). */
+export function pushPlatformPayment(rc: ReceiptCanvas, payment: ReceiptPlatformPayment): void {
+  const small = { size: SIZES.meta, bold: true };
+  if (payment.delivery_mode === 'platform') {
+    rc.centered('ÖDEMEYİ PLATFORM ALIR', { size: SIZES.header, bold: true });
+  } else if (payment.collect_cents === 0) {
+    rc.centered('ÖDENDİ', { size: SIZES.callout, bold: true });
+    rc.centered('Müşteriden para alınmaz', small);
+  } else {
+    const where = payment.delivery_mode === 'pickup' ? 'KASADA' : 'KAPIDA';
+    const how = payment.collect_type === 'cash' ? 'NAKİT' : payment.collect_type === 'card' ? 'KART' : 'ÖDEME';
+    rc.leftRight(`${where} ${how}`, `${moneyDigits(payment.collect_cents)} ₺`, { size: SIZES.callout, bold: true });
+    if (payment.collect_extra_cents > 0) rc.leftRight('Bahşiş (içinde)', `${moneyDigits(payment.collect_extra_cents)} ₺`, small);
+    if (payment.platform_due_cents > 0) rc.leftRight('Kalanı platform öder', `${moneyDigits(payment.platform_due_cents)} ₺`, small);
+  }
+}
+
 /** Sembolsüz para: "1.234,56" (raster şablonları ₺'yi kendisi ekler). */
 export function moneyDigits(cents: number): string {
   // formatMoney → "₺1.234,56"; sembol + olası NBSP'yi at.

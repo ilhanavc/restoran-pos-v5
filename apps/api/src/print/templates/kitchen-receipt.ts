@@ -43,7 +43,7 @@ import {
   wrapPrintJob,
   KITCHEN_TAIL_FEED_LINES,
 } from '../raster/raster-encode.js';
-import { ORDER_TYPE_LABELS } from './receipt-layout.js';
+import { ORDER_TYPE_LABELS, pushPlatformLabel, type ReceiptPlatform } from './receipt-layout.js';
 
 /** Kalem girdisi — ADR-004 Amd5 K4/K5/K6. */
 export interface KitchenReceiptItem {
@@ -94,6 +94,8 @@ export interface KitchenReceiptParams {
    * (kitchen/bill/packing/cancel) aynı alan adı ve aynı yerleşim.
    */
   order_note: string | null;
+  /** ADR-067 K4 — Layout B; verilmezse fiş birebir eski fiştir. Ödeme bilgisi mutfağa basılmaz. */
+  platform?: ReceiptPlatform | null;
 }
 
 /** K4 — "adet + porsiyon" ("5 Tam"); variant null → yalnız adet. */
@@ -199,6 +201,7 @@ function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
 
   // İşletme adı (K3 — kurye/müşteriye giden fiş) + yerel saat.
   rc.centered(params.tenant_header, { size: SIZES.header, bold: true });
+  pushPlatformLabel(rc, params.platform);
   rc.centered(params.created_at_local, { size: SIZES.small });
   rc.rule('solid');
 
@@ -206,7 +209,7 @@ function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
   // üst-bilgi "daha belirgin").
   rc.left(`Adisyon No: ${params.order_no}`, { size: SIZES.meta, bold: true });
   rc.left(params.server_name ?? '-', { size: SIZES.meta, bold: true });
-  rc.left(`Sipariş Kanalı: ${ORDER_TYPE_LABELS[params.order_type]}`, {
+  rc.left(`Sipariş Kanalı: ${params.platform?.name ?? ORDER_TYPE_LABELS[params.order_type]}`, {
     size: SIZES.meta,
     bold: true,
   });
