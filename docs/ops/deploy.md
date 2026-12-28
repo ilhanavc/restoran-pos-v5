@@ -2391,6 +2391,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-27 | Platform ekranı **20.5**: `ilhan` hesabını ürün sahibi kendisi kurdu (10:38); giriş, bildirim e-postası ve liste (iki ücretsiz hesap) doğrulandı | ürün sahibi, sohbette | §20.5 |
 | 2026-12-28 | Yayın `20261228T171847Z-6dcf100` (ADR-067 yemek platformları, #1027–#1035; mig 092–097, additive; **servis saatinde 20:2x**, 0 açık sipariş; geçiş + kontrol 13 sn; üç yazıcı 12 sn'de taze, M4–M6 ve M8 temiz, webhook yolları 404); önce §6'daki `ALTER TYPE public.payment_type OWNER TO migrator` | ürün sahibi, sohbette | §6, §11.2, `--servis-icinde` |
 | 2026-12-28 | Yemek platformu kapısı **yalnız Trendyol Go** için açıldı (`DELIVERY_PLATFORMS_ENABLED` + dört ayar), `pm2 restart pos-api` (21:27, health 10 sn; 0 açık sipariş). Yedek: `api.env.bak-20261228T182746Z`, `pos-secrets.env.bak-20261228T182746Z`. Günlük: `[delivery] açık: trendyol_go`; Yemeksepeti yolu 404 | ürün sahibi, sohbette | §22.8 adım 1 |
+| 2026-12-28 | Nginx `restoranpos`: `location ^~ /api/platform` → `location ~* ^/api/platform(/\|$)`, `reload` (21:39). Eski kural `/api/platform-orders` ve `/api/platform-connections`'ı da 404'lüyordu, *Yemek Platformları* ekranı açılmıyordu; büyük harfli yazım da kuralı aşıyordu. Yedek `/root/restoranpos.nginx.bak-20261228T183952Z`. Dışarıdan 8 yazım 404, iki restoran yolu 401 | ürün sahibi, sohbette | §20.3 |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
@@ -2568,7 +2569,8 @@ Sonra restoranın kendi site dosyasına (`restoranpos`), 443 bloğuna, `location
 
 ```nginx
     location ^~ /platform/     { return 404; }
-    location ^~ /api/platform  { return 404; }
+    # `(/|$)` şart: /api/platform-orders ve /api/platform-connections restoranındır (ADR-067). ~* : büyük-küçük harf fark etmez.
+    location ~* ^/api/platform(/|$) { return 404; }
 ```
 
 ```bash
@@ -2584,7 +2586,8 @@ nginx -t && systemctl reload nginx || geri   # aşağıdaki doğrulama bozuksa d
 Y=https://yonetim.restoranpos.org
 curl -sI $Y/ | grep -iE "^HTTP|content-security|x-frame|referrer|nosniff|cache-control"     # 200 + başlıkların hepsi
 for p in /index.html /platform.html /assets/ /tables /api/orders /api/auth/login /socket.io/ /api/platform/me; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' $Y$p)"; done   # hepsi 404
-for p in /platform/platform.html /api/platform/me; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' https://restoranpos.org$p)"; done   # ikisi de 404
+for p in /platform/platform.html /api/platform/me /api/PLATFORM/me; do echo "$p $(curl -s -o /dev/null -w '%{http_code}' https://restoranpos.org$p)"; done   # hepsi 404
+for p in /api/platform-orders /api/platform-connections; do echo "$p $(curl -s -w ' %{http_code}' https://restoranpos.org$p | head -c 60)"; done   # `{"error":…` = uygulama cevapladı (kapı açıkken 401, §22 kapalıyken 404); `<html>` = kural restoranın yolunu da kesiyor
 curl -s -o /dev/null -w '%{http_code}\n' https://restoranpos.org/api/health                   # 200: restoran etkilenmedi
 ```
 
@@ -2859,7 +2862,7 @@ stat -c '%a %U %n' $F $S                                        # 600 root
 pm2 restart pos-api --time
 ```
 
-Beklenen: günlükte `[delivery] açık: trendyol_go` · `trendyol-go/created` → 401 · `yemeksepeti/order/x` → 404.
+Beklenen: günlükte `[delivery] açık: trendyol_go` · `trendyol-go/created` → 401 · `yemeksepeti/order/x` → 404 · `/api/platform-connections` → **401** (404 ise ekran "Bağlantılar yüklenemedi" der; nginx kuralı §20.3).
 
 **2) Bağla — ürün sahibi:** *Tanımlamalar → Yemek Platformları → Trendyol Go Bağla*; satıcı numarası, API anahtarı ve gizli anahtar panelden (Hesap Bilgilerim → Entegrasyon Bilgileri). Anahtarlar sohbete yazılmaz.
 
