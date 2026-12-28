@@ -37,7 +37,7 @@ export interface ReceiptPlatform {
 
 /** Who pays what when the package is handed over. */
 export interface ReceiptPlatformPayment {
-  /** `vendor` our courier · `pickup` the guest comes · `platform` their courier, their money. */
+  /** `vendor` our courier · `pickup` the guest comes · `platform` their courier, who may pay us in cash. */
   delivery_mode: string;
   /** What we take, kuruş; 0 = nothing. */
   collect_cents: number;
@@ -57,17 +57,18 @@ export function pushPlatformLabel(rc: ReceiptCanvas, platform: ReceiptPlatform |
 /** Under TUTAR, because the two can differ: the platform may pay a part of it (K3). */
 export function pushPlatformPayment(rc: ReceiptCanvas, payment: ReceiptPlatformPayment): void {
   const small = { size: SIZES.meta, bold: true };
-  if (payment.delivery_mode === 'platform') {
-    rc.centered('ÖDEMEYİ PLATFORM ALIR', { size: SIZES.header, bold: true });
+  if (payment.delivery_mode === 'platform' && payment.collect_cents === 0) {
+    rc.centered('ÖDEME PLATFORMDA', { size: SIZES.header, bold: true });
+    rc.centered('Restoran para almaz', small);
   } else if (payment.collect_cents === 0) {
     rc.centered('ÖDENDİ', { size: SIZES.callout, bold: true });
     rc.centered('Müşteriden para alınmaz', small);
   } else {
-    const where = payment.delivery_mode === 'pickup' ? 'KASADA' : 'KAPIDA';
+    const where = payment.delivery_mode === 'pickup' ? 'KASADA' : payment.delivery_mode === 'platform' ? 'KURYEDEN' : 'KAPIDA';
     const how = payment.collect_type === 'cash' ? 'NAKİT' : payment.collect_type === 'card' ? 'KART' : 'ÖDEME';
     rc.leftRight(`${where} ${how}`, `${moneyDigits(payment.collect_cents)} ₺`, { size: SIZES.callout, bold: true });
     if (payment.collect_extra_cents > 0) rc.leftRight('Bahşiş (içinde)', `${moneyDigits(payment.collect_extra_cents)} ₺`, small);
-    if (payment.platform_due_cents > 0) rc.leftRight('Kalanı platform öder', `${moneyDigits(payment.platform_due_cents)} ₺`, small);
+    if (payment.platform_due_cents > 0) rc.leftRight('Kalan (platformdan)', `${moneyDigits(payment.platform_due_cents)} ₺`, small);
   }
 }
 

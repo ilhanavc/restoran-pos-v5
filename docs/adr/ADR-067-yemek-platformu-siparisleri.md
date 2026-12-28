@@ -245,7 +245,7 @@ Belgeler yeniden okundu: Trendyol Go "Sipariş Paketlerini Çekme" (`GET package
 
 1. **Kim, ne zaman okur?** Kilit yerine tek cümlelik bir veritabanı fonksiyonu: `delivery_poll_claim()` (mig 097) sırası gelen dükkânı hem işaretler hem döndürür. İki kopya aynı dükkânı alamaz ve platform cevap verene kadar veritabanı bağlantısı tutulmaz (danışma kilidi tutardı). Trendyol Go dakikada bir, Yemeksepeti 5 dakikada bir.
 2. **Ne kadar geriye?** Son 2 saat; son başarılı okuma daha eskiyse ondan itibaren, en çok 24 saat. İstekte bitiş saati yoktur: platformun saati bizimkinden ileriyse son siparişler düşerdi.
-3. **Platformun "yola çıktı / teslim edildi" bilgisi paketi yalnız platform kuryesinde ilerletir.** Kendi kuryemizde platformda "teslim edildi" görünmesi kapıdaki parayı kasaya yazdırmaz; paketi bizim düğmelerimiz ilerletir. Platform kuryesinde kapıda alınan para zaten platformundur, ödeme satırı yalnız `platform`'dur.
+3. **Platformun "yola çıktı / teslim edildi" bilgisi paketi yalnız platform kuryesinde ilerletir.** Kendi kuryemizde platformda "teslim edildi" görünmesi kapıdaki parayı kasaya yazdırmaz; paketi bizim düğmelerimiz ilerletir. Trendyol Go kuryesinin kapıda aldığı para platformundur, ödeme satırı yalnız `platform`'dur.
 4. **Yemeksepeti kuryesinin adımları** kendiliğinden ilerlemez: sipariş raporu yalnız "kabul" ve "iptal" söyler, webhook ise tek başına kanıt değildir (K6.1). Bu dükkânlarda paketi personel ilerletir.
 5. **Bağlantı açılmadan önce başka yerde bitmiş sipariş** kaçmış sayılmaz (`platform_connections.on_since`); hâlâ cevap bekleyen sipariş ne kadar eski olursa olsun alınır.
 6. **Yemeksepeti'nin iptal listesi** paketi doğrudan iptal ettirmez; `verify_cancel` kuyruğa girer ve rapora sorulur (webhook ile aynı yol). Rapor doğrulamazsa liste aynı siparişi 1 saat yeniden sordurmaz: yoksa sipariş her 5 dakikada kısa süre kilitlenirdi (güvenlik incelemesi).
@@ -255,7 +255,7 @@ Belgeler yeniden okundu: Trendyol Go "Sipariş Paketlerini Çekme" (`GET package
 ### Amendment 4 (2026-12-28) — PR 6'nın ayrıntısı
 
 1. **Raporlar:** ADR-015 Amendment 17.
-2. **Paket fişi:** başlığın altında büyük yazıyla "Yemeksepeti 42"; "Sipariş Kanalı" platformun adıdır, "Müşteri" yalnız kişinin adı. TUTAR'ın altında ödeme satırı: "ÖDENDİ", ya da "KAPIDA NAKİT / KAPIDA KART" + alınacak tutar (müşteri gelip alıyorsa "KASADA …"). TUTAR ile alınacak para farklıysa "Kalanı platform öder" satırı, bahşiş varsa ayrı satır basılır. Platform kuryesinde "ÖDEMEYİ PLATFORM ALIR" yazar: müşteri kuryeye nakit veriyor olabilir, "ÖDENDİ" yanlış olurdu.
+2. **Paket fişi:** başlığın altında büyük yazıyla "Yemeksepeti 42"; "Sipariş Kanalı" platformun adıdır, "Müşteri" yalnız kişinin adı. TUTAR'ın altında ödeme satırı: "ÖDENDİ", ya da "KAPIDA NAKİT / KAPIDA KART" + alınacak tutar (müşteri gelip alıyorsa "KASADA …"). TUTAR ile alınacak para farklıysa "Kalan (platformdan)" satırı, bahşiş varsa ayrı satır basılır. Platform kuryesinde "ÖDEME PLATFORMDA / Restoran para almaz" yazar; Yemeksepeti kuryesi parayı bize nakit veriyorsa (`payRestaurant`) "KURYEDEN NAKİT" ve tutar yazar: müşteri kuryeye nakit veriyor olabilir, "ÖDENDİ" yanlış olurdu.
 3. **Mutfak fişi** platform adını ve kodunu büyük basar; para ve kişi bilgisi basmaz (ADR-032 Amd3).
 4. **İndirme dosyası:** yeni "Platform siparişleri" sayfası (reddedilen ve süresi dolanlar dâhil); "Siparişler" sayfasında "Platform" ve "Platform sipariş kodu" sütunları.
 

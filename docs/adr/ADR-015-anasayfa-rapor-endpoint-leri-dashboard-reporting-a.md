@@ -1167,7 +1167,7 @@ Bağlam: `category-sales`, `daily-close`/`snapshot` (`topCategories`) ve `trend/
 
 **Durum:** Accepted (ADR-067 K4'ün rapor karşılığı; cironun komisyon düşülmeden gösterimi öneri olarak uygulandı)
 
-- **K1.** Platform siparişi teslim edilince ciroya, sipariş sayısına ve satılan ürüne girer; ek bir kural yoktur, çünkü bildiğimiz paket siparişidir.
+- **K1.** Platform siparişi teslim edilince ciroya, sipariş sayısına ve satılan ürüne girer; ek bir kural yoktur, çünkü bildiğimiz paket siparişidir. **Sınır:** menümüzle eşleşmemiş platform ürünü ciroda vardır ama "En çok satanlar" ve kategori raporunda görünmez (bizim ürünümüz değildir); eşleme ekranı (ADR-067 PR-8) bunu söyler.
 - **K2.** Platformun ödeyeceği para `platform` ödeme türüdür, ekranda **"Platform alacağı"** yazar. Nakit ve kart toplamlarına girmez. İade kendi türünden düşer (`refund-totals.ts` listesine eklendi).
 - **K3.** `trend/payment-mix` günlük kırılımında `platform`, yalnız pencerede platform ödemesi ya da iadesi olan işletmede dördüncü satırdır. Diğerlerinde yanıt ve CSV değişmez.
 - **K4.** `today-revenue` yanıtına `platformSalesCents` eklenir: cironun içinde platformdan gelen satış. Sıfırdan büyükse ciro kartının altında "Platform siparişi: ₺… (komisyon düşülmemiş)" yazar. Komisyon hesaplanmaz.

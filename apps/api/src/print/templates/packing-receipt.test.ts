@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TAIL_FEED_LINES } from '../raster/raster-encode.js';
 import { renderPackingReceipt, type PackingReceiptParams } from './packing-receipt.js';
+import type { ReceiptCanvas } from '../raster/canvas-render.js';
+import { pushPlatformPayment, type ReceiptPlatformPayment } from './receipt-layout.js';
 import { PACKING_SCENARIOS } from './receipt-golden-scenarios.js';
 
 /**
@@ -77,13 +79,23 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
     expect(() => renderPackingReceipt(baseParams({ items: [] }))).not.toThrow();
   });
 
-  it('platform siparişinde her ödeme biçimi basılır (ADR-067 K4)', () => {
-    for (const delivery_mode of ['vendor', 'pickup', 'platform']) {
-      for (const [collect_cents, collect_type] of [[0, null], [8000, 'cash'], [8500, 'card']] as const) {
-        const payment = { delivery_mode, collect_cents, collect_type, collect_extra_cents: collect_cents === 8500 ? 500 : 0, platform_due_cents: 1000 };
-        expect(() => renderPackingReceipt(baseParams({ platform: { name: 'Yemeksepeti', label: 'Yemeksepeti 42', payment } }))).not.toThrow();
-      }
-    }
+  describe('platform siparişinde ödeme satırı (ADR-067 K4)', () => {
+    const said = (payment: Partial<ReceiptPlatformPayment>): string[] => {
+      const lines: string[] = [];
+      const rc = { centered: (t: string) => lines.push(t), leftRight: (l: string, r: string) => lines.push(`${l} | ${r}`) } as unknown as ReceiptCanvas;
+      pushPlatformPayment(rc, { delivery_mode: 'vendor', collect_cents: 0, collect_extra_cents: 0, collect_type: null, platform_due_cents: 0, ...payment });
+      return lines;
+    };
+    it.each([
+      ['internetten ödendi', { platform_due_cents: 9000 }, ['ÖDENDİ', 'Müşteriden para alınmaz']],
+      ['kapıda nakit, bir kısmını platform öder', { collect_cents: 8000, collect_type: 'cash', platform_due_cents: 1000 }, ['KAPIDA NAKİT | 80,00 ₺', 'Kalan (platformdan) | 10,00 ₺']],
+      ['kapıda kart, bahşişli', { collect_cents: 8500, collect_extra_cents: 500, collect_type: 'card' }, ['KAPIDA KART | 85,00 ₺', 'Bahşiş (içinde) | 5,00 ₺']],
+      ['müşteri gelip alır', { delivery_mode: 'pickup', collect_cents: 8000, collect_type: 'cash' }, ['KASADA NAKİT | 80,00 ₺']],
+      ['platform kuryesi, para platformda', { delivery_mode: 'platform', platform_due_cents: 9000 }, ['ÖDEME PLATFORMDA', 'Restoran para almaz']],
+      ['platform kuryesi bize nakit verir', { delivery_mode: 'platform', collect_cents: 8000, collect_type: 'cash' }, ['KURYEDEN NAKİT | 80,00 ₺']],
+    ])('%s', (_name, payment, lines) => {
+      expect(said(payment)).toEqual(lines);
+    });
   });
 
   it('tüm paket kanalları ve ödeme türleri ile THROW etmez', () => {

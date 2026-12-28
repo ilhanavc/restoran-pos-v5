@@ -409,7 +409,7 @@ describe.skipIf(!DB_URL)('tenant data export (ADR-066 K3)', () => {
       try {
         const { sheets } = await fileOf(a);
         expect(sheets['Platform siparişleri']).toMatchObject([
-          { Platform: 'Yemeksepeti', 'Platform sipariş kodu': '42', Durum: 'Kabul edildi', 'Teslim eden': 'Restoran kuryesi', 'Kapıda alınan (TL)': 80, 'Platform alacağı (TL)': 10, 'Kapıda ödeme türü': 'Nakit', Müşteri: 'Platform Misafiri' },
+          { Platform: 'Yemeksepeti', 'Platform sipariş kodu': '42', Durum: 'Kabul edildi', 'Teslim eden': 'Restoran kuryesi', 'Teslimde alınacak (TL)': 80, 'Platform alacağı (TL)': 10, 'Teslimde ödeme türü': 'Nakit', Müşteri: 'Platform Misafiri' },
           { 'Platform sipariş kodu': '43', Durum: 'Reddedildi' },
         ]);
         expect(sheets['Siparişler']?.find((line) => line['Sipariş no'] === 9042)).toMatchObject({ Platform: 'Yemeksepeti', 'Platform sipariş kodu': '42', Müşteri: null });
