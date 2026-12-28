@@ -104,6 +104,8 @@ export interface OpenTakeawayOrderSummary {
   takeaway_stage: TakeawayStage;
   planned_payment_type: 'cash' | 'card' | null;
   created_at: Date;
+  /** ADR-067 — where the package comes from; `null` = our own. */
+  platform: { orderId: string; channel: string; externalCode: string; deliveryMode: string } | null;
 }
 
 export type OrderRow = Selectable<Orders>;
@@ -2084,8 +2086,15 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
             .onRef('c.id', '=', 'o.customer_id')
             .onRef('c.tenant_id', '=', 'o.tenant_id'),
         )
+        .leftJoin('platform_orders as po', (j) =>
+          j.onRef('po.id', '=', 'o.platform_order_id').onRef('po.tenant_id', '=', 'o.tenant_id'),
+        )
         .select([
           'o.id',
+          'o.channel',
+          'o.platform_order_id',
+          'po.external_code',
+          'po.delivery_mode',
           'o.order_no',
           'o.customer_id',
           'c.full_name as customer_name',
@@ -2116,6 +2125,10 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
             | 'card'
             | null,
           created_at: r.created_at,
+          platform:
+            r.platform_order_id === null || r.channel === null || r.external_code === null || r.delivery_mode === null
+              ? null
+              : { orderId: r.platform_order_id, channel: r.channel, externalCode: r.external_code, deliveryMode: r.delivery_mode },
         }));
     },
 

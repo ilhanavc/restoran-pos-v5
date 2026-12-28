@@ -1,0 +1,211 @@
+import { sql, type Selectable, type Transaction } from 'kysely';
+import type { DB, PlatformConnections } from '../generated.js';
+
+/** ADR-067 K8, Amd2 — what the counter screen shows, and the shops behind it. */
+export interface PlatformBoardRow {
+  id: string;
+  connectionId: string;
+  platform: string;
+  externalCode: string;
+  status: string;
+  isTest: boolean;
+  deliveryMode: string;
+  receivedAt: Date;
+  changedAt: Date;
+  expiresAt: Date | null;
+  saleTotalCents: number;
+  vendorDiscountCents: number;
+  collectCents: number;
+  collectExtraCents: number;
+  collectType: string | null;
+  flags: readonly string[];
+  items: unknown;
+  customerName: string | null;
+  customerPhone: string | null;
+  address: string | null;
+  directions: string | null;
+  note: string | null;
+  prepMinutes: number | null;
+  decidedAt: Date | null;
+  decidedSource: string | null;
+  reasonCode: string | null;
+  cancelRequestedAt: Date | null;
+  /** Nothing has changed since somebody pressed "Gördüm". */
+  seen: boolean;
+  /** It was over the first time we saw it. */
+  bornClosed: boolean;
+  bill: { status: string; stage: string | null } | null;
+  /** Messages given up since the last "Gördüm", and those still under way. */
+  failedNews: readonly string[];
+  queuedNews: readonly string[];
+}
+
+/** Everything that waits, and what happened in the last 24 hours that nobody has seen. */
+export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string): Promise<{ asOf: string; rows: PlatformBoardRow[] }> {
+  const { rows: clock } = await sql<{ now: string }>`SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS now`.execute(trx);
+  const news = (status: string, onlyNew: boolean) => sql<string[]>`ARRAY(
+    SELECT x.kind FROM platform_outbox x
+     WHERE x.tenant_id = po.tenant_id AND x.platform_order_id = po.id AND x.status = ${status}
+       AND (NOT ${onlyNew}::boolean OR (x.updated_at > now() - interval '24 hours' AND (po.acknowledged_at IS NULL OR x.updated_at > po.acknowledged_at)))
+     ORDER BY x.kind)`;
+  const rows = await trx
+    .selectFrom('platform_orders as po')
+    .innerJoin('platform_connections as c', (j) => j.onRef('c.id', '=', 'po.connection_id').onRef('c.tenant_id', '=', 'po.tenant_id'))
+    .leftJoin('orders as b', (j) => j.onRef('b.platform_order_id', '=', 'po.id').onRef('b.tenant_id', '=', 'po.tenant_id'))
+    .select([
+      'po.id', 'po.connection_id', 'c.platform', 'po.external_code', 'po.status', 'po.is_test', 'po.delivery_mode', 'po.created_at', 'po.updated_at',
+      'po.expires_at', 'po.sale_total_cents', 'po.vendor_discount_cents', 'po.collect_cents', 'po.collect_extra_cents', 'po.collect_type', 'po.flags',
+      'po.items', 'po.customer_name', 'po.customer_phone', 'po.delivery_address', 'po.delivery_directions', 'po.customer_note', 'po.prep_minutes',
+      'po.decided_at', 'po.decided_source', 'po.reason_code', 'po.cancel_requested_at', 'b.status as bill_status', 'b.takeaway_stage',
+      sql<boolean>`po.acknowledged_at IS NOT NULL AND po.updated_at <= po.acknowledged_at`.as('seen'),
+      sql<boolean>`po.decided_at IS NOT DISTINCT FROM po.created_at`.as('born_closed'),
+      news('failed', true).as('failed_news'),
+      news('queued', false).as('queued_news'),
+    ])
+    .where('po.tenant_id', '=', tenantId)
+    .where((eb) =>
+      eb.or([
+        eb('po.status', 'in', ['pending', 'accepting', 'rejecting']),
+        eb('po.updated_at', '>', sql<Date>`now() - interval '24 hours'`),
+        // Stays until a manager has closed the package, however long that takes.
+        eb.and([eb('po.status', '=', 'accepted'), eb('po.cancel_requested_at', 'is not', null), eb('b.status', '=', 'open')]),
+        eb.exists(
+          eb
+            .selectFrom('platform_outbox as f')
+            .select('f.id')
+            .whereRef('f.tenant_id', '=', 'po.tenant_id')
+            .whereRef('f.platform_order_id', '=', 'po.id')
+            .where('f.status', '=', 'failed')
+            .where('f.updated_at', '>', sql<Date>`now() - interval '24 hours'`),
+        ),
+      ]),
+    )
+    .orderBy('po.created_at')
+    .limit(500)
+    .execute();
+  return {
+    asOf: clock[0]!.now,
+    rows: rows.map((r) => ({
+      id: r.id,
+      connectionId: r.connection_id,
+      platform: r.platform,
+      externalCode: r.external_code,
+      status: r.status,
+      isTest: r.is_test,
+      deliveryMode: r.delivery_mode,
+      receivedAt: r.created_at,
+      changedAt: r.updated_at,
+      expiresAt: r.expires_at,
+      saleTotalCents: r.sale_total_cents,
+      vendorDiscountCents: r.vendor_discount_cents,
+      collectCents: r.collect_cents,
+      collectExtraCents: r.collect_extra_cents,
+      collectType: r.collect_type,
+      flags: r.flags,
+      items: r.items,
+      customerName: r.customer_name,
+      customerPhone: r.customer_phone,
+      address: r.delivery_address,
+      directions: r.delivery_directions,
+      note: r.customer_note,
+      prepMinutes: r.prep_minutes,
+      decidedAt: r.decided_at,
+      decidedSource: r.decided_source,
+      reasonCode: r.reason_code,
+      cancelRequestedAt: r.cancel_requested_at,
+      seen: r.seen,
+      bornClosed: r.born_closed,
+      bill: r.bill_status === null ? null : { status: r.bill_status, stage: r.takeaway_stage },
+      failedNews: r.failed_news,
+      queuedNews: r.queued_news,
+    })),
+  };
+}
+
+/** "Gördüm" — only what has not changed since the screen read it. */
+export async function acknowledgePlatformOrdersTx(trx: Transaction<DB>, tenantId: string, ids: readonly string[], asOf: string): Promise<void> {
+  await trx
+    .updateTable('platform_orders as po')
+    .set({ acknowledged_at: sql<Date>`now()` })
+    .where('po.tenant_id', '=', tenantId)
+    .where('po.id', 'in', ids)
+    .where('po.updated_at', '<=', sql<Date>`${asOf}::timestamptz`)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('platform_outbox as x')
+            .select('x.id')
+            .whereRef('x.tenant_id', '=', 'po.tenant_id')
+            .whereRef('x.platform_order_id', '=', 'po.id')
+            .where('x.status', '=', 'failed')
+            .where('x.updated_at', '>', sql<Date>`${asOf}::timestamptz`),
+        ),
+      ),
+    )
+    .execute();
+}
+
+// === Connections ===
+
+export type PlatformConnectionRow = Pick<
+  Selectable<PlatformConnections>,
+  'id' | 'platform' | 'external_supplier_id' | 'external_vendor_id' | 'status' | 'verified_at' | 'auto_accept' | 'auto_accept_prep_minutes'
+>;
+const CONNECTION_COLUMNS = [
+  'id', 'platform', 'external_supplier_id', 'external_vendor_id', 'status', 'verified_at', 'auto_accept', 'auto_accept_prep_minutes',
+] as const;
+
+export function listPlatformConnections(trx: Transaction<DB>, tenantId: string): Promise<PlatformConnectionRow[]> {
+  return trx.selectFrom('platform_connections').select(CONNECTION_COLUMNS).where('tenant_id', '=', tenantId).orderBy('created_at').execute();
+}
+
+export async function lockPlatformConnection(trx: Transaction<DB>, tenantId: string, id: string): Promise<PlatformConnectionRow | null> {
+  const row = await trx
+    .selectFrom('platform_connections').select(CONNECTION_COLUMNS).where('tenant_id', '=', tenantId).where('id', '=', id).forNoKeyUpdate().executeTakeFirst();
+  return row ?? null;
+}
+
+export async function insertPlatformConnection(
+  trx: Transaction<DB>,
+  o: { id: string; tenantId: string; platform: string; supplierId: string | null; vendorId: string; credentials: { sealed: string; keyVersion: number } | null },
+): Promise<void> {
+  await trx
+    .insertInto('platform_connections')
+    .values({
+      id: o.id, tenant_id: o.tenantId, platform: o.platform, external_supplier_id: o.supplierId, external_vendor_id: o.vendorId,
+      credentials_sealed: o.credentials?.sealed ?? null, credentials_key_version: o.credentials?.keyVersion ?? null,
+    })
+    .execute();
+}
+
+/** Mig 096: only for a shop the caller has just read with the key stored in this very row. */
+export async function provePlatformConnection(trx: Transaction<DB>, id: string): Promise<boolean> {
+  const { rows } = await sql<{ ok: boolean }>`SELECT delivery_connection_prove(${id}::uuid) AS ok`.execute(trx);
+  return rows[0]?.ok === true;
+}
+
+export async function updatePlatformConnection(
+  trx: Transaction<DB>,
+  tenantId: string,
+  id: string,
+  change: {
+    status?: string | undefined; autoAccept?: boolean | undefined; autoAcceptPrepMinutes?: number | undefined; vendorId?: string | undefined;
+    credentials?: { sealed: string; keyVersion: number } | undefined;
+  },
+): Promise<void> {
+  await trx
+    .updateTable('platform_connections')
+    .set({
+      ...(change.status === undefined ? {} : { status: change.status }),
+      ...(change.autoAccept === undefined ? {} : { auto_accept: change.autoAccept }),
+      ...(change.autoAcceptPrepMinutes === undefined ? {} : { auto_accept_prep_minutes: change.autoAcceptPrepMinutes }),
+      ...(change.vendorId === undefined ? {} : { external_vendor_id: change.vendorId }),
+      ...(change.credentials === undefined
+        ? {}
+        : { credentials_sealed: change.credentials.sealed, credentials_key_version: change.credentials.keyVersion }),
+    })
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', id)
+    .execute();
+}

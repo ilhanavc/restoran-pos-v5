@@ -1,0 +1,267 @@
+import { randomUUID } from 'node:crypto';
+import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import type { Kysely, Transaction } from 'kysely';
+import { z } from 'zod';
+import {
+  RepositoryError,
+  insertPlatformConnection,
+  listPlatformConnections,
+  lockPlatformConnection,
+  provePlatformConnection,
+  updatePlatformConnection,
+  withTenant,
+  type DB,
+  type PlatformConnectionRow,
+} from '@restoran-pos/db';
+import {
+  PlatformConnectionUpdateRequestSchema,
+  PlatformCredentialsRequestSchema,
+  TrendyolGoConnectRequestSchema,
+  YemeksepetiConnectRequestSchema,
+  type AuditEventType,
+  type PlatformConnection,
+  type PlatformConnectionUpdateRequest,
+  type PlatformConnectionsResponse,
+  type PlatformCredentialsRequest,
+  type TrendyolGoConnectRequest,
+  type TrendyolGoConnectResponse,
+  type YemeksepetiConnectRequest,
+} from '@restoran-pos/shared-types';
+import { writeAudit } from '../audit/writeAudit.js';
+import { CREDENTIALS_KEY_VERSION, type DeliveryConfig } from '../delivery/config.js';
+import type { DeliveryDesk } from '../delivery/desk.js';
+import {
+  DeliveryPlatformError,
+  fetchTrendyolGoStores,
+  sealTrendyolGoCredentials,
+  type TrendyolGoCredentials,
+} from '../delivery/trendyol-go-client.js';
+import { domainError } from '../errors.js';
+import { logger } from '../logger.js';
+import { authenticate } from '../middleware/authenticate.js';
+import { authorize } from '../middleware/authorize.js';
+import { validateBody, validateParams } from '../middleware/validate.js';
+
+/**
+ * ADR-067 K6.3, K14, Amd2 — the shops of a restaurant on the delivery platforms. Admin only;
+ * stopping the automatic acceptance is open to the cashier. A Trendyol Go shop is written
+ * only after it has been read with the key that was typed; a key is never sent back.
+ */
+export interface DeliveryConnectionsRouterDeps {
+  db: Kysely<DB>;
+  accessSecret: string;
+  /** `null` → the ordinary 404. */
+  config: DeliveryConfig | null;
+  desk: DeliveryDesk | null;
+  fetch?: typeof fetch;
+  kick?: (tenantId: string) => void;
+}
+
+const idParamSchema = z.object({ id: z.string().uuid() });
+
+const toDto = (r: PlatformConnectionRow): PlatformConnection => ({
+  id: r.id,
+  platform: r.platform as PlatformConnection['platform'],
+  supplierId: r.external_supplier_id,
+  vendorId: r.external_vendor_id,
+  status: r.status as PlatformConnection['status'],
+  verified: r.verified_at !== null,
+  autoAccept: r.auto_accept,
+  autoAcceptPrepMinutes: r.auto_accept_prep_minutes,
+});
+
+/** A shop is taken, here or elsewhere: which of the two is not said (K6.3). */
+const isTaken = (err: unknown): boolean =>
+  (err instanceof RepositoryError && err.cause === 'unique') || (err as { code?: unknown } | null)?.code === '23505';
+
+export function deliveryConnectionsRouter(deps: DeliveryConnectionsRouterDeps): Router {
+  const router = Router();
+  const { db, config, desk } = deps;
+  if (config === null || desk === null) return router;
+
+  // Each try is a request to the platform with a key somebody typed.
+  const keyLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => req.user!.tenantId,
+    handler: (_req, _res, next) => next(domainError('DELIVERY_RATE_LIMITED', 429)),
+  });
+
+  const handled =
+    (run: (req: Request, res: Response, ctx: { tenantId: string; userId: string }) => Promise<void>): RequestHandler =>
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { tenantId, userId } = req.user!;
+        await run(req, res, { tenantId, userId });
+      } catch (err) {
+        if (isTaken(err)) next(domainError('DELIVERY_SHOP_UNAVAILABLE', 409));
+        else if (err instanceof DeliveryPlatformError) {
+          logger.warn({ code: err.code }, '[delivery] bağlantı denemesi başarısız');
+          next(['HTTP_401', 'HTTP_403'].includes(err.code) ? domainError('DELIVERY_KEY_REFUSED', 409) : domainError('DELIVERY_PLATFORM_UNREACHABLE', 503));
+        } else next(err);
+      }
+    };
+
+  const audit = (
+    trx: Transaction<DB>, ctx: { tenantId: string; userId: string }, eventType: AuditEventType, row: Pick<PlatformConnectionRow, 'id' | 'platform'>, more: object = {},
+  ): Promise<void> =>
+    writeAudit(trx, {
+      tenantId: ctx.tenantId, eventType, actorUserId: ctx.userId, entityType: 'platform_connection', entityId: row.id,
+      rawPayload: { connection_id: row.id, platform: row.platform, ...more },
+    });
+
+  const reread = async (tenantId: string, id: string): Promise<PlatformConnection> => {
+    const row = await withTenant(db, tenantId, (trx) => lockPlatformConnection(trx, tenantId, id));
+    if (row === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+    return toDto(row);
+  };
+
+  const seal = (tenantId: string, connectionId: string, credentials: TrendyolGoCredentials) => ({
+    sealed: sealTrendyolGoCredentials(config.trendyolGo!.credentialsKey, { tenantId, connectionId }, credentials),
+    keyVersion: CREDENTIALS_KEY_VERSION,
+  });
+
+  router.get(
+    '/',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    handled(async (_req, res, { tenantId }) => {
+      const rows = await withTenant(db, tenantId, (trx) => listPlatformConnections(trx, tenantId));
+      const body: PlatformConnectionsResponse = {
+        data: {
+          available: [...(config.yemeksepeti === null ? [] : (['yemeksepeti'] as const)), ...(config.trendyolGo === null ? [] : (['trendyol_go'] as const))],
+          connections: rows.map(toDto),
+        },
+      };
+      res.status(200).json(body);
+    }),
+  );
+
+  router.post(
+    '/trendyol-go',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    keyLimiter,
+    validateBody(TrendyolGoConnectRequestSchema),
+    handled(async (req, res, ctx) => {
+      if (config.trendyolGo === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+      const { supplierId, storeId, apiKey, apiSecret } = req.body as TrendyolGoConnectRequest;
+      const credentials = { apiKey, apiSecret };
+      const stores = await fetchTrendyolGoStores({ config: config.trendyolGo, fetch: deps.fetch ?? fetch }, supplierId, credentials);
+      const store = storeId === undefined && stores.length === 1 ? stores[0] : stores.find((s) => s.id === storeId);
+      if (store === undefined && (storeId !== undefined || stores.length === 0)) throw domainError('DELIVERY_STORE_NOT_FOUND', 409);
+      if (store === undefined) {
+        const choose: TrendyolGoConnectResponse = { data: { kind: 'choose', stores } };
+        res.status(200).json(choose);
+        return;
+      }
+      const id = randomUUID();
+      await withTenant(db, ctx.tenantId, async (trx) => {
+        await insertPlatformConnection(trx, {
+          id, tenantId: ctx.tenantId, platform: 'trendyol_go', supplierId, vendorId: store.id, credentials: seal(ctx.tenantId, id, credentials),
+        });
+        if (!(await provePlatformConnection(trx, id))) throw new Error(`delivery connection was not stamped connection=${id}`);
+        await audit(trx, ctx, 'platform_connection.created', { id, platform: 'trendyol_go' });
+      });
+      const body: TrendyolGoConnectResponse = { data: { kind: 'connected', connection: await reread(ctx.tenantId, id) } };
+      res.status(201).json(body);
+    }),
+  );
+
+  router.post(
+    '/yemeksepeti',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    validateBody(YemeksepetiConnectRequestSchema),
+    handled(async (req, res, ctx) => {
+      if (config.yemeksepeti === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+      const { vendorId } = req.body as YemeksepetiConnectRequest;
+      const id = randomUUID();
+      await withTenant(db, ctx.tenantId, async (trx) => {
+        await insertPlatformConnection(trx, { id, tenantId: ctx.tenantId, platform: 'yemeksepeti', supplierId: null, vendorId, credentials: null });
+        await audit(trx, ctx, 'platform_connection.created', { id, platform: 'yemeksepeti' });
+      });
+      res.status(201).json({ data: { connection: await reread(ctx.tenantId, id) } });
+    }),
+  );
+
+  router.patch(
+    '/:id',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    validateParams(idParamSchema),
+    validateBody(PlatformConnectionUpdateRequestSchema),
+    handled(async (req, res, ctx) => {
+      const id = req.params['id'] as string;
+      const change = req.body as PlatformConnectionUpdateRequest;
+      await withTenant(db, ctx.tenantId, async (trx) => {
+        const before = await lockPlatformConnection(trx, ctx.tenantId, id);
+        if (before === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+        const verified = before.verified_at !== null;
+        if (change.status !== undefined && change.status !== 'off' && !verified) throw domainError('DELIVERY_NOT_VERIFIED', 409);
+        if (change.vendorId !== undefined && (verified || before.platform !== 'yemeksepeti')) throw domainError('DELIVERY_SHOP_FIXED', 409);
+        await updatePlatformConnection(trx, ctx.tenantId, id, change);
+        if (change.status !== undefined && change.status !== before.status) {
+          await audit(trx, ctx, 'platform_connection.status_changed', before, { from_status: before.status, to_status: change.status });
+        }
+        const auto = change.autoAccept ?? before.auto_accept;
+        const minutes = change.autoAcceptPrepMinutes ?? before.auto_accept_prep_minutes;
+        if (auto !== before.auto_accept || minutes !== before.auto_accept_prep_minutes) {
+          await audit(trx, ctx, 'platform_connection.auto_accept_changed', before, { auto_accept: auto, prep_minutes: minutes });
+        }
+      });
+      desk.changed(ctx.tenantId);
+      deps.kick?.(ctx.tenantId);
+      res.status(200).json({ data: { connection: await reread(ctx.tenantId, id) } });
+    }),
+  );
+
+  router.put(
+    '/:id/credentials',
+    authenticate(deps.accessSecret),
+    authorize(['admin']),
+    keyLimiter,
+    validateParams(idParamSchema),
+    validateBody(PlatformCredentialsRequestSchema),
+    handled(async (req, res, ctx) => {
+      const id = req.params['id'] as string;
+      const credentials = req.body as PlatformCredentialsRequest;
+      const shop = await reread(ctx.tenantId, id);
+      if (config.trendyolGo === null || shop.platform !== 'trendyol_go' || shop.supplierId === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+      // The new key has to open the SAME shop.
+      const stores = await fetchTrendyolGoStores({ config: config.trendyolGo, fetch: deps.fetch ?? fetch }, shop.supplierId, credentials);
+      if (!stores.some((s) => s.id === shop.vendorId)) throw domainError('DELIVERY_STORE_NOT_FOUND', 409);
+      await withTenant(db, ctx.tenantId, async (trx) => {
+        await updatePlatformConnection(trx, ctx.tenantId, id, { credentials: seal(ctx.tenantId, id, credentials) });
+        await audit(trx, ctx, 'platform_connection.credentials_changed', { id, platform: shop.platform });
+      });
+      res.status(200).json({ data: { connection: await reread(ctx.tenantId, id) } });
+    }),
+  );
+
+  // K14 — the kitchen is full: one press on the screen of the orders. Switching it on again is
+  // the admin's (PATCH above).
+  router.post(
+    '/:id/stop-auto-accept',
+    authenticate(deps.accessSecret),
+    authorize(['admin', 'cashier']),
+    validateParams(idParamSchema),
+    handled(async (req, res, ctx) => {
+      const id = req.params['id'] as string;
+      await withTenant(db, ctx.tenantId, async (trx) => {
+        const before = await lockPlatformConnection(trx, ctx.tenantId, id);
+        if (before === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+        if (!before.auto_accept) return;
+        await updatePlatformConnection(trx, ctx.tenantId, id, { autoAccept: false });
+        await audit(trx, ctx, 'platform_connection.auto_accept_changed', before, { auto_accept: false, prep_minutes: before.auto_accept_prep_minutes });
+      });
+      desk.changed(ctx.tenantId);
+      res.status(204).end();
+    }),
+  );
+
+  return router;
+}

@@ -35,6 +35,7 @@ import {
   platformRouter,
   webhooksRouter,
   deliveryOrdersRouter,
+  deliveryConnectionsRouter,
   type WebhooksRouterDeps,
   accountRouter,
   type AccountLinkLimits,
@@ -249,15 +250,19 @@ export function buildApp(opts: BuildAppOptions): Express {
       ...(opts.io !== undefined ? { io: opts.io } : {}),
     }),
   );
-  // ADR-067 K5, K8 — accept, reject and cancel an order of a delivery platform.
+  // ADR-067 K5, K8 — the orders of the delivery platforms, and the shops they come from.
+  const deliveryConfig = opts.delivery?.config ?? null;
+  const deliveryDesk = deliveryConfig === null ? null : (opts.delivery?.desk ?? createDeliveryDesk({ db: opts.db, io: opts.io }));
+  const deliveryDeps = {
+    db: opts.db, accessSecret: opts.accessSecret, desk: deliveryDesk,
+    ...(opts.delivery?.kick !== undefined ? { kick: opts.delivery.kick } : {}),
+  };
+  mount(app, '/platform-orders', deliveryOrdersRouter(deliveryDeps));
   mount(
     app,
-    '/platform-orders',
-    deliveryOrdersRouter({
-      db: opts.db,
-      accessSecret: opts.accessSecret,
-      desk: opts.delivery?.config ? (opts.delivery.desk ?? createDeliveryDesk({ db: opts.db, io: opts.io })) : null,
-      ...(opts.delivery?.kick !== undefined ? { kick: opts.delivery.kick } : {}),
+    '/platform-connections',
+    deliveryConnectionsRouter({
+      ...deliveryDeps, config: deliveryConfig, ...(opts.delivery?.fetch !== undefined ? { fetch: opts.delivery.fetch } : {}),
     }),
   );
   // ADR-020 — KDS endpoints (Phase 3 Sprint 12 PR-2b).

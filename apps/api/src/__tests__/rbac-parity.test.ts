@@ -108,10 +108,25 @@ type EnumeratedFamily = { name: string; file: string; entries: RouteEntry[] };
 
 const ENUMERATED: readonly EnumeratedFamily[] = [
   {
+    // ADR-067 K14, Amd2 — the shops: admin only, except stopping the automatic acceptance.
+    name: 'delivery-connections',
+    file: 'delivery-connections.ts',
+    entries: [
+      { method: 'GET', path: '/', roles: ['admin'], action: null },
+      { method: 'POST', path: '/trendyol-go', roles: ['admin'], action: null },
+      { method: 'POST', path: '/yemeksepeti', roles: ['admin'], action: null },
+      { method: 'PATCH', path: '/:id', roles: ['admin'], action: null },
+      { method: 'PUT', path: '/:id/credentials', roles: ['admin'], action: null },
+      { method: 'POST', path: '/:id/stop-auto-accept', roles: ['admin', 'cashier'], action: null },
+    ],
+  },
+  {
     // ADR-067 K8 (admin + cashier decide), K5 (only a manager closes a package on the road).
     name: 'delivery-orders',
     file: 'delivery-orders.ts',
     entries: [
+      { method: 'GET', path: '/', roles: ['admin', 'cashier'], action: null },
+      { method: 'POST', path: '/acknowledge', roles: ['admin', 'cashier'], action: null },
       { method: 'POST', path: '/:id/accept', roles: ['admin', 'cashier'], action: null },
       { method: 'POST', path: '/:id/reject', roles: ['admin', 'cashier'], action: null },
       { method: 'POST', path: '/:id/cancel', roles: ['admin', 'cashier'], action: null },

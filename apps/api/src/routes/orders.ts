@@ -21,7 +21,10 @@ import {
   type OrderItemSnapshot,
   type OrderRow,
   type OrderWithItems,
+  type DeliveryPlatform,
 } from '@restoran-pos/db';
+import { allowedReasons } from '../delivery/reasons.js';
+import { platformOrderLabel } from '../delivery/texts.js';
 import {
   CreateOrderRequestSchema,
   OrderAssignCustomerSchema,
@@ -1100,11 +1103,22 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             id: r.id,
             orderNo: r.order_no,
             customerId: r.customer_id,
-            customerName: r.customer_name,
+            // ADR-067 — "Yemeksepeti 42" where a name would be; the guest's own is on the slip.
+            customerName:
+              r.platform === null
+                ? r.customer_name
+                : platformOrderLabel({ platform: r.platform.channel as DeliveryPlatform, externalCode: r.platform.externalCode }),
             totalCents: r.total_cents,
             takeawayStage: r.takeaway_stage,
             plannedPaymentType: r.planned_payment_type,
             createdAt: r.created_at.toISOString(),
+            platform:
+              r.platform === null
+                ? null
+                : {
+                    orderId: r.platform.orderId,
+                    cancelReasons: allowedReasons({ platform: r.platform.channel as DeliveryPlatform, deliveryMode: r.platform.deliveryMode }, 'cancel'),
+                  },
           })),
           total: rows.length,
         });

@@ -44,3 +44,167 @@ export const PlatformOrderDecisionResponseSchema = z.object({
   data: z.object({ id: z.string().uuid(), status: PlatformOrderStatusSchema }),
 });
 export type PlatformOrderDecisionResponse = z.infer<typeof PlatformOrderDecisionResponseSchema>;
+
+// === The screen (Amendment 2) ===
+
+export const DeliveryPlatformSchema = z.enum(['yemeksepeti', 'trendyol_go']);
+export type DeliveryPlatformName = z.infer<typeof DeliveryPlatformSchema>;
+
+const cents = z.number().int();
+
+export const WaitingPlatformOrderSchema = z.object({
+  id: z.string().uuid(),
+  platform: DeliveryPlatformSchema,
+  /** What the courier and the kitchen call out. */
+  code: z.string(),
+  /** `accepting` / `rejecting`: decided, the platform has not answered yet. */
+  status: z.enum(['pending', 'accepting', 'rejecting']),
+  isTest: z.boolean(),
+  deliveryMode: z.enum(['vendor', 'platform', 'pickup']),
+  receivedAt: z.string(),
+  /** `null`: this platform names no limit. */
+  expiresAt: z.string().nullable(),
+  saleTotalCents: cents,
+  /** Taken at the door, a tip for the courier included. 0 = paid online. */
+  collectCents: cents,
+  collectType: z.enum(['cash', 'card']).nullable(),
+  /** The platform did not say how the door is paid: whoever accepts says it (K3). */
+  needsCollectType: z.boolean(),
+  items: z.array(
+    z.object({
+      kind: z.enum(['food', 'fee', 'difference']),
+      name: z.string().nullable(),
+      quantity: z.number(),
+      totalCents: cents,
+      note: z.string().nullable(),
+      options: z.array(z.object({ kind: z.enum(['choice', 'extra', 'removed']), name: z.string(), quantity: z.number() })),
+    }),
+  ),
+  discountCents: cents,
+  flags: z.array(z.string()),
+  customerName: z.string().nullable(),
+  customerPhone: z.string().nullable(),
+  address: z.string().nullable(),
+  directions: z.string().nullable(),
+  note: z.string().nullable(),
+  /** Why automatic acceptance left it to a person; `null` = it is switched off (K14). */
+  waitsBecause: z.string().nullable(),
+  /** The platform announced a cancellation that is being checked: no decision until then. */
+  cancelBeingChecked: z.boolean(),
+  /** What this platform takes as a reason for this order. */
+  rejectReasons: z.array(PlatformOrderReasonSchema),
+});
+export type WaitingPlatformOrder = z.infer<typeof WaitingPlatformOrderSchema>;
+
+export const PlatformOrderAlertKindSchema = z.enum([
+  'no_answer',
+  'accept_failed',
+  'bill_failed',
+  'reject_failed',
+  'handled_elsewhere',
+  'rejected_locked',
+  'cancelled',
+  'cancelled_on_road',
+  'cancelled_delivered',
+  'cancel_unconfirmed',
+  'cancel_refused',
+  'stage_failed',
+  'auto_accepted',
+]);
+export type PlatformOrderAlertKind = z.infer<typeof PlatformOrderAlertKindSchema>;
+
+export const PlatformOrderAlertSchema = z.object({
+  id: z.string().uuid(),
+  kind: PlatformOrderAlertKindSchema,
+  platform: DeliveryPlatformSchema,
+  code: z.string(),
+  at: z.string(),
+  saleTotalCents: cents,
+  collectType: z.enum(['cash', 'card']).nullable(),
+  prepMinutes: z.number().nullable(),
+  connectionId: z.string().uuid(),
+  /** The kitchen had it already and got a cancel slip. */
+  hadBill: z.boolean(),
+});
+export type PlatformOrderAlert = z.infer<typeof PlatformOrderAlertSchema>;
+
+export const PlatformOrderBoardResponseSchema = z.object({
+  data: z.object({
+    /** At least one shop is switched on; otherwise there is nothing to wait for. */
+    connected: z.boolean(),
+    /** Time of this reading; sent back with "Gördüm" so that nothing unseen is closed. */
+    asOf: z.string(),
+    waiting: z.array(WaitingPlatformOrderSchema),
+    alerts: z.array(PlatformOrderAlertSchema),
+  }),
+});
+export type PlatformOrderBoardResponse = z.infer<typeof PlatformOrderBoardResponseSchema>;
+export type PlatformOrderBoard = PlatformOrderBoardResponse['data'];
+
+export const PlatformOrderAcknowledgeRequestSchema = z
+  .object({ ids: z.array(z.string().uuid()).min(1).max(100), asOf: z.string().datetime() })
+  .strict();
+export type PlatformOrderAcknowledgeRequest = z.infer<typeof PlatformOrderAcknowledgeRequestSchema>;
+
+// === Connections (admin) ===
+
+export const PlatformConnectionStatusSchema = z.enum(['off', 'test', 'active']);
+export type PlatformConnectionStatus = z.infer<typeof PlatformConnectionStatusSchema>;
+const PrepMinutesSchema = z.number().int().min(5).max(120);
+
+/** The key itself is never part of an answer (K11). */
+export const PlatformConnectionSchema = z.object({
+  id: z.string().uuid(),
+  platform: DeliveryPlatformSchema,
+  supplierId: z.string().nullable(),
+  vendorId: z.string(),
+  status: PlatformConnectionStatusSchema,
+  verified: z.boolean(),
+  autoAccept: z.boolean(),
+  autoAcceptPrepMinutes: z.number(),
+});
+export type PlatformConnection = z.infer<typeof PlatformConnectionSchema>;
+
+export const PlatformConnectionsResponseSchema = z.object({
+  data: z.object({
+    /** Platforms this server can talk to. */
+    available: z.array(DeliveryPlatformSchema),
+    connections: z.array(PlatformConnectionSchema),
+  }),
+});
+export type PlatformConnectionsResponse = z.infer<typeof PlatformConnectionsResponseSchema>;
+
+const NumberTextSchema = z.string().trim().regex(/^\d{1,20}$/);
+const ApiKeySchema = z.string().trim().min(1).max(200);
+
+export const TrendyolGoConnectRequestSchema = z
+  .object({ supplierId: NumberTextSchema, storeId: NumberTextSchema.optional(), apiKey: ApiKeySchema, apiSecret: ApiKeySchema })
+  .strict();
+export type TrendyolGoConnectRequest = z.infer<typeof TrendyolGoConnectRequestSchema>;
+
+/** The seller has more than one shop → the screen asks which. */
+export const TrendyolGoConnectResponseSchema = z.object({
+  data: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('connected'), connection: PlatformConnectionSchema }),
+    z.object({ kind: z.literal('choose'), stores: z.array(z.object({ id: z.string(), name: z.string() })) }),
+  ]),
+});
+export type TrendyolGoConnectResponse = z.infer<typeof TrendyolGoConnectResponseSchema>;
+
+export const YemeksepetiConnectRequestSchema = z.object({ vendorId: z.string().trim().min(1).max(64) }).strict();
+export type YemeksepetiConnectRequest = z.infer<typeof YemeksepetiConnectRequestSchema>;
+
+export const PlatformCredentialsRequestSchema = z.object({ apiKey: ApiKeySchema, apiSecret: ApiKeySchema }).strict();
+export type PlatformCredentialsRequest = z.infer<typeof PlatformCredentialsRequestSchema>;
+
+export const PlatformConnectionUpdateRequestSchema = z
+  .object({
+    status: PlatformConnectionStatusSchema.optional(),
+    autoAccept: z.boolean().optional(),
+    autoAcceptPrepMinutes: PrepMinutesSchema.optional(),
+    /** Yemeksepeti only, and only until the shop is verified. */
+    vendorId: z.string().trim().min(1).max(64).optional(),
+  })
+  .strict()
+  .refine((o) => Object.keys(o).length > 0);
+export type PlatformConnectionUpdateRequest = z.infer<typeof PlatformConnectionUpdateRequestSchema>;

@@ -1,5 +1,5 @@
 import type { DeliveryPlatform } from '@restoran-pos/db';
-import type { PlatformOrderReason } from '@restoran-pos/shared-types';
+import { PlatformOrderReasonSchema, type PlatformOrderReason } from '@restoran-pos/shared-types';
 
 /**
  * ADR-067 Amd1 item 7 — our reasons in the words of the platforms (documentation read
@@ -44,6 +44,11 @@ const TABLES: Readonly<Record<DeliveryPlatform, Readonly<Record<Phase, Table>>>>
     },
   },
 };
+
+/** What the screen offers; `card_reader_broken` makes sense only where a card was to be used. */
+export function allowedReasons(order: { platform: DeliveryPlatform; deliveryMode: string }, phase: Phase): PlatformOrderReason[] {
+  return PlatformOrderReasonSchema.options.filter((reason) => platformReason(order, phase, reason) !== null);
+}
 
 /** `null` = this platform does not take this reason now. */
 export function platformReason(

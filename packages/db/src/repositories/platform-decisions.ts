@@ -464,6 +464,13 @@ export async function closeCancelledOnRoadTx(
   }
   const result = await cancelPlatformBillTx(trx, { ...o, onRoad: true, reasonCode: row.reason_code });
   if (result.state !== 'cancelled' || result.orderId === null) throw new RepositoryError('check', 'INVALID_STATE');
+  // Whoever closed it knows: no second warning about the same package (Amd2 item 2).
+  await trx
+    .updateTable('platform_orders')
+    .set({ acknowledged_at: sql<Date>`now()` })
+    .where('tenant_id', '=', o.tenantId)
+    .where('id', '=', o.platformOrderId)
+    .execute();
   return { orderId: result.orderId };
 }
 

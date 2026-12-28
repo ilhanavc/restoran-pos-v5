@@ -185,8 +185,17 @@ function cleanSnapshot(role: string): CatalogSnapshot {
         owner: 'migrator',
         ownerBypassesRls: true,
       },
-      ...['public.delivery_connection_lookup(text, uuid, text, text)', 'public.delivery_order_lookup(text, text)', 'public.delivery_work_tenants()'].map((signature) => ({
-        // ADR-067 mig 094, 095.
+      {
+        // ADR-067 mig 096: the product owner, by hand.
+        signature: 'public.delivery_connection_confirm(uuid)',
+        config: ['search_path=pg_catalog, public, pg_temp'],
+        publicExecute: false,
+        executeRoles: [],
+        owner: 'migrator',
+        ownerBypassesRls: true,
+      },
+      ...['public.delivery_connection_lookup(text, uuid, text, text)', 'public.delivery_order_lookup(text, text)', 'public.delivery_work_tenants()', 'public.delivery_connection_prove(uuid)'].map((signature) => ({
+        // ADR-067 mig 094-096.
         signature,
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
