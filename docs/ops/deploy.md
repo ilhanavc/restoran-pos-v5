@@ -587,7 +587,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
 
 **RLS'siz yeni tablo kuralı (ADR-054 K2.2, 2026-11-29):** yukarıdaki varsayılan yetki her yeni tabloya `app_tenant=arwd` verir — RLS'li tabloda policy korur, **RLS'siz tabloda tek sınır tablo yetkisidir**. Bu yüzden RLS'siz (force-RLS olmayan) her yeni tablonun migration'ı `REVOKE ALL ON <tablo> FROM app_tenant;` + `REVOKE ALL ON <tablo> FROM cron_purger;` + gereken **en dar** GRANT'i yazar ve tabloyu `packages/db/src/catalog-guard.ts` → `CATALOG_GUARD_POLICY.rlsFreeTables` beyaz listesine beklenen yetki kümesiyle ekler. Eklemezse CI'da katalog bekçisi (`packages/db/src/__tests__/catalog-guard.integration.test.ts`) ve prod'da açılış kontrolü M6 (§4) kırmızı verir. Aynısı yeni sequence (`sequences`), yeni şema (`schemas`) ve `SECURITY DEFINER` fonksiyon (`securityDefinerFunctions`) için geçerlidir. Emsal: mig `074` (`tenants`/`pgmigrations`). `ALTER DEFAULT PRIVILEGES`'e dokunulmaz (ADR-054 K2.1).
 
-**Ödeme türü listesinin sahipliği — 092'den ÖNCE, BİR KEZ (ADR-067, SUPERUSER):** Temmuz'daki devir yalnız tablo ve sequence'ları kapsadı; enum türleri canlıda hâlâ `postgres`'in (27 Aralık 2026'da ölçüldü). Bu adım atlanırsa 092 ilk satırında bu komutu yazarak durur, hiçbir şey değişmez.
+**Ödeme türü listesinin sahipliği — 092'den ÖNCE, BİR KEZ (ADR-067, SUPERUSER; canlıda 28 Ara 2026'da yapıldı):** Temmuz'daki devir yalnız tablo ve sequence'ları kapsadı; enum türleri canlıda hâlâ `postgres`'in (27 Aralık 2026'da ölçüldü). Bu adım atlanırsa 092 ilk satırında bu komutu yazarak durur, hiçbir şey değişmez.
 
 ```bash
 sudo -u postgres psql -d pos_prod -c "ALTER TYPE public.payment_type OWNER TO migrator"
@@ -2386,6 +2386,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-27 | Platform ekranı **20.2**: `app_platform` LOGIN + parola, `PLATFORM_DATABASE_URL` / `PLATFORM_ORIGIN` / `PLATFORM_TOTP_KEY` yazıldı (10:21; API yeniden başlatılmadı, bayrak yok, ekran kapalı; yedek eki `.bak-20261227T072148Z`) | ürün sahibi, sohbette | §20.2 |
 | 2026-12-27 | Platform ekranı **20.3 + 20.4**: `yonetim` A kaydı, sertifika, nginx (`pos-platform` + restoran dosyasına iki 404 satırı; yedek `/root/restoranpos.nginx.bak-20261227T073344Z`), `PLATFORM_ENABLED=1`, `pm2 restart pos-api` (10:34, 9 sn, 0 açık sipariş; `M8 OK`) | ürün sahibi, sohbette | §20.3, §20.4 |
 | 2026-12-27 | Platform ekranı **20.5**: `ilhan` hesabını ürün sahibi kendisi kurdu (10:38); giriş, bildirim e-postası ve liste (iki ücretsiz hesap) doğrulandı | ürün sahibi, sohbette | §20.5 |
+| 2026-12-28 | Yayın `20261228T171847Z-6dcf100` (ADR-067 yemek platformları, #1027–#1035; mig 092–097, additive; **servis saatinde 20:2x**, 0 açık sipariş; geçiş + kontrol 13 sn; üç yazıcı 12 sn'de taze, M4–M6 ve M8 temiz, webhook yolları 404); önce §6'daki `ALTER TYPE public.payment_type OWNER TO migrator` | ürün sahibi, sohbette | §6, §11.2, `--servis-icinde` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
