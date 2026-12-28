@@ -2704,7 +2704,7 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 
 ## 22. Yemek platformları kapısı (ADR-067 K6, K12)
 
-⛔ **Onay ekranı (PR-5) canlıya çıkmadan açılmaz:** kapı siparişi alır ama kimse göremez, süresi dolar ve platform dükkânı cezalandırır.
+⛔ **ADR-067 PR-5, PR-6 ve PR-7 canlıya çıkmadan açılmaz:** onay ekranı yoksa siparişi kimse göremez, süresi dolar ve platform dükkânı cezalandırır; fişte ödeme bilgisi yoksa kurye yanlış para ister; temizlik görevi yoksa müşteri bilgisi 30 günde silinmez.
 
 ### 22.1 Ayarlar (`/etc/restoran-pos/api.env`, değerler sohbete ve depoya yazılmaz)
 

@@ -16,6 +16,12 @@ import { mapPgError, RepositoryError } from '../errors.js';
 // sızmalı; kanonik liste ayrı modülde (repository'ler arası circular import
 // önlemi). Public API'nin `TERMINAL_ORDER_STATUSES` importu korunsun diye
 // buradan re-export edilir.
+import {
+  PlatformOrderLockedError,
+  assertPlatformCancelled,
+  writePlatformPayments,
+  type DeliveryPayment,
+} from './platform-payments.js';
 export { TERMINAL_ORDER_STATUSES } from './order-status.js';
 import { TERMINAL_ORDER_STATUSES } from './order-status.js';
 
@@ -31,8 +37,15 @@ export interface CreateTakeawayOrderRow {
   /** UUID v7, caller üretir. */
   id: string;
   tenantId: string;
-  /** ADR-017 §2: takeaway için zorunlu (DB CHECK). */
-  customerId: string;
+  /** ADR-017 §2: takeaway için zorunlu (DB CHECK). null yalnız platform siparişinde (ADR-067 K2). */
+  customerId: string | null;
+  /** ADR-067 K2 — the bill of an accepted platform order. */
+  platform?: {
+    orderId: string;
+    channel: 'yemeksepeti' | 'trendyol_go';
+    /** The restaurant's own part of the discount (K3). */
+    discount: { cents: number; byName: string } | null;
+  };
   /** ADR-008 §4.1: actor (admin/cashier/waiter) user_id. ABAC waiter scope
    *  filter'ı bunu kullanır (waiter sadece kendi siparişlerini görür). */
   waiterUserId?: string | null;
@@ -45,7 +58,8 @@ export interface CreateTakeawayOrderRow {
   /** Sipariş-seviyesi not (`orders.note`) — `deliveryNote`'tan farklı, dört
    *  fiş şablonunun üst bilgisinde basılır. Bkz. shared-types şema notu. */
   note?: string | null;
-  plannedPaymentType: 'cash' | 'card';
+  /** null = nothing is taken at the door (paid on the platform, ADR-067 K3). */
+  plannedPaymentType: 'cash' | 'card' | null;
   /**
    * Kalem snapshot'ları — dine_in ile AYNI tip (`OrderItemSnapshot`).
    *
@@ -166,6 +180,8 @@ export interface OrderItemSnapshot {
   variantIdSnapshot?: string | null;
   variantNameSnapshot?: string | null;
   variantPriceDeltaCentsSnapshot?: number | null;
+  /** ADR-067 K10 — true: to the kitchen without a product; false: never (a fee). */
+  kitchenOverride?: boolean | null;
 }
 
 export interface OrderListFilters {
@@ -529,8 +545,14 @@ export interface OrdersRepository {
      * (`repositories/payments.ts`) set ediyor. Uç 4 role açıldığı için
      * hesap verebilirlik yüzeyi büyüdü; alan artık dolduruluyor.
      */
-    actorUserId: string,
-  ): Promise<{ rowCount: 0 | 1; paid?: boolean; collectedCents?: number }>;
+    actorUserId: string | null,
+  ): Promise<{
+    rowCount: 0 | 1;
+    paid?: boolean;
+    collectedCents?: number;
+    /** ADR-067 K3 — what a platform order was really paid with. */
+    payments?: DeliveryPayment[];
+  }>;
 
   /**
    * Takeaway iptali — yalnız `status='open' AND takeaway_stage='preparing'`.
@@ -542,6 +564,12 @@ export interface OrdersRepository {
     tx: Transaction<DB>,
     tenantId: string,
     orderId: string,
+    /**
+     * ADR-067 K5 — only `cancelPlatformBillTx` passes this, after the platform order itself
+     * was cancelled in the same transaction. `onRoad`: a package on the road is closed
+     * without a payment; nobody will pay for it any more.
+     */
+    platform?: { onRoad: boolean },
   ): Promise<{ rowCount: 0 | 1; cancelledItemIds: string[] }>;
 
   /**
@@ -908,6 +936,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           variant_name_snapshot: it.variantNameSnapshot ?? null,
           variant_price_delta_cents_snapshot:
             it.variantPriceDeltaCentsSnapshot ?? null,
+          kitchen_override: it.kitchenOverride ?? null,
         })),
       )
       .execute();
@@ -932,6 +961,15 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
 
     // İptal edilen bir kalemin tutarı yeni kalem eklenince "dirilmez" (MONEY-01).
     await recalcOrderTotalTx(trx, tenantId, orderId);
+  }
+
+  /**
+   * ADR-067 K2 — the guest agreed to these items and this amount on the platform. Every
+   * path that changes an order asks here, under the row lock; hiding a button would not do:
+   * waiters and older phones call the endpoints directly.
+   */
+  function assertNotPlatform(order: { platform_order_id: string | null }): void {
+    if (order.platform_order_id !== null) throw new PlatformOrderLockedError();
   }
 
   /**
@@ -1237,6 +1275,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         );
         if (replay !== null) return { ...replay, replayed: true };
       }
+      assertNotPlatform(order);
       // Closed/cancelled siparişe kalem eklenemez (ADR-013 §6 + v3 paritesi).
       if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError('check', 'ORDER_INVARIANT_VIOLATED', `status=${order.status}`);
@@ -1363,6 +1402,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
+      assertNotPlatform(order);
       if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError(
           'check',
@@ -1542,6 +1582,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (before === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
+      assertNotPlatform(before);
       if (TERMINAL_ORDER_STATUSES.includes(before.status)) {
         throw new RepositoryError('check', 'ORDER_ALREADY_CLOSED', `status=${before.status}`);
       }
@@ -1720,6 +1761,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
+      assertNotPlatform(order);
       // Terminal statü kapısı. `merged` (ADR-029) EKSİKTİ: birleştirilmiş bir
       // adisyon iptal edilebiliyordu (ADR-032 Amd1 denetimi + ADR-027 Amd2 K4).
       // Merkezî sabit kullanılır ki yeni terminal statü eklenirse burası da
@@ -1794,17 +1836,26 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         .where('order_items.tenant_id', '=', tenantId)
         .where('order_items.order_id', '=', orderId)
         .where('order_items.status', '=', 'new')
-        .where('order_items.product_id', 'in', (eb) =>
-          eb
-            .selectFrom('products')
-            .innerJoin('categories', (join) =>
-              join
-                .onRef('categories.id', '=', 'products.category_id')
-                .onRef('categories.tenant_id', '=', 'products.tenant_id'),
-            )
-            .select('products.id')
-            .where('products.tenant_id', '=', tenantId)
-            .where('categories.kitchen_print', '=', true),
+        .where((eb) =>
+          eb.or([
+            // ADR-067 K10 — food of a platform that matches no product of ours.
+            eb('order_items.kitchen_override', '=', true),
+            eb.and([
+              eb('order_items.kitchen_override', 'is', null),
+              eb('order_items.product_id', 'in', (inner) =>
+                inner
+                  .selectFrom('products')
+                  .innerJoin('categories', (join) =>
+                    join
+                      .onRef('categories.id', '=', 'products.category_id')
+                      .onRef('categories.tenant_id', '=', 'products.tenant_id'),
+                  )
+                  .select('products.id')
+                  .where('products.tenant_id', '=', tenantId)
+                  .where('categories.kitchen_print', '=', true),
+              ),
+            ]),
+          ]),
         )
         .returning([
           'order_items.id as id',
@@ -1899,6 +1950,21 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
             total_cents: row.totalCents,
             takeaway_stage: 'preparing',
             planned_payment_type: row.plannedPaymentType,
+            ...(row.platform === undefined
+              ? {}
+              : {
+                  channel: row.platform.channel,
+                  platform_order_id: row.platform.orderId,
+                  ...(row.platform.discount === null
+                    ? {}
+                    : {
+                        // ADR-064 K1; `discount_cents` follows from the items below.
+                        discount_type: 'amount',
+                        discount_value: row.platform.discount.cents,
+                        discount_by_name: row.platform.discount.byName,
+                        discounted_at: new Date(),
+                      }),
+                }),
             delivery_address_snapshot: row.deliveryAddressSnapshot ?? null,
             delivery_note: row.deliveryNote ?? null,
             note: row.note ?? null,
@@ -2075,11 +2141,22 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           .where('order_type', '=', 'takeaway')
           .where('status', '=', 'open')
           .where('takeaway_stage', '=', fromStage)
-          .returning(['id', 'total_cents', 'planned_payment_type'])
+          .returning(['id', 'total_cents', 'planned_payment_type', 'platform_order_id'])
           .executeTakeFirst();
 
         if (updated === undefined) {
           return { rowCount: 0 };
+        }
+        if (updated.platform_order_id !== null) {
+          // ADR-067 K3 — never the "empty means cash" rule below.
+          const payments = await writePlatformPayments(tx, {
+            tenantId,
+            orderId,
+            platformOrderId: updated.platform_order_id,
+            totalCents: updated.total_cents,
+            actorUserId,
+          });
+          return { rowCount: 1, paid: true, collectedCents: updated.total_cents, payments };
         }
 
         // 2026-11-26 — FAZLA TAHSİLAT düzeltmesi: teslimden önce alınmış
@@ -2167,18 +2244,25 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       return { rowCount: updated === undefined ? 0 : 1 };
     },
 
-    async cancelTakeawayOrder(tx, tenantId, orderId) {
+    async cancelTakeawayOrder(tx, tenantId, orderId, platform) {
       // Satır kilidi — ödeme kontrolü ile UPDATE arasında araya ödeme
       // girmesini engeller (`payments.createTx` de aynı satırı FOR UPDATE
       // alır → iki işlem serileşir). Kilit YOKTU; dine-in yolundaki
       // `cancelOrderTx` bunu baştan beri yapıyordu.
       const locked = await tx
         .selectFrom('orders')
-        .select(['status', 'takeaway_stage', 'order_type'])
+        .select(['status', 'takeaway_stage', 'order_type', 'platform_order_id'])
         .where('id', '=', orderId)
         .where('tenant_id', '=', tenantId)
         .forUpdate()
         .executeTakeFirst();
+
+      if (locked !== undefined) {
+        if (platform === undefined) assertNotPlatform(locked);
+        else await assertPlatformCancelled(tx, tenantId, locked.platform_order_id);
+      }
+      const stages: TakeawayStage[] =
+        platform?.onRoad === true ? ['preparing', 'out_for_delivery'] : ['preparing'];
 
       // ÖNCE durum kapısı, SONRA para kapısı — sıra bilinçli.
       //
@@ -2192,7 +2276,8 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         locked === undefined ||
         locked.order_type !== 'takeaway' ||
         locked.status !== 'open' ||
-        locked.takeaway_stage !== 'preparing'
+        locked.takeaway_stage === null ||
+        !stages.includes(locked.takeaway_stage)
       ) {
         return { rowCount: 0, cancelledItemIds: [] };
       }
@@ -2226,7 +2311,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         // kullanılmaya başlanırsa kendi akışıyla ele alınır.
         .where('order_type', '=', 'takeaway')
         .where('status', '=', 'open')
-        .where('takeaway_stage', '=', 'preparing')
+        .where('takeaway_stage', 'in', stages)
         .returning('id')
         .executeTakeFirst();
 
@@ -2253,7 +2338,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
     async assignCustomer(tx, tenantId, orderId, customerId) {
       const order = await tx
         .selectFrom('orders')
-        .select(['id', 'order_type', 'status', 'customer_id'])
+        .select(['id', 'order_type', 'status', 'customer_id', 'platform_order_id'])
         .where('tenant_id', '=', tenantId)
         .where('id', '=', orderId)
         .forUpdate()
@@ -2262,6 +2347,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (order === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
+      assertNotPlatform(order);
       if (TERMINAL_ORDER_STATUSES.includes(order.status)) {
         throw new RepositoryError(
           'check',
@@ -2494,6 +2580,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           'table_id',
           'table_code_snapshot',
           'discount_type',
+          'platform_order_id',
         ])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', [sourceOrderId, targetProbe.id])
@@ -2515,6 +2602,8 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           `targetTableId=${targetTableId}`,
         );
       }
+
+      assertNotPlatform(source);
 
       // Denetim N-11 — hedef sipariş, kilidi beklerken başka masaya taşındıysa
       // kullanıcının seçtiği masa artık o sipariş değildir.
@@ -2649,6 +2738,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           'store_date',
           'table_code_snapshot',
           'discount_type',
+          'platform_order_id',
         ])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', lockIds)
@@ -2660,6 +2750,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       if (source === undefined) {
         throw new RepositoryError('not_found', 'ORDER_NOT_FOUND');
       }
+      assertNotPlatform(source);
       const isTerminal = (s: OrderStatus): boolean =>
         TERMINAL_ORDER_STATUSES.includes(s);
       if (isTerminal(source.status)) {

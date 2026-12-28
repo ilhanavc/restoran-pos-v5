@@ -386,4 +386,11 @@ Mevcut şubenin ekranı **1024×768** (ürün sahibi teyidi). Panel yüksekliği
 
 **Sonuçlar:** (+) Paket sipariş teslim edilmeden kapanamaz; listeden/mutfaktan kaybolma biter; tahsilat tek noktada. (−) Kasiyer teslimden önce para alamaz (bilinçli ürün kuralı; ön ödeme v5.1). (−) Yeni hata kodu dört yere işlenir (errors.ts, iki route eşlemesi, web+mobil tr.json). **Kapılar:** `security-reviewer` (ödeme) · `qa-engineer` · `hci-reviewer` + `turkish-ux-reviewer` (web düğme/metin) · `db-migration-guard` gerekmez.
 
+### Amendment 5 (2026-12-27, ADR-067 PR-4a) — platform siparişi de pakettir, iki kuralı farklıdır
 
+ADR-067'nin ürün sahibi kabulüyle (27 Aralık) gelir; restoranın kendi paketlerinde **hiçbir şey değişmez**.
+
+1. **Müşteri zorunluluğu:** platform siparişinde müşteri kaydı açılmaz; paketin ya müşterisi ya `platform_order_id`'si vardır.
+2. **Yoldaki paket:** kural "yoldaki paket iptal edilemez" olarak kalır. Tek istisna, **platformun iptal ettiği** siparişi yöneticinin kapatmasıdır: paket ödeme yazılmadan `cancelled` olur. Platform siparişi iptal edilmemişse bu geçiş veritabanı katmanında reddedilir (`cancelPlatformBillTx`).
+3. **Teslim ödemesi:** platform siparişinde ödeme satırları `platform_orders`'tan kurulur (kapıda alınan + platform alacağı). "Ödeme türü boşsa nakit" kuralı yalnız restoranın kendi paketinde geçerlidir.
+4. **Kilit:** platform siparişinin kalemi, indirimi, müşterisi değiştirilemez, buradan iptal edilemez (409 `PLATFORM_ORDER_LOCKED`).

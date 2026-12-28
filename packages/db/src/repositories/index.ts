@@ -24,3 +24,5 @@ export * from './account-link-tokens.js';
 export * from './two-step.js';
 // ADR-067 — orders of the delivery platforms, before anybody decides on them.
 export * from './platform-orders.js';
+export * from './platform-payments.js';
+export * from './platform-bills.js';

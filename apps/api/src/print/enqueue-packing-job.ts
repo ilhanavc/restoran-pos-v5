@@ -19,6 +19,8 @@
  * GİRMEZ, yalnız `bytesBase64` içindedir (fişin kendisi; kaçınılmaz).
  */
 
+import { readPlatformSlipDetails } from '@restoran-pos/db';
+import { joinNotes, platformOrderLabel } from '../delivery/texts.js';
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
@@ -94,6 +96,7 @@ export async function enqueuePackingJob(
       'created_at',
       'note',
       'waiter_user_id',
+      'platform_order_id',
     ])
     .where('id', '=', orderId)
     .where('tenant_id', '=', tenantId)
@@ -218,7 +221,14 @@ export async function enqueuePackingJob(
   //
   // Yedek: müşterinin KAYITLI adresi (varsayılan; yoksa en eski). Kurye
   // adressiz kâğıtla yola çıkmasın.
-  let deliveryAddress = order.delivery_address_snapshot;
+  // ADR-067 K9 — contact and notes of a platform order live there, never on the bill.
+  const platform = await readPlatformSlipDetails(db, tenantId, order.platform_order_id);
+  if (platform !== null) {
+    customerName = joinNotes(platformOrderLabel(platform), platform.name);
+    customerPhone = platform.phone;
+  }
+
+  let deliveryAddress = platform?.address ?? order.delivery_address_snapshot;
   if (
     (deliveryAddress === null || deliveryAddress.trim() === '') &&
     order.customer_id !== null
@@ -255,7 +265,7 @@ export async function enqueuePackingJob(
     variantName: it.variant_name_snapshot,
     lineTotalCents: it.is_comped ? 0 : it.total_cents,
     modifiers: modsByItem.get(it.id) ?? [],
-    note: it.note,
+    note: platform?.itemNotes.get(it.id) ?? it.note,
   }));
 
   const bytes = renderPackingReceipt({
@@ -271,11 +281,11 @@ export async function enqueuePackingJob(
     customer_name: customerName,
     customer_phone: customerPhone,
     delivery_address: deliveryAddress,
-    delivery_note: order.delivery_note,
+    delivery_note: platform?.directions ?? order.delivery_note,
     planned_payment_type: order.planned_payment_type,
     total_cents: order.total_cents,
     discount: receiptDiscount(order),
-    order_note: order.note,
+    order_note: joinNotes(platform?.note, order.note),
     receipt_text: receiptText,
   });
 
