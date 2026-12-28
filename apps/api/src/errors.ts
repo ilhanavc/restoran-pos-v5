@@ -135,6 +135,10 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PLATFORM_PAYMENT_UNCLEAR: 'error.order.platformPaymentUnclear',
   // ADR-067 K5 — the platform cancelled it: a manager closes the package, it is not "delivered".
   PLATFORM_ORDER_CANCELLED: 'error.order.platformCancelled',
+  // ADR-067 PR-4b — deciding on a platform order (`/platform-orders/*`).
+  PLATFORM_ORDER_NOT_FOUND: 'error.order.platformNotFound',
+  PLATFORM_ORDER_NOT_PENDING: 'error.order.platformNotPending',
+  PLATFORM_REASON_NOT_ALLOWED: 'error.order.platformReasonNotAllowed',
   REFUND_TYPE_MISMATCH: 'error.payment.refundTypeMismatch',
   // ADR-064 K6 — PUT /orders/:id/discount.
   DISCOUNT_EXCEEDS_TOTAL: 'error.order.discountExceedsTotal',

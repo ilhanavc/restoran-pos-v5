@@ -25,4 +25,5 @@ export * from './signup.js';
 export * from './account-link.js';
 export * from './two-step.js';
 export * from './platform.js';
+export * from './platform-order.js';
 export * from './tenant-export.js';

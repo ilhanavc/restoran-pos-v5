@@ -1,15 +1,12 @@
 import { openSecret, sealSecret } from '../platform/secret-seal.js';
-import type { DeliveryConnection } from '@restoran-pos/db';
+import type { DeliveryConnection, PlatformOrderWork } from '@restoran-pos/db';
+import { answerForStatus, type PlatformAnswer, type PlatformClient, type StageNews } from './answer.js';
 import { CREDENTIALS_KEY_VERSION, type TrendyolGoConfig } from './config.js';
+import { DeliveryPlatformError, callPlatform, parseJson, type PlatformResponse } from './http.js';
+import { platformReason } from './reasons.js';
 import { TrendyolGoPackageSchema, parseBody, type TrendyolGoPackageBody } from './schemas.js';
 
-/** The code is ours or `HTTP_<status>`; the answer of the platform is never quoted. */
-export class DeliveryPlatformError extends Error {
-  constructor(readonly code: string) {
-    super(`delivery platform: ${code}`);
-    this.name = 'DeliveryPlatformError';
-  }
-}
+export { DeliveryPlatformError } from './http.js';
 
 export interface TrendyolGoCredentials {
   readonly apiKey: string;
@@ -34,66 +31,128 @@ function openCredentials(key: Buffer, connection: DeliveryConnection): TrendyolG
   return { apiKey, apiSecret };
 }
 
-const TIMEOUT_MS = 3_000;
-const MAX_BYTES = 256 * 1024;
+type Deps = { config: TrendyolGoConfig; fetch: typeof fetch };
 
-async function readLimited(response: Response): Promise<string> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of response.body ?? []) {
-    const bytes = Buffer.from(chunk as Uint8Array);
-    size += bytes.length;
-    if (size > MAX_BYTES) throw new DeliveryPlatformError('ANSWER_TOO_LARGE');
-    chunks.push(bytes);
-  }
-  return Buffer.concat(chunks).toString('utf8');
+async function call(
+  deps: Deps,
+  connection: DeliveryConnection,
+  path: string,
+  o: { timeoutMs: number; maxBytes: number; put?: object },
+): Promise<PlatformResponse> {
+  const { apiKey, apiSecret } = openCredentials(deps.config.credentialsKey, connection);
+  const supplierId = connection.externalSupplierId ?? '';
+  // It goes into the path, like the package id the caller checked.
+  if (!/^\d{1,20}$/.test(supplierId)) throw new DeliveryPlatformError('SUPPLIER_ID_INVALID');
+  return callPlatform({
+    fetch: deps.fetch,
+    url: `${deps.config.apiUrl}/order/meal/suppliers/${supplierId}/packages/${path}`,
+    timeoutMs: o.timeoutMs,
+    maxBytes: o.maxBytes,
+    headers: {
+      authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`, 'utf8').toString('base64')}`,
+      'user-agent': `${supplierId} - RestoranPOS`,
+      'x-agentname': 'RestoranPOS',
+      'x-executor-user': deps.config.executorEmail,
+      accept: 'application/json',
+      ...(o.put === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    ...(o.put === undefined ? {} : { method: 'PUT', body: JSON.stringify(o.put) }),
+  });
 }
 
 /**
  * K6.1 — the order as the platform knows it, read with the key of THIS restaurant. The
  * webhook is only a hint: its content is never used, so a forged one shows nothing.
  */
-export async function fetchTrendyolGoPackage(
-  deps: { config: TrendyolGoConfig; fetch: typeof fetch },
-  connection: DeliveryConnection,
-  packageId: string,
-): Promise<TrendyolGoPackageBody> {
-  const { apiKey, apiSecret } = openCredentials(deps.config.credentialsKey, connection);
-  const supplierId = connection.externalSupplierId ?? '';
-  // Both go into the path; the caller checked the package id.
-  if (!/^\d{1,20}$/.test(supplierId)) throw new DeliveryPlatformError('SUPPLIER_ID_INVALID');
-  let body: unknown;
-  try {
-    const response = await deps.fetch(`${deps.config.apiUrl}/order/meal/suppliers/${supplierId}/packages/${packageId}`, {
-      headers: {
-        authorization: `Basic ${Buffer.from(`${apiKey}:${apiSecret}`, 'utf8').toString('base64')}`,
-        'user-agent': `${supplierId} - RestoranPOS`,
-        'x-agentname': 'RestoranPOS',
-        'x-executor-user': deps.config.executorEmail,
-        accept: 'application/json',
-      },
-      redirect: 'error',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (response.status !== 200) {
-      await response.body?.cancel();
-      throw new DeliveryPlatformError(`HTTP_${String(response.status)}`);
-    }
-    body = JSON.parse(await readLimited(response));
-  } catch (err) {
-    if (err instanceof DeliveryPlatformError) throw err;
-    const name = err instanceof Error ? err.name : '';
-    if (name === 'TimeoutError' || name === 'AbortError') throw new DeliveryPlatformError('TIMEOUT');
-    throw new DeliveryPlatformError(err instanceof SyntaxError ? 'ANSWER_NOT_JSON' : 'NETWORK');
-  }
+export async function fetchTrendyolGoPackage(deps: Deps, connection: DeliveryConnection, packageId: string): Promise<TrendyolGoPackageBody> {
+  const { status, text } = await call(deps, connection, packageId, { timeoutMs: 3_000, maxBytes: 256 * 1024 });
+  if (status !== 200) throw new DeliveryPlatformError(`HTTP_${String(status)}`);
+  const body = parseJson(text);
   // The documentation shows the list only; one package may come in the same envelope.
   const envelope = body as { content?: unknown } | null;
   const found: unknown = Array.isArray(envelope?.content)
     ? envelope.content.find((p: unknown) => (p as { id?: unknown } | null)?.id === packageId)
     : body;
   const order = parseBody(TrendyolGoPackageSchema, found);
-  if (order.id !== packageId || String(order.supplierId) !== supplierId || String(order.storeId) !== connection.externalVendorId) {
+  if (order.id !== packageId || String(order.supplierId) !== connection.externalSupplierId || String(order.storeId) !== connection.externalVendorId) {
     throw new DeliveryPlatformError('OTHER_SHOP');
   }
   return order;
+}
+
+/** `UnSupplied` = cancelled by the restaurant, here or on the tablet. */
+export const TRENDYOL_GO_CANCELLED: readonly string[] = ['Cancelled', 'UnSupplied'];
+/** What the platform calls the steps, in their order ("Paket Modelleri"). */
+const STEPS = ['Created', 'Picking', 'Invoiced', 'Shipped', 'Delivered'] as const;
+const TARGET: Readonly<Record<StageNews, number>> = { prepared: 2, picked_up: 3, delivered: 4 };
+
+/** A reason we cannot store must not keep a cancelled order alive. */
+export function trendyolGoCancelReason(body: TrendyolGoPackageBody): string {
+  const reason = body.cancelInfo?.reasonCode ?? 0;
+  return `TGO_${String(Number.isSafeInteger(reason) && reason > 0 ? reason : 0)}`;
+}
+
+/**
+ * Every message starts with a look at the package: the platform repeats nothing and has no
+ * "already done", so this is the only way to know whether a lost answer had been a yes.
+ */
+export function createTrendyolGoClient(deps: Deps): PlatformClient {
+  const put = async (order: PlatformOrderWork, path: string, body: object): Promise<PlatformAnswer> =>
+    answerForStatus((await call(deps, order.connection, path, { timeoutMs: 10_000, maxBytes: 64 * 1024, put: body })).status);
+  const read = (order: PlatformOrderWork): Promise<TrendyolGoPackageBody> => fetchTrendyolGoPackage(deps, order.connection, order.externalId);
+  const cancelled = (body: TrendyolGoPackageBody): PlatformAnswer => ({ kind: 'cancelled', reasonCode: trendyolGoCancelReason(body) });
+  const pick = (order: PlatformOrderWork): Promise<PlatformAnswer> =>
+    put(order, 'picked', { packageId: order.externalId, preparationTime: order.prepMinutes ?? 30 });
+
+  const unsupply = async (order: PlatformOrderWork, body: TrendyolGoPackageBody, phase: 'reject' | 'cancel'): Promise<PlatformAnswer> => {
+    const reason = platformReason(order, phase, order.reasonCode);
+    if (reason === null) return { kind: 'refused', code: 'REASON_NOT_ALLOWED' };
+    // All of them: naming a part would be a partial cancellation.
+    const itemIdList = body.lines.flatMap((l) => l.items.filter((i) => i.isCancelled !== true).map((i) => i.packageItemId));
+    return put(order, 'unsupplied', { packageId: order.externalId, itemIdList, reasonId: Number(reason) });
+  };
+
+  return {
+    async accept(order, again) {
+      const body = await read(order);
+      if (TRENDYOL_GO_CANCELLED.includes(body.packageStatus)) return cancelled(body);
+      if (body.packageStatus === 'Created') return pick(order);
+      return again && body.packageStatus === 'Picking' ? { kind: 'ok' } : { kind: 'elsewhere' };
+    },
+    async reject(order) {
+      const body = await read(order);
+      if (TRENDYOL_GO_CANCELLED.includes(body.packageStatus)) return { kind: 'ok' };
+      return body.packageStatus === 'Created' ? unsupply(order, body, 'reject') : { kind: 'elsewhere' };
+    },
+    async cancel(order) {
+      const body = await read(order);
+      if (body.packageStatus === 'UnSupplied') return { kind: 'ok' };
+      if (body.packageStatus === 'Cancelled') return cancelled(body);
+      return ['Created', 'Picking', 'Invoiced'].includes(body.packageStatus)
+        ? unsupply(order, body, 'cancel')
+        : { kind: 'refused', code: 'TOO_LATE' };
+    },
+    async advance(order, to) {
+      const body = await read(order);
+      if (TRENDYOL_GO_CANCELLED.includes(body.packageStatus)) return cancelled(body);
+      const at = (STEPS as readonly string[]).indexOf(body.packageStatus);
+      if (at < 0) return { kind: 'refused', code: 'STATUS_UNKNOWN' };
+      const actualDate = Date.now();
+      const steps: ReadonlyArray<() => Promise<PlatformAnswer>> = [
+        () => pick(order),
+        () => put(order, 'invoiced', { packageId: order.externalId, actualDate }),
+        () => put(order, `${order.externalId}/manual-shipped`, { actualDate }),
+        () => put(order, `${order.externalId}/manual-delivered`, { actualDate }),
+      ];
+      for (const step of steps.slice(at, TARGET[to])) {
+        const answer = await step();
+        if (answer.kind !== 'ok') return answer;
+      }
+      return { kind: 'ok' };
+    },
+    async checkCancelled(order) {
+      const body = await read(order);
+      return TRENDYOL_GO_CANCELLED.includes(body.packageStatus) ? cancelled(body) : { kind: 'ok' };
+    },
+  };
 }

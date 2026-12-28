@@ -109,7 +109,7 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
 
   afterAll(async () => {
     for (const table of [
-      'print_jobs', 'refunds', 'payments', 'order_item_attributes', 'order_items', 'order_item_batches', 'orders', 'order_no_counters', 'platform_orders',
+      'print_jobs', 'refunds', 'payments', 'order_item_attributes', 'order_items', 'order_item_batches', 'orders', 'order_no_counters', 'platform_outbox', 'platform_orders',
       'platform_product_links', 'platform_connections', 'tables', 'customers', 'products', 'categories', 'audit_logs', 'users', 'tenant_subscriptions', 'tenant_settings',
     ]) await pool.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [T]);
     await pool.query('DELETE FROM tenants WHERE id = $1', [T]);

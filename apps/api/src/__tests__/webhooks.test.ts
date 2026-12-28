@@ -77,7 +77,7 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
   });
   afterAll(async () => {
     const ids = [a.tenantId, b.tenantId];
-    for (const table of ['platform_orders', 'platform_connections', 'tenant_settings']) await pool.query(`DELETE FROM ${table} WHERE tenant_id = ANY($1)`, [ids]);
+    for (const table of ['audit_logs', 'platform_outbox', 'platform_orders', 'platform_connections', 'tenant_settings']) await pool.query(`DELETE FROM ${table} WHERE tenant_id = ANY($1)`, [ids]);
     await pool.query('DELETE FROM tenants WHERE id = ANY($1)', [ids]);
     await Promise.all([pool.end(), appPool.end()]);
   });
@@ -89,7 +89,7 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
       webhooksRouter({
         db, alarm, fetch: platform,
         config: {
-          yemeksepeti: { webhookSecrets: [YS_SECRET, 'previous'], callbackHosts: [HOST] },
+          yemeksepeti: { webhookSecrets: [YS_SECRET, 'previous'], callbackHosts: [HOST], apiUrl: `https://${HOST}`, username: 'pos', password: 'pw', chainCode: 'c' },
           trendyolGo: { webhookSecrets: [TGO_SECRET], apiUrl: API, executorEmail: 'destek@example.com', credentialsKey: KEY },
         },
         ...over,
@@ -396,7 +396,7 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
       expect((await send('cancelled', { id })).status).toBe(200);
       const [row] = await rows(a, id);
       expect(row?.['cancel_requested_at']).toBeInstanceOf(Date);
-      expect(row?.['status']).toBe(status === 'pending' ? 'cancelled' : 'accepted');
+      expect(row?.['status']).toBe('cancelled');
     });
 
     it.each([-1, 1.5, null])('a strange cancel reason (%s) does not keep the order alive', async (reasonCode) => {
@@ -437,7 +437,7 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
       expect(alarm.mock.calls.length).toBeLessThanOrEqual(5);
     });
 
-    it('an accepted order is not touched here, the news is remembered', async () => {
+    it('an accepted order is cancelled with its bill (K5; the bill itself: platform-decisions.test.ts)', async () => {
       const id = packageId();
       platform.mockImplementation(async () => answer(pkg(a, id)));
       await send('created', created(a, id));
@@ -445,7 +445,7 @@ describeDb('/webhooks (ADR-067 PR-3)', () => {
       platform.mockImplementation(async () => answer(pkg(a, id, { packageStatus: 'Cancelled' })));
       expect((await send('cancelled', { id })).status).toBe(200);
       const [row] = await rows(a, id);
-      expect(row?.['status']).toBe('accepted');
+      expect(row?.['status']).toBe('cancelled');
       expect(row?.['cancel_requested_at']).toBeInstanceOf(Date);
     });
 

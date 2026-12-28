@@ -13,6 +13,7 @@ import {
   createOrdersRepository,
   createProductAttributeGroupsRepository,
   createUsersRepository,
+  queueStageNewsTx,
   RepositoryError,
   TERMINAL_ORDER_STATUSES,
   withTenant,
@@ -1314,6 +1315,8 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               to_stage: targetStage,
             },
           });
+          // ADR-067 K5 — the platform hears of it later; this screen does not wait.
+          await queueStageNewsTx(trx, { tenantId, orderId, stage: targetStage });
           if (r.paid === true) {
             await writeAudit(trx, {
               tenantId,

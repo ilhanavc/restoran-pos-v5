@@ -42,6 +42,14 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
     'price_overrides',
   ],
   'order.takeaway_stage_changed': ['order_id', 'from_stage', 'to_stage'],
+  // ADR-067 K13. `source`: user | auto | system | webhook | poll. `bill`: what became of the
+  // bill (cancelled | on_road | delivered). `reason`: a code, ours or the platform's.
+  'platform_order.accepted': ['platform_order_id', 'order_id', 'platform', 'source', 'total_cents'],
+  'platform_order.rejected': ['platform_order_id', 'platform', 'source', 'reason'],
+  'platform_order.expired': ['platform_order_id', 'platform', 'source', 'reason'],
+  'platform_order.cancelled_by_platform': ['platform_order_id', 'order_id', 'platform', 'source', 'reason', 'bill'],
+  'platform_order.cancelled_by_us': ['platform_order_id', 'order_id', 'platform', 'source', 'reason', 'bill'],
+  'platform_order.closed_on_road': ['platform_order_id', 'order_id', 'platform'],
   // ADR-014 Amd1 K4 — auto: son-canlı-kalem iptalinde otomatik sipariş iptali
   // işareti (boolean); trigger_item_id: tetikleyen kalem UUID'si. PII değil.
   // `reason`: ADR-027 Amd2 K12 — iptal sebebi ENUM kodu (customer_left |

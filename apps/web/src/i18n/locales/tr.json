@@ -1662,11 +1662,14 @@
       "wayInSentence": {
         "cash": "nakit olarak",
         "card": "karta",
-        "transfer": "havaleyle"
+        "transfer": "havaleyle",
+        "platform": "platform alacağından düşülerek"
       },
+      "platformNote": "Bu tutarı platform ödüyor. İade platform alacağından düşülür, kasadan para çıkmaz.",
       "finalNote": "Bu kayıt silinemez ve değiştirilemez.",
       "cardNote": "Program karta para göndermez. Parayı kart (POS) cihazından ayrıca iade edin.",
       "passwordHelp": "Kasadan para çıktığı için kendi şifreniz sorulur.",
+      "passwordHelpPlatform": "İade kaydı silinemediği için kendi şifreniz sorulur.",
       "save": "İadeyi Kaydet",
       "success": "İade kaydedildi: {{amount}}",
       "alreadyWritten": "Önceki iade zaten kaydedilmiş. Yeni bir iade yazılmadı, kalan tutarı kontrol edin.",
@@ -2325,6 +2328,12 @@
       "order_cancelled": "Sipariş iptal edildi",
       "order_paid": "Adisyon ödendi",
       "order_takeaway_stage_changed": "Paket servis aşaması değişti",
+      "platform_order_accepted": "Platform siparişi kabul edildi",
+      "platform_order_rejected": "Platform siparişi reddedildi",
+      "platform_order_expired": "Platform siparişi cevaplanmadan kapandı",
+      "platform_order_cancelled_by_platform": "Sipariş platform tarafından iptal edildi",
+      "platform_order_cancelled_by_us": "Platform siparişi restoran tarafından iptal edildi",
+      "platform_order_closed_on_road": "İptal edilen platform paketi yolda kapatıldı",
       "order_customer_assigned": "Siparişe müşteri atandı",
       "order_table_changed": "Sipariş başka masaya taşındı",
       "order_merged": "Adisyon birleştirildi",

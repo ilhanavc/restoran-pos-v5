@@ -1,0 +1,112 @@
+import jwt from 'jsonwebtoken';
+
+/**
+ * Both platforms behind one `fetch`, with a memory: an order has a state there, and every
+ * message changes it by the rules of their documentation (read 2026-12-28). `fail` lets a
+ * test break the line: before the message arrives, or after it did its work.
+ */
+export const YS_API = 'https://middleware.example.com';
+export const YS_HOST = 'middleware.example.com';
+export const TGO_API = 'https://stageapi.tgoapis.com/integrator';
+
+export interface FakeOrder { status: string; prep?: number; acceptanceTime?: string; reason?: string }
+export interface Sent { method: string; url: string; body: Record<string, unknown>; authorization: string }
+type Failure = 'lost' | 'answer-lost' | number | { status: number; body: object };
+
+const STEPS = ['Created', 'Picking', 'Invoiced', 'Shipped', 'Delivered'];
+
+export class FakeDeliveryPlatforms {
+  /** Yemeksepeti: token → received | accepted | cancelled | picked_up. */
+  readonly ys = new Map<string, FakeOrder>();
+  /** Trendyol Go: package id → the package. */
+  readonly tgo = new Map<string, Record<string, unknown> & { packageStatus: string }>();
+  readonly sent: Sent[] = [];
+  /** Answered in turn before anything else; matched by a piece of the address. */
+  fail: Array<{ at: string; how: Failure }> = [];
+  logins = 0;
+  tokens = new Set<string>();
+
+  reset(): void {
+    this.sent.length = 0;
+    this.fail = [];
+    this.logins = 0;
+  }
+  /** Messages that change something, without the reading and the sign-in. */
+  get news(): Sent[] {
+    return this.sent.filter((s) => s.method !== 'GET' && !s.url.endsWith('/v2/login'));
+  }
+
+  readonly fetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const headers = init?.headers as Record<string, string>;
+    const raw = typeof init?.body === 'string' ? init.body : '';
+    const body = (raw.startsWith('{') ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw))) as Record<string, unknown>;
+    this.sent.push({ method: init?.method ?? 'GET', url, body, authorization: headers['authorization'] ?? '' });
+    if (init?.redirect !== 'error') throw new Error('a redirect must not be followed');
+    const i = this.fail.findIndex((f) => url.includes(f.at));
+    const how = i < 0 ? undefined : this.fail.splice(i, 1)[0]!.how;
+    if (how === 'lost') throw new TypeError('fetch failed');
+    if (typeof how === 'number') return this.json({}, how);
+    if (typeof how === 'object') return this.json(how.body, how.status);
+    const answer = url.startsWith(YS_API) ? this.yemeksepeti(url, body, headers) : this.trendyolGo(url, body);
+    if (how === 'answer-lost') throw new DOMException('t', 'TimeoutError');
+    return answer;
+  };
+
+  private json(body: object, status = 200): Response {
+    return new Response(JSON.stringify(body), { status });
+  }
+
+  private yemeksepeti(url: string, body: Record<string, unknown>, headers: Record<string, string>): Response {
+    const path = url.slice(YS_API.length);
+    if (path === '/v2/login') {
+      if (body['username'] !== 'pos' || body['password'] !== 'pw' || body['grant_type'] !== 'client_credentials') return this.json({ code: 'AUTHORIZATION_ERROR' }, 401);
+      this.logins += 1;
+      const token = jwt.sign({ n: this.logins }, 'fake');
+      this.tokens = new Set([token]);
+      return this.json({ access_token: token, expires_in: 1800, token_type: 'bearer' });
+    }
+    if (!this.tokens.has((headers['authorization'] ?? '').slice(7))) return this.json({ code: 'POS_ERROR' }, 401);
+    const report = /^\/v2\/chains\/chain-1\/orders\/(.+)$/.exec(path);
+    if (report !== null) {
+      const order = this.ys.get(decodeURIComponent(report[1]!));
+      if (order === undefined || order.status === 'received') return this.json({ code: 'ORDER_NOT_FOUND' }, 400);
+      return this.json({ order: { token: report[1], status: order.status === 'cancelled' ? 'cancelled' : 'accepted' } });
+    }
+    const order = this.ys.get(path.split('/').at(-1)!);
+    if (order === undefined) return this.json({ code: 'ORDER_NOT_FOUND' }, 400);
+    if (order.status === 'cancelled') return this.json({ code: 'INVALID_REQUEST', currentState: 'CANCELLED' }, 409);
+    const status = body['status'];
+    if (status === 'order_accepted') {
+      if (order.status !== 'received') return this.json({ code: 'INVALID_REQUEST', currentState: 'RECONCILED_WITH_TRANSPORT' }, 409);
+      Object.assign(order, { status: 'accepted', acceptanceTime: body['acceptanceTime'] });
+    } else if (status === 'order_rejected') {
+      Object.assign(order, { status: 'cancelled', reason: body['reason'] });
+    } else if (status === 'order_picked_up') {
+      order.status = 'picked_up';
+    }
+    return this.json({ message: 'Order status successfully changed.' });
+  }
+
+  private trendyolGo(url: string, body: Record<string, unknown>): Response {
+    const tail = url.slice(url.indexOf('/packages/') + 10).split('/');
+    const single = tail.length === 2 || !['picked', 'invoiced', 'unsupplied'].includes(tail[0]!);
+    const pkg = this.tgo.get(single ? tail[0]! : String(body['packageId']));
+    if (pkg === undefined) return this.json({}, 404);
+    const action = single ? tail[1] : tail[0];
+    if (action === undefined) return this.json(pkg);
+    const to = { picked: 1, invoiced: 2, 'manual-shipped': 3, 'manual-delivered': 4 }[action];
+    const at = STEPS.indexOf(pkg.packageStatus);
+    if (action === 'unsupplied') {
+      if (at < 0 || at > 2) return this.json({}, 409);
+      const ids = (pkg['lines'] as Array<{ items: Array<{ packageItemId: string }> }>).flatMap((l) => l.items.map((i) => i.packageItemId));
+      if (JSON.stringify(body['itemIdList']) !== JSON.stringify(ids)) return this.json({}, 400);
+      Object.assign(pkg, { packageStatus: 'UnSupplied', cancelInfo: { reasonCode: body['reasonId'] } });
+      return this.json({});
+    }
+    // Steps cannot be skipped or repeated.
+    if (to === undefined || at !== to - 1) return this.json({}, 400);
+    pkg.packageStatus = STEPS[to]!;
+    return this.json({});
+  }
+}

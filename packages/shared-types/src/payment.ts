@@ -214,7 +214,8 @@ export type RefundReason = z.infer<typeof RefundReasonSchema>;
  */
 export const RefundCreateRequestSchema = z.object({
   amountCents: PositiveCentsSchema,
-  refundType: PaymentRequestTypeSchema,
+  /** `platform` only for a platform payment, taken from what the platform owes (ADR-067 K3). */
+  refundType: PaymentTypeSchema,
   reasonCode: RefundReasonSchema,
   idempotencyKey: z.string().uuid(),
   /** ADR-062 K5 — required (403), the admin's OWN password. */
