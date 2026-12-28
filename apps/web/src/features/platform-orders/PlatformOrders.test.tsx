@@ -248,7 +248,7 @@ describe('a new order', () => {
   it('works above an open dialog, and the dialog stays with what was typed', async () => {
     const closed = vi.fn();
     board.waiting = [waiting(1)];
-    await render('cashier', <><Dialog open onOpenChange={closed}><DialogContent><DialogTitle>Ödeme</DialogTitle></DialogContent></Dialog><PlatformOrderWatcher /></>);
+    await render('cashier', <><Dialog open onOpenChange={closed}><DialogContent><DialogTitle>payment</DialogTitle></DialogContent></Dialog><PlatformOrderWatcher /></>);
     await act(async () => vi.advanceTimersByTimeAsync(SETTLE_MS));
     expect(document.body.style.pointerEvents).toBe('none');
     const popup = document.querySelector<HTMLElement>('[data-testid=platform-order-popup]')!;
