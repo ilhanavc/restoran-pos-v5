@@ -4,12 +4,17 @@ import type {
   PlatformConnection,
   PlatformConnectionUpdateRequest,
   PlatformConnectionsResponse,
+  PlatformContact,
+  PlatformContactsResponse,
   PlatformCredentialsRequest,
   PlatformOrderAcceptRequest,
   PlatformOrderAcknowledgeRequest,
   PlatformOrderBoard,
   PlatformOrderBoardResponse,
   PlatformOrderReason,
+  PlatformProduct,
+  PlatformProductLinkRequest,
+  PlatformProductsResponse,
   TrendyolGoConnectRequest,
   TrendyolGoConnectResponse,
 } from '@restoran-pos/shared-types';
@@ -127,3 +132,27 @@ export const useUpdateConnection = () =>
 export const useChangeCredentials = () =>
   useConnectionMutation(async ({ id, ...body }: PlatformCredentialsRequest & { id: string }) =>
     (await api.put<ConnectionEnvelope>(`/platform-connections/${encodeURIComponent(id)}/credentials`, body)).data.data.connection);
+
+const productsKey = (connectionId: string) => [...PLATFORM_CONNECTIONS_KEY, connectionId, 'products'] as const;
+export function usePlatformProducts(connectionId: string) {
+  return useQuery({
+    queryKey: productsKey(connectionId),
+    queryFn: async (): Promise<PlatformProduct[]> =>
+      (await api.get<PlatformProductsResponse>(`/platform-connections/${encodeURIComponent(connectionId)}/products`)).data.data.products,
+  });
+}
+export function useLinkPlatformProduct(connectionId: string): UseMutationResult<unknown, unknown, PlatformProductLinkRequest> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PlatformProductLinkRequest) => api.put(`/platform-connections/${encodeURIComponent(connectionId)}/product-link`, body),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: productsKey(connectionId) }),
+  });
+}
+
+/** Names of guests: not kept in the cache, gone with the page. */
+export const useFindPlatformContacts = (): UseMutationResult<PlatformContact[], unknown, string> =>
+  useMutation({
+    mutationFn: async (code: string) => (await api.get<PlatformContactsResponse>('/platform-orders/contacts', { params: { code } })).data.data.orders,
+    gcTime: 0,
+  });
+export const useErasePlatformContact = () => useBoardMutation((id: string) => api.post(path(id, 'erase-contact')));

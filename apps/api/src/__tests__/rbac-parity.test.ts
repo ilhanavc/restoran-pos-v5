@@ -117,6 +117,8 @@ const ENUMERATED: readonly EnumeratedFamily[] = [
       { method: 'POST', path: '/yemeksepeti', roles: ['admin'], action: null },
       { method: 'PATCH', path: '/:id', roles: ['admin'], action: null },
       { method: 'PUT', path: '/:id/credentials', roles: ['admin'], action: null },
+      { method: 'GET', path: '/:id/products', roles: ['admin'], action: null },
+      { method: 'PUT', path: '/:id/product-link', roles: ['admin'], action: null },
       { method: 'POST', path: '/:id/stop-auto-accept', roles: ['admin', 'cashier'], action: null },
     ],
   },
@@ -131,6 +133,8 @@ const ENUMERATED: readonly EnumeratedFamily[] = [
       { method: 'POST', path: '/:id/reject', roles: ['admin', 'cashier'], action: null },
       { method: 'POST', path: '/:id/cancel', roles: ['admin', 'cashier'], action: null },
       { method: 'POST', path: '/:id/close-on-road', roles: ['admin'], action: null },
+      { method: 'GET', path: '/contacts', roles: ['admin'], action: null },
+      { method: 'POST', path: '/:id/erase-contact', roles: ['admin'], action: null },
     ],
   },
   {
