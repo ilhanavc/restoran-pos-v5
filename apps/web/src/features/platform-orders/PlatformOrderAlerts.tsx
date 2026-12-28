@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { PlatformOrderAlert } from '@restoran-pos/shared-types';
@@ -9,6 +9,7 @@ import { useAuthStore } from '../../store/auth';
 import { formatTimeHm } from '../dashboard/lib/format';
 import { money } from './PlatformOrderPopup';
 import { usePressGuard } from './press';
+import { usePlatformOrdersStore } from './store';
 import { useAcknowledgePlatformOrders, useClosePlatformOrderOnRoad, usePlatformBoard, useStopAutoAccept, type Board } from './api';
 
 /** Good to know, nothing is lost. */
@@ -26,6 +27,11 @@ const BUTTON = `${FRAME} border-stone-300 text-stone-800 hover:bg-stone-50`;
  */
 export function PlatformOrderAlerts(): JSX.Element | null {
   const { data: board } = usePlatformBoard();
+  const remember = usePlatformOrdersStore((s) => s.remember);
+  useEffect(() => {
+    remember({ hasBanner: true });
+    return () => remember({ hasBanner: false });
+  }, [remember]);
   if (!board || board.alerts.length === 0) return null;
   return <Alerts board={board} />;
 }
@@ -67,6 +73,7 @@ function Alerts({ board }: { board: Board }): JSX.Element {
   );
 }
 
+export const alertTextKey = (alert: PlatformOrderAlert): string => (alert.kind === 'cancelled' && alert.hadBill ? 'cancelled_in_kitchen' : alert.kind);
 const seenOf = ({ id, version }: PlatformOrderAlert): { id: string; version: string } => ({ id, version });
 
 const useName = (): ((a: PlatformOrderAlert) => string) => {
@@ -85,7 +92,7 @@ function Row({ alert, isMeant }: { alert: PlatformOrderAlert; isMeant: () => boo
   const onError = (err: unknown): void => {
     toast.error(getErrorMessage(err));
   };
-  const textKey = alert.kind === 'cancelled' && alert.hadBill ? 'cancelled_in_kitchen' : alert.kind;
+  const textKey = alertTextKey(alert);
 
   return (
     <li

@@ -9,15 +9,18 @@ interface PlatformOrdersState {
   setMinimized: (minimized: boolean) => void;
   /** `id:kind` of the warnings that have made their sound. */
   heard: ReadonlySet<string>;
+  /** The page shows the warnings itself. The order page has no such place. */
+  hasBanner: boolean;
   /** Orders the platform had not answered yet the last time we looked. */
   underWay: ReadonlyMap<string, 'accepting' | 'rejecting'>;
-  remember: (next: Partial<Pick<PlatformOrdersState, 'heard' | 'underWay'>>) => void;
+  remember: (next: Partial<Pick<PlatformOrdersState, 'heard' | 'underWay' | 'hasBanner'>>) => void;
 }
 
 export const usePlatformOrdersStore = create<PlatformOrdersState>((set) => ({
   minimized: false,
   setMinimized: (minimized) => set({ minimized }),
   heard: new Set(),
+  hasBanner: false,
   underWay: new Map(),
   remember: (next) => set(next),
 }));

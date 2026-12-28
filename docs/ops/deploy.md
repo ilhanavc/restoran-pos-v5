@@ -1300,7 +1300,7 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **092–096'nın (ADR-067 yemek platformu tabloları) yayını:** beşi **tek işlemde** koşar, biri düşerse hiçbiri kalmaz; önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
 
-**093'ü aşan geri alma:** eski sürümün bekçisi üç yeni tablo için `rls-delete-policy`, `tenant_purger` için `rls-table-privileges`, `ops_readonly` için `beklenen yetki kümesinde değil` alarmı verir. Kesinti değildir; tablolar **kalır**.
+**093'ü aşan geri alma:** eski sürümün bekçisi `ops_readonly` için `beklenen yetki kümesinde değil` alarmı verir (28 Aralık'ta canlıdaki sürümün bekçisi yerelde çalıştırılarak ölçüldü). Kesinti değildir; tablolar **kalır**.
 
 **094'ü aşan geri alma:** eski sürümün bekçisi iki `delivery_*_lookup` fonksiyonu için `security-definer-not-allowlisted` alarmı verir; aynı yayını geri alırken 093'ün alarmlarıyla birlikte gelir. Kesinti değildir, fonksiyonlar ve indeks kalır.
 

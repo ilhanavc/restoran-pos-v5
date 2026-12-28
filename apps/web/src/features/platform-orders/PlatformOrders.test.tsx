@@ -11,10 +11,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, type AxiosResponse } from 'axios';
 import type { PlatformOrderAlert, PlatformOrderBoard, WaitingPlatformOrder } from '@restoran-pos/shared-types';
 
-const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), success: vi.fn(), error: vi.fn(), sockets: new Map<string, () => void>() }));
+const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), success: vi.fn(), error: vi.fn(), warning: vi.fn(), sockets: new Map<string, () => void>() }));
 vi.mock('../../lib/api', () => ({ api: { get: h.get, post: h.post } }));
 vi.mock('../../lib/socket', () => ({ useSocketEvent: (event: string, handler: () => void) => void h.sockets.set(event, handler) }));
-vi.mock('sonner', () => ({ toast: { success: h.success, error: h.error } }));
+vi.mock('sonner', () => ({ toast: { success: h.success, error: h.error, warning: h.warning } }));
 
 /** Counts beeps; starts silent when the page has not been touched, like a browser. */
 const audio = { state: 'running' as 'running' | 'suspended', beeps: 0, allowed: true };
@@ -109,13 +109,13 @@ const refused = (status: number, code: string): AxiosError =>
 beforeEach(async () => {
   vi.useFakeTimers({ now: new Date('2026-12-28T12:00:00Z') });
   await i18n.changeLanguage('tr');
-  [h.get, h.post, h.success, h.error].forEach((f) => f.mockReset());
+  [h.get, h.post, h.success, h.error, h.warning].forEach((f) => f.mockReset());
   h.sockets.clear();
   board = { connected: true, asOf: new Date().toISOString(), waiting: [], alerts: [] };
   h.get.mockImplementation(() => Promise.resolve({ data: { data: { ...board, asOf: new Date().toISOString() } } }));
   h.post.mockResolvedValue({ data: {} });
   Object.assign(audio, { state: 'running', beeps: 0, allowed: true });
-  usePlatformOrdersStore.setState({ minimized: false, heard: new Set(), underWay: new Map() });
+  usePlatformOrdersStore.setState({ minimized: false, heard: new Set(), underWay: new Map(), hasBanner: false });
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
 });
@@ -363,6 +363,16 @@ describe('warnings', () => {
       expect(text()).not.toContain('platformOrders.');
     },
   );
+
+  it('on the order page there is no place for warnings: said once in a note, there again on the next page', async () => {
+    board.alerts = [warning(1, 'cancelled', { hadBill: true }), warning(2, 'auto_accepted')];
+    await render('cashier', <PlatformOrderWatcher />);
+    expect(h.warning.mock.calls.map((c) => c[0])).toEqual([t('alerts.cancelled_in_kitchen.title', { order: 'Trendyol Go 41' })]);
+    await render('cashier');
+    expect(text()).toContain(t('alerts.cancelled_in_kitchen.title', { order: 'Trendyol Go 41' }));
+    await show({ alerts: [...board.alerts, warning(3, 'no_answer')] });
+    expect(h.warning).toHaveBeenCalledTimes(1);
+  });
 
   it('two things about one order: both are said, one "Gördüm" closes both', async () => {
     board.alerts = [warning(1, 'cancel_refused', { also: ['stage_failed'] })];

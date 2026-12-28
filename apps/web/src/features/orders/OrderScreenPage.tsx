@@ -1378,9 +1378,7 @@ export default function OrderScreenPage() {
       // "Adisyo'da daha geniş, ferah ve okunabilir". %40'a çıkarıldı; ürün
       // ızgarası zaten geniş boşlukla çalışıyordu (kiosk ekranında sol taraf
       // büyük ölçüde boştu).
-      // The height that is left, not the whole window: with a warning on top, Kaydet and Öde
-      // would otherwise be pushed below the screen.
-      className="grid h-full min-h-0 w-full grid-cols-1 md:grid-cols-[6fr_4fr]"
+      className="grid h-screen w-full grid-cols-1 md:grid-cols-[6fr_4fr]"
       style={{
         background: 'var(--v3-bg-app, #F4F7FB)',
         borderBottom: '3px solid var(--v3-purple, #7C5CFA)',

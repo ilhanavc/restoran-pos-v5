@@ -14,7 +14,7 @@
 --
 -- `verified_at` itself stays out of reach of app_tenant (093).
 -- Named `delivery_*`: functions called `platform_*` belong to the admin screen (087).
--- ADDITIVE (ADR-049 K3): one nullable column, new functions, one new column right. No
+-- ADDITIVE (ADR-049 K3): one nullable column, two indexes, new functions, one new column right. No
 -- released code reads or writes these tables.
 -- LOCKS: both tables are empty in production.
 
@@ -27,6 +27,10 @@ GRANT UPDATE (acknowledged_version) ON public.platform_orders TO app_tenant;
 GRANT SELECT (acknowledged_version) ON public.platform_orders TO ops_readonly;
 COMMENT ON COLUMN public.platform_orders.acknowledged_version IS
   'ADR-067 Amd2: "Gördüm" denilen uyarının özeti (durum, sebep, iptal, iletilemeyen bildirimler). Sipariş değişince özet tutmaz ve uyarı yeniden görünür.';
+
+-- The screen asks every ten seconds. Measured on 300,000 orders: 579 ms without, 5 ms with.
+CREATE INDEX IF NOT EXISTS platform_orders_changed_idx ON public.platform_orders (tenant_id, updated_at);
+CREATE INDEX IF NOT EXISTS platform_outbox_failed_idx ON public.platform_outbox (tenant_id, updated_at) WHERE status = 'failed';
 
 -- A proved shop keeps its identity: otherwise the proof could be carried to another shop.
 CREATE OR REPLACE FUNCTION public.delivery_connection_identity_guard()

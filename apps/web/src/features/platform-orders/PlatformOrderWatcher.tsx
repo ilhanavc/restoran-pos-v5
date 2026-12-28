@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { WaitingPlatformOrder } from '@restoran-pos/shared-types';
 import { getErrorMessage } from '../../lib/error';
+import { alertTextKey } from './PlatformOrderAlerts';
 import { PlatformOrderPopup, clockText, timeLeft, useNow } from './PlatformOrderPopup';
 import { ABOVE_DIALOGS } from './press';
 import { useAcceptPlatformOrder, usePlatformBoard, useRejectPlatformOrder, type Board } from './api';
@@ -24,7 +25,7 @@ export function PlatformOrderWatcher(): JSX.Element | null {
 
 function Watching({ board }: { board: Board }): JSX.Element {
   const { t } = useTranslation();
-  const { minimized, setMinimized, heard, underWay, remember } = usePlatformOrdersStore();
+  const { minimized, setMinimized, heard, hasBanner, underWay, remember } = usePlatformOrdersStore();
   const accept = useAcceptPlatformOrder();
   const reject = useRejectPlatformOrder();
   const isSoundBlocked = useSoundBlocked();
@@ -65,7 +66,14 @@ function Watching({ board }: { board: Board }): JSX.Element {
     if (fresh.length === 0 && keys.length === heard.size) return;
     remember({ heard: new Set(keys) });
     if (fresh.length > 0) beep(fresh.every((a) => a.kind === 'auto_accepted') ? 1 : 3);
-  }, [board.alerts, heard, remember]);
+    if (hasBanner) return;
+    // A sound without words would only frighten: on the order page the warning comes as a note,
+    // and stays on top of the other pages until somebody presses "Gördüm".
+    for (const a of fresh.filter((x) => x.kind !== 'auto_accepted').slice(-3)) {
+      const key = `platformOrders.alerts.${alertTextKey(a)}`;
+      toast.warning(t(`${key}.title`, { order: `${t(`platformOrders.platform.${a.platform}`)} ${a.code}` }), { description: t(`${key}.body`), duration: 20_000 });
+    }
+  }, [board.alerts, heard, hasBanner, remember, t]);
 
   // The platform has answered: said once. If it said no, the warning says it.
   useEffect(() => {

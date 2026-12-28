@@ -73,23 +73,21 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
       news('queued').as('queued_news'),
     ])
     .where('po.tenant_id', '=', tenantId)
-    .where((eb) =>
-      eb.or([
-        eb('po.status', 'in', ['pending', 'accepting', 'rejecting']),
-        eb('po.updated_at', '>', sql<Date>`now() - interval '24 hours'`),
-        // Stays until a manager has closed the package, however long that takes.
-        eb.and([eb('po.status', '=', 'accepted'), eb('po.cancel_requested_at', 'is not', null), eb('b.status', '=', 'open')]),
-        eb.exists(
-          eb
-            .selectFrom('platform_outbox as f')
-            .select('f.id')
-            .whereRef('f.tenant_id', '=', 'po.tenant_id')
-            .whereRef('f.platform_order_id', '=', 'po.id')
-            .where('f.status', '=', 'failed')
-            .where('f.updated_at', '>', sql<Date>`now() - interval '24 hours'`),
-        ),
-      ]),
-    )
+    // Four short lists, each with its own index. As one condition with OR it read every order
+    // the restaurant ever had, every ten seconds.
+    .where('po.id', 'in', sql<string>`(
+      SELECT id FROM platform_orders WHERE tenant_id = ${tenantId} AND status IN ('pending', 'accepting', 'rejecting')
+      UNION
+      -- The 30-day clean-up touches old orders too; that is no news (K9).
+      SELECT id FROM platform_orders
+       WHERE tenant_id = ${tenantId} AND updated_at > now() - interval '24 hours' AND contact_purged_at IS NULL
+      UNION
+      SELECT platform_order_id FROM platform_outbox
+       WHERE tenant_id = ${tenantId} AND status = 'failed' AND updated_at > now() - interval '24 hours'
+      UNION
+      -- Stays until a manager has closed the package, however long that takes.
+      SELECT b.platform_order_id FROM orders b JOIN platform_orders o ON o.id = b.platform_order_id AND o.tenant_id = b.tenant_id
+       WHERE b.tenant_id = ${tenantId} AND b.platform_order_id IS NOT NULL AND b.status = 'open' AND o.cancel_requested_at IS NOT NULL)`)
     // What waits comes first: the limit may only ever cut off what is over.
     .orderBy(sql`po.status IN ('pending', 'accepting', 'rejecting') DESC, po.updated_at DESC`)
     .limit(500)
