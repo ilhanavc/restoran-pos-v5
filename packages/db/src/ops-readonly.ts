@@ -274,7 +274,7 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'decided_source',
     'reason_code',
     'cancel_requested_at',
-    'acknowledged_at',
+    'acknowledged_version',
     'created_at',
     'updated_at',
   ],

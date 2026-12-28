@@ -30,7 +30,9 @@ export interface PlatformBoardRow {
   decidedSource: string | null;
   reasonCode: string | null;
   cancelRequestedAt: Date | null;
-  /** Nothing has changed since somebody pressed "Gördüm". */
+  /** What a warning about this order is made of; sent back with "Gördüm". */
+  version: string;
+  /** Somebody pressed "Gördüm" on exactly this. */
   seen: boolean;
   /** It was over the first time we saw it. */
   bornClosed: boolean;
@@ -40,14 +42,21 @@ export interface PlatformBoardRow {
   queuedNews: readonly string[];
 }
 
+/**
+ * Everything a warning can be about. Compared, never ordered: `updated_at` is the time a
+ * transaction began, so a cancellation could be older than the press that never saw it.
+ */
+export const warningVersion = (alias: 'po' | 'platform_orders') => sql<string>`md5(concat_ws('|',
+  ${sql.ref(`${alias}.status`)}, ${sql.ref(`${alias}.reason_code`)}, ${sql.ref(`${alias}.cancel_requested_at`)},
+  (SELECT string_agg(v.kind || v.updated_at::text, ',' ORDER BY v.kind) FROM platform_outbox v
+    WHERE v.tenant_id = ${sql.ref(`${alias}.tenant_id`)} AND v.platform_order_id = ${sql.ref(`${alias}.id`)} AND v.status = 'failed')))`;
+
 /** Everything that waits, and what happened in the last 24 hours that nobody has seen. */
 export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string): Promise<{ asOf: string; rows: PlatformBoardRow[] }> {
   const { rows: clock } = await sql<{ now: string }>`SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS now`.execute(trx);
-  const news = (status: string, onlyNew: boolean) => sql<string[]>`ARRAY(
+  const news = (status: string) => sql<string[]>`ARRAY(
     SELECT x.kind FROM platform_outbox x
-     WHERE x.tenant_id = po.tenant_id AND x.platform_order_id = po.id AND x.status = ${status}
-       AND (NOT ${onlyNew}::boolean OR (x.updated_at > now() - interval '24 hours' AND (po.acknowledged_at IS NULL OR x.updated_at > po.acknowledged_at)))
-     ORDER BY x.kind)`;
+     WHERE x.tenant_id = po.tenant_id AND x.platform_order_id = po.id AND x.status = ${status} ORDER BY x.kind)`;
   const rows = await trx
     .selectFrom('platform_orders as po')
     .innerJoin('platform_connections as c', (j) => j.onRef('c.id', '=', 'po.connection_id').onRef('c.tenant_id', '=', 'po.tenant_id'))
@@ -57,10 +66,11 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
       'po.expires_at', 'po.sale_total_cents', 'po.vendor_discount_cents', 'po.collect_cents', 'po.collect_extra_cents', 'po.collect_type', 'po.flags',
       'po.items', 'po.customer_name', 'po.customer_phone', 'po.delivery_address', 'po.delivery_directions', 'po.customer_note', 'po.prep_minutes',
       'po.decided_at', 'po.decided_source', 'po.reason_code', 'po.cancel_requested_at', 'b.status as bill_status', 'b.takeaway_stage',
-      sql<boolean>`po.acknowledged_at IS NOT NULL AND po.updated_at <= po.acknowledged_at`.as('seen'),
+      warningVersion('po').as('version'),
+      'po.acknowledged_version',
       sql<boolean>`po.decided_at IS NOT DISTINCT FROM po.created_at`.as('born_closed'),
-      news('failed', true).as('failed_news'),
-      news('queued', false).as('queued_news'),
+      news('failed').as('failed_news'),
+      news('queued').as('queued_news'),
     ])
     .where('po.tenant_id', '=', tenantId)
     .where((eb) =>
@@ -80,7 +90,8 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
         ),
       ]),
     )
-    .orderBy('po.created_at')
+    // What waits comes first: the limit may only ever cut off what is over.
+    .orderBy(sql`po.status IN ('pending', 'accepting', 'rejecting') DESC, po.updated_at DESC`)
     .limit(500)
     .execute();
   return {
@@ -113,7 +124,8 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
       decidedSource: r.decided_source,
       reasonCode: r.reason_code,
       cancelRequestedAt: r.cancel_requested_at,
-      seen: r.seen,
+      version: r.version,
+      seen: r.version === r.acknowledged_version,
       bornClosed: r.born_closed,
       bill: r.bill_status === null ? null : { status: r.bill_status, stage: r.takeaway_stage },
       failedNews: r.failed_news,
@@ -122,27 +134,14 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
   };
 }
 
-/** "Gördüm" — only what has not changed since the screen read it. */
-export async function acknowledgePlatformOrdersTx(trx: Transaction<DB>, tenantId: string, ids: readonly string[], asOf: string): Promise<void> {
+/** "Gördüm" — closes exactly what was on the screen; an order that has changed keeps its warning. */
+export async function acknowledgePlatformOrderTx(trx: Transaction<DB>, tenantId: string, id: string, version: string): Promise<void> {
   await trx
-    .updateTable('platform_orders as po')
-    .set({ acknowledged_at: sql<Date>`now()` })
-    .where('po.tenant_id', '=', tenantId)
-    .where('po.id', 'in', ids)
-    .where('po.updated_at', '<=', sql<Date>`${asOf}::timestamptz`)
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('platform_outbox as x')
-            .select('x.id')
-            .whereRef('x.tenant_id', '=', 'po.tenant_id')
-            .whereRef('x.platform_order_id', '=', 'po.id')
-            .where('x.status', '=', 'failed')
-            .where('x.updated_at', '>', sql<Date>`${asOf}::timestamptz`),
-        ),
-      ),
-    )
+    .updateTable('platform_orders')
+    .set({ acknowledged_version: version })
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', id)
+    .where(warningVersion('platform_orders'), '=', version)
     .execute();
 }
 

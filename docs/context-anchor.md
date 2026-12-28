@@ -20,7 +20,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **ADR-067 yemek platformları (Accepted 27 Ara).** Ana dalda: #1026 tasarım, #1027–#1030 (PR-1…4a; mig 092–094). **PR-4b (kabul, ret, otomatik kabul, bildirim kuyruğu, iptal; mig 095)** `feat/adr-067-pr4b-accept-reject`: açık PR; zorunlu kontroller yeşilse birleştir. Hiçbiri canlıda değil, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı, sipariş ekranı yok.
+- **ADR-067 yemek platformları (Accepted 27 Ara).** Ana dalda: #1026 tasarım, #1027–#1031 (PR-1…4b; mig 092–095). **PR-5 (gelen sipariş ekranı, ses, uyarılar, bağlantı ayarları; mig 096)** `feat/adr-067-pr5-order-screen`: açık PR; zorunlu kontroller yeşilse birleştir. Hiçbiri canlıda değil, kapı (`DELIVERY_PLATFORMS_ENABLED`) kapalı: 6 ve 7 de canlıda olmadan açılmaz.
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
 ### Bu oturumda tamamlanan (S171)
@@ -63,7 +63,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **GitHub deposu herkese açık** (27 Ara'da görüldü). Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı. Gizli depoda ücretsiz test süresi sınırlıdır.
 
 ### TEK sonraki adım
-- PR-4b yeşilse birleştir → ADR-067 **PR-5** (gelen sipariş ekranı, ses, süre, bağlantı ayarları, otomatik kabul anahtarı, yeni hata kodlarının metinleri; liste ucu da burada yazılır). Başlamadan ekran taslağı ürün sahibine gösterilir.
+- PR-5 yeşilse birleştir → ADR-067 **PR-6** (gün sonunda "Platform alacağı", fişte ödeme bilgisi, indirme dosyası). Başlamadan ürün sahibine sorulur: ciro komisyon düşülmeden mi gösterilsin?
 
 ### [USER] işleri
 - telefonlarda uygulamayı iki kez kapatıp aç · imza sertifikası için belgeler (kimlik, kimlikle fotoğraf, e-Devlet yerleşim belgesi, fatura) · Yemeksepeti "Get Credentials" başvurusu (PGP anahtarı gerekir; PR-9'dan önce) · Trendyol Go cevabı gelince haber ver, Migros'u ara (0850 319 29 29) · avukat (saklama süresi dâhil; sorular ADR-066'nın sonunda) ve mali müşavir (fişte indirim satırı) · ödeme kuruluşu başvurusu · indirimli fişe kâğıtta bak · iki adımlı girişi gerçek kutuyla dene · dükkân ziyareti (ajan 0.0.8 + köprü → sonra `PRINT_AGENT_EXPECTED_VERSION=0.0.8`) · Hetzner faturası her ay elle.

@@ -1298,11 +1298,13 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **091'i aşan geri alma:** eski sürümün bekçisi üç `tenant_purge_*` fonksiyonu için `security-definer-not-allowlisted`, `audit_logs` için `rls-insert-policy` alarmı verir. Kesinti değildir; yeni politikalar yalnız `tenant_purger` içindir. 🔴 Eski sürümde silme görevi yoktur: kapanmış işletme kapalı ve verisi tam bekler, ileri dönünce sürer.
 
-**092, 093, 094 ve 095'in (ADR-067 yemek platformu tabloları) yayını:** dördü **tek işlemde** koşar, biri düşerse hiçbiri kalmaz; önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
+**092–096'nın (ADR-067 yemek platformu tabloları) yayını:** beşi **tek işlemde** koşar, biri düşerse hiçbiri kalmaz; önce §6'daki tek seferlik `ALTER TYPE … OWNER` adımı. Yayın saati **03:00–06:00** (03:30 ve her saatin 10. dakikası hariç): `orders`'a iki kolon, dört kısıt ve bir indeks, `order_items`'a bir kolon eklenir; `tenants`, `users`, `products`, `product_variants`, `payments` ve `refunds` üzerinde yazma kısa süre durur. Mevcut satırlar değişmez, ekranda yeni bir şey görünmez.
 
 **093'ü aşan geri alma:** eski sürümün bekçisi üç yeni tablo için `rls-delete-policy`, `tenant_purger` için `rls-table-privileges`, `ops_readonly` için `beklenen yetki kümesinde değil` alarmı verir. Kesinti değildir; tablolar **kalır**.
 
 **094'ü aşan geri alma:** eski sürümün bekçisi iki `delivery_*_lookup` fonksiyonu için `security-definer-not-allowlisted` alarmı verir; aynı yayını geri alırken 093'ün alarmlarıyla birlikte gelir. Kesinti değildir, fonksiyonlar ve indeks kalır.
+
+**096'yı aşan geri alma:** `delivery_connection_prove` ve `delivery_connection_confirm` için de `security-definer-not-allowlisted` alarmı gelir. Kesinti değildir, kolon ve fonksiyonlar kalır.
 
 **095'i aşan geri alma:** `delivery_work_tenants` için de `security-definer-not-allowlisted` alarmı gelir. Kuyrukta bekleyen bildirim (`platform_outbox.status = 'queued'`) eski sürümde **gönderilmez**: kapı açıkken geri dönülürse bekleyen kabul ve retler platformun ekranından elle yapılır.
 
@@ -2765,7 +2767,28 @@ SELECT kind, status, last_error, count(*) FROM platform_outbox GROUP BY 1, 2, 3 
 
 `queued` ve `next_attempt_at` geçmişte kalmış satır, işçinin çalışmadığını gösterir (`ops` ile, işletme seçilerek: §18.1).
 
-### 22.5 Kontrol
+### 22.5 Yemeksepeti dükkânını doğrulama (ürün sahibi kararıyla)
+
+Restoran dükkân kodunu *Tanımlamalar → Yemek Platformları* ekranından girer; bağlantı "Onay bekliyor" durumunda durur. Delivery Hero'ya bağlantının kimliği (`remoteId`) verilir, onlar dükkânı tanımladıklarını yazılı bildirince **root** ile, işlem §18.4 tablosuna yazılarak:
+
+```bash
+sudo -u postgres psql -d pos_prod <<'SQL'
+-- Önce bak: işletme ve kod, Delivery Hero'nun yazdığıyla aynı mı?
+SELECT c.id AS remote_id, t.slug, c.external_vendor_id, c.verified_at FROM platform_connections c JOIN tenants t ON t.id = c.tenant_id
+ WHERE c.platform = 'yemeksepeti' AND c.verified_at IS NULL;
+SQL
+sudo -u postgres psql -d pos_prod -c "SELECT delivery_connection_confirm('<remote_id>', '<Delivery Hero''nun yazdığı dükkân kodu>')"   # t = damgalandı
+```
+
+`f` dönerse kimlik yanlıştır ya da zaten doğrulanmıştır. "unique" hatası, aynı kodun başka bir işletmede doğrulanmış olduğunu söyler: durulur ve Delivery Hero'ya sorulur. Doğrulanan dükkânın kodu artık değişmez.
+
+**Dükkânı bırakma:** dükkân el değiştirdiğinde ya da eski hesap kapandığında yeni sahibi "Bu dükkân bağlanamıyor" görür. Eski sahibinin artık kullanmadığı **yazılı** doğrulandıktan sonra, aynı usulle:
+
+```sql
+UPDATE platform_connections SET status = 'off', verified_at = NULL, auto_accept = false WHERE id = '<eski bağlantı>' AND external_vendor_id = '<kod>';
+```
+
+### 22.6 Kontrol
 
 ```bash
 curl -sS -o /dev/null -w "%{http_code}\n" -X POST https://restoranpos.org/api/webhooks/trendyol-go/created   # açıkken 401, kapalıyken 404

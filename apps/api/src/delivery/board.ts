@@ -56,21 +56,26 @@ const EXPIRED: Readonly<Record<string, PlatformOrderAlertKind>> = {
   HANDLED_ELSEWHERE: 'handled_elsewhere',
 };
 
-/** The ONE thing somebody has to know about this order now; `null` = nothing. */
-export function alertKind(row: PlatformBoardRow, now = Date.now()): PlatformOrderAlertKind | null {
-  if (row.status === 'accepted') {
-    if (row.cancelRequestedAt !== null && !row.queuedNews.includes('verify_cancel')) {
-      // "Gördüm" does not bring the courier back: only closing the package ends this one.
-      if (row.bill?.status === 'open') return 'cancelled_on_road';
-      if (row.bill?.status === 'paid') return row.seen ? null : 'cancelled_delivered';
-    }
-    if (row.failedNews.includes('verify_cancel')) return 'cancel_unconfirmed';
-    if (row.failedNews.includes('cancel')) return 'cancel_refused';
-    if (row.failedNews.length > 0) return 'stage_failed';
-    const auto = row.decidedSource === 'auto' && row.decidedAt !== null && now - row.decidedAt.getTime() < AUTO_ACCEPTED_SHOWN_MS;
-    return auto && !row.seen ? 'auto_accepted' : null;
+/** What somebody has to know about this order now, the most urgent first. */
+export function alertKinds(row: PlatformBoardRow, now = Date.now()): PlatformOrderAlertKind[] {
+  if (row.status !== 'accepted') {
+    const kind = row.seen ? null : closedKind(row);
+    return kind === null ? [] : [kind];
   }
-  if (row.seen) return null;
+  const cancelled = row.cancelRequestedAt !== null && !row.queuedNews.includes('verify_cancel');
+  // "Gördüm" does not bring the courier back: only closing the package ends this one.
+  if (cancelled && row.bill?.status === 'open') return ['cancelled_on_road'];
+  if (row.seen) return [];
+  const kinds: PlatformOrderAlertKind[] = [];
+  if (cancelled && row.bill?.status === 'paid') kinds.push('cancelled_delivered');
+  if (row.failedNews.includes('cancel')) kinds.push('cancel_refused');
+  if (row.failedNews.includes('verify_cancel')) kinds.push('cancel_unconfirmed');
+  if (row.failedNews.some((k) => ['prepared', 'picked_up', 'delivered'].includes(k))) kinds.push('stage_failed');
+  const isAuto = row.decidedSource === 'auto' && row.decidedAt !== null && now - row.decidedAt.getTime() < AUTO_ACCEPTED_SHOWN_MS;
+  return kinds.length === 0 && isAuto ? ['auto_accepted'] : kinds;
+}
+
+function closedKind(row: PlatformBoardRow): PlatformOrderAlertKind | null {
   if (row.status === 'expired') return EXPIRED[row.reasonCode ?? ''] ?? 'accept_failed';
   if (row.status === 'rejected') return row.decidedSource === 'system' ? 'rejected_locked' : null;
   if (row.status === 'cancelled') {
@@ -80,7 +85,7 @@ export function alertKind(row: PlatformBoardRow, now = Date.now()): PlatformOrde
   return null;
 }
 
-export function toAlert(row: PlatformBoardRow, kind: PlatformOrderAlertKind): PlatformOrderAlert {
+export function toAlert(row: PlatformBoardRow, [kind, ...also]: readonly [PlatformOrderAlertKind, ...PlatformOrderAlertKind[]]): PlatformOrderAlert {
   return {
     id: row.id,
     kind,
@@ -92,5 +97,7 @@ export function toAlert(row: PlatformBoardRow, kind: PlatformOrderAlertKind): Pl
     prepMinutes: row.prepMinutes,
     connectionId: row.connectionId,
     hadBill: row.bill !== null,
+    also,
+    version: row.version,
   };
 }

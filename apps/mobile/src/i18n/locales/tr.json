@@ -221,7 +221,7 @@
       "stageUpdated": "Sipariş güncellendi",
       "alreadyUpdated": "Bu sipariş zaten güncellenmiş.",
       "stageFailed": "Sipariş güncellenemedi",
-      "platformCancelled": "Platform bu siparişi iptal etti. Kasaya haber ver.",
+      "platformCancelled": "Platform bu siparişte iptal bildirdi. Kasaya haber ver.",
       "platformPaymentUnclear": "Kapıda nasıl ödeneceği belli değil. Kasaya haber ver.",
       "confirmTitle": "Teslimatı Tamamla",
       "confirmBody": "Sipariş ödenmiş sayılacak ve adisyon kapanacak. Bu işlem geri alınamaz.",

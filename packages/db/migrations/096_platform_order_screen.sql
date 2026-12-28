@@ -3,11 +3,13 @@
 --
 -- ADR-067 K6.3, Amendment 2 (2026-12-28), PR-5 — what the screen of the platform orders needs.
 --
---   platform_orders.acknowledged_at     "Gördüm" on a warning
+--   platform_orders.acknowledged_version  "Gördüm": WHAT was seen, not when. A time would hide
+--                                       a change whose transaction had begun before the press
 --   platform_connections                the code of a shop may be corrected, until it is proved
 --   delivery_connection_prove(uuid)     stamps a Trendyol Go shop the API has just read with the
 --                                       restaurant's own key; own business only
---   delivery_connection_confirm(uuid)   stamps a Yemeksepeti shop; the product owner calls it by
+--   delivery_connection_confirm(uuid, text)  stamps a Yemeksepeti shop under the code the
+--                                       platform has confirmed; the product owner calls it by
 --                                       hand (deploy.md §22), no role of the application may
 --
 -- `verified_at` itself stays out of reach of app_tenant (093).
@@ -18,11 +20,13 @@
 
 SET LOCAL lock_timeout = '3s';
 
-ALTER TABLE public.platform_orders ADD COLUMN IF NOT EXISTS acknowledged_at TIMESTAMPTZ NULL;
-GRANT UPDATE (acknowledged_at) ON public.platform_orders TO app_tenant;
-GRANT SELECT (acknowledged_at) ON public.platform_orders TO ops_readonly;
-COMMENT ON COLUMN public.platform_orders.acknowledged_at IS
-  'ADR-067 Amd2: uyarıya "Gördüm" denildiği an. Sonrasında siparişte yeni bir şey olursa uyarı yeniden görünür.';
+ALTER TABLE public.platform_orders
+  ADD COLUMN IF NOT EXISTS acknowledged_version TEXT NULL
+    CONSTRAINT platform_orders_acknowledged_version_check CHECK (acknowledged_version ~ '^[0-9a-f]{32}$');
+GRANT UPDATE (acknowledged_version) ON public.platform_orders TO app_tenant;
+GRANT SELECT (acknowledged_version) ON public.platform_orders TO ops_readonly;
+COMMENT ON COLUMN public.platform_orders.acknowledged_version IS
+  'ADR-067 Amd2: "Gördüm" denilen uyarının özeti (durum, sebep, iptal, iletilemeyen bildirimler). Sipariş değişince özet tutmaz ve uyarı yeniden görünür.';
 
 -- A proved shop keeps its identity: otherwise the proof could be carried to another shop.
 CREATE OR REPLACE FUNCTION public.delivery_connection_identity_guard()
@@ -68,7 +72,8 @@ BEGIN
 END;
 $fn$;
 
-CREATE OR REPLACE FUNCTION public.delivery_connection_confirm(p_connection_id uuid)
+-- With the code: the restaurant may correct it until this very moment.
+CREATE OR REPLACE FUNCTION public.delivery_connection_confirm(p_connection_id uuid, p_vendor_id text)
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -77,18 +82,19 @@ AS $fn$
 BEGIN
   UPDATE public.platform_connections c
      SET verified_at = now()
-   WHERE c.id = p_connection_id AND c.platform = 'yemeksepeti' AND c.verified_at IS NULL;
+   WHERE c.id = p_connection_id AND c.external_vendor_id = p_vendor_id
+     AND c.platform = 'yemeksepeti' AND c.verified_at IS NULL;
   RETURN FOUND;
 END;
 $fn$;
 
 REVOKE ALL ON FUNCTION public.delivery_connection_prove(uuid) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.delivery_connection_confirm(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.delivery_connection_confirm(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delivery_connection_prove(uuid) TO app_tenant;
 
 COMMENT ON FUNCTION public.delivery_connection_prove(uuid) IS
   'ADR-067 Amd2: API mağazayı restoranın kendi anahtarıyla okuduktan sonra damgalar. Yalnız kendi işletmesi, yalnız Trendyol Go. SECURITY DEFINER, EXECUTE yalnız app_tenant.';
-COMMENT ON FUNCTION public.delivery_connection_confirm(uuid) IS
+COMMENT ON FUNCTION public.delivery_connection_confirm(uuid, text) IS
   'ADR-067 K6.3: Delivery Hero dükkânı tanımladığını bildirince ürün sahibi elle çalıştırır (deploy.md §22). Hiçbir uygulama rolü çalıştıramaz.';
 
 -- === In-file verification (pattern of 094) ===
@@ -99,7 +105,7 @@ DECLARE
   ihlal TEXT[] := ARRAY[]::TEXT[];
 BEGIN
   FOREACH fn IN ARRAY ARRAY[
-    'public.delivery_connection_prove(uuid)'::regprocedure, 'public.delivery_connection_confirm(uuid)'::regprocedure
+    'public.delivery_connection_prove(uuid)'::regprocedure, 'public.delivery_connection_confirm(uuid, text)'::regprocedure
   ] LOOP
     IF (SELECT NOT p.prosecdef OR p.proconfig IS DISTINCT FROM ARRAY['search_path=pg_catalog, public, pg_temp']
           FROM pg_proc p WHERE p.oid = fn) THEN

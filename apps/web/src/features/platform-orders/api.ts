@@ -6,6 +6,7 @@ import type {
   PlatformConnectionsResponse,
   PlatformCredentialsRequest,
   PlatformOrderAcceptRequest,
+  PlatformOrderAcknowledgeRequest,
   PlatformOrderBoard,
   PlatformOrderBoardResponse,
   PlatformOrderReason,
@@ -55,7 +56,12 @@ export function usePlatformBoard() {
     },
     enabled: isAllowed,
     staleTime: (query) => (query.state.data === null ? Infinity : 0),
-    refetchInterval: (query) => (query.state.data?.connected === true ? PLATFORM_ORDERS_POLL_MS : false),
+    // Stops only when it is known that nothing can come. A first reading that failed is not that.
+    refetchInterval: (query) => {
+      const { data } = query.state;
+      const isQuiet = data === null || (data !== undefined && !data.connected && data.waiting.length === 0);
+      return isQuiet ? false : PLATFORM_ORDERS_POLL_MS;
+    },
     // The till is often behind another window; that is when the sound matters.
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
@@ -80,7 +86,7 @@ export const useCancelPlatformOrder = () =>
   useBoardMutation(({ id, reason }: { id: string; reason: PlatformOrderReason }) => api.post(path(id, 'cancel'), { reason }));
 export const useClosePlatformOrderOnRoad = () => useBoardMutation((id: string) => api.post(path(id, 'close-on-road')));
 export const useAcknowledgePlatformOrders = () =>
-  useBoardMutation((input: { ids: string[]; asOf: string }) => api.post('/platform-orders/acknowledge', input));
+  useBoardMutation((seen: PlatformOrderAcknowledgeRequest['seen']) => api.post('/platform-orders/acknowledge', { seen }));
 export const useStopAutoAccept = () =>
   useBoardMutation((connectionId: string) => api.post(`/platform-connections/${encodeURIComponent(connectionId)}/stop-auto-accept`));
 
@@ -98,6 +104,8 @@ function useConnectionMutation<T, R>(run: (input: T) => Promise<R>): UseMutation
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: run,
+    // What was sent may hold a key: not kept after the form is gone.
+    gcTime: 0,
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: PLATFORM_CONNECTIONS_KEY });
       void queryClient.invalidateQueries({ queryKey: PLATFORM_ORDERS_KEY });

@@ -108,8 +108,10 @@ describeDb('screen of the platform orders (ADR-067 PR-5)', () => {
       // Strict on the way out as well: the screen reads exactly this.
       return PlatformOrderBoardResponseSchema.parse(res.body).data;
     };
-    const acknowledge = async (ids: string[], asOf: string): Promise<void> => {
-      expect((await as(request(app).post('/platform-orders/acknowledge'), 'cashier').send({ ids, asOf })).status).toBe(204);
+    /** "Gördüm" on the warnings of this reading. */
+    const acknowledge = async (read: PlatformOrderBoard, ids = read.alerts.map((a) => a.id)): Promise<void> => {
+      const seen = read.alerts.filter((a) => ids.includes(a.id)).map(({ id, version }) => ({ id, version }));
+      expect((await as(request(app).post('/platform-orders/acknowledge'), 'cashier').send({ seen })).status).toBe(204);
     };
 
     it('a waiting order with everything the cashier has to see', async () => {
@@ -131,29 +133,55 @@ describeDb('screen of the platform orders (ADR-067 PR-5)', () => {
       await pool.query('UPDATE platform_connections SET auto_accept = false WHERE id = $1', [SHOP]);
     });
 
-    it('"Gördüm" closes what was on the screen, and nothing that happened since', async () => {
-      const seen = await put('expired', { reason_code: 'NO_ANSWER' });
-      const first = await board();
-      expect(first.alerts.map((a) => [a.id, a.kind])).toEqual([[seen, 'no_answer']]);
-      const late = await put('expired', { reason_code: 'NO_ANSWER' });
-      // Changed after the screen was read, before the button was pressed.
-      const changed = await put('accepted');
-      await acknowledge([seen], first.asOf);
-      await acknowledge([late, changed], first.asOf);
-      expect((await board()).alerts.map((a) => a.id)).toEqual([late]);
-      // Something new about an order that had been seen: it comes back.
-      await pool.query(`UPDATE platform_orders SET status = 'cancelled', reason_code = 'TGO_604' WHERE id = $1`, [seen]);
-      expect((await board()).alerts.map((a) => a.kind).sort()).toEqual(['cancelled', 'no_answer']);
+    it('"Gördüm" closes what was on the screen; something new about the same order comes back', async () => {
+      const id = await put('expired', { reason_code: 'NO_ANSWER' });
+      await acknowledge(await board());
+      expect((await board()).alerts).toEqual([]);
+      await pool.query(`UPDATE platform_orders SET status = 'cancelled', reason_code = 'TGO_604' WHERE id = $1`, [id]);
+      expect((await board()).alerts.map((a) => a.kind)).toEqual(['cancelled']);
+    });
+
+    it('a cancellation that had begun before the screen was read is never closed unseen', async () => {
+      const id = await put('expired', { reason_code: 'NO_ANSWER' });
+      const other = await pool.connect();
+      try {
+        // Its `updated_at` will be older than the reading, although nobody could see it then.
+        await other.query('BEGIN');
+        await other.query('SELECT now()');
+        const read = await board();
+        await other.query(`UPDATE platform_orders SET status = 'cancelled', reason_code = 'TGO_604' WHERE id = $1`, [id]);
+        const pressed = acknowledge(read);
+        await new Promise((r) => setTimeout(r, 50));
+        await other.query('COMMIT');
+        await pressed;
+      } finally {
+        other.release();
+      }
+      expect((await board()).alerts.map((a) => a.kind)).toEqual(['cancelled']);
     });
 
     it('a message that was given up after "Gördüm" is a new warning', async () => {
       const id = await put('accepted');
-      await acknowledge([id], (await board()).asOf);
-      await pool.query(`INSERT INTO platform_outbox (tenant_id, platform_order_id, kind, status, last_error) VALUES ($1, $2, 'picked_up', 'failed', 'HTTP_503')`, [A, id]);
-      const { alerts, asOf } = await board();
-      expect(alerts.map((a) => a.kind)).toEqual(['stage_failed']);
-      await acknowledge([id], asOf);
+      const giveUp = (kind: string): Promise<unknown> =>
+        pool.query(`INSERT INTO platform_outbox (tenant_id, platform_order_id, kind, status, last_error) VALUES ($1, $2, $3, 'failed', 'HTTP_503')`, [A, id, kind]);
+      await giveUp('picked_up');
+      const read = await board();
+      expect(read.alerts.map((a) => [a.kind, a.also])).toEqual([['stage_failed', []]]);
+      await acknowledge(read);
       expect((await board()).alerts).toEqual([]);
+      await giveUp('cancel');
+      expect((await board()).alerts.map((a) => [a.kind, a.also])).toEqual([['cancel_refused', ['stage_failed']]]);
+    });
+
+    it('a busy day: the order that waits is never cut off', async () => {
+      const [row] = await many('SELECT id FROM platform_connections WHERE id = $1', [SHOP]);
+      await pool.query(
+        `INSERT INTO platform_orders (tenant_id, connection_id, external_id, external_code, delivery_mode, placed_at, status, reason_code, sale_total_cents, collect_cents, platform_due_cents, items, created_at)
+         SELECT $1, $2, 'old-' || g, g::text, 'vendor', now(), 'rejected', 'closed', 100, 0, 100, '[]', now() - interval '2 hours' FROM generate_series(1, 510) g`,
+        [A, row!['id']],
+      );
+      const id = await put('pending', { created_at: new Date() });
+      expect((await board()).waiting.map((o) => o.id)).toEqual([id]);
     });
 
     it('cancelled on the road: stays, also after a day and after "Gördüm", until a manager has closed it', async () => {
@@ -164,7 +192,7 @@ describeDb('screen of the platform orders (ADR-067 PR-5)', () => {
       await pool.query('ALTER TABLE platform_orders DISABLE TRIGGER platform_orders_set_updated_at');
       await pool.query(`UPDATE platform_orders SET updated_at = now() - interval '3 days' WHERE id = $1`, [id]);
       await pool.query('ALTER TABLE platform_orders ENABLE TRIGGER platform_orders_set_updated_at');
-      await acknowledge([id], (await board()).asOf);
+      await acknowledge(await board());
       expect((await board()).alerts).toMatchObject([{ id, kind: 'cancelled_on_road', hadBill: true }]);
       expect((await as(request(app).post(`/platform-orders/${id}/close-on-road`), 'admin')).status).toBe(202);
       expect((await board()).alerts).toEqual([]);
@@ -182,11 +210,12 @@ describeDb('screen of the platform orders (ADR-067 PR-5)', () => {
       const id = await put('expired', { reason_code: 'NO_ANSWER' });
       for (const role of ['waiter', 'kitchen'] as const) {
         expect((await as(request(app).get('/platform-orders'), role)).status).toBe(403);
-        expect((await as(request(app).post('/platform-orders/acknowledge'), role).send({ ids: [id], asOf: new Date().toISOString() })).status).toBe(403);
+        expect((await as(request(app).post('/platform-orders/acknowledge'), role).send({ seen: [{ id, version: 'a'.repeat(32) }] })).status).toBe(403);
       }
       const other = await as(request(app).get('/platform-orders'), 'admin', B);
       expect(other.body).toMatchObject({ data: { connected: false, waiting: [], alerts: [] } });
-      await as(request(app).post('/platform-orders/acknowledge'), 'admin', B).send({ ids: [id], asOf: new Date(Date.now() + 60_000).toISOString() });
+      const seen = (await board()).alerts.map((a) => ({ id: a.id, version: a.version }));
+      await as(request(app).post('/platform-orders/acknowledge'), 'admin', B).send({ seen });
       expect((await board()).alerts).toHaveLength(1);
       expect((await as(request(build(null)).get('/platform-orders'))).status).toBe(404);
       expect((await as(request(build(null)).get('/platform-connections'))).status).toBe(404);
@@ -275,10 +304,11 @@ describeDb('screen of the platform orders (ADR-067 PR-5)', () => {
       await expect(withTenant(db, A, (trx) => trx.updateTable('platform_connections').set({ verified_at: new Date() }).where('id', '=', id).execute())).rejects.toThrow(/permission denied/);
       const { rows: proved } = await appPoolQuery(`SELECT delivery_connection_prove($1) AS ok`, [id]);
       expect(proved).toEqual([{ ok: false }]);
-      await expect(appPoolQuery(`SELECT delivery_connection_confirm($1)`, [id])).rejects.toThrow(/permission denied/);
+      await expect(appPoolQuery(`SELECT delivery_connection_confirm($1, $2)`, [id, vendorId])).rejects.toThrow(/permission denied/);
 
       // The product owner, by hand (deploy.md §22).
-      expect(await many('SELECT delivery_connection_confirm($1) AS ok', [id])).toEqual([{ ok: true }]);
+      expect(await many('SELECT delivery_connection_confirm($1, $2) AS ok', [id, 'the-code-before'])).toEqual([{ ok: false }]);
+      expect(await many('SELECT delivery_connection_confirm($1, $2) AS ok', [id, vendorId])).toEqual([{ ok: true }]);
       expect((await patch({ status: 'active' })).status).toBe(200);
       expect(codeOf(await patch({ vendorId: 'another-shop' }))).toEqual([409, 'DELIVERY_SHOP_FIXED']);
       await expect(pool.query(`UPDATE platform_connections SET external_vendor_id = 'x' WHERE id = $1`, [id])).rejects.toThrow(/değişmez/);

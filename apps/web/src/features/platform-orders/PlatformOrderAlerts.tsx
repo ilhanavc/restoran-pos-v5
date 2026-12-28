@@ -8,6 +8,7 @@ import { getErrorMessage } from '../../lib/error';
 import { useAuthStore } from '../../store/auth';
 import { formatTimeHm } from '../dashboard/lib/format';
 import { money } from './PlatformOrderPopup';
+import { usePressGuard } from './press';
 import { useAcknowledgePlatformOrders, useClosePlatformOrderOnRoad, usePlatformBoard, useStopAutoAccept, type Board } from './api';
 
 /** Good to know, nothing is lost. */
@@ -36,13 +37,19 @@ function Alerts({ board }: { board: Board }): JSX.Element {
   const others = board.alerts.filter((a) => a.kind !== 'auto_accepted').reverse();
   const visible = isExpanded ? others : others.slice(0, VISIBLE_ROWS);
   const hidden = others.length - VISIBLE_ROWS;
+  // Rows move up when one is closed and down when one arrives: a second press must not close
+  // a warning nobody has read.
+  const isMeant = usePressGuard(visible.map((a) => a.id + a.version).join());
+  const connections = [...new Set(autoAccepted.map((a) => a.connectionId))];
   return (
     <section aria-label={t('platformOrders.alerts.title')} className="max-h-[45vh] overflow-y-auto border-b border-stone-200 bg-stone-50 py-2 pl-16 pr-4 text-sm">
-      <ul className="space-y-2" role="alert">
-        {visible.map((alert) => (
-          <Row key={`${alert.id}:${alert.kind}`} alert={alert} asOf={board.asOf} />
-        ))}
-      </ul>
+      <div role="alert">
+        <ul className="space-y-2">
+          {visible.map((alert) => (
+            <Row key={`${alert.id}:${alert.kind}`} alert={alert} isMeant={isMeant} />
+          ))}
+        </ul>
+      </div>
       {hidden > 0 && (
         <button
           type="button"
@@ -53,17 +60,21 @@ function Alerts({ board }: { board: Board }): JSX.Element {
           {isExpanded ? t('platformOrders.alerts.less') : t('platformOrders.alerts.more', { alertCount: hidden })}
         </button>
       )}
-      {autoAccepted.length > 0 && <AutoAccepted alerts={autoAccepted} asOf={board.asOf} />}
+      {connections.map((id) => (
+        <AutoAccepted key={id} alerts={autoAccepted.filter((a) => a.connectionId === id)} />
+      ))}
     </section>
   );
 }
+
+const seenOf = ({ id, version }: PlatformOrderAlert): { id: string; version: string } => ({ id, version });
 
 const useName = (): ((a: PlatformOrderAlert) => string) => {
   const { t } = useTranslation();
   return (a) => `${t(`platformOrders.platform.${a.platform}`)} ${a.code}`;
 };
 
-function Row({ alert, asOf }: { alert: PlatformOrderAlert; asOf: string }): JSX.Element {
+function Row({ alert, isMeant }: { alert: PlatformOrderAlert; isMeant: () => boolean }): JSX.Element {
   const { t } = useTranslation();
   const nameOf = useName();
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
@@ -87,15 +98,20 @@ function Row({ alert, asOf }: { alert: PlatformOrderAlert; asOf: string }): JSX.
           {t(`platformOrders.alerts.${textKey}.title`, { order })} <span className="font-normal text-stone-600">{formatTimeHm(alert.at)}</span>
         </p>
         <p className="text-[13px] text-stone-700">{t(`platformOrders.alerts.${textKey}.body`)}</p>
+        {alert.also.map((kind) => (
+          <p key={kind} className="text-[13px] text-stone-700">
+            <strong>{t(`platformOrders.alerts.${kind}.title`, { order })}.</strong> {t(`platformOrders.alerts.${kind}.body`)}
+          </p>
+        ))}
       </div>
       {alert.kind !== 'cancelled_on_road' ? (
-        <button type="button" className={BUTTON} disabled={acknowledge.isPending} onClick={() => acknowledge.mutate({ ids: [alert.id], asOf }, { onError })}>
+        <button type="button" className={BUTTON} disabled={acknowledge.isPending} onClick={() => isMeant() && acknowledge.mutate([seenOf(alert)], { onError })}>
           {t('platformOrders.alerts.seen')}
         </button>
       ) : isAdmin ? (
         <button
           type="button"
-          onClick={() => setIsConfirming(true)}
+          onClick={() => isMeant() && setIsConfirming(true)}
           className="inline-flex h-11 shrink-0 items-center rounded-md bg-red-700 px-3 text-sm font-bold text-white hover:bg-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           {t('platformOrders.closeOnRoad.open')}
@@ -119,7 +135,7 @@ function Row({ alert, asOf }: { alert: PlatformOrderAlert; asOf: string }): JSX.
               style={{ background: 'var(--v3-danger, #dc2626)', color: '#fff' }}
               onClick={() => close.mutate(alert.id, { onError, onSuccess: () => setIsConfirming(false) })}
             >
-              {t('platformOrders.closeOnRoad.confirm')}
+              {t(close.isPending ? 'platformOrders.sending' : 'platformOrders.closeOnRoad.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -128,8 +144,8 @@ function Row({ alert, asOf }: { alert: PlatformOrderAlert; asOf: string }): JSX.
   );
 }
 
-/** One line however many there are: with automatic acceptance on, they are the ordinary case. */
-function AutoAccepted({ alerts, asOf }: { alerts: readonly PlatformOrderAlert[]; asOf: string }): JSX.Element {
+/** One line per shop however many there are: with automatic acceptance on, they are the ordinary case. */
+function AutoAccepted({ alerts }: { alerts: readonly PlatformOrderAlert[] }): JSX.Element {
   const { t } = useTranslation();
   const nameOf = useName();
   const acknowledge = useAcknowledgePlatformOrders();
@@ -150,12 +166,10 @@ function AutoAccepted({ alerts, asOf }: { alerts: readonly PlatformOrderAlert[];
         <p className="font-bold text-stone-900">{t('platformOrders.auto.title', { order: nameOf(last) })}</p>
         <p className="text-[13px] text-stone-700">{details.join(' · ')}</p>
       </div>
-      <button type="button" className={BUTTON} disabled={acknowledge.isPending} onClick={() => acknowledge.mutate({ ids: alerts.map((a) => a.id), asOf }, { onError })}>
-        {t('platformOrders.alerts.seen')}
-      </button>
+      {/* Apart from "Gördüm": the cashier cannot switch it on again. */}
       <button
         type="button"
-        className={`${FRAME} border-red-300 text-red-700 hover:bg-red-50`}
+        className={`${FRAME} mr-8 border-red-300 text-red-700 hover:bg-red-50`}
         disabled={stop.isPending}
         onClick={() =>
           stop.mutate(last.connectionId, {
@@ -165,6 +179,9 @@ function AutoAccepted({ alerts, asOf }: { alerts: readonly PlatformOrderAlert[];
         }
       >
         {t('platformOrders.auto.stop')}
+      </button>
+      <button type="button" className={BUTTON} disabled={acknowledge.isPending} onClick={() => acknowledge.mutate(alerts.map(seenOf), { onError })}>
+        {t('platformOrders.alerts.seen')}
       </button>
     </div>
   );

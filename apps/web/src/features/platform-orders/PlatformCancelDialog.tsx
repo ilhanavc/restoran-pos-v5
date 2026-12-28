@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { PlatformOrderReason } from '@restoran-pos/shared-types';
@@ -26,6 +26,10 @@ export function PlatformCancelDialog({
   const labelId = useId();
   const cancel = useCancelPlatformOrder();
   const [reason, setReason] = useState<PlatformOrderReason | null>(null);
+  // Opened again, it asks again: a reason left over would be one press from cancelling.
+  useEffect(() => {
+    if (!open) setReason(null);
+  }, [open]);
   return (
     <Dialog open={open} onOpenChange={(next) => !cancel.isPending && onOpenChange(next)}>
       <DialogContent>
@@ -71,7 +75,7 @@ export function PlatformCancelDialog({
                 )
               }
             >
-              {t(reason === null ? 'platformOrders.reject.chooseFirst' : 'platformOrders.cancel.confirm')}
+              {t(cancel.isPending ? 'platformOrders.sending' : reason === null ? 'platformOrders.reject.chooseFirst' : 'platformOrders.cancel.confirm')}
             </Button>
           )}
         </DialogFooter>

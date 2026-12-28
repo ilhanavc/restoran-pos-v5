@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatMoney } from '@restoran-pos/shared-domain';
 import type { PlatformOrderReason, WaitingPlatformOrder } from '@restoran-pos/shared-types';
 import { Choices } from './Choices';
+import { ABOVE_DIALOGS, usePressGuard } from './press';
 
 export const PREP_CHOICES = [15, 30, 45, 60] as const;
 const DEFAULT_PREP = 30;
@@ -57,6 +58,8 @@ export function PlatformOrderPopup({ order, next, skewMs, isSending, onAccept, o
   const [isRejecting, setIsRejecting] = useState(false);
   const [reason, setReason] = useState<PlatformOrderReason | null>(null);
 
+  const isMeant = usePressGuard(order.id);
+
   const left = timeLeft(order, skewMs, now);
   const isBusy = isSending || order.cancelBeingChecked;
   const payMissing = order.needsCollectType && collectType === null;
@@ -69,7 +72,8 @@ export function PlatformOrderPopup({ order, next, skewMs, isSending, onAccept, o
       aria-labelledby={ids.title}
       aria-describedby={ids.pay}
       data-testid="platform-order-popup"
-      className="fixed left-1/2 top-3 z-[10040] flex max-h-[calc(100vh-24px)] w-[min(520px,calc(100vw-24px))] -translate-x-1/2 flex-col rounded-xl border-2 border-[#6C63FF] bg-white text-stone-900 shadow-[0_20px_48px_rgba(2,6,23,0.34)]"
+      onPointerDown={ABOVE_DIALOGS.onPointerDown}
+      className="pointer-events-auto fixed left-1/2 top-3 z-[10040] flex max-h-[calc(100vh-24px)] w-[min(520px,calc(100vw-24px))] -translate-x-1/2 flex-col rounded-xl border-2 border-[#6C63FF] bg-white text-stone-900 shadow-[0_20px_48px_rgba(2,6,23,0.34)]"
     >
       <header className="flex items-start justify-between gap-3 px-4 pt-3.5">
         <div className="min-w-0">
@@ -118,6 +122,16 @@ export function PlatformOrderPopup({ order, next, skewMs, isSending, onAccept, o
           </div>
         ) : (
           <>
+            {/* Before the items: a long order would push them out of sight. */}
+            {order.waitsBecause === null && order.flags.some((f) => f !== 'payment_unclear') && (
+              <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">{t('platformOrders.amountsUnclear')}</p>
+            )}
+            {order.waitsBecause !== null && (
+              <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+                {t(`platformOrders.waitsBecause.${order.waitsBecause}`, { defaultValue: t('platformOrders.waitsBecause.other') })}
+              </p>
+            )}
+            {order.note !== null && <p className="mb-3 text-[15px]"><strong>{t('platformOrders.guestNote')}</strong> {order.note}</p>}
             <ul className="border-t border-stone-200">
               {order.items.map((item, i) => (
                 // Two equal lines are two lines; the list never changes while it is shown.
@@ -141,18 +155,9 @@ export function PlatformOrderPopup({ order, next, skewMs, isSending, onAccept, o
                 </li>
               )}
             </ul>
-            {order.note !== null && <p className="mt-2.5 text-[15px]"><strong>{t('platformOrders.guestNote')}</strong> {order.note}</p>}
-            <p className="mt-1 text-[13px] text-stone-600">
+            <p className="my-2 text-[13px] text-stone-600">
               {[order.customerName, order.customerPhone, order.address, order.directions].filter((v) => v !== null && v !== '').join(' · ')}
             </p>
-            {order.waitsBecause === null && order.flags.some((f) => f !== 'payment_unclear') && (
-              <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">{t('platformOrders.amountsUnclear')}</p>
-            )}
-            {order.waitsBecause !== null && (
-              <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-                {t(`platformOrders.waitsBecause.${order.waitsBecause}`, { defaultValue: t('platformOrders.waitsBecause.other') })}
-              </p>
-            )}
           </>
         )}
         {order.cancelBeingChecked && (
@@ -198,7 +203,7 @@ export function PlatformOrderPopup({ order, next, skewMs, isSending, onAccept, o
             <button
               type="button"
               disabled={reason === null || isBusy}
-              onClick={() => reason !== null && onReject(reason)}
+              onClick={() => reason !== null && isMeant() && onReject(reason)}
               className={`${BUTTON} flex-1 bg-red-700 text-white hover:bg-red-800`}
             >
               {t(reason === null ? 'platformOrders.reject.chooseFirst' : 'platformOrders.reject.confirm')}
@@ -206,13 +211,13 @@ export function PlatformOrderPopup({ order, next, skewMs, isSending, onAccept, o
           </div>
         ) : (
           <div className="flex gap-2.5">
-            <button type="button" onClick={() => setIsRejecting(true)} disabled={isBusy} className={`${BUTTON} border border-red-300 text-red-700 hover:bg-red-50`}>
+            <button type="button" onClick={() => isMeant() && setIsRejecting(true)} disabled={isBusy} className={`${BUTTON} border border-red-300 text-red-700 hover:bg-red-50`}>
               {t('platformOrders.reject.open')}
             </button>
             <button
               type="button"
               disabled={payMissing || isBusy}
-              onClick={() => onAccept({ prepMinutes: prep, ...(order.needsCollectType && collectType !== null ? { collectType } : {}) })}
+              onClick={() => isMeant() && onAccept({ prepMinutes: prep, ...(order.needsCollectType && collectType !== null ? { collectType } : {}) })}
               className={`${BUTTON} flex-1 bg-green-800 text-white hover:bg-green-900`}
             >
               {t(payMissing ? 'platformOrders.pay.chooseFirst' : isSending ? 'platformOrders.sending' : 'platformOrders.accept')}

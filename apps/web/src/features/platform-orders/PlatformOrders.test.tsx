@@ -43,6 +43,8 @@ const { PlatformOrderAlerts } = await import('./PlatformOrderAlerts');
 const { PlatformCancelDialog } = await import('./PlatformCancelDialog');
 const { usePlatformOrdersStore } = await import('./store');
 const { useAuthStore } = await import('../../store/auth');
+const { SETTLE_MS } = await import('./press');
+const { Dialog, DialogContent, DialogTitle } = await import('../../components/ui/dialog');
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -59,7 +61,7 @@ const waiting = (n: number, over: Partial<WaitingPlatformOrder> = {}): WaitingPl
   rejectReasons: ['item_unavailable', 'closed'], ...over,
 });
 const warning = (n: number, kind: PlatformOrderAlert['kind'], over: Partial<PlatformOrderAlert> = {}): PlatformOrderAlert => ({
-  id: ID(n), kind, platform: 'trendyol_go', code: String(40 + n), at: '2026-12-28T11:30:00.000Z', saleTotalCents: 21000, collectType: null, prepMinutes: 30, connectionId: ID(900), hadBill: false, ...over,
+  id: ID(n), kind, platform: 'trendyol_go', code: String(40 + n), at: '2026-12-28T11:30:00.000Z', saleTotalCents: 21000, collectType: null, prepMinutes: 30, connectionId: ID(900), hadBill: false, also: [], version: 'a'.repeat(32), ...over,
 });
 
 let container: HTMLDivElement;
@@ -87,9 +89,14 @@ const button = (label: string): HTMLButtonElement => {
   if (found === undefined) throw new Error(`no button "${label}" in: ${text()}`);
   return found;
 };
-const press = async (label: string): Promise<void> => {
+const pressAtOnce = async (label: string): Promise<void> => {
   await act(async () => button(label).click());
   await flush();
+};
+/** After a look at the screen, like a person. */
+const press = async (label: string): Promise<void> => {
+  await act(async () => vi.advanceTimersByTimeAsync(SETTLE_MS));
+  await pressAtOnce(label);
 };
 const beepsDuring = async (ms: number): Promise<number> => {
   const before = audio.beeps;
@@ -218,6 +225,47 @@ describe('a new order', () => {
     expect(h.get.mock.calls.length).toBeGreaterThan(reads);
   });
 
+  it('comes up under a finger that is typing: the first press is not for it, nor the second click of a double', async () => {
+    board.waiting = [waiting(1), waiting(2)];
+    await render();
+    await pressAtOnce(t('accept'));
+    expect(h.post).not.toHaveBeenCalled();
+    await press(t('accept'));
+    await show({ waiting: [waiting(2)] });
+    await pressAtOnce(t('accept'));
+    expect(h.post.mock.calls.map((c) => c[0])).toEqual([`/platform-orders/${ID(1)}/accept`]);
+  });
+
+  it('an older order that can be answered again does not push away the one being read', async () => {
+    board.waiting = [waiting(1, { cancelBeingChecked: true }), waiting(2)];
+    await render();
+    await press(t('reject.open'));
+    await show({ waiting: [waiting(1), waiting(2)] });
+    expect(document.querySelector('[role=alertdialog]')?.textContent).toContain('Yemeksepeti 42');
+    expect(document.querySelectorAll('[role=radio]')).toHaveLength(2); // still choosing the reason
+  });
+
+  it('works above an open dialog, and the dialog stays with what was typed', async () => {
+    const closed = vi.fn();
+    board.waiting = [waiting(1)];
+    await render('cashier', <><Dialog open onOpenChange={closed}><DialogContent><DialogTitle>Ödeme</DialogTitle></DialogContent></Dialog><PlatformOrderWatcher /></>);
+    await act(async () => vi.advanceTimersByTimeAsync(SETTLE_MS));
+    expect(document.body.style.pointerEvents).toBe('none');
+    const popup = document.querySelector<HTMLElement>('[data-testid=platform-order-popup]')!;
+    expect(popup.className).toContain('pointer-events-auto');
+    await act(async () => {
+      button(t('accept')).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      button(t('accept')).click();
+    });
+    await flush();
+    expect(h.post).toHaveBeenCalledTimes(1);
+    expect(closed).not.toHaveBeenCalled();
+    // The rule itself still holds: a press beside both of them closes the dialog.
+    await act(async () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    await flush();
+    expect(closed).toHaveBeenCalled();
+  });
+
   it('the clock of this computer is ten minutes fast: the remaining time is still right', async () => {
     const server = Date.now();
     board.waiting = [waiting(1, { expiresAt: new Date(server + 300_500).toISOString() })];
@@ -267,6 +315,23 @@ describe('who and when', () => {
     expect(text()).toBe('');
   });
 
+  it('the first reading fails and nobody tells us anything: it asks again by itself', async () => {
+    board.waiting = [waiting(1)];
+    h.get.mockRejectedValueOnce(refused(502, 'BAD_GATEWAY'));
+    await render();
+    expect(text()).toBe('');
+    await act(async () => vi.advanceTimersByTimeAsync(10_500));
+    expect(text()).toContain('Yemeksepeti 41');
+  });
+
+  it('switched off while an order still waits: that one is followed to its end', async () => {
+    board = { ...board, connected: false, waiting: [waiting(1)] };
+    await render();
+    const before = h.get.mock.calls.length;
+    await act(async () => vi.advanceTimersByTimeAsync(10_500));
+    expect(h.get.mock.calls.length).toBeGreaterThan(before);
+  });
+
   it('without a shop nothing is polled; with one every ten seconds, the event only makes it faster', async () => {
     board.connected = false;
     await render();
@@ -280,14 +345,13 @@ describe('who and when', () => {
 });
 
 describe('warnings', () => {
-  it('heard once, closed by "Gördüm" with the time of the reading', async () => {
+  it('heard once, closed by "Gördüm" with what exactly was seen', async () => {
     board.alerts = [warning(1, 'no_answer')];
     await render();
     expect(audio.beeps).toBe(3);
     expect(await beepsDuring(30_000)).toBe(0);
-    const read = (await (h.get.mock.results.at(-1)!.value as Promise<{ data: { data: PlatformOrderBoard } }>)).data.data.asOf;
     await press(t('alerts.seen'));
-    expect(h.post.mock.calls).toEqual([['/platform-orders/acknowledge', { ids: [ID(1)], asOf: read }]]);
+    expect(h.post.mock.calls).toEqual([['/platform-orders/acknowledge', { seen: [{ id: ID(1), version: 'a'.repeat(32) }] }]]);
   });
 
   it.each(['no_answer', 'accept_failed', 'bill_failed', 'reject_failed', 'handled_elsewhere', 'rejected_locked', 'cancelled', 'cancelled_delivered', 'cancel_unconfirmed', 'cancel_refused', 'stage_failed'] as const)(
@@ -299,6 +363,14 @@ describe('warnings', () => {
       expect(text()).not.toContain('platformOrders.');
     },
   );
+
+  it('two things about one order: both are said, one "Gördüm" closes both', async () => {
+    board.alerts = [warning(1, 'cancel_refused', { also: ['stage_failed'] })];
+    await render();
+    expect(document.querySelectorAll('li')).toHaveLength(1);
+    expect(text()).toContain(t('alerts.cancel_refused.body'));
+    expect(text()).toContain(t('alerts.stage_failed.body'));
+  });
 
   it('cancelled while it was being cooked: says that the kitchen must stop', async () => {
     board.alerts = [warning(1, 'cancelled', { hadBill: true })];
@@ -317,6 +389,15 @@ describe('warnings', () => {
     const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')).find((b) => b.textContent === t('closeOnRoad.confirm'))!;
     await act(async () => confirm.click());
     expect(h.post.mock.calls[0]?.[0]).toBe(`/platform-orders/${ID(1)}/close-on-road`);
+  });
+
+  it('closing one moves the next under the finger: the second click closes nothing', async () => {
+    board.alerts = [warning(1, 'no_answer'), warning(2, 'no_answer')];
+    await render();
+    await press(t('alerts.seen'));
+    await show({ alerts: [warning(1, 'no_answer')] });
+    await pressAtOnce(t('alerts.seen'));
+    expect(h.post).toHaveBeenCalledTimes(1);
   });
 
   it('many: the newest two, the rest on demand', async () => {
@@ -338,6 +419,15 @@ describe('warnings', () => {
     await press(t('auto.stop'));
     expect(h.post.mock.calls[0]?.[0]).toBe(`/platform-connections/${ID(900)}/stop-auto-accept`);
   });
+});
+
+it('the cancel window forgets the reason when it is closed', async () => {
+  const dialog = (open: boolean): JSX.Element => <PlatformCancelDialog orderId={ID(1)} name="Yemeksepeti 41" reasons={['late']} open={open} onOpenChange={() => undefined} />;
+  await render('cashier', dialog(true));
+  await press(t('reason.late'));
+  await render('cashier', dialog(false));
+  await render('cashier', dialog(true));
+  expect(button(t('reject.chooseFirst')).disabled).toBe(true);
 });
 
 it('cancelling an accepted order asks for a reason; without one the platform takes, it says what to do', async () => {

@@ -578,9 +578,9 @@ export interface PlatformOperators {
 
 export interface PlatformOrders {
   /**
-   * ADR-067 Amd2: uyarıya "Gördüm" denildiği an. Sonrasında siparişte yeni bir şey olursa uyarı yeniden görünür.
+   * ADR-067 Amd2: "Gördüm" denilen uyarının özeti (durum, sebep, iptal, iletilemeyen bildirimler). Sipariş değişince özet tutmaz ve uyarı yeniden görünür.
    */
-  acknowledged_at: Timestamp | null;
+  acknowledged_version: string | null;
   callback_urls: Json | null;
   cancel_requested_at: Timestamp | null;
   collect_cents: number;

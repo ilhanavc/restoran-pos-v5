@@ -125,6 +125,10 @@ export const PlatformOrderAlertSchema = z.object({
   connectionId: z.string().uuid(),
   /** The kitchen had it already and got a cancel slip. */
   hadBill: z.boolean(),
+  /** Closed by the same "Gördüm", so said in the same warning. */
+  also: z.array(PlatformOrderAlertKindSchema),
+  /** Sent back with "Gördüm": what exactly was seen. */
+  version: z.string(),
 });
 export type PlatformOrderAlert = z.infer<typeof PlatformOrderAlertSchema>;
 
@@ -132,7 +136,7 @@ export const PlatformOrderBoardResponseSchema = z.object({
   data: z.object({
     /** At least one shop is switched on; otherwise there is nothing to wait for. */
     connected: z.boolean(),
-    /** Time of this reading; sent back with "Gördüm" so that nothing unseen is closed. */
+    /** Clock of the server: the remaining time does not depend on this computer's. */
     asOf: z.string(),
     waiting: z.array(WaitingPlatformOrderSchema),
     alerts: z.array(PlatformOrderAlertSchema),
@@ -142,7 +146,7 @@ export type PlatformOrderBoardResponse = z.infer<typeof PlatformOrderBoardRespon
 export type PlatformOrderBoard = PlatformOrderBoardResponse['data'];
 
 export const PlatformOrderAcknowledgeRequestSchema = z
-  .object({ ids: z.array(z.string().uuid()).min(1).max(100), asOf: z.string().datetime() })
+  .object({ seen: z.array(z.object({ id: z.string().uuid(), version: z.string().regex(/^[0-9a-f]{32}$/) }).strict()).min(1).max(100) })
   .strict();
 export type PlatformOrderAcknowledgeRequest = z.infer<typeof PlatformOrderAcknowledgeRequestSchema>;
 

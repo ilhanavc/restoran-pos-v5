@@ -228,7 +228,7 @@ function cleanSnapshot(): CatalogSnapshot {
       },
       {
         // ADR-067 mig 096: the product owner, by hand.
-        signature: 'public.delivery_connection_confirm(uuid)',
+        signature: 'public.delivery_connection_confirm(uuid, text)',
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,
         executeRoles: [],

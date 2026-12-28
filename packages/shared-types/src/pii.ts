@@ -28,6 +28,9 @@ export const SENSITIVE_BODY_KEYS = [
   'accessToken',
   'currentPassword',
   'newPassword',
+  // ADR-067 K11 — the restaurant's key to its shop on a delivery platform.
+  'apiKey',
+  'apiSecret',
   'cardNumber',
   'cvv',
   'pan',

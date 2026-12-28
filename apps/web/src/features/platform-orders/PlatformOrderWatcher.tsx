@@ -1,14 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { WaitingPlatformOrder } from '@restoran-pos/shared-types';
 import { getErrorMessage } from '../../lib/error';
 import { PlatformOrderPopup, clockText, timeLeft, useNow } from './PlatformOrderPopup';
+import { ABOVE_DIALOGS } from './press';
 import { useAcceptPlatformOrder, usePlatformBoard, useRejectPlatformOrder, type Board } from './api';
 import { RING_EVERY_MS, beep, unlockSound, useSoundBlocked } from './sound';
 import { usePlatformOrdersStore } from './store';
 
-const TOP = 'fixed left-1/2 top-3 z-[10040] w-[min(680px,calc(100vw-24px))] -translate-x-1/2';
+const TOP = 'pointer-events-auto fixed left-1/2 top-3 z-[10040] w-[min(680px,calc(100vw-24px))] -translate-x-1/2';
 
 /**
  * ADR-067 K8, Amd2 — watches the orders of the delivery platforms on every page, for admin
@@ -30,8 +31,14 @@ function Watching({ board }: { board: Board }): JSX.Element {
 
   const pending = board.waiting.filter((o) => o.status === 'pending');
   const answering = board.waiting.filter((o) => o.status !== 'pending');
-  // One that can be answered comes first; an order under inquiry must not hold it up.
-  const current = pending.find((o) => !o.cancelBeingChecked) ?? pending[0];
+  // The order on the screen stays there until it has an answer; then the oldest one that can
+  // be answered. One under inquiry must not hold up the others.
+  const shownId = useRef<string | null>(null);
+  const open = pending.filter((o) => !o.cancelBeingChecked);
+  const current = open.find((o) => o.id === shownId.current) ?? open[0] ?? pending[0];
+  useEffect(() => {
+    shownId.current = current?.id ?? null;
+  }, [current?.id]);
   // While a cancellation is being checked nobody can do anything: no reason to ring.
   const isRinging = pending.some((o) => !o.cancelBeingChecked);
 
@@ -43,11 +50,11 @@ function Watching({ board }: { board: Board }): JSX.Element {
   }, [isRinging]);
 
   useEffect(() => {
-    window.addEventListener('pointerdown', unlockSound);
-    window.addEventListener('keydown', unlockSound);
+    window.addEventListener('pointerdown', unlockSound, true);
+    window.addEventListener('keydown', unlockSound, true);
     return () => {
-      window.removeEventListener('pointerdown', unlockSound);
-      window.removeEventListener('keydown', unlockSound);
+      window.removeEventListener('pointerdown', unlockSound, true);
+      window.removeEventListener('keydown', unlockSound, true);
     };
   }, []);
 
@@ -82,6 +89,10 @@ function Watching({ board }: { board: Board }): JSX.Element {
 
   return (
     <>
+      {/* The window takes no focus, so a screen reader is told here. */}
+      <p className="sr-only" role="status">
+        {current === undefined ? '' : t('platformOrders.announce', { order: `${t(`platformOrders.platform.${current.platform}`)} ${current.code}` })}
+      </p>
       {current !== undefined && minimized && (
         <Minimized order={current} count={pending.length} skewMs={board.skewMs} onOpen={() => setMinimized(false)} />
       )}
@@ -108,7 +119,8 @@ function Watching({ board }: { board: Board }): JSX.Element {
         <button
           type="button"
           onClick={unlockSound}
-          className="fixed bottom-4 left-1/2 z-[10041] inline-flex min-h-12 -translate-x-1/2 items-center rounded-lg bg-amber-500 px-5 text-[15px] font-bold text-stone-950 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          onPointerDown={ABOVE_DIALOGS.onPointerDown}
+          className="pointer-events-auto fixed bottom-4 left-1/2 z-[10041] inline-flex min-h-12 -translate-x-1/2 items-center rounded-lg bg-amber-500 px-5 text-[15px] font-bold text-stone-950 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           {t('platformOrders.soundBlocked')}
         </button>
@@ -121,7 +133,7 @@ function Minimized({ order, count, skewMs, onOpen }: { order: WaitingPlatformOrd
   const { t } = useTranslation();
   const left = timeLeft(order, skewMs, useNow());
   return (
-    <div className={`${TOP} flex items-center justify-between gap-3 rounded-lg bg-red-700 py-2 pl-4 pr-2 font-bold text-white shadow-lg`}>
+    <div onPointerDown={ABOVE_DIALOGS.onPointerDown} className={`${TOP} flex items-center justify-between gap-3 rounded-lg bg-red-700 py-2 pl-4 pr-2 font-bold text-white shadow-lg`}>
       <p className="min-w-0 truncate" aria-live="off">
         {[t('platformOrders.waitingCount', { orderCount: count }), `${t(`platformOrders.platform.${order.platform}`)} ${order.code}`, left === null ? null : clockText(left)]
           .filter((part) => part !== null)

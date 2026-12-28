@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { PlatformBoardRow } from '@restoran-pos/db';
-import { alertKind, toWaiting } from './board.js';
+import { alertKinds, toWaiting } from './board.js';
 
 const NOW = new Date('2026-12-28T12:00:00Z');
 const row = (over: Partial<PlatformBoardRow>): PlatformBoardRow => ({
   id: 'o', connectionId: 'c', platform: 'yemeksepeti', externalCode: '42', status: 'pending', isTest: false, deliveryMode: 'vendor',
   receivedAt: NOW, changedAt: NOW, expiresAt: null, saleTotalCents: 10000, vendorDiscountCents: 0, collectCents: 0, collectExtraCents: 0, collectType: null,
   flags: [], items: [], customerName: null, customerPhone: null, address: null, directions: null, note: null, prepMinutes: 30, decidedAt: null,
-  decidedSource: null, reasonCode: null, cancelRequestedAt: null, seen: false, bornClosed: false, bill: null, failedNews: [], queuedNews: [], ...over,
+  decidedSource: null, reasonCode: null, cancelRequestedAt: null, seen: false, version: 'v', bornClosed: false, bill: null, failedNews: [], queuedNews: [], ...over,
 });
 const open = { status: 'open', stage: 'out_for_delivery' };
 
@@ -35,7 +35,11 @@ describe('what the counter has to know (ADR-067 Amd2)', () => {
     ['accepted automatically a while ago', { status: 'accepted', decidedSource: 'auto', decidedAt: new Date(NOW.getTime() - 11 * 60_000), bill: open }, null],
     ['an ordinary accepted order', { status: 'accepted', decidedSource: 'user', decidedAt: NOW, bill: open }, null],
   ])('%s', (_n, over, expected) => {
-    expect(alertKind(row(over), NOW.getTime())).toBe(expected);
+    expect(alertKinds(row(over), NOW.getTime())).toEqual(expected === null ? [] : [expected]);
+  });
+
+  it('two messages given up: both are said, the urgent one first', () => {
+    expect(alertKinds(row({ status: 'accepted', bill: open, failedNews: ['cancel', 'picked_up'] }))).toEqual(['cancel_refused', 'stage_failed']);
   });
 
   it('asks how the door is paid only when there is money at the door that nobody explained', () => {

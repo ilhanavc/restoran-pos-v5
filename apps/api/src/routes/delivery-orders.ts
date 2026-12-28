@@ -4,7 +4,7 @@ import { z } from 'zod';
 import {
   PlatformOrderLockedError,
   RepositoryError,
-  acknowledgePlatformOrdersTx,
+  acknowledgePlatformOrderTx,
   autoAcceptBlocker,
   listPlatformConnections,
   readPlatformBoard,
@@ -27,7 +27,7 @@ import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
 import { domainError } from '../errors.js';
-import { alertKind, toAlert, toWaiting } from '../delivery/board.js';
+import { alertKinds, toAlert, toWaiting } from '../delivery/board.js';
 import type { DeliveryDesk } from '../delivery/desk.js';
 
 /**
@@ -81,15 +81,16 @@ export function deliveryOrdersRouter(deps: DeliveryOrdersRouterDeps): Router {
         const board = await readPlatformBoard(trx, tenantId);
         const waiting: PlatformOrderBoardResponse['data']['waiting'] = [];
         const alerts: PlatformOrderBoardResponse['data']['alerts'] = [];
-        for (const row of board.rows) {
+        // The query puts the newest first, the screens want them in the order they came.
+        for (const row of [...board.rows].sort((x, y) => x.receivedAt.getTime() - y.receivedAt.getTime())) {
           if (['pending', 'accepting', 'rejecting'].includes(row.status)) {
             const order = row.status === 'pending' ? await readPlatformOrderWork(trx, tenantId, row.id) : null;
             const verdict = order === null ? null : await autoAcceptBlocker(trx, tenantId, order);
             waiting.push(toWaiting(row, verdict !== null && 'blocker' in verdict && verdict.blocker !== 'off' ? verdict.blocker : null));
             continue;
           }
-          const kind = alertKind(row);
-          if (kind !== null) alerts.push(toAlert(row, kind));
+          const [first, ...also] = alertKinds(row);
+          if (first !== undefined) alerts.push(toAlert(row, [first, ...also]));
         }
         return { connected: connections.some((c) => c.status !== 'off'), asOf: board.asOf, waiting, alerts: alerts.slice(-100) };
       });
@@ -108,8 +109,10 @@ export function deliveryOrdersRouter(deps: DeliveryOrdersRouterDeps): Router {
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { tenantId } = req.user!;
-        const { ids, asOf } = req.body as PlatformOrderAcknowledgeRequest;
-        await withTenant(db, tenantId, (trx) => acknowledgePlatformOrdersTx(trx, tenantId, ids, asOf));
+        const { seen } = req.body as PlatformOrderAcknowledgeRequest;
+        await withTenant(db, tenantId, async (trx) => {
+          for (const { id, version } of seen) await acknowledgePlatformOrderTx(trx, tenantId, id, version);
+        });
         desk.changed(tenantId);
         res.status(204).end();
       } catch (err) {

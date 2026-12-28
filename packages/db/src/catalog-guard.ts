@@ -276,7 +276,7 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.delivery_work_tenants()': ['app_tenant'],
     // ADR-067 Amd2 (mig 096): stamp a proved shop; the second one is called by hand only.
     'public.delivery_connection_prove(uuid)': ['app_tenant'],
-    'public.delivery_connection_confirm(uuid)': [],
+    'public.delivery_connection_confirm(uuid, text)': [],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {
