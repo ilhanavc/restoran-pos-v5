@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Düzeltildi — Trendyol Go siparişinde telefon (2026-12-28)
+
+- Müşteriyi arama numarası "90 0212 …" gibi iki başlangıçla yazılıyordu ve aranamıyordu; artık numara Trendyol'un verdiği gibi görünür. İlk gerçek deneme siparişinde bulundu.
+
 ### Eklendi — yemek platformu siparişleri (ADR-067, 2026-12-27)
 
 - Yemeksepeti ve Uber Eats Trendyol Go siparişlerinin programa nasıl düşeceği, kabul akışı, platform alacağının kasadan ayrı tutulması ve isteğe bağlı otomatik kabul ve güvenlik kuralları yazıldı.

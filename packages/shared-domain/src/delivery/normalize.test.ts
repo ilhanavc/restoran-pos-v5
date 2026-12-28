@@ -307,6 +307,19 @@ describe('Uber Eats Trendyol Go', () => {
     });
   });
 
+  it.each([
+    // As the first real order had it (28 December 2026): the number is complete, the code is a second one.
+    ['0212 365 34 03', '90', '0212 365 34 03 (1199521762)'],
+    ['0850 241 9090', 'TR', '0850 241 9090 (1199521762)'],
+    ['+90 212 365 34 03', '+90', '+90 212 365 34 03 (1199521762)'],
+    ['5554443322', '90', '+90 5554443322 (1199521762)'],
+    ['5554443322', 'TR', '5554443322 (1199521762)'],
+    ['5554443322', null, '5554443322 (1199521762)'],
+  ])('a number that can be dialled: %s with code %s', (phone, countryPhoneCode, expected) => {
+    const o = normalizeTrendyolGoOrder(model1({ address: { firstName: 'Oms', address1: 'A', phone, countryPhoneCode, pinCode: '1199521762' } }));
+    expect(o.contact.phone).toBe(expected);
+  });
+
   it('the delivery price is outside totalPrice and is ours', () => {
     const o = normalizeTrendyolGoOrder(model1({ totalDeliveryPrice: 15.99 }));
     expectSound(o);
