@@ -141,7 +141,8 @@ describe('EraseContact (K9)', () => {
     expect(text()).toContain('Ali Veli');
     await press(t('erase.erase'));
     expect(h.post).not.toHaveBeenCalled();
-    // Where "erase" was, there is "cancel" now, and the keyboard is on it.
+    // On its own line, and the keyboard is on "cancel".
+    expect(buttons(t('erase.yes'))[0]!.parentElement!.className).toContain('basis-full');
     const row = Array.from(container.querySelectorAll('li button')).map((b) => b.textContent);
     expect(row).toEqual([t('erase.yes'), i18n.t('common.cancel')]);
     expect(document.activeElement?.textContent).toBe(i18n.t('common.cancel'));

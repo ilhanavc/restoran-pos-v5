@@ -66,13 +66,14 @@ export function EraseContact(): JSX.Element {
                 <Button type="button" variant="outline" className="h-11" onClick={() => setConfirming(o.id)}>{t('admin.deliveryPlatforms.erase.erase')}</Button>
               )}
               {confirming === o.id && (
-                <div className="flex flex-wrap items-center gap-2">
+                // On a line of its own: under the finger that has just pressed "erase" there is
+                // nothing now, so a double click cannot confirm.
+                <div className="flex basis-full flex-wrap items-center gap-2">
                   <p className="font-bold text-red-700">{t('admin.deliveryPlatforms.erase.sure')}</p>
                   <Button type="button" variant="destructive" className="h-11" disabled={erase.isPending} onClick={() => run(o)}>
                     {erase.isPending && <Loader2 size={14} className="animate-spin" />}
                     {t('admin.deliveryPlatforms.erase.yes')}
                   </Button>
-                  {/* Last, where the first button was: a double click must not erase. */}
                   <Button type="button" variant="outline" className="h-11" autoFocus disabled={erase.isPending} onClick={() => setConfirming(null)}>{t('common.cancel')}</Button>
                 </div>
               )}
