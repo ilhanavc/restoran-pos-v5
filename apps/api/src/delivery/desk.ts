@@ -251,7 +251,10 @@ export function createDeliveryDesk(deps: { db: Kysely<DB>; io?: Server | undefin
         let last: 'out_for_delivery' | 'delivered' | null = null;
         // Step by step, as the buttons do it: nothing is delivered that has not left (ADR-017 Amd2).
         for (const [from, to] of [['preparing', 'out_for_delivery'], ['out_for_delivery', 'delivered']] as const) {
-          if (from !== (last ?? bill.takeaway_stage)) continue;
+          const at = last ?? bill.takeaway_stage;
+          // Somebody was faster: one step further would be a delivery nobody reported.
+          if (at === o.to) break;
+          if (from !== at) continue;
           const result = await repo.updateTakeawayStage(trx, o.tenantId, bill.id, from, to, null);
           if (result.rowCount === 0) break;
           last = to;
@@ -268,7 +271,6 @@ export function createDeliveryDesk(deps: { db: Kysely<DB>; io?: Server | undefin
               },
             });
           }
-          if (to === o.to) break;
         }
         return last === null ? null : { orderId: bill.id, stage: last };
       });

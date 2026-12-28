@@ -336,6 +336,16 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       expect((await audits(pkg.id)).filter((a) => a['event_type'] === 'order.takeaway_stage_changed').map((a) => a['stage'])).toEqual(['out_for_delivery', 'delivered']);
     });
 
+    it('"picked up" heard twice at once: it stays on the road, nobody is paid (Codex, #1033)', async () => {
+      const pkg = await accepted({ deliveryType: 'GO' });
+      const heard = { tenantId: T, platformOrderId: String((await byNumber(pkg.id))!['id']), to: 'out_for_delivery' } as const;
+      const desk = createDeliveryDesk({ db });
+      await Promise.all([desk.courierMoved(heard), desk.courierMoved(heard)]);
+      await desk.courierMoved(heard);
+      expect(await bill(pkg.id)).toMatchObject({ status: 'open', takeaway_stage: 'out_for_delivery' });
+      expect(await many('SELECT 1 FROM payments WHERE order_id = $1', [(await bill(pkg.id))!['id']])).toHaveLength(0);
+    });
+
     it('our own courier: "delivered" over there takes no money here', async () => {
       const pkg = await accepted({ payment: { paymentType: 'PAY_WITH_ON_DELIVERY', onDelivery: { paymentType: 'CASH' } } });
       pkg.packageStatus = 'Delivered';
