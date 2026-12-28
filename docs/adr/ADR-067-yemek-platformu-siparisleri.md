@@ -290,6 +290,7 @@ Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözü
 - Yemeksepeti, **çalışma yöntemi:** kod yalnız Direct Flow'da çalışır; Direct'i platform tek tek onaylar, onay 28 Aralık'ta soruldu. Indirect'te kabul adresi gelmez, sipariş bizde açılamaz (`NO_ADDRESS`).
 - Yemeksepeti, PR 4b: cevap adresleri gerçekten siparişin numarasını taşıyor mu (belgede öyle; taşımıyorsa hiçbir kabul gitmez); sipariş raporu iptali kaç saniyede gösteriyor; kabulü tekrarlayınca hangi `currentState` dönüyor.
 - Trendyol Go: `totalPrice` indirimden önceki tutar mı (belgedeki iki örnekten hesaplandı: birim fiyat ek malzemeyi içeriyor, `totalPrice` teslimat ücretini içermiyor); kabul süresi; programa ayrı sözleşme gerekip gerekmediği.
+- **Trendyol Go, ilk gerçek sipariş (28 Aralık 2026, canlı, "Deneme" durumu, kapıda nakit, kendi kurye):** canlıda IP izni ve ek onay istenmedi. Sipariş listeden düştü (sipariş dakikası 21:57, bizde 21:58:46); porsiyon seçimi, adet, not, tam adres ve tutar panelle aynı. `totalPrice` indirimden **önceki** tutar çıktı; satıcı indirimi doğru düşüldü. Müşteri iptali (604) sonraki okumada geldi. Panelde yeni siparişin yanında **5 dakikalık** sayaç göründü: kabul süresi olduğu sanılıyor, dolması beklenmedi. Bulunan hata: telefonun önüne ikinci ülke kodu yazılıyordu. Denenmeyen: programdan kabul ve ret, fiş, yola çıkış ve teslim bildirimi, internetten ödeme, platformun karşıladığı indirim.
 - Migros Yemek: belgesi elimizde yok, bu ADR'nin dışında.
 
 ### Ürün sahibi kararları (2026-12-27)

@@ -104,6 +104,17 @@ const real = (value: string | null | undefined): string | null => {
   return text === null || PLACEHOLDER.test(text) ? null : text;
 };
 
+/**
+ * The relay number comes complete ("0212 …"), with a country code beside it that is "+90", "90"
+ * or even "TR". The code belongs in front only when the number has no start of its own.
+ */
+function dialable(phone: string | null | undefined, countryCode: string | null | undefined): string | null {
+  const number = textOrNull(phone);
+  if (number === null || /^[0+]/.test(number)) return number;
+  const code = /^\+?(\d{1,3})$/.exec(textOrNull(countryCode) ?? '')?.[1];
+  return code === undefined ? number : `+${code} ${number}`;
+}
+
 function modeOf(p: TrendyolGoPackage): DeliveryMode {
   if (p.storePickupSelected === true) return 'pickup';
   if (p.deliveryType === 'STORE') return 'vendor';
@@ -247,7 +258,7 @@ export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDelive
       ...(mode === 'vendor'
         ? {
             // The number is a relay; the code connects the call to this order.
-            phone: joinText([a?.countryPhoneCode, a?.phone, textOrNull(a?.pinCode) === null ? null : `(${a?.pinCode ?? ''})`], ' '),
+            phone: joinText([dialable(a?.phone, a?.countryPhoneCode), textOrNull(a?.pinCode) === null ? null : `(${a?.pinCode ?? ''})`], ' '),
             address: joinText([real(a?.address1), real(a?.address2), real(a?.apartmentNumber), real(a?.floor), real(a?.doorNumber), real(a?.neighborhood), real(a?.district), real(a?.city)], ', '),
             directions: real(a?.addressDescription),
           }
