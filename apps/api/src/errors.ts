@@ -139,6 +139,15 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   PLATFORM_ORDER_NOT_FOUND: 'error.order.platformNotFound',
   PLATFORM_ORDER_NOT_PENDING: 'error.order.platformNotPending',
   PLATFORM_REASON_NOT_ALLOWED: 'error.order.platformReasonNotAllowed',
+  // ADR-067 PR-5 — the shops on the delivery platforms (`/platform-connections/*`).
+  DELIVERY_CONNECTION_NOT_FOUND: 'error.delivery.connectionNotFound',
+  DELIVERY_KEY_REFUSED: 'error.delivery.keyRefused',
+  DELIVERY_NOT_VERIFIED: 'error.delivery.notVerified',
+  DELIVERY_PLATFORM_UNREACHABLE: 'error.delivery.platformUnreachable',
+  DELIVERY_RATE_LIMITED: 'error.delivery.rateLimited',
+  DELIVERY_SHOP_FIXED: 'error.delivery.shopFixed',
+  DELIVERY_SHOP_UNAVAILABLE: 'error.delivery.shopUnavailable',
+  DELIVERY_STORE_NOT_FOUND: 'error.delivery.storeNotFound',
   REFUND_TYPE_MISMATCH: 'error.payment.refundTypeMismatch',
   // ADR-064 K6 — PUT /orders/:id/discount.
   DISCOUNT_EXCEEDS_TOTAL: 'error.order.discountExceedsTotal',

@@ -1,11 +1,24 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
-import { PlatformOrderLockedError, RepositoryError, readPlatformOrderWork, withTenant, type DB } from '@restoran-pos/db';
+import {
+  PlatformOrderLockedError,
+  RepositoryError,
+  acknowledgePlatformOrderTx,
+  autoAcceptBlocker,
+  listPlatformConnections,
+  readPlatformBoard,
+  readPlatformOrderWork,
+  withTenant,
+  type DB,
+} from '@restoran-pos/db';
 import {
   PlatformOrderAcceptRequestSchema,
+  PlatformOrderAcknowledgeRequestSchema,
   PlatformOrderReasonRequestSchema,
   type PlatformOrderAcceptRequest,
+  type PlatformOrderAcknowledgeRequest,
+  type PlatformOrderBoardResponse,
   type PlatformOrderDecisionResponse,
   type PlatformOrderReasonRequest,
   type PlatformOrderStatus,
@@ -14,6 +27,7 @@ import { authenticate } from '../middleware/authenticate.js';
 import { authorize } from '../middleware/authorize.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
 import { domainError } from '../errors.js';
+import { alertKinds, toAlert, toWaiting } from '../delivery/board.js';
 import type { DeliveryDesk } from '../delivery/desk.js';
 
 /**
@@ -57,6 +71,55 @@ export function deliveryOrdersRouter(deps: DeliveryOrdersRouterDeps): Router {
         next(err);
       }
     };
+
+  // Amd2 item 1 — what waits for a decision, and what went wrong.
+  router.get('/', authenticate(deps.accessSecret), authorize(['admin', 'cashier']), async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { tenantId } = req.user!;
+      const data = await withTenant(db, tenantId, async (trx): Promise<PlatformOrderBoardResponse['data']> => {
+        const connections = await listPlatformConnections(trx, tenantId);
+        const board = await readPlatformBoard(trx, tenantId);
+        const waiting: PlatformOrderBoardResponse['data']['waiting'] = [];
+        const alerts: PlatformOrderBoardResponse['data']['alerts'] = [];
+        // The query puts the newest first, the screens want them in the order they came.
+        for (const row of [...board.rows].sort((x, y) => x.receivedAt.getTime() - y.receivedAt.getTime())) {
+          if (['pending', 'accepting', 'rejecting'].includes(row.status)) {
+            const order = row.status === 'pending' ? await readPlatformOrderWork(trx, tenantId, row.id) : null;
+            const verdict = order === null ? null : await autoAcceptBlocker(trx, tenantId, order);
+            waiting.push(toWaiting(row, verdict !== null && 'blocker' in verdict && verdict.blocker !== 'off' ? verdict.blocker : null));
+            continue;
+          }
+          const [first, ...also] = alertKinds(row);
+          if (first !== undefined) alerts.push(toAlert(row, [first, ...also]));
+        }
+        return { connected: connections.some((c) => c.status !== 'off'), asOf: board.asOf, waiting, alerts: alerts.slice(-100) };
+      });
+      res.status(200).json({ data });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // "Gördüm" — a write that changes no order; a package cancelled on the road stays (Amd2 item 2).
+  router.post(
+    '/acknowledge',
+    authenticate(deps.accessSecret),
+    authorize(['admin', 'cashier']),
+    validateBody(PlatformOrderAcknowledgeRequestSchema),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { tenantId } = req.user!;
+        const { seen } = req.body as PlatformOrderAcknowledgeRequest;
+        await withTenant(db, tenantId, async (trx) => {
+          for (const { id, version } of seen) await acknowledgePlatformOrderTx(trx, tenantId, id, version);
+        });
+        desk.changed(tenantId);
+        res.status(204).end();
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.post(
     '/:id/accept',

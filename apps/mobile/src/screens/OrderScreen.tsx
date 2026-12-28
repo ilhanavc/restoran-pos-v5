@@ -36,6 +36,7 @@ import {
   linesChangedAfterSave,
   linesLeftAfterSave,
   isMissingRequiredOption,
+  isPlatformOrderLocked,
   resolveSaveAttempt,
   type SaveAttempt,
 } from '../features/orders/saveAttempt';
@@ -662,6 +663,10 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
             onPress: () => setSheetVisible(true),
           },
         ]);
+        return;
+      }
+      if (isPlatformOrderLocked(error)) {
+        Alert.alert(t('order.save.errorTitle'), t('order.save.platformLocked'));
         return;
       }
       Alert.alert(t('order.save.errorTitle'), t('order.save.error'), [

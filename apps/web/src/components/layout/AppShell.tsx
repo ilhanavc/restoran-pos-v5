@@ -11,6 +11,7 @@ import { disconnectSocket } from '../../lib/socket';
 import { Sidebar } from './Sidebar';
 import { SubscriptionBanner } from '../../features/subscription/SubscriptionBanner';
 import { PrintAlertBanner } from '../../features/print-alerts/PrintAlertBanner';
+import { PlatformOrderAlerts } from '../../features/platform-orders/PlatformOrderAlerts';
 
 interface AppShellProps {
   children: ReactNode;
@@ -78,6 +79,7 @@ export function AppShell({ children }: AppShellProps) {
       <main className="h-screen flex flex-col">
         <SubscriptionBanner />
         <PrintAlertBanner />
+        <PlatformOrderAlerts />
         {/* ADR-053 PR-5 HCI: pages size themselves to h-screen; with a banner on
             top they would be clipped by the root overflow-hidden (Order screen's
             pay/send buttons). This column takes the remaining height and scrolls

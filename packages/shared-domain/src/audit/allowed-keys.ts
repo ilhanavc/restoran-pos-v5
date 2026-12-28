@@ -50,6 +50,11 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   'platform_order.cancelled_by_platform': ['platform_order_id', 'order_id', 'platform', 'source', 'reason', 'bill'],
   'platform_order.cancelled_by_us': ['platform_order_id', 'order_id', 'platform', 'source', 'reason', 'bill'],
   'platform_order.closed_on_road': ['platform_order_id', 'order_id', 'platform'],
+  // The shop's number and the key itself are never written here.
+  'platform_connection.created': ['connection_id', 'platform'],
+  'platform_connection.status_changed': ['connection_id', 'platform', 'from_status', 'to_status'],
+  'platform_connection.credentials_changed': ['connection_id', 'platform'],
+  'platform_connection.auto_accept_changed': ['connection_id', 'platform', 'auto_accept', 'prep_minutes'],
   // ADR-014 Amd1 K4 — auto: son-canlı-kalem iptalinde otomatik sipariş iptali
   // işareti (boolean); trigger_item_id: tetikleyen kalem UUID'si. PII değil.
   // `reason`: ADR-027 Amd2 K12 — iptal sebebi ENUM kodu (customer_left |

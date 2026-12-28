@@ -36,6 +36,7 @@ import { TakeawayQueueCard } from '../features/kitchen/TakeawayQueueCard';
 import {
   cardTapTarget,
   isStageConflict,
+  stageFailureKey,
   pickCallablePhone,
   requiresConfirmation,
   sortTakeawayQueue,
@@ -182,7 +183,7 @@ export function KitchenScreen(): React.JSX.Element {
         setToast(t('kitchen.takeawayQueue.alreadyUpdated'));
         return;
       }
-      setToast(t('kitchen.takeawayQueue.stageFailed'));
+      setToast(t(stageFailureKey(err)));
     } finally {
       setBusyOrderId(null);
     }

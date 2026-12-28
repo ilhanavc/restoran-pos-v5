@@ -262,6 +262,7 @@
     "productFeatures": "Özellikler",
     "printers": "Yazıcılar",
     "receiptSettings": "Fiş Ayarları",
+    "deliveryPlatforms": "Yemek Platformları",
     "auditLogs": "Denetim Günlüğü",
     "soon": "Yakında",
     "phase3": "Faz 3",
@@ -996,6 +997,49 @@
         "PRINTER_REVOKED": "Seçilen yazıcı kilitli. Başka bir yazıcı seçin.",
         "RECEIPT_TEST_PRINT_RATE_LIMITED": "Çok sık deneme fişi bastınız. Bir dakika sonra tekrar deneyin."
       }
+    },
+    "deliveryPlatforms": {
+      "title": "Yemek Platformları",
+      "loadFailed": "Bağlantılar yüklenemedi.",
+      "notConnected": "Henüz bağlı değil. Bağlayınca siparişler programa düşer.",
+      "connect": "{{platform}} Bağla",
+      "addShop": "Başka {{platform}} dükkânı ekle",
+      "shop": {
+        "yemeksepeti": "Dükkân kodu: {{vendorId}}",
+        "trendyol_go": "Satıcı no: {{supplierId}} · Mağaza no: {{vendorId}}"
+      },
+      "state": {
+        "unverified": "Onay bekliyor",
+        "off": "Kapalı",
+        "test": "Deneme",
+        "active": "Açık"
+      },
+      "stateHelp": {
+        "unverified": "Dükkânın size ait olduğu Yemeksepeti ile doğrulanıyor. Doğrulanınca buradan açabilirsiniz.",
+        "off": "Siparişler programa düşmez.",
+        "test": "Gelen siparişler deneme sayılır: fiş basılmaz, satışa girmez.",
+        "active": "Siparişler programa düşer ve onayınızı bekler."
+      },
+      "statusLabel": "Bağlantı durumu",
+      "autoAccept": "Otomatik kabul",
+      "autoAcceptHelp": "Tutarı ya da ödemesi belirsiz sipariş yine size sorulur.",
+      "autoAcceptPrep": "Otomatik kabulde hazırlama süresi",
+      "on": "Açık",
+      "off": "Kapalı",
+      "changeKey": "Anahtarı Değiştir",
+      "changeVendor": "Dükkân Kodunu Düzelt",
+      "keyChanged": "Yeni anahtar kaydedildi.",
+      "save": "Kaydet",
+      "vendorCode": "Dükkân kodu",
+      "vendorCodeHelp": "Yemeksepeti'nin dükkânınıza verdiği kod. Bilmiyorsanız Yemeksepeti temsilcinize sorun.",
+      "apply": "Doğrulamaya Gönder",
+      "trendyolGoWhere": "Bu bilgiler Trendyol Go Satıcı Paneli'ndeki entegrasyon bilgileri sayfasındadır.",
+      "supplierId": "Satıcı numarası",
+      "apiKey": "API anahtarı",
+      "apiSecret": "API gizli anahtarı",
+      "chooseStore": "Hangi mağaza bağlansın?",
+      "check": "Kontrol Et ve Bağla",
+      "connected": "Bağlandı. Siparişleri almak için durumunu açın."
     },
     "printers": {
       "title": "Yazıcılar",
@@ -1746,6 +1790,21 @@
     "MERGE_TARGET_NOT_OCCUPIED": "Hedef masa boş — Masayı Değiştir'i kullanın",
     "ORDER_HAS_PAYMENTS": "Ödeme alınmış adisyon birleştirilemez",
     "DISCOUNT_EXCEEDS_TOTAL": "İndirim hesaptan büyük olamaz",
+    "PLATFORM_ORDER_LOCKED": "Bu işlem platform siparişinde yapılamaz",
+    "PLATFORM_ORDER_CANCELLED": "Platform bu siparişte iptal bildirdi. Üstteki uyarıya bakın",
+    "PLATFORM_PAYMENT_UNCLEAR": "Kapıda nasıl ödeneceği belli değil. Önce ödeme şeklini seçin",
+    "REFUND_TYPE_MISMATCH": "Platformun ödediği tutar yalnız platform alacağından iade edilir",
+    "PLATFORM_ORDER_NOT_FOUND": "Platform siparişi bulunamadı",
+    "PLATFORM_ORDER_NOT_PENDING": "Bu sipariş zaten cevaplanmış ya da süresi dolmuş",
+    "PLATFORM_REASON_NOT_ALLOWED": "Platform bu sebebi kabul etmiyor. Başka bir sebep seçin",
+    "DELIVERY_CONNECTION_NOT_FOUND": "Bağlantı bulunamadı",
+    "DELIVERY_KEY_REFUSED": "Trendyol Go bu bilgileri kabul etmedi. Satıcı numarasını ve anahtarları kontrol edin",
+    "DELIVERY_NOT_VERIFIED": "Dükkân henüz doğrulanmadı, doğrulanınca açabilirsiniz",
+    "DELIVERY_PLATFORM_UNREACHABLE": "Platforma ulaşılamadı. Biraz sonra yeniden deneyin",
+    "DELIVERY_RATE_LIMITED": "Çok fazla deneme yapıldı. 1 dakika sonra yeniden deneyin",
+    "DELIVERY_SHOP_FIXED": "Doğrulanmış dükkânın kodu değiştirilemez",
+    "DELIVERY_SHOP_UNAVAILABLE": "Bu dükkân bağlanamıyor. Bilgiler doğruysa destekle görüşün",
+    "DELIVERY_STORE_NOT_FOUND": "Bu anahtarla böyle bir mağaza bulunamadı. Satıcı numarasını ve anahtarları kontrol edin",
     "ORDER_TOTAL_CHANGED": "Bu sırada hesap değişti. Toplamı kontrol edip tekrar deneyin.",
     "ORDER_HAS_DISCOUNT": "Adisyonlardan birinde indirim var. Aktarmadan önce kasiyer veya yönetici indirimi kaldırmalı.",
     "ORDER_NOT_DINE_IN": "Yalnızca masaya oturan siparişler birleştirilebilir",
@@ -2335,6 +2394,10 @@
       "platform_order_cancelled_by_platform": "Sipariş platform tarafından iptal edildi",
       "platform_order_cancelled_by_us": "Platform siparişi restoran tarafından iptal edildi",
       "platform_order_closed_on_road": "Yoldayken iptal edilen platform paketi ödemesiz kapatıldı",
+      "platform_connection_created": "Yemek platformu bağlantısı eklendi",
+      "platform_connection_status_changed": "Yemek platformu bağlantısının durumu değişti",
+      "platform_connection_credentials_changed": "Yemek platformu anahtarı değişti",
+      "platform_connection_auto_accept_changed": "Otomatik kabul ayarı değişti",
       "order_customer_assigned": "Siparişe müşteri atandı",
       "order_table_changed": "Sipariş başka masaya taşındı",
       "order_merged": "Adisyon birleştirildi",
@@ -2470,6 +2533,171 @@
       "dataDeletion": "Hesap yeniden açılmazsa verileriniz {{deletionDate}} tarihinden sonra silinecek.",
       "close": "Kapat",
       "contactFallback": "Ödeme için yazılım sağlayıcınızla iletişime geçin."
+    }
+  },
+  "platformOrders": {
+    "platform": {
+      "yemeksepeti": "Yemeksepeti",
+      "trendyol_go": "Trendyol Go"
+    },
+    "delivery": {
+      "vendor": "Kendi kuryemiz götürür",
+      "platform": "Platform kuryesi götürür",
+      "pickup": "Müşteri gelip alır"
+    },
+    "test": "Deneme siparişi, fiş basılmaz",
+    "timeLeft": "kalan süre",
+    "arrived": "{{minutes}} dk önce geldi",
+    "minutes": "{{minutes}} dk",
+    "pay": {
+      "online": "Ödendi",
+      "cash": "Kapıda nakit",
+      "card": "Kapıda kart",
+      "unclear": "Kapıda ödeme",
+      "question": "Platform nasıl ödeneceğini yazmamış. Siz seçin:",
+      "choice": {
+        "cash": "Nakit",
+        "card": "Kart"
+      },
+      "chooseFirst": "Önce ödeme şeklini seçin"
+    },
+    "line": {
+      "fee": "Teslimat ücreti",
+      "difference": "Platform farkı"
+    },
+    "option": {
+      "choice": "{{name}}",
+      "extra": "Ekstra: {{name}}",
+      "removed": "ÇIKAR: {{name}}"
+    },
+    "itemNote": "Not: {{note}}",
+    "discount": "Restoran indirimi",
+    "guestNote": "Müşteri notu:",
+    "amountsUnclear": "Tutar ya da indirim bilgisi net değil. Kabul etmeden önce tutarı kontrol edin.",
+    "waitsBecause": {
+      "test_order": "Deneme siparişi olduğu için otomatik kabul edilmedi.",
+      "amount_mismatch": "Tutarlar birbirini tutmadığı için otomatik kabul edilmedi. Tutarı kontrol edin.",
+      "discount_share_unknown": "İndirimi kimin karşıladığı belli olmadığı için otomatik kabul edilmedi.",
+      "payment_unclear": "Ödeme şekli belli olmadığı için otomatik kabul edilmedi.",
+      "too_late": "Süresi dolmak üzere olduğu için otomatik kabul edilmedi.",
+      "printer_offline": "Yazıcı bağlı olmadığı için otomatik kabul edilmedi. Yazıcıyı kontrol edin.",
+      "other": "Otomatik kabul edilmedi, onayınızı bekliyor."
+    },
+    "prepQuestion": "Kaç dakikada hazır olur?",
+    "accept": "Kabul Et",
+    "sending": "Gönderiliyor…",
+    "reject": {
+      "open": "Reddet",
+      "question": "Neden reddediyorsunuz? Platform bir sebep istiyor.",
+      "back": "Geri",
+      "chooseFirst": "Önce sebep seçin",
+      "confirm": "Siparişi Reddet"
+    },
+    "reason": {
+      "item_unavailable": "Ürün kalmadı",
+      "closed": "Kapalıyız",
+      "too_busy": "Çok yoğunuz",
+      "cannot_prepare": "Hazırlayamıyoruz",
+      "no_courier": "Kurye yok",
+      "out_of_area": "Adres bölgemiz dışında",
+      "bad_address": "Adres eksik ya da yanlış",
+      "menu_problem": "Menü ya da fiyat hatalı",
+      "order_mixup": "Sipariş karıştı",
+      "bad_weather": "Hava koşulları",
+      "card_reader_broken": "Kart cihazı çalışmıyor",
+      "late": "Sipariş gecikti"
+    },
+    "cancelBeingChecked": "Platform iptal bildirdi, doğruluğu kontrol ediliyor. Lütfen bekleyin.",
+    "announce": "Yeni platform siparişi: {{order}}. Cevabınızı bekliyor.",
+    "minimize": "Küçült",
+    "open": "Aç",
+    "next": "Sırada {{orderCount}} sipariş daha var: {{first}}",
+    "waitingCount": "{{orderCount}} sipariş cevap bekliyor",
+    "accepting": "{{order}} onaylanıyor. Fişler platformun cevabı gelince basılır.",
+    "rejecting": "{{order}} reddediliyor…",
+    "accepted": "Platform onayladı. Sipariş paket listesinde.",
+    "rejected": "Sipariş reddedildi.",
+    "soundBlocked": "Sipariş sesi kapalı. Açmak için tıklayın.",
+    "alerts": {
+      "title": "Platform siparişi uyarıları",
+      "seen": "Gördüm",
+      "more": "{{alertCount}} uyarı daha",
+      "less": "Daha az göster",
+      "no_answer": {
+        "title": "{{order}} süresinde cevaplanmadı",
+        "body": "Adisyon açılmadı. Müşteri yemek bekliyor olabilir, platformu arayın."
+      },
+      "accept_failed": {
+        "title": "{{order}} kabul edilemedi",
+        "body": "Kabulünüz platforma iletilemedi, adisyon açılmadı. Platformun ekranından siparişi kontrol edin."
+      },
+      "bill_failed": {
+        "title": "{{order}} kabul edildi ama adisyonu açılamadı",
+        "body": "Platform bu siparişi kabul edilmiş sayıyor. Siparişi elle girin ve destekle görüşün."
+      },
+      "reject_failed": {
+        "title": "{{order}} reddedilemedi",
+        "body": "Ret cevabı platforma iletilemedi. Platformun ekranından reddedin."
+      },
+      "handled_elsewhere": {
+        "title": "{{order}} platformun kendi ekranından işleme alınmış",
+        "body": "Programda adisyonu yok. Gerekiyorsa siparişi elle girin."
+      },
+      "rejected_locked": {
+        "title": "{{order}} reddedildi",
+        "body": "Aboneliğiniz kilitli olduğu için sipariş reddedildi. Kilit açılınca yeni siparişler yine alınabilir."
+      },
+      "cancelled": {
+        "title": "{{order}} iptal edildi",
+        "body": "Platform siparişi iptal etti. Adisyon açılmamıştı, bir şey yapmanız gerekmiyor."
+      },
+      "cancelled_in_kitchen": {
+        "title": "{{order}} iptal edildi, hazırlamayın",
+        "body": "Platform siparişi iptal etti. Mutfağa iptal fişi gönderildi."
+      },
+      "cancelled_on_road": {
+        "title": "{{order}} yoldayken iptal edildi",
+        "body": "Kurye sizinse geri çağırın. Paket kapatılınca ödeme yazılmaz."
+      },
+      "cancelled_delivered": {
+        "title": "{{order}} teslim edildikten sonra iptal edildi",
+        "body": "Ödeme kaydı duruyor. Gerekiyorsa yönetici iade kaydı girer."
+      },
+      "cancel_unconfirmed": {
+        "title": "{{order}} iptal edilmedi, devam edin",
+        "body": "Bir iptal haberi geldi ama platform doğrulamadı. Sipariş geçerli."
+      },
+      "cancel_refused": {
+        "title": "{{order}} iptal edilemedi",
+        "body": "Platform iptal isteğinizi kabul etmedi. Sipariş geçerli, hazırlamaya devam edin."
+      },
+      "stage_failed": {
+        "title": "{{order}} için durum bildirilemedi",
+        "body": "Paketin yola çıktığı ya da teslim edildiği platforma iletilemedi. Platformun ekranından güncelleyin."
+      }
+    },
+    "auto": {
+      "title": "{{order}} otomatik kabul edildi",
+      "more": "ve {{orderCount}} sipariş daha",
+      "stop": "Otomatik Kabulü Durdur",
+      "stopped": "{{platform}} için otomatik kabul durduruldu. Yalnız yönetici yeniden açabilir."
+    },
+    "closeOnRoad": {
+      "open": "Paketi Kapat",
+      "adminOnly": "Paketi yönetici kapatır",
+      "title": "{{order}} kapatılsın mı?",
+      "body": "Kurye döndüyse kapatın. {{total}} tutarındaki paket ödeme yazılmadan iptal edilir. Bu işlem geri alınamaz.",
+      "keep": "Vazgeç",
+      "confirm": "Paketi Kapat"
+    },
+    "cancel": {
+      "title": "{{order}} iptal edilsin mi?",
+      "body": "İstek önce platforma gider. Platform kabul ederse paket kapanır ve mutfağa iptal fişi basılır.",
+      "question": "İptal sebebi",
+      "notPossible": "Bu siparişi programdan iptal edemezsiniz. Platformu arayın.",
+      "keep": "Vazgeç",
+      "confirm": "İptal İste",
+      "asked": "İptal isteği platforma gönderiliyor."
     }
   },
   "printAlert": {

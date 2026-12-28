@@ -5,6 +5,7 @@ import type { OpenTakeawayOrder } from '../../api/schemas';
 import {
   cardTapTarget,
   isStageConflict,
+  stageFailureKey,
   nextStageAction,
   pickCallablePhone,
   requiresConfirmation,
@@ -202,6 +203,16 @@ describe('ADR-039 Amd3 + Amd4 — kart dokunma hedefi', () => {
     });
     expect(target).not.toBeNull();
     expect(target?.mode).toBe('takeaway');
+  });
+});
+
+describe('stageFailureKey (ADR-067)', () => {
+  it.each([
+    ['PLATFORM_ORDER_CANCELLED', 'platformCancelled'],
+    ['PLATFORM_PAYMENT_UNCLEAR', 'platformPaymentUnclear'],
+    ['NETWORK_ERROR', 'stageFailed'],
+  ])('%s → %s', (code, key) => {
+    expect(stageFailureKey(new ApiError(code))).toBe(`kitchen.takeawayQueue.${key}`);
   });
 });
 

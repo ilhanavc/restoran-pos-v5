@@ -226,6 +226,19 @@ Platform belgeleri yeniden okundu (`pos-middleware-api`, `pos-plugin-api`; Trend
 11. **Kilitli işletmenin** kendiliğinden reddi yöneticiye ekranda görünür (PR 5); e-posta gitmez.
 12. **Yeni ortam ayarları:** `YEMEKSEPETI_API_URL`, `YEMEKSEPETI_USERNAME`, `YEMEKSEPETI_PASSWORD`, `YEMEKSEPETI_CHAIN_CODE` (raporun adresinde geçer, Delivery Hero kurulumda verir).
 
+### Amendment 2 (2026-12-28) — PR 5'in ayrıntısı
+
+Ekran taslağı ürün sahibine gösterildi ve kabul edildi; ses olarak **"Uyarı" (üç kısa bip, 3 saniyede bir)** seçildi.
+
+1. **Tek liste ucu:** `GET /platform-orders` (yönetici, kasiyer) bekleyen siparişleri ve uyarıları birlikte verir. Kapı kapalıyken 404; web bunu "özellik yok" sayar, bir daha sormaz ve hiçbir ekran göstermez.
+2. **"Gördüm"** `platform_orders.acknowledged_version` kolonudur (mig 096): görülen uyarının özeti. Sipariş değişince özet tutmaz, uyarı yeniden görünür. Saat karşılaştırılmaz: işlem, ekran okunmadan önce başlamışsa görülmemiş bir iptal gizlenebilirdi (güvenlik incelemesi, 28 Aralık). Yoldayken iptal edilmiş paketin uyarısı "Gördüm" ile kapanmaz; yönetici paketi kapatınca gider. Uyarılar 24 saat görünür.
+3. **Ses** onay bekleyen sipariş varken 3 saniyede bir çalar. Yeni bir uyarıda bir kez, otomatik kabulde tek kısa bip çalar. Ses dosyası yoktur, tarayıcı üretir. Tarayıcı sayfaya dokunulmadan ses çaldırmaz; bu durumda ekranda "Ses kapalı" yazar.
+4. **Pencere küçültülebilir** (ince kırmızı şerit); ses ve süre sürer. Arayan penceresi üstte kalır.
+5. **Trendyol Go bağlantısı** yönetici satıcı numarasını ve API anahtarını yazınca kurulur. Kanıt, bu anahtarla okunan mağaza listesidir (`GET store/meal/suppliers/{supplierId}/stores`): mağaza listede yoksa kayıt **hiç yazılmaz**. Birden çok mağaza varsa ekran seçtirir. Damgayı `delivery_connection_prove()` basar (mig 096; EXECUTE yalnız `app_tenant`, yalnız kendi işletmesi, yalnız Trendyol Go).
+6. **Yemeksepeti bağlantısı** restoranın dükkân koduyla `off` ve doğrulanmamış açılır. Delivery Hero dükkânı tanımladığını bildirince ürün sahibi `delivery_connection_confirm()` çalıştırır (`deploy.md` §22; EXECUTE hiçbir uygulama rolünde değil). Kod, doğrulanana kadar düzeltilebilir; doğrulanmış bağlantının dış kimliği değişmez (tetikleyici).
+7. **Otomatik kabulü durdurma** yönetici ve kasiyerde, açma yalnız yöneticide (K14). Değişiklik `platform_connection.auto_accept_changed` olarak yazılır (K13 listesine ek).
+8. **Paket kartında** platform siparişinin adı "Yemeksepeti 42" görünür; karttaki "İptal" platforma sorulacak sebebi seçtirir (K5). Taslakta yoktu; bu yol olmadan kart 409 verirdi.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.

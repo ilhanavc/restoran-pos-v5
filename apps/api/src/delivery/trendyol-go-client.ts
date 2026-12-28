@@ -1,4 +1,5 @@
 import { openSecret, sealSecret } from '../platform/secret-seal.js';
+import { z } from 'zod';
 import type { DeliveryConnection, PlatformOrderWork } from '@restoran-pos/db';
 import { answerForStatus, type PlatformAnswer, type PlatformClient, type StageNews } from './answer.js';
 import { CREDENTIALS_KEY_VERSION, type TrendyolGoConfig } from './config.js';
@@ -32,20 +33,24 @@ function openCredentials(key: Buffer, connection: DeliveryConnection): TrendyolG
 }
 
 type Deps = { config: TrendyolGoConfig; fetch: typeof fetch };
+type CallOptions = { timeoutMs: number; maxBytes: number; put?: object };
 
-async function call(
+const call = (deps: Deps, connection: DeliveryConnection, path: string, o: CallOptions): Promise<PlatformResponse> =>
+  callSupplier(deps, connection.externalSupplierId ?? '', openCredentials(deps.config.credentialsKey, connection), 'order', `packages/${path}`, o);
+
+async function callSupplier(
   deps: Deps,
-  connection: DeliveryConnection,
+  supplierId: string,
+  { apiKey, apiSecret }: TrendyolGoCredentials,
+  area: 'order' | 'store',
   path: string,
-  o: { timeoutMs: number; maxBytes: number; put?: object },
+  o: CallOptions,
 ): Promise<PlatformResponse> {
-  const { apiKey, apiSecret } = openCredentials(deps.config.credentialsKey, connection);
-  const supplierId = connection.externalSupplierId ?? '';
   // It goes into the path, like the package id the caller checked.
   if (!/^\d{1,20}$/.test(supplierId)) throw new DeliveryPlatformError('SUPPLIER_ID_INVALID');
   return callPlatform({
     fetch: deps.fetch,
-    url: `${deps.config.apiUrl}/order/meal/suppliers/${supplierId}/packages/${path}`,
+    url: `${deps.config.apiUrl}/${area}/meal/suppliers/${supplierId}/${path}`,
     timeoutMs: o.timeoutMs,
     maxBytes: o.maxBytes,
     headers: {
@@ -78,6 +83,34 @@ export async function fetchTrendyolGoPackage(deps: Deps, connection: DeliveryCon
     throw new DeliveryPlatformError('OTHER_SHOP');
   }
   return order;
+}
+
+const StoresSchema = z.object({
+  restaurants: z.array(z.object({ id: z.number().int(), name: z.string().nullish(), supplierId: z.number().int().nullish() })),
+  totalPages: z.number().int().nullish(),
+});
+const MAX_STORE_PAGES = 10;
+
+/**
+ * K6.3, Amd2 item 5 — the shops this key belongs to. Being on this list, read with a key only
+ * the seller has, is the proof that the shop is theirs.
+ */
+export async function fetchTrendyolGoStores(deps: Deps, supplierId: string, credentials: TrendyolGoCredentials): Promise<Array<{ id: string; name: string }>> {
+  const stores: Array<{ id: string; name: string }> = [];
+  for (let page = 0; page < MAX_STORE_PAGES; page += 1) {
+    const { status, text } = await callSupplier(deps, supplierId, credentials, 'store', `stores?page=${String(page)}&size=50`, {
+      timeoutMs: 10_000, maxBytes: 1024 * 1024,
+    });
+    if (status !== 200) throw new DeliveryPlatformError(`HTTP_${String(status)}`);
+    const parsed = StoresSchema.safeParse(parseJson(text));
+    if (!parsed.success) throw new DeliveryPlatformError('ANSWER_UNREADABLE');
+    for (const r of parsed.data.restaurants) {
+      if (r.supplierId !== null && r.supplierId !== undefined && String(r.supplierId) !== supplierId) throw new DeliveryPlatformError('OTHER_SHOP');
+      stores.push({ id: String(r.id), name: r.name ?? String(r.id) });
+    }
+    if (page + 1 >= (parsed.data.totalPages ?? 1)) break;
+  }
+  return stores;
 }
 
 /** `UnSupplied` = cancelled by the restaurant, here or on the tablet. */

@@ -21,6 +21,8 @@ export class FakeDeliveryPlatforms {
   readonly ys = new Map<string, FakeOrder>();
   /** Trendyol Go: package id → the package. */
   readonly tgo = new Map<string, Record<string, unknown> & { packageStatus: string }>();
+  /** Trendyol Go: seller → its shops; the key of a seller is `key-<seller>`. */
+  readonly stores = new Map<string, Array<{ id: number; name: string }>>();
   readonly sent: Sent[] = [];
   /** Answered in turn before anything else; matched by a piece of the address. */
   fail: Array<{ at: string; how: Failure }> = [];
@@ -55,7 +57,9 @@ export class FakeDeliveryPlatforms {
     if (how === 'lost') throw new TypeError('fetch failed');
     if (typeof how === 'number') return this.json({}, how);
     if (typeof how === 'object') return this.json(how.body, how.status);
-    const answer = url.startsWith(YS_API) ? this.yemeksepeti(url, body, headers) : this.trendyolGo(url, body);
+    const answer = url.startsWith(YS_API)
+      ? this.yemeksepeti(url, body, headers)
+      : url.includes('/store/meal/') ? this.shops(url, headers) : this.trendyolGo(url, body);
     if (how === 'answer-lost') throw new DOMException('t', 'TimeoutError');
     return answer;
   };
@@ -93,6 +97,19 @@ export class FakeDeliveryPlatforms {
       order.status = 'picked_up';
     }
     return this.json({ message: 'Order status successfully changed.' });
+  }
+
+  private shops(url: string, headers: Record<string, string>): Response {
+    const { pathname, searchParams } = new URL(url);
+    const seller = /\/suppliers\/(\d+)\/stores$/.exec(pathname)?.[1] ?? '';
+    const key = Buffer.from((headers['authorization'] ?? '').slice(6), 'base64').toString().split(':')[0];
+    if (key !== `key-${seller}`) return this.json({}, 401);
+    const all = this.stores.get(seller) ?? [];
+    const [page, size] = [Number(searchParams.get('page')), Number(searchParams.get('size'))];
+    return this.json({
+      restaurants: all.slice(page * size, (page + 1) * size).map((s) => ({ ...s, supplierId: Number(seller), email: 'gizli@example.com' })),
+      totalPages: Math.ceil(all.length / size), totalElements: all.length,
+    });
   }
 
   private trendyolGo(url: string, body: Record<string, unknown>): Response {

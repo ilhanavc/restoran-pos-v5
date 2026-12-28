@@ -16,6 +16,7 @@ import {
 import { Button } from '../../../components/ui/button';
 import { getErrorMessage } from '../../../lib/error';
 import { usePrintBill } from '../../payment/api';
+import { PlatformCancelDialog } from '../../platform-orders/PlatformCancelDialog';
 import { PrintTargetDialog } from './PrintTargetDialog';
 import {
   useCancelTakeawayOrder,
@@ -475,42 +476,52 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
       />
 
       {/* İptal onayı — geri alınamaz aksiyon, tek dokunuşla tetiklenmez. */}
-      <Dialog
-        open={confirmOpen}
-        onOpenChange={(v) => !isCancelling && setConfirmOpen(v)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('takeaway.cancelDialog.title')}</DialogTitle>
-            <DialogDescription>
-              {t('takeaway.cancelDialog.body', {
-                customer: customerName,
-                total: formatMoney(order.totalCents),
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmOpen(false)}
-              disabled={isCancelling}
-            >
-              {t('takeaway.cancelDialog.keep')}
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void handleCancel()}
-              disabled={isCancelling}
-              style={{ background: 'var(--v3-danger, #dc2626)', color: '#fff' }}
-            >
-              {isCancelling
-                ? t('takeaway.actions.cancelling')
-                : t('takeaway.cancelDialog.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {order.platform ? (
+        <PlatformCancelDialog
+          orderId={order.platform.orderId}
+          name={customerName}
+          reasons={order.platform.cancelReasons}
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+        />
+      ) : (
+        <Dialog
+          open={confirmOpen}
+          onOpenChange={(v) => !isCancelling && setConfirmOpen(v)}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t('takeaway.cancelDialog.title')}</DialogTitle>
+              <DialogDescription>
+                {t('takeaway.cancelDialog.body', {
+                  customer: customerName,
+                  total: formatMoney(order.totalCents),
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setConfirmOpen(false)}
+                disabled={isCancelling}
+              >
+                {t('takeaway.cancelDialog.keep')}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleCancel()}
+                disabled={isCancelling}
+                style={{ background: 'var(--v3-danger, #dc2626)', color: '#fff' }}
+              >
+                {isCancelling
+                  ? t('takeaway.actions.cancelling')
+                  : t('takeaway.cancelDialog.confirm')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

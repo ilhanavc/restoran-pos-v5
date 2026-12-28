@@ -1,6 +1,7 @@
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { RepositoryError } from '../errors.js';
 import type { DB } from '../generated.js';
+import { warningVersion } from './platform-board.js';
 import { cancelPlatformBillTx, type PlatformBillCancel } from './platform-bills.js';
 import type { DeliveryConnection, DeliveryPlatform } from './platform-orders.js';
 import { PlatformOrderLockedError } from './platform-payments.js';
@@ -464,6 +465,13 @@ export async function closeCancelledOnRoadTx(
   }
   const result = await cancelPlatformBillTx(trx, { ...o, onRoad: true, reasonCode: row.reason_code });
   if (result.state !== 'cancelled' || result.orderId === null) throw new RepositoryError('check', 'INVALID_STATE');
+  // Whoever closed it knows: no second warning about the same package (Amd2 item 2).
+  await trx
+    .updateTable('platform_orders')
+    .set({ acknowledged_version: warningVersion('platform_orders') })
+    .where('tenant_id', '=', o.tenantId)
+    .where('id', '=', o.platformOrderId)
+    .execute();
   return { orderId: result.orderId };
 }
 

@@ -1,0 +1,129 @@
+import { isAxiosError } from 'axios';
+import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
+import type {
+  PlatformConnection,
+  PlatformConnectionUpdateRequest,
+  PlatformConnectionsResponse,
+  PlatformCredentialsRequest,
+  PlatformOrderAcceptRequest,
+  PlatformOrderAcknowledgeRequest,
+  PlatformOrderBoard,
+  PlatformOrderBoardResponse,
+  PlatformOrderReason,
+  TrendyolGoConnectRequest,
+  TrendyolGoConnectResponse,
+} from '@restoran-pos/shared-types';
+import { api } from '../../lib/api';
+import { useSocketEvent } from '../../lib/socket';
+import { useAuthStore } from '../../store/auth';
+
+export const PLATFORM_ORDERS_KEY = ['platformOrders'] as const;
+export const PLATFORM_CONNECTIONS_KEY = ['platformConnections'] as const;
+
+/** An order costs the restaurant its place on the platform when it is missed → never the event alone. */
+export const PLATFORM_ORDERS_POLL_MS = 10_000;
+
+export interface Board extends PlatformOrderBoard {
+  /** Server time minus the clock of this computer: a wrong clock must not hide a minute. */
+  skewMs: number;
+}
+
+/**
+ * ADR-067 Amd2 — orders waiting for a decision, and warnings. `null` = this server has no
+ * delivery platforms (404): asked once, then never again. Nothing is polled while the
+ * restaurant has no shop switched on.
+ */
+export function usePlatformBoard() {
+  const isAllowed = useAuthStore((s) => s.user?.role === 'admin' || s.user?.role === 'cashier');
+  const queryClient = useQueryClient();
+  const refresh = (): void => {
+    if (queryClient.getQueryData(PLATFORM_ORDERS_KEY) === null) return;
+    void queryClient.invalidateQueries({ queryKey: PLATFORM_ORDERS_KEY });
+  };
+  useSocketEvent('connect', refresh);
+  useSocketEvent('platform_orders.changed', refresh);
+
+  const query = useQuery({
+    queryKey: PLATFORM_ORDERS_KEY,
+    queryFn: async (): Promise<Board | null> => {
+      try {
+        const { data } = (await api.get<PlatformOrderBoardResponse>('/platform-orders')).data;
+        return { ...data, skewMs: new Date(data.asOf).getTime() - Date.now() };
+      } catch (err) {
+        if (isAxiosError(err) && err.response?.status === 404) return null;
+        throw err;
+      }
+    },
+    enabled: isAllowed,
+    staleTime: (query) => (query.state.data === null ? Infinity : 0),
+    // Stops only when it is known that nothing can come. A first reading that failed is not that.
+    refetchInterval: (query) => {
+      const { data } = query.state;
+      const isQuiet = data === null || (data !== undefined && !data.connected && data.waiting.length === 0);
+      return isQuiet ? false : PLATFORM_ORDERS_POLL_MS;
+    },
+    // The till is often behind another window; that is when the sound matters.
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
+  });
+  // `enabled` stops the asking, not the showing: a role can be taken away while the page is open.
+  return { data: isAllowed ? query.data : undefined };
+}
+
+function useBoardMutation<T>(run: (input: T) => Promise<unknown>): UseMutationResult<unknown, unknown, T> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PLATFORM_ORDERS_KEY }),
+  });
+}
+
+const path = (id: string, act: string): string => `/platform-orders/${encodeURIComponent(id)}/${act}`;
+
+export const useAcceptPlatformOrder = () =>
+  useBoardMutation(({ id, ...body }: PlatformOrderAcceptRequest & { id: string }) => api.post(path(id, 'accept'), body));
+export const useRejectPlatformOrder = () =>
+  useBoardMutation(({ id, reason }: { id: string; reason: PlatformOrderReason }) => api.post(path(id, 'reject'), { reason }));
+export const useCancelPlatformOrder = () =>
+  useBoardMutation(({ id, reason }: { id: string; reason: PlatformOrderReason }) => api.post(path(id, 'cancel'), { reason }));
+export const useClosePlatformOrderOnRoad = () => useBoardMutation((id: string) => api.post(path(id, 'close-on-road')));
+export const useAcknowledgePlatformOrders = () =>
+  useBoardMutation((seen: PlatformOrderAcknowledgeRequest['seen']) => api.post('/platform-orders/acknowledge', { seen }));
+export const useStopAutoAccept = () =>
+  useBoardMutation((connectionId: string) => api.post(`/platform-connections/${encodeURIComponent(connectionId)}/stop-auto-accept`));
+
+// === Settings (admin) ===
+
+export function usePlatformConnections() {
+  return useQuery({
+    queryKey: PLATFORM_CONNECTIONS_KEY,
+    queryFn: async (): Promise<PlatformConnectionsResponse['data']> =>
+      (await api.get<PlatformConnectionsResponse>('/platform-connections')).data.data,
+  });
+}
+
+function useConnectionMutation<T, R>(run: (input: T) => Promise<R>): UseMutationResult<R, unknown, T> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    // What was sent may hold a key: not kept after the form is gone.
+    gcTime: 0,
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: PLATFORM_CONNECTIONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: PLATFORM_ORDERS_KEY });
+    },
+  });
+}
+
+type ConnectionEnvelope = { data: { connection: PlatformConnection } };
+
+export const useConnectTrendyolGo = () =>
+  useConnectionMutation(async (body: TrendyolGoConnectRequest) => (await api.post<TrendyolGoConnectResponse>('/platform-connections/trendyol-go', body)).data.data);
+export const useConnectYemeksepeti = () =>
+  useConnectionMutation(async (vendorId: string) => (await api.post<ConnectionEnvelope>('/platform-connections/yemeksepeti', { vendorId })).data.data.connection);
+export const useUpdateConnection = () =>
+  useConnectionMutation(async ({ id, ...body }: PlatformConnectionUpdateRequest & { id: string }) =>
+    (await api.patch<ConnectionEnvelope>(`/platform-connections/${encodeURIComponent(id)}`, body)).data.data.connection);
+export const useChangeCredentials = () =>
+  useConnectionMutation(async ({ id, ...body }: PlatformCredentialsRequest & { id: string }) =>
+    (await api.put<ConnectionEnvelope>(`/platform-connections/${encodeURIComponent(id)}/credentials`, body)).data.data.connection);
