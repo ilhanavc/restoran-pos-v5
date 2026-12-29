@@ -36,7 +36,7 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 |---|---|---|
 | 29 Ara Salı | ✅ Üç yayın · Trendyol "Açık" · kapıda nakit sipariş uçtan uca · yeni paket fişleri · Yemeksepeti onayı | Claude + ürün sahibi |
 | 30 Ara Çarşamba | Telefon güncellemesi: bir garsonun Android telefonunda dene, onayla gönder · internetten ödenmiş bir sipariş, fişi ve gün sonu | birlikte |
-| 31 Ara Perşembe | Dükkân kapalı. Canlıya dokunulmaz. ("Kalan süre" göstergesi 29 Ara'da öne alındı: ekran hazırdı, süre yazılmıyordu; ADR-067 Amd7, yayın bekler) | Claude |
+| 31 Ara Perşembe | Dükkân kapalı. Canlıya dokunulmaz. ("Kalan süre" göstergesi 29 Ara'da öne alındı: ekran hazırdı, süre yazılmıyordu; ADR-067 Amd7, ✅ canlıda 29 Ara 22:06) | Claude |
 | 1 Oca Cuma | Dükkân kapalı. Aylık yedek tatbikatı | Claude |
 | 2 Oca Cumartesi | Dükkân kapalı. Yemeksepeti cevabı geldiyse kurulum hazırlığı | Claude |
 | 3–8 Oca | 🔴 Trendyol panelinde **Cumartesi yeniden açılır** (11:30–19:00) · Trendyol ilk günlerinin bulguları · Yemeksepeti denemesi | birlikte |
