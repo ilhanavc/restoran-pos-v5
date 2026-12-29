@@ -2395,6 +2395,8 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-28 | Yemek platformu kapısı **yalnız Trendyol Go** için açıldı (`DELIVERY_PLATFORMS_ENABLED` + dört ayar), `pm2 restart pos-api` (21:27, health 10 sn; 0 açık sipariş). Yedek: `api.env.bak-20261228T182746Z`, `pos-secrets.env.bak-20261228T182746Z`. Günlük: `[delivery] açık: trendyol_go`; Yemeksepeti yolu 404 | ürün sahibi, sohbette | §22.8 adım 1 |
 | 2026-12-28 | Nginx `restoranpos`: `location ^~ /api/platform` → `location ~* ^/api/platform(/\|$)`, `reload` (21:39). Eski kural `/api/platform-orders` ve `/api/platform-connections`'ı da 404'lüyordu, *Yemek Platformları* ekranı açılmıyordu; büyük harfli yazım da kuralı aşıyordu. Yedek `/root/restoranpos.nginx.bak-20261228T183952Z`. Dışarıdan 8 yazım 404, iki restoran yolu 401 | ürün sahibi, sohbette | §20.3 |
 | 2026-12-29 | Yayın `20261229T100858Z-e1d7c56` (#1042 aranabilir telefon, #1043 Trendyol Go listesi 10 saniyede bir; mig 098, additive; **servis saatinde 13:09**, 1 açık masa; geçiş + kontrol 13 sn; üç yazıcı 12 sn'de taze, M4–M6 ve M8 temiz) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
+| 2026-12-29 | Yayın `20261229T123615Z-bf46d3e` (#1046 paket fişlerinin düzeni, ADR-004 Amd16; migration yok; **servis saatinde 15:36**, 0 açık sipariş; geçiş + kontrol 13 sn; üç yazıcı 7 sn'de taze, M4–M6 ve M8 temiz) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
+| 2026-12-29 | Yayın `20261229T132133Z-e784aa5` (#1047 paket fişlerine eski bilgiler, ADR-004 Amd16 K6; migration yok; **servis saatinde 16:22**, 0 açık sipariş; geçiş + kontrol 13 sn; üç yazıcı 8 sn'de taze) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
