@@ -312,7 +312,7 @@ Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözü
 
 ### Doğrulanmamış (deneme ortamında ölçülecek)
 
-- Yemeksepeti: `paidPrice` ek malzemeyi içeriyor mu (belgedeki örnek içerdiğini düşündürüyor); Türkiye'de `platformKey` değeri; kabul süresinin gerçek uzunluğu (belge "genellikle 15 dk" diyor); 3 IP izni hâlâ geçerli mi. 24 saat bakım bildirimi 28 Aralık'ta belgede doğrulandı (`deploy.md` §22.7).
+- Yemeksepeti: `paidPrice` ek malzemeyi içeriyor mu (belgedeki örnek içerdiğini düşündürüyor); Türkiye'de `platformKey` değeri; kabul süresinin gerçek uzunluğu (belge "genellikle 15 dk" diyor); ~~3 IP izni hâlâ geçerli mi~~ → 29 Aralık'ta cevaplandı: platform sabit IP listesi vermiyor. **K6.2'deki IP sınırı bu hâliyle uygulanamaz**; bağlantı açılmadan önce yerine ne konacağı `security-reviewer` ile ayrı bir ekte kararlaştırılır. 24 saat bakım bildirimi 28 Aralık'ta belgede doğrulandı (`deploy.md` §22.7).
 - Yemeksepeti, **çalışma yöntemi:** kod yalnız Direct Flow'da çalışır; Direct'i platform tek tek onaylar, onay 28 Aralık'ta soruldu. Indirect'te kabul adresi gelmez, sipariş bizde açılamaz (`NO_ADDRESS`).
 - Yemeksepeti, PR 4b: cevap adresleri gerçekten siparişin numarasını taşıyor mu (belgede öyle; taşımıyorsa hiçbir kabul gitmez); sipariş raporu iptali kaç saniyede gösteriyor; kabulü tekrarlayınca hangi `currentState` dönüyor.
 - Trendyol Go: `totalPrice` indirimden önceki tutar mı (belgedeki iki örnekten hesaplandı: birim fiyat ek malzemeyi içeriyor, `totalPrice` teslimat ücretini içermiyor); kabul süresi; programa ayrı sözleşme gerekip gerekmediği.

@@ -15,7 +15,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın; birbirine dokunmayan işler aynı anda yürür. Sıra, önümüzdeki günler ve platform işleri P1–P9: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261229T132133Z-e784aa5`** (29 Ara 16:22, DB head `098`). Geri dönüş: `20261229T123615Z-bf46d3e` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku.
+- Canlı **`20261229T190556Z-8c3c884`** (29 Ara 22:06, DB head `098`). Geri dönüş: `20261229T132133Z-e784aa5` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku.
 - Telefonlarda OTA `43a93d4f`: kodu okundu, ödeme türünü hiç ayrıştırmıyor, platform siparişi listeleri bozmaz; yalnız platforma özel uyarı metinleri eksik.
 - **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı · **Trendyol Go** (satıcı 858753, mağaza 295927): bağlantı **29 Ara 13:27'den beri Açık**, otomatik kabul açık (30 dk). Yemeksepeti yolu 404.
 - 🗓️ **Dükkân 31 Ara, 1 Oca ve 2 Oca KAPALI.** Trendyol panelinde haftalık **Cumartesi 3–8 Ocak arasında yeniden açılmalı** (11:30–19:00).
@@ -66,7 +66,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 9. **4 Oca 2027 sır rotasyonu** · ADR-058 kademe 2 (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
 
 ### Açık riskler
-- **Trendyol Go'da kabul süresi 7 dakika**, geçerse sipariş iptal olur (Trendyol'un e-postası). Yazıcı bağlı değilse otomatik kabul durur ve sipariş elle cevap bekler. Programda kalan süre gösterilmiyor.
+- **Trendyol Go'da kabul süresi 7 dakika**, geçerse sipariş iptal olur (Trendyol'un e-postası). Yazıcı bağlı değilse otomatik kabul durur ve sipariş elle cevap bekler. Kalan süre 29 Ara 22:06'dan beri yazılıyor (ADR-067 Amd7); ekranda gerçek siparişle görülmedi.
 - **Panelden ya da tabletten onaylanan sipariş programa girmez**, fişi çıkmaz (`HANDLED_ELSEWHERE`). Panelden yapılan **tek ürün iptali** programda görünmez (P4).
 - **Trendyol iadeleri** programda görünmez, panelden 4 saat içinde cevaplanır. Kapıda ödenmiş siparişte platform hesabından düşen iade kaydedilemez (P3).
 - **Eşlenmemiş platform ürünü** "En çok satanlar" ve kategori raporunda yoktur; canlıda eşleme sayısı 0.

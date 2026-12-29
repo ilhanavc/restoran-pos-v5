@@ -2397,6 +2397,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-29 | Yayın `20261229T100858Z-e1d7c56` (#1042 aranabilir telefon, #1043 Trendyol Go listesi 10 saniyede bir; mig 098, additive; **servis saatinde 13:09**, 1 açık masa; geçiş + kontrol 13 sn; üç yazıcı 12 sn'de taze, M4–M6 ve M8 temiz) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-29 | Yayın `20261229T123615Z-bf46d3e` (#1046 paket fişlerinin düzeni, ADR-004 Amd16; migration yok; **servis saatinde 15:36**, 0 açık sipariş; geçiş + kontrol 13 sn; üç yazıcı 7 sn'de taze, M4–M6 ve M8 temiz) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-29 | Yayın `20261229T132133Z-e784aa5` (#1047 paket fişlerine eski bilgiler, ADR-004 Amd16 K6; migration yok; **servis saatinde 16:22**, 0 açık sipariş; geçiş + kontrol 13 sn; üç yazıcı 8 sn'de taze) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
+| 2026-12-29 | Yayın `20261229T190556Z-8c3c884` (#1049 Trendyol Go siparişinde 7 dakikalık süre, ADR-067 Amd7; migration yok; dükkân kapandıktan sonra **22:06**, kilitli saatte; 0 açık sipariş, 42 dk hareketsiz; geçiş + kontrol 13 sn; Trendyol listesi okunuyor, üç yazıcı bağlı, M6 temiz) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
@@ -2744,6 +2745,8 @@ Yazan her kipte önce `--dry-run`. `--force` yoktur. Canlı restoran ve koruma l
 Yanlış ayar API'yi **durdurmaz**: kapı kapalı kalır (404), `[delivery]` ile başlayan alarm hangi ayarın bozuk olduğunu söyler. Açıldığında günlükte `[delivery] açık: …` görünür.
 
 ### 22.2 Nginx — Yemeksepeti yolu yalnız platformun IP'lerine
+
+⚠️ **29 Aralık 2026:** platform sabit IP listesi vermediğini yazdı; aşağıdaki sınır bu hâliyle kurulamaz. ADR-067'ye ek yazılıp yerine ne konacağı kararlaştırılmadan Yemeksepeti kapısı **açılmaz**.
 
 Belirteç bütün restoranlar için aynı ve süresizdir (K6.1); IP sınırı ikinci kapıdır. Liste platformdan **teyit edilmeden** bağlantı açılmaz. `/api/` bloğundan önce:
 
