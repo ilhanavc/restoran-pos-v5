@@ -15,13 +15,13 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın; birbirine dokunmayan işler aynı anda yürür. Sıra ve önümüzdeki günler: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261228T171847Z-6dcf100`** (28 Ara 20:2x, DB head `097`). Geri dönüş: `20261227T160321Z-b637539` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku. Telefonlarda OTA `43a93d4f`: platform ödemesini **tanımaz**; "Açık" durumundan ÖNCE yenisi gönderilir (K12.2).
-- **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı · **yemek platformu kapısı, yalnız Trendyol Go** (28 Ara 21:27). Dükkân bağlı ve doğrulanmış (satıcı 858753, mağaza 295927), bağlantı durumu **Kapalı**, **otomatik kabul Açık** (30 dk hazırlama; bağlantı kapalıyken etkisiz). Yemeksepeti yolu 404.
+- Canlı **`20261229T100858Z-e1d7c56`** (29 Ara 13:09, DB head `098`). Geri dönüş: `20261228T171847Z-6dcf100` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku. Telefonlarda OTA `43a93d4f`: kodu okundu (29 Ara), ödeme türünü hiç ayrıştırmıyor, listeleri bozulmaz; yalnız platform siparişine özel uyarı metinleri eksik. Yeni OTA yine gönderilecek.
+- **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı · **yemek platformu kapısı, yalnız Trendyol Go** (28 Ara 21:27). Dükkân bağlı ve doğrulanmış (satıcı 858753, mağaza 295927), bağlantı durumu **29 Ara 13:27'den beri Açık** (ürün sahibinin isteğiyle, telefon OTA'sından önce), **otomatik kabul Açık** (30 dk hazırlama). Yemeksepeti yolu 404.
 - 🗓️ **Dükkân 31 Ara, 1 Oca ve 2 Oca KAPALI.** Trendyol panelinde 2 Ocak için haftalık **Cumartesi** kapatıldı: **3–8 Ocak arasında yeniden açılmalı** (11:30–19:00).
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **Yayın bekleyen (canlıda değil):** #1042 (platform telefonu aranabilir) ve #1043 (Trendyol Go listesi 10 saniyede bir okunur; mig `098`, ADR-067 Amd6).
+- **Yayın bekleyen:** yok. #1042 (platform telefonu aranabilir) ve #1043 (Trendyol Go listesi 10 saniyede bir okunur; mig `098`, ADR-067 Amd6) 29 Ara'da canlıya alındı.
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
 
 ### Bu oturumda tamamlanan (S174)
@@ -32,8 +32,9 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Migros Yemek** araştırıldı: açık belge yok, program panelin "Pos Firması" listesine girmeli. Sade rapor ürün sahibinde.
 
 ### Son test / CI
-- **Denenmedi:** programdan kabul ve ret, platform fişi kâğıtta, yola çıkış ve teslim bildirimi, internetten ödeme, platformun karşıladığı indirim · OTA gerçek telefonda · Yemeksepeti'nin hiçbir parçası · 100.000 siparişlik silme süresi sunucuda.
-- **28 Ara 20:19 yayınından beri dükkânda hiç sipariş girilmedi:** ilk mutfak ve paket fişi hâlâ doğrulanmadı.
+- **İlk uçtan uca Trendyol Go siparişi (29 Ara, kapıda nakit, 1.347,50 TL) başarılı:** otomatik kabul ve iki fiş ~5 sn, fişler kâğıtta doğru, yola çıkış ve teslim Trendyol'a ilk denemede gitti, nakit doğru yazıldı.
+- **Denenmedi:** elle kabul ve ret, internetten ödeme, platformun karşıladığı indirim · OTA gerçek telefonda · Yemeksepeti'nin hiçbir parçası · 100.000 siparişlik silme süresi sunucuda.
+- 28 Ara yayınından sonraki ilk 3 siparişin 5 fişi `ops` ile hatasız görüldü; **kâğıttaki yazıya bakılmadı** (`ops` fiş içeriğini göremez). 29 Ara 13:09 yayınından sonraki 7 fiş de hatasız basıldı.
 - Yerelde tek bilinen kırmızı: `catalog-guard` 075 testi, `pos_test`'te eski kayıt varsa.
 
 ### Onaylanan kararlar (yeniden sorma)
@@ -62,7 +63,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 7. **4 Oca 2027 sır rotasyonu** · ADR-058 kademe 2 (Ocak) · parolalı yeni root anahtarı (ADR-060 K5 adım 5) · Şubat 2027 Play kod karartma eşiği.
 
 ### Açık riskler
-- **Trendyol Go'da kabul süresi** resmî belgede yok; panelde 5 dakikalık sayaç göründü. Programda kalan süre gösterilmiyor (`expiresAt` boş).
+- **Trendyol Go'da kabul süresi 7 dakika**, geçerse sipariş iptal olur (Trendyol'un 29 Ara e-postası; panelde 5 dakikalık sayaç görünmüştü). Programda kalan süre gösterilmiyor (`expiresAt` boş).
 - **Trendyol iadeleri** programda görünmez, panelden 4 saat içinde cevaplanır.
 - **Yemeksepeti Direct onayı** gelmezse kod çalışmaz (Indirect'te kabul adresi yok).
 - `closure-notices.test.ts` "only after the first warning" testi ara sıra kırmızı verir (iki tarih ardışık hesaplanıyor). Düzeltilmedi.
@@ -73,8 +74,8 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **GitHub deposu herkese açık.** Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı.
 
 ### TEK sonraki adım
-- **İlk iş:** ilk siparişlerin mutfak ve paket fişlerini `ops` ile doğrula (şablon 28 Ara yayınında değişti; platform dışı fiş aynı kalmalı).
-- Sonra onayla yayın (#1042 + mig `098`), ardından "Bekleyen" 1.
+- **İlk iş:** Trendyol panelinde yumurta seçeneklerinin onayına bak (29 Ara öğleden sonra hâlâ bekliyordu). Platform iyileştirmeleri `active-plan.md` P1–P8: ürün sahibi "başla" demeden kod yok.
+- İnternetten ödenmiş bir Trendyol siparişi dene (`deploy.md` §22.8 adım 4); sonra telefon OTA'sı.
 - **3–8 Ocak:** Trendyol panelinde Cumartesi yeniden açılır.
 - Trendyol panelinde **yumurta seçimi** pidelere bağlanmış mı ve 9 fotoğraf onaylanmış mı bak; değilse tamamla.
 

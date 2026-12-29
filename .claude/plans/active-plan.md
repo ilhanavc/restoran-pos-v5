@@ -3,7 +3,7 @@
 > Üzerinde çalışılan işin tek kaynağı. Faz değişince **tamamen yenilenir**; önceki içerik git geçmişindedir.
 > Oturum durumu: `docs/context-anchor.md` §2 · Yol haritası: `docs/roadmap-v51-coklu-sube.md` (PUSULA) · Kararlar: `.claude/memory/decisions.md`.
 
-**Son güncelleme:** 2026-12-28 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
+**Son güncelleme:** 2026-12-29 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
 
 ## Ürün sahibi kararları (2026-12-25)
 
@@ -28,20 +28,37 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti cevabı | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, canlıda). **Trendyol Go 28 Ara'da gerçek hesapla bağlandı**, ilk sipariş ve iptal doğru düştü; kalan: yayın, telefon OTA'sı, "Açık" denemesi. Yemeksepeti başvurusu gönderildi, cevap bekleniyor |
+| 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti cevabı | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, canlıda). **Trendyol Go 28 Ara'da gerçek hesapla bağlandı**, **29 Ara'da açıldı** (yayın `e1d7c56`), kapıda nakit ilk sipariş kabulden teslime doğru çalıştı; kalan: internetten ödenmiş sipariş, telefon OTA'sı, aşağıdaki P1–P8. Yemeksepeti başvurusu gönderildi, cevap bekleniyor |
 
 ## Önümüzdeki günler (ürün sahibi onayladı 28 Ara; dükkân 31 Ara – 2 Oca kapalı)
 
 | Gün | İş | Kim |
 |---|---|---|
-| 29 Ara Salı | İlk fişleri kontrol · onayla yayın: aranabilir telefon + 10 saniyede bir okuma · "Deneme"de sipariş süresini yeniden ölç | Claude + ürün sahibi |
-| 30 Ara Çarşamba | Telefon güncellemesi: bir garsonun Android telefonunda dene, onayla gönder · sakin saatte Trendyol "Açık" (otomatik kabul açık): kapıda nakit ve internetten ödenmiş birer sipariş, fişler, gün sonu | birlikte |
+| 29 Ara Salı | ✅ Yayın · Trendyol "Açık" · kapıda nakit sipariş uçtan uca | Claude + ürün sahibi |
+| 30 Ara Çarşamba | Telefon güncellemesi: bir garsonun Android telefonunda dene, onayla gönder · internetten ödenmiş bir sipariş, fişi ve gün sonu | birlikte |
 | 31 Ara Perşembe | Dükkân kapalı. Canlıya dokunulmaz. Programda "kalan süre" göstergesinin tasarımı | Claude |
 | 1 Oca Cuma | Dükkân kapalı. Aylık yedek tatbikatı | Claude |
 | 2 Oca Cumartesi | Dükkân kapalı. Yemeksepeti cevabı geldiyse kurulum hazırlığı | Claude |
 | 3–8 Oca | 🔴 Trendyol panelinde **Cumartesi yeniden açılır** (11:30–19:00) · Trendyol ilk günlerinin bulguları · Yemeksepeti denemesi | birlikte |
 
 Ardından 4 Oca: sır rotasyonu.
+
+## Platform siparişi iyileştirmeleri (ürün sahibi, 29 Ara: "plana yaz")
+
+İlk gerçek siparişten ve başka bir programı kullanan bir restoranın cevaplarından çıktı. **Kod başlamadı**, ürün sahibi "başla" deyince sırayla; davranışı değiştiren her satırdan önce ADR-067'ye ek yazılır.
+
+| # | İş | Neden | Ön koşul |
+|---|---|---|---|
+| P1 | **Ekranda kilit:** platform siparişinde ürün, adet, fiyat, indirim ve müşteri değişikliği baştan kapalı; "ek ürün için yeni paket açın" yazar | Sunucu zaten reddediyor (K2), ekran Kaydet'e kadar söylemiyor | HCI + Türkçe incelemesi |
+| P2 | **Teslim penceresi:** "Ne kadar aldın, nasıl aldın?" Tutar ve tür dolu gelir; eksik ürün için tutar düşer, nakit/kart değişir, sebep seçilir | Eksik ürünün ücreti elle düşülüyor; nakit seçen müşteri kart verebiliyor. Bugün tam tutar ve platformun dediği tür yazılıyor | ADR eki (K3) · internetten ödenende ücretin nasıl düşüldüğü ve komisyonun hangi tutardan kesildiği sorulacak |
+| P3 | **"Platform hesabımdan düştü" iadesi:** kapıda ödenmiş siparişte de | Platform iadeyi restoranın hesabından kesiyor; bugün `REFUND_TYPE_MISMATCH`, nakit yazmak kasayı bozar | ADR-063 + ADR-067 K3 eki |
+| P4 | **Panelden tek ürün iptali** programda en az uyarı verir | Fark edilmiyor, kurye eski tutarı ister | — |
+| P5 | **Fiş düzeni:** platform adı şeritte, büyük numara, not kutuda, telefon ayrı, alınacak para siyah kutuda | Ürün sahibi iki fişi düzensiz buldu; ikinci taslak gösterildi, **onay bekliyor** | logo yok (ADR-067 Amd5: yazılı izin ister) |
+| P6 | **İnternet kesilince dükkânı platformda kapatma** (izin verilmişse) | Yazıcı bağlantısı koparsa otomatik kabul durur, Trendyol 7 dakikada iptal eder | 🔶 kapsam: ADR-067'de yok, ek + açık onay |
+| P7 | **Tükenen ürünü / dükkânı programdan kapatma** | Tek yerden kapatmak platformda da geçerli olsun | 🔶 kapsam: P6 ile aynı |
+| P8 | **Platforma göre rapor** (adet, ciro, iptal) | Bugün yalnız toplam platform satışı var | ikinci platform bağlanınca; ADR-015 eki |
+
+Kodsuz iş [USER]: *Yemek Platformları → Ürünleri Eşle*. Eşleme yokken platform ürünleri "En çok satanlar" ve kategori raporuna girmez.
 
 ## Yalnız ürün sahibinin yapabileceği işler
 
@@ -71,7 +88,7 @@ Bekleme süresi uzun olanlar önce başlamalı; kod bunları beklerken durmaz.
 
 ## Aday fikirler (kapsam kararı ürün sahibinde)
 
-- Dükkânı platformda süreli kapatma ("ara ver") · tükenen ürünü platformda kapatma · bağlantı kartında "son okuma" saati (`docs/research/yemek-platformlari.md`, 28 Ara).
+- Dükkânı platformda süreli kapatma ("ara ver") · bağlantı kartında "son okuma" saati (`docs/research/yemek-platformlari.md`, 28 Ara).
 
 ## Bekleyen teknik borç
 
