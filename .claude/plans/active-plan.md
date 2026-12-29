@@ -28,13 +28,13 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 5 | **Yazıcı programının imzası** (OPS-9, ADR-048 / #822) | sertifika satın alma [USER] | ADR-048 Accepted 26 Ara: SSL.com IV + eSigner, yılda ~309 $ |
 | 6 | **Yazıcı programının kendini güncellemesi** (OPS-2b) | 5 | |
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
-| 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti cevabı | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, canlıda). **Trendyol Go 28 Ara'da gerçek hesapla bağlandı**, **29 Ara'da açıldı** (yayın `e1d7c56`), kapıda nakit ilk sipariş kabulden teslime doğru çalıştı; kalan: internetten ödenmiş sipariş, telefon OTA'sı, aşağıdaki P1–P8. Yemeksepeti başvurusu gönderildi, cevap bekleniyor |
+| 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti belgeleri | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, canlıda). **Trendyol Go 28 Ara'da gerçek hesapla bağlandı**, **29 Ara'da açıldı** (yayın `e1d7c56`), kapıda nakit ilk sipariş kabulden teslime doğru çalıştı; kalan: internetten ödenmiş sipariş, telefon OTA'sı, aşağıdaki P1–P9. **Yemeksepeti başvuruyu 29 Ara'da onayladı**, kullanıcı adı bildirildi; Direct izni, test restoranı ve belgeler bekleniyor |
 
 ## Önümüzdeki günler (ürün sahibi onayladı 28 Ara; dükkân 31 Ara – 2 Oca kapalı)
 
 | Gün | İş | Kim |
 |---|---|---|
-| 29 Ara Salı | ✅ Yayın · Trendyol "Açık" · kapıda nakit sipariş uçtan uca | Claude + ürün sahibi |
+| 29 Ara Salı | ✅ Üç yayın · Trendyol "Açık" · kapıda nakit sipariş uçtan uca · yeni paket fişleri · Yemeksepeti onayı | Claude + ürün sahibi |
 | 30 Ara Çarşamba | Telefon güncellemesi: bir garsonun Android telefonunda dene, onayla gönder · internetten ödenmiş bir sipariş, fişi ve gün sonu | birlikte |
 | 31 Ara Perşembe | Dükkân kapalı. Canlıya dokunulmaz. Programda "kalan süre" göstergesinin tasarımı | Claude |
 | 1 Oca Cuma | Dükkân kapalı. Aylık yedek tatbikatı | Claude |
@@ -53,10 +53,11 @@ Ardından 4 Oca: sır rotasyonu.
 | P2 | **Teslim penceresi:** "Ne kadar aldın, nasıl aldın?" Tutar ve tür dolu gelir; eksik ürün için tutar düşer, nakit/kart değişir, sebep seçilir | Eksik ürünün ücreti elle düşülüyor; nakit seçen müşteri kart verebiliyor. Bugün tam tutar ve platformun dediği tür yazılıyor | ADR eki (K3) · internetten ödenende ücretin nasıl düşüldüğü ve komisyonun hangi tutardan kesildiği sorulacak |
 | P3 | **"Platform hesabımdan düştü" iadesi:** kapıda ödenmiş siparişte de | Platform iadeyi restoranın hesabından kesiyor; bugün `REFUND_TYPE_MISMATCH`, nakit yazmak kasayı bozar | ADR-063 + ADR-067 K3 eki |
 | P4 | **Panelden tek ürün iptali** programda en az uyarı verir | Fark edilmiyor, kurye eski tutarı ister | — |
-| P5 | **Fiş düzeni:** platform adı şeritte, büyük numara, not çerçevede, telefon ayrı, alınacak para siyah şeritte, bisiklet iki paket fişinde de | Ürün sahibi iki fişi düzensiz buldu; üçüncü taslağı onayladı (29 Ara) | ADR-004 Amd16; kod hazır, **yayın onayı** ve kâğıtta kontrol bekliyor |
+| P5 | **Fiş düzeni:** platform adı şeritte, büyük numara, not çerçevede, telefon ayrı, alınacak para siyah şeritte, bisiklet iki paket fişinde de | Ürün sahibi iki fişi düzensiz buldu; üçüncü taslağı onayladı (29 Ara) | ADR-004 Amd16; ✅ canlıda 29 Ara (#1046, eski bilgilerle #1047), son hâli **kâğıtta kontrol** bekliyor |
 | P6 | **İnternet kesilince dükkânı platformda kapatma** (izin verilmişse) | Yazıcı bağlantısı koparsa otomatik kabul durur, Trendyol 7 dakikada iptal eder | 🔶 kapsam: ADR-067'de yok, ek + açık onay |
 | P7 | **Tükenen ürünü / dükkânı programdan kapatma** | Tek yerden kapatmak platformda da geçerli olsun | 🔶 kapsam: P6 ile aynı |
 | P8 | **Platforma göre rapor** (adet, ciro, iptal) | Bugün yalnız toplam platform satışı var | ikinci platform bağlanınca; ADR-015 eki |
+| P9 | **Yemeksepeti açılmadan önce:** fişte, ekranda ve indirme dosyasında indirimin platform/restoran dağılımı görünmez, tek toplam satırı yazılır | Platformun şartı; bugün fişte "Kalan (platformdan)", indirme dosyasında iki ayrı indirim sütunu var | platformun belgeleri netleşince; ADR-067 K3/K4 eki |
 
 Kodsuz iş [USER]: *Yemek Platformları → Ürünleri Eşle*. Eşleme yokken platform ürünleri "En çok satanlar" ve kategori raporuna girmez.
 
