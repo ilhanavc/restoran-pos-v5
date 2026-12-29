@@ -38,20 +38,43 @@
     ]
   },
   {
-    "method": "centered",
+    "method": "leftRight",
     "args": [
-      "28.12.2026  19:10 · Adisyon No: 23",
+      "Adisyon No: 23",
+      "28.12.2026  19:10",
       {
-        "size": 24
+        "size": 24,
+        "bold": true
       }
     ]
   },
   {
-    "method": "centered",
+    "method": "left",
+    "args": [
+      "Personel: Kasa",
+      {
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Sipariş Kanalı: Yemeksepeti",
+      {
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
     "args": [
       "Sipariş kodu: n0s1-w0k1",
       {
-        "size": 24
+        "size": 24,
+        "bold": true
       }
     ]
   },
@@ -64,7 +87,7 @@
   {
     "method": "left",
     "args": [
-      "Ayşe Yılmaz",
+      "Müşteri: Ayşe Yılmaz",
       {
         "size": 30,
         "bold": true
@@ -74,7 +97,7 @@
   {
     "method": "left",
     "args": [
-      "Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
+      "Adres: Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
       {
         "size": 30,
         "bold": true
@@ -90,9 +113,9 @@
   {
     "method": "centered",
     "args": [
-      "0212 000 00 00",
+      "Telefon: 0212 000 00 00",
       {
-        "size": 40,
+        "size": 34,
         "bold": true
       }
     ]

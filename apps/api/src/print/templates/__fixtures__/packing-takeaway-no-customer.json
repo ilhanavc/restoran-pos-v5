@@ -38,11 +38,33 @@
     ]
   },
   {
-    "method": "centered",
+    "method": "leftRight",
     "args": [
+      "Adisyon No: 16",
       "17.11.2026  19:20",
       {
-        "size": 24
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Personel: -",
+      {
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Sipariş Kanalı: Paket / Gel-Al",
+      {
+        "size": 24,
+        "bold": true
       }
     ]
   },

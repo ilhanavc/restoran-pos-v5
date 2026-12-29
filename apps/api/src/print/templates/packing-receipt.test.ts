@@ -113,6 +113,11 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
           return original.call(this, text, opts);
         });
       }
+      const leftRight = ReceiptCanvas.prototype.leftRight;
+      vi.spyOn(ReceiptCanvas.prototype, 'leftRight').mockImplementation(function (this: ReceiptCanvas, l, r, opts) {
+        texts.push(`${l} | ${r}`);
+        return leftRight.call(this, l, r, opts);
+      });
       const band = ReceiptCanvas.prototype.band;
       vi.spyOn(ReceiptCanvas.prototype, 'band').mockImplementation(function (this: ReceiptCanvas, lines) {
         texts.push(`[${lines.map((l) => l.text).join(' | ')}]`);
@@ -131,14 +136,17 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
         'Pide Salonu',
         '[PAKET]',
         '15',
-        '17.11.2026  19:10',
-        'Ayşe Yılmaz',
-        'Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4',
+        'Adisyon No: 15 | 17.11.2026  19:10',
+        'Personel: Kasa',
+        'Sipariş Kanalı: Paket / Adrese Teslim',
+        'Müşteri: Ayşe Yılmaz',
+        'Adres: Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4',
         'Tarif: Zile basmayın',
-        '0532 000 00 00',
+        'Telefon: 0532 000 00 00',
         'NOT: ÇATAL BIÇAK İSTEMİYOR',
         'Tam, Kaşarlı',
         '(DİLİMLENSİN)',
+        'TUTAR | 360,00 ₺',
         '[KAPIDA KART | 360,00 ₺]',
         'AFİYET OLSUN',
       ]);
@@ -146,8 +154,14 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
 
     it('Trendyol Go: kısa numara büyük, arama kodu telefonun altında, uzun numara ikinci kez yazılmaz', () => {
       const texts = drawn(PACKING_SCENARIOS['packing-platform-paid']!);
-      expect(texts.slice(1, 4)).toEqual(['[TRENDYOL GO]', '047', '28.12.2026  19:10 · Adisyon No: 23']);
-      expect(texts).toContain('0212 000 00 00');
+      expect(texts.slice(1, 6)).toEqual([
+        '[TRENDYOL GO]',
+        '047',
+        'Adisyon No: 23 | 28.12.2026  19:10',
+        'Personel: Kasa',
+        'Sipariş Kanalı: Trendyol Go',
+      ]);
+      expect(texts).toContain('Telefon: 0212 000 00 00');
       expect(texts).toContain('Arama kodu: 11999999999');
       expect(texts.some((t) => t.startsWith('Sipariş kodu'))).toBe(false);
       expect(texts).toContain('[ÖDENDİ | Müşteriden para alınmaz]');
@@ -169,6 +183,21 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       const bands = (p: PackingReceiptParams): string[] => drawn(p).filter((t) => t.startsWith('['));
       expect(bands(baseParams({ paid: true }))).toEqual(['[PAKET]', '[ÖDENDİ]']);
       expect(bands({ ...PACKING_SCENARIOS['packing-platform-cash']!, paid: true })).toEqual(['[YEMEKSEPETİ]', '[ÖDENDİ]']);
+    });
+
+    it('kendiliğinden kabul edilen platform siparişinde personel yerine bunu yazar; personelsiz kendi paketimizde "-"', () => {
+      expect(drawn({ ...PACKING_SCENARIOS['packing-platform-paid']!, server_name: null })).toContain('Personel: Otomatik kabul');
+      expect(drawn(baseParams({ server_name: null }))).toContain('Personel: -');
+    });
+
+    it.each([
+      ['5390000000', '0539 000 00 00'],
+      ['+90 539 000 0000', '0539 000 00 00'],
+      ['02120000000', '0212 000 00 00'],
+      ['53900000000', '53900000000'], // typed wrong: shown as it is, not repaired
+      ['444 0 000', '444 0 000'],
+    ])('telefon %s → %s', (raw, shown) => {
+      expect(drawn(baseParams({ customer_phone: raw }))).toContain(`Telefon: ${shown}`);
     });
 
     it('ödeme türü bilinmiyorsa para şeridi basılmaz', () => {

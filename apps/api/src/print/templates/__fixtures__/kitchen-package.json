@@ -7,6 +7,16 @@
     ]
   },
   {
+    "method": "centered",
+    "args": [
+      "Pide Salonu",
+      {
+        "size": 36,
+        "bold": true
+      }
+    ]
+  },
+  {
     "method": "band",
     "args": [
       [
@@ -28,19 +38,40 @@
     ]
   },
   {
-    "method": "centered",
+    "method": "leftRight",
     "args": [
-      "17.11.2026 20:35",
+      "Adisyon No: 42",
+      "17.11.2026 20:35:12",
       {
-        "size": 26,
+        "size": 24,
         "bold": true
       }
     ]
   },
   {
-    "method": "centered",
+    "method": "left",
     "args": [
-      "Ayşe Yılmaz",
+      "Personel: İlhan",
+      {
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Sipariş Kanalı: Paket / Gel-Al",
+      {
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Müşteri: Ayşe Yılmaz",
       {
         "size": 26,
         "bold": true
@@ -140,6 +171,16 @@
     "method": "rule",
     "args": [
       "solid"
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "AFİYET OLSUN",
+      {
+        "size": 26,
+        "bold": true
+      }
     ]
   }
 ]
