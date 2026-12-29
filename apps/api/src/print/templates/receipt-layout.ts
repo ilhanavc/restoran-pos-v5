@@ -8,7 +8,7 @@
  * (apps/api/src/print/raster/canvas-render.ts). Pure helpers: IO yapmaz.
  */
 
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, normalizePhoneTr } from '@restoran-pos/shared-domain';
 import type { OrderType, PaymentType } from '@restoran-pos/shared-types';
 import { SIZES, type ReceiptCanvas } from '../raster/canvas-render.js';
 import { drawTakeawayIcon } from '../raster/icons.js';
@@ -55,9 +55,10 @@ export function splitTrailingCode(text: string): { main: string; code: string | 
   return m === null ? { main: text, code: null } : { main: m[1] ?? '', code: m[2] as string };
 }
 
-/** "29.12.2026 13:32:33" → without the seconds. */
-export function withoutSeconds(local: string): string {
-  return local.replace(/(\d{2}:\d{2}):\d{2}$/, '$1');
+/** "5390000000" → "0539 000 00 00", to be read and dialled; a number of another length stays as it was typed. */
+export function readablePhone(raw: string): string {
+  const digits = normalizePhoneTr(raw);
+  return /^0\d{10}$/.test(digits) ? digits.replace(/^(\d{4})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4') : raw;
 }
 
 /** ADR-004 Amd16 — the bicycle: a package is told from a table slip at a glance. */
@@ -72,6 +73,18 @@ export function pushPackageHead(rc: ReceiptCanvas, platform: ReceiptPlatform | n
   const number = parts.main || (parts.code ?? '');
   // A platform that sent no short number: the long one in one line.
   rc.centered(number, { size: number.length > 6 ? SIZES.header : SIZES.bagNumber, bold: true });
+}
+
+/** ADR-004 Amd16 K6 — what the slips always said about the order, in one block under the number. */
+export function pushPackageInfo(
+  rc: ReceiptCanvas,
+  order: { orderNo: number; createdAtLocal: string; staffName: string | null; orderType: OrderType; platform: ReceiptPlatform | null | undefined },
+): void {
+  const line = { size: SIZES.small, bold: true };
+  rc.leftRight(`Adisyon No: ${order.orderNo}`, order.createdAtLocal, line);
+  // Nobody entered an order that was accepted by itself (ADR-067 K14).
+  rc.left(`Personel: ${order.staffName ?? (order.platform ? 'Otomatik kabul' : '-')}`, line);
+  rc.left(`Sipariş Kanalı: ${order.platform?.name ?? ORDER_TYPE_LABELS[order.orderType]}`, line);
 }
 
 /** ADR-004 Amd16 — the note of the whole order, framed, right above the products. */

@@ -18,9 +18,9 @@
  *   bold çalışan → çizgi → per item BÜYÜK "<ad> ...... <adet porsiyon>" +
  *   modifiye/not alt-satır → çizgi → ortalı büyük "- N -".
  *
- * Layout B (paket; ADR-004 Amd16): bisiklet → siyah şeritte platform adı ya da
- *   "PAKET" → çok büyük sipariş numarası → tarih-saat → (yalnız kendi paketimizde)
- *   müşteri adı → çerçeveli sipariş notu → per item adet · ad + altında porsiyon/
+ * Layout B (paket; ADR-004 Amd16): bisiklet → işletme adı → siyah şeritte platform
+ *   adı ya da "PAKET" → çok büyük sipariş numarası → adisyon no, tarih-saat, personel,
+ *   sipariş kanalı → (yalnız kendi paketimizde) müşteri adı → çerçeveli sipariş notu → per item adet · ad + altında porsiyon/
  *   seçenek/not. Fiyat, telefon, adres ve ödeme YOK (ADR-032 Amd3 K3/K14).
  *
  * ADR-032 Amendment 3 (2026-07-21): fiyat/TUTAR Layout B'den KALDIRILDI (K3 —
@@ -45,7 +45,7 @@ import {
   pushBoxedNote,
   pushPackageHead,
   pushPackageIcon,
-  withoutSeconds,
+  pushPackageInfo,
   type ReceiptPlatform,
 } from './receipt-layout.js';
 
@@ -65,7 +65,7 @@ export interface KitchenReceiptItem {
 export interface KitchenReceiptParams {
   /** Yerleşim seçici (K1): dine_in → A, takeaway/delivery → B. */
   order_type: OrderType;
-  /** İşletme adı — mutfak fişinde basılmaz (ADR-004 Amd16); çağıranla sözleşme için durur. */
+  /** İşletme adı — yalnız Layout B basar (K3). */
   tenant_header: string;
   /** Günlük sıra (per-tenant per-store_date) — A'da altta büyük punto. */
   order_no: number;
@@ -198,16 +198,22 @@ function buildLayoutA(params: KitchenReceiptParams): ReceiptCanvas {
 /** Layout B — paket (takeaway/delivery) mutfak fişi; düzen: ADR-004 Amd16. */
 function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
   const rc = new ReceiptCanvas();
-  const time = withoutSeconds(params.created_at_local);
 
   pushPackageIcon(rc);
+  rc.centered(params.tenant_header, { size: SIZES.title, bold: true });
   pushPackageHead(rc, params.platform, params.order_no);
-  rc.centered(params.platform ? `${time} · Paket` : time, { size: SIZES.meta, bold: true });
+  pushPackageInfo(rc, {
+    orderNo: params.order_no,
+    createdAtLocal: params.created_at_local,
+    staffName: params.server_name,
+    orderType: params.order_type,
+    platform: params.platform,
+  });
   // ADR-032 Amd3 K14 — müşterinin yalnız ADI: poşetleri ayırt etmenin yolu. Telefon, adres
   // ve ödeme kuryenin fişindedir (kişisel veri her istasyonda çoğalmasın). Platform
   // siparişinde ad da yoktur, poşet büyük numarayla bulunur (ADR-067 K9).
   if (params.customer_name !== null && params.customer_name.length > 0) {
-    rc.centered(params.customer_name, { size: SIZES.meta, bold: true });
+    rc.left(`Müşteri: ${params.customer_name}`, { size: SIZES.meta, bold: true });
   }
   if (params.order_note === null || params.order_note.length === 0) rc.rule('solid');
   pushBoxedNote(rc, params.order_note);
@@ -228,7 +234,6 @@ function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
     }
   });
   rc.rule('solid');
-  // Our own package has this number in the head already.
-  if (params.platform) rc.centered(`Adisyon No: ${params.order_no}`, { size: SIZES.small });
+  rc.centered('AFİYET OLSUN', { size: SIZES.meta, bold: true });
   return rc;
 }

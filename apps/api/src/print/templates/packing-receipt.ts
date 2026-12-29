@@ -37,10 +37,11 @@ import {
   pushDoorPayment,
   pushPackageHead,
   pushPackageIcon,
+  pushPackageInfo,
   pushPaid,
   pushPlatformPayment,
+  readablePhone,
   splitTrailingCode,
-  withoutSeconds,
   type ReceiptDiscount,
   type ReceiptPlatform,
   type ReceiptPlatformPayment,
@@ -117,23 +118,28 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
     rc.centered(line, { size: SIZES.meta });
   }
   pushPackageHead(rc, platform, params.order_no);
-  const time = withoutSeconds(params.created_at_local);
-  rc.centered(platform ? `${time} · Adisyon No: ${params.order_no}` : time, { size: SIZES.small });
+  pushPackageInfo(rc, {
+    orderNo: params.order_no,
+    createdAtLocal: params.created_at_local,
+    staffName: params.server_name,
+    orderType: params.order_type,
+    platform,
+  });
   // The long number is what the platform's support asks for; Trendyol Go prints it by the phone.
   const longCode = platform ? splitTrailingCode(platform.code).code : null;
-  if (longCode !== null && longCode !== phone.code) rc.centered(`Sipariş kodu: ${longCode}`, { size: SIZES.small });
+  if (longCode !== null && longCode !== phone.code) rc.left(`Sipariş kodu: ${longCode}`, { size: SIZES.small, bold: true });
   rc.rule('solid');
 
   // Müşteri/teslimat bloğu — YALNIZ dolu alanlar (müşterisiz paket çökmez).
   const big = { size: SIZES.itemBig, bold: true };
-  const who: string[] = [params.customer_name, params.delivery_address].filter((t): t is string => t !== null && t.length > 0);
-  for (const text of who) rc.left(text, big);
+  const who = ([['Müşteri', params.customer_name], ['Adres', params.delivery_address]] as const).filter(([, t]) => t !== null && t.length > 0);
+  for (const [label, text] of who) rc.left(`${label}: ${text}`, big);
   const hasDirections = params.delivery_note !== null && params.delivery_note.length > 0;
-  if (hasDirections) rc.left(`Tarif: ${params.delivery_note}`, { size: SIZES.meta });
+  if (hasDirections) rc.left(`Tarif: ${params.delivery_note}`, { size: SIZES.meta, bold: true });
   const hasPhone = phone.main.length > 0 || phone.code !== null;
   if (hasPhone) {
     if (who.length > 0 || hasDirections) rc.rule('dashed');
-    if (phone.main.length > 0) rc.centered(phone.main, { size: SIZES.header, bold: true });
+    if (phone.main.length > 0) rc.centered(`Telefon: ${readablePhone(phone.main)}`, { size: SIZES.total, bold: true });
     if (phone.code !== null) rc.centered(`Arama kodu: ${phone.code}`, { size: SIZES.meta, bold: true });
   }
   const hasNote = params.order_note !== null && params.order_note.length > 0;

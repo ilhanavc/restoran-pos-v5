@@ -7,6 +7,16 @@
     ]
   },
   {
+    "method": "centered",
+    "args": [
+      "Pide Salonu",
+      {
+        "size": 36,
+        "bold": true
+      }
+    ]
+  },
+  {
     "method": "band",
     "args": [
       [
@@ -28,11 +38,32 @@
     ]
   },
   {
-    "method": "centered",
+    "method": "leftRight",
     "args": [
-      "17.11.2026 20:35 · Paket",
+      "Adisyon No: 42",
+      "17.11.2026 20:35:12",
       {
-        "size": 26,
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Personel: Otomatik kabul",
+      {
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Sipariş Kanalı: Trendyol Go",
+      {
+        "size": 24,
         "bold": true
       }
     ]
@@ -88,9 +119,10 @@
   {
     "method": "centered",
     "args": [
-      "Adisyon No: 42",
+      "AFİYET OLSUN",
       {
-        "size": 24
+        "size": 26,
+        "bold": true
       }
     ]
   }
