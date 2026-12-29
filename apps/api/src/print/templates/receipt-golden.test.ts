@@ -39,8 +39,9 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReceiptCanvas } from '../raster/canvas-render.js';
 import { renderBillReceipt } from './bill-receipt.js';
+import { renderKitchenReceipt } from './kitchen-receipt.js';
 import { renderPackingReceipt } from './packing-receipt.js';
-import { BILL_SCENARIOS, PACKING_SCENARIOS } from './receipt-golden-scenarios.js';
+import { BILL_SCENARIOS, KITCHEN_SCENARIOS, PACKING_SCENARIOS } from './receipt-golden-scenarios.js';
 
 const FIXTURE_DIR = fileURLToPath(new URL('./__fixtures__/', import.meta.url));
 const UPDATE = process.env['UPDATE_RECEIPT_GOLDEN'] === '1';
@@ -131,6 +132,11 @@ describe('ADR-045 K3.3 — altın çizim kaydı (bugünkü fiş birebir korunur)
   for (const [name, params] of Object.entries(PACKING_SCENARIOS)) {
     it(`paket fişi: ${name}`, () => {
       checkGolden(name, recordDrawCalls(() => renderPackingReceipt(params)));
+    });
+  }
+  for (const [name, params] of Object.entries(KITCHEN_SCENARIOS)) {
+    it(`mutfak fişi: ${name}`, () => {
+      checkGolden(name, recordDrawCalls(() => renderKitchenReceipt(params)));
     });
   }
 });

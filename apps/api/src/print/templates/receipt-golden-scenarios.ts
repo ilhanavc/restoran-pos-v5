@@ -11,6 +11,7 @@
 
 import { DEFAULT_RECEIPT_TEXT } from '@restoran-pos/shared-domain';
 import type { BillReceiptParams } from './bill-receipt.js';
+import type { KitchenReceiptParams } from './kitchen-receipt.js';
 import type { PackingReceiptParams } from './packing-receipt.js';
 
 export const BILL_SCENARIOS: Readonly<Record<string, BillReceiptParams>> = {
@@ -171,4 +172,29 @@ export const PACKING_SCENARIOS: Readonly<Record<string, PackingReceiptParams>> =
     order_note: null,
     receipt_text: DEFAULT_RECEIPT_TEXT,
   },
+};
+
+const KITCHEN_TABLE: KitchenReceiptParams = {
+  order_type: 'dine_in',
+  tenant_header: 'Pide Salonu',
+  order_no: 42,
+  table_label: 'Masa 5',
+  area_label: 'Bahçe',
+  server_name: 'İlhan',
+  created_at_local: '17.11.2026 20:35:12',
+  items: [
+    { name: 'Kıymalı Pide', qty: 2, variantName: 'Bir buçuk', modifiers: ['Acılı', 'Bol soğan'], note: 'az pişmiş' },
+    { name: 'Lahmacun', qty: 3, variantName: null, modifiers: [], note: null },
+  ],
+  customer_name: null,
+  customer_phone: null,
+  delivery_address: null,
+  delivery_note: null,
+  planned_payment_type: null,
+  order_note: 'Doğum günü masası',
+};
+
+export const KITCHEN_SCENARIOS: Readonly<Record<string, KitchenReceiptParams>> = {
+  // Recorded BEFORE ADR-004 Amd16 changed the package slips: the table slip stays as it was.
+  'kitchen-dine-in': KITCHEN_TABLE,
 };

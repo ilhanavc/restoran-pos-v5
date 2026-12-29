@@ -1,0 +1,107 @@
+[
+  {
+    "method": "left",
+    "args": [
+      "17.11.2026 20:35:12",
+      {
+        "size": 24
+      }
+    ]
+  },
+  {
+    "method": "leftRight",
+    "args": [
+      "Adisyon No: 42",
+      "BAHÇE | MASA 5",
+      {
+        "size": 30,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Garson: İlhan",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "NOT: DOĞUM GÜNÜ MASASI",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "leftRight",
+    "args": [
+      "Kıymalı Pide",
+      "2 Bir buçuk",
+      {
+        "size": 30,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "[Acılı, Bol soğan]",
+      {
+        "size": 26,
+        "indentPx": 24
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "(AZ PİŞMİŞ)",
+      {
+        "size": 26,
+        "bold": true,
+        "indentPx": 24
+      }
+    ]
+  },
+  {
+    "method": "leftRight",
+    "args": [
+      "Lahmacun",
+      "3",
+      {
+        "size": 30,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "- 42 -",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  }
+]
