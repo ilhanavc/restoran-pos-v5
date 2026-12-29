@@ -290,12 +290,17 @@ describe('Uber Eats Trendyol Go', () => {
     customerNote: 'Servis İstiyorum', testPackage: false, coupon: null, promotions: null, totalDeliveryPrice: null, ...over,
   });
 
+  it('has to be answered within seven minutes of the order, whenever we see it (Amd7)', () => {
+    const o = normalizeTrendyolGoOrder(model1({ packageCreationDate: Date.UTC(2026, 11, 29, 10, 32, 30) }));
+    expect([o.placedAt.toISOString(), o.expiresAt?.toISOString()]).toEqual(['2026-12-29T10:32:30.000Z', '2026-12-29T10:39:30.000Z']);
+  });
+
   it('the first example of the documentation adds up to the kuruş', () => {
     const o = normalizeTrendyolGoOrder(model1());
     expectSound(o);
     expect(o).toMatchObject({
       externalId: '4dc2e957', externalCode: '1E1 (1199521762)', externalSupplierId: '107385', externalVendorId: '153', deliveryMode: 'vendor',
-      saleTotalCents: 60270, platformDueCents: 60270, collectCents: 0, expiresAt: null, flags: [],
+      saleTotalCents: 60270, platformDueCents: 60270, collectCents: 0, flags: [],
     });
     expect(o.lines.map((l) => [l.name, l.quantity, l.unitPriceCents])).toEqual([['Big King Menü', 2, 14500], ['Çiğ Köfte Menü', 2, 7500], ['Tavuklu Pilav', 2, 8135]]);
     expect(o.lines[0]?.options).toEqual([

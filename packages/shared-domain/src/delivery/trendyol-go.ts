@@ -179,6 +179,9 @@ function packageDiscountMissing(p: TrendyolGoPackage, vendor: number, platform: 
   return vendor + platform === 0 && amounts.some((cents) => cents > 0);
 }
 
+/** Amd7 — not in the package: Trendyol Go said by e-mail (2026-12-29) that it cancels after seven minutes. */
+const ANSWER_WITHIN_MS = 7 * 60_000;
+
 export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDeliveryOrder {
   const mode = modeOf(p);
   const flags: DeliveryOrderFlag[] = [];
@@ -231,6 +234,7 @@ export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDelive
   const paidOnline = PAID_ONLINE.has(p.payment.paymentType) && doorWay === null;
   const label = atDoor ? doorWay : (textOrNull(p.payment.mealCard?.cardSourceType) ?? p.payment.paymentType);
   const a = p.address;
+  const placedAt = parsePlatformDate(p.packageCreationDate, 'packageCreationDate');
   return {
     externalId: requireId(p.id, 512, 'externalId'),
     externalCode: requireId(`${p.orderCode} (${p.orderNumber})`, 255, 'externalCode'),
@@ -238,8 +242,8 @@ export function normalizeTrendyolGoOrder(p: TrendyolGoPackage): NormalizedDelive
     externalVendorId: String(p.storeId),
     isTest: p.testPackage === true,
     deliveryMode: mode,
-    placedAt: parsePlatformDate(p.packageCreationDate, 'packageCreationDate'),
-    expiresAt: null,
+    placedAt,
+    expiresAt: new Date(placedAt.getTime() + ANSWER_WITHIN_MS),
     requestedFor: null,
     ...settle({
       lines,

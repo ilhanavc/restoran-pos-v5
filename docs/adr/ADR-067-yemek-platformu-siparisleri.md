@@ -282,6 +282,20 @@ Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözü
 - **Değişmeyenler:** son 2 saate bakma, 10 dakika okunamazsa alarm, K14'ün otomatik kabul koşulları.
 - **Bedel:** okunamayan dükkân günlüğe dakikada 1 yerine 6 satır yazar; alarm sınırı aynıdır.
 
+### Amendment 7 (2026-12-29) — Trendyol Go siparişinin süresi 7 dakikadır
+
+**Neden:** ekrandaki geri sayım (K6) Trendyol Go'da hiç görünmüyordu: platform siparişin içinde süre sonu göndermiyor, `expires_at` boş yazılıyordu. Trendyol Go 29 Aralık'ta e-postayla bildirdi: kabul süresi **7 dakika**, geçerse sipariş iptal olur.
+
+**Karar (ürün sahibi, 29 Aralık):** Trendyol Go siparişinde `expires_at` = siparişin verildiği an (`packageCreationDate`) + 7 dakika. Süre bizim gördüğümüz andan değil, müşterinin verdiği andan sayılır. Şema ve ekran değişmez; süre sonu olan siparişin var olan kuralları Trendyol Go için de işler:
+
+- Elle cevap bekleyen siparişte kalan süre görünür, son 2 dakikada kırmızıdır.
+- Süre dolunca sipariş `NO_ANSWER` ile kapanır, programdan artık kabul edilemez, "süresinde cevaplanmadı" uyarısı çıkar. Platform hâlâ "yeni" dese de böyledir; sipariş o zaman platformun ekranından alınır.
+- Bitmesine 1 dakikadan az kalmışsa otomatik kabul çalışmaz (K14).
+- Trendyol'a iletilemeyen kabul 15 dakika yerine en az 5 dakika, süre daha geç doluyorsa o ana kadar yeniden denenir (PR 4b ekindeki kural).
+- Bu yayından önce yazılmış siparişlerin süresi boş kalır; geriye dönük doldurulmaz.
+
+**Doğrulanmamış:** 28 Aralık'ta panelde görünen 5 dakikalık sayaç. Panel sipariş verildikten 2 dakika sonra açıldıysa 7 dakikayla uyuşur. Sonraki siparişte panele hemen bakılır; süre başka çıkarsa tek sabit değişir (`ANSWER_WITHIN_MS`, `trendyol-go.ts`).
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.
