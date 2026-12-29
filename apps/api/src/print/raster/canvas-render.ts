@@ -72,6 +72,14 @@ export const SIZES = {
   /** Tarih-saat + modifiye/not alt-satırları. S99: 20→24 (parantez-içi
    * özellikler "biraz daha büyük"). */
   small: 24,
+  /** ADR-004 Amd16 — the number the bag is found by, on the package slips. */
+  bagNumber: 84,
+  /** Amd16 — platform name (or "PAKET") in the black band. */
+  band: 44,
+  /** Amd16 — what the courier takes at the door, in the black band. */
+  bandAmount: 50,
+  /** Amd16 — products on the package slip of the kitchen. */
+  itemKitchen: 38,
 } as const;
 
 const FONT_REGULAR = 'ReceiptSans';
@@ -122,7 +130,7 @@ export function computeLineHeight(size: number): number {
 }
 
 /** Yatay çizgi stili. */
-export type RuleStyle = 'solid' | 'dashed';
+export type RuleStyle = 'solid' | 'dashed' | 'dotted';
 
 /** Metin çizim seçenekleri. */
 export interface TextOptions {
@@ -320,7 +328,7 @@ export class ReceiptCanvas {
     return Math.max(widest + 14, 40);
   }
 
-  /** Yatay ayraç (blok sınırı). solid = düz çizgi, dashed = kesikli. */
+  /** Yatay ayraç (blok sınırı). solid = düz çizgi, dashed = kesikli, dotted = noktalı. */
   rule(style: RuleStyle = 'solid'): this {
     const height = 16;
     this.commands.push({
@@ -331,8 +339,7 @@ export class ReceiptCanvas {
           ctx.fillRect(PAD_X, y, RECEIPT_WIDTH - PAD_X * 2, 2);
           return;
         }
-        const dash = 8;
-        const gap = 6;
+        const [dash, gap] = style === 'dotted' ? [3, 5] : [8, 6];
         for (let x = PAD_X; x < RECEIPT_WIDTH - PAD_X; x += dash + gap) {
           const w = Math.min(dash, RECEIPT_WIDTH - PAD_X - x);
           ctx.fillRect(x, y, w, 2);
@@ -356,6 +363,57 @@ export class ReceiptCanvas {
     this.commands.push({
       height: heightPx,
       draw: (ctx, top) => draw(ctx, RECEIPT_WIDTH / 2, top + heightPx / 2),
+    });
+    return this;
+  }
+
+  /** ADR-004 Amd16 — white bold lines, centered in a black band over the whole width. */
+  band(lines: ReadonlyArray<{ text: string; size: number }>): this {
+    const pad = 4;
+    const rows = lines.flatMap(({ text, size }) => {
+      const font = fontString(size, true);
+      const lh = computeLineHeight(size);
+      // The spare height of the line goes half above it: the dots of Ö and İ stay in the band.
+      return this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - PAD_X * 4).map((ln) => ({ ln, font, lh, lead: (lh - size) / 2 }));
+    });
+    const height = rows.reduce((h, r) => h + r.lh, 0) + pad * 2;
+    this.commands.push({
+      height,
+      draw: (ctx, top) => {
+        ctx.fillRect(PAD_X, top, RECEIPT_WIDTH - PAD_X * 2, height);
+        ctx.fillStyle = '#ffffff';
+        let y = top + pad;
+        for (const { ln, font, lh, lead } of rows) {
+          ctx.font = font;
+          ctx.fillText(ln, (RECEIPT_WIDTH - ctx.measureText(ln).width) / 2, y + lead);
+          y += lh;
+        }
+        ctx.fillStyle = '#000000';
+      },
+    });
+    return this;
+  }
+
+  /** ADR-004 Amd16 — a text in a frame, so that a note is not read over. */
+  boxed(text: string, opts: TextOptions): this {
+    const border = 3;
+    const padX = 16;
+    const padY = 8;
+    const font = fontString(opts.size, opts.bold ?? false);
+    const lh = computeLineHeight(opts.size);
+    const width = RECEIPT_WIDTH - PAD_X * 2;
+    const lines = this.wrap(sanitizeText(text), font, width - padX * 2);
+    const height = lines.length * lh + padY * 2;
+    this.commands.push({
+      height,
+      draw: (ctx, top) => {
+        ctx.fillRect(PAD_X, top, width, border);
+        ctx.fillRect(PAD_X, top + height - border, width, border);
+        ctx.fillRect(PAD_X, top, border, height);
+        ctx.fillRect(PAD_X + width - border, top, border, height);
+        ctx.font = font;
+        lines.forEach((ln, i) => ctx.fillText(ln, PAD_X + padX, top + padY + (lh - opts.size) / 2 + i * lh));
+      },
     });
     return this;
   }

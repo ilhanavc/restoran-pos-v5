@@ -1,5 +1,12 @@
 [
   {
+    "method": "icon",
+    "args": [
+      "<fn>",
+      90
+    ]
+  },
+  {
     "method": "centered",
     "args": [
       "Pide Salonu",
@@ -10,11 +17,22 @@
     ]
   },
   {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "PAKET",
+          "size": 44
+        }
+      ]
+    ]
+  },
+  {
     "method": "centered",
     "args": [
-      "PAKET SİPARİŞ",
+      "15",
       {
-        "size": 40,
+        "size": 84,
         "bold": true
       }
     ]
@@ -37,111 +55,7 @@
   {
     "method": "left",
     "args": [
-      "Adisyon No: 15",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Kasa",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Sipariş Kanalı: Paket / Adrese Teslim",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "NOT: ÇATAL BIÇAK İSTEMİYOR",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "solid"
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Müşteri: Ayşe Yılmaz",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Telefon: 0532 000 00 00",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Adres: Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Tarif: Zile basmayın",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Ödeme: Kredi Kartı",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "solid"
-    ]
-  },
-  {
-    "method": "itemRow",
-    "args": [
-      "1 Tam",
-      "Karışık Pide",
-      "280,00",
+      "Ayşe Yılmaz",
       {
         "size": 30,
         "bold": true
@@ -151,10 +65,93 @@
   {
     "method": "left",
     "args": [
-      "[Kaşarlı]",
+      "Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
+      {
+        "size": 30,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Tarif: Zile basmayın",
+      {
+        "size": 26
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "dashed"
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "0532 000 00 00",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "gap",
+    "args": [
+      6
+    ]
+  },
+  {
+    "method": "boxed",
+    "args": [
+      "NOT: ÇATAL BIÇAK İSTEMİYOR",
       {
         "size": 26,
-        "indentPx": 24
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "gap",
+    "args": [
+      6
+    ]
+  },
+  {
+    "method": "qtyColumnWidth",
+    "args": [
+      [
+        "1",
+        "2"
+      ],
+      {
+        "size": 30,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "itemRow",
+    "args": [
+      "1",
+      "Karışık Pide",
+      "280,00",
+      {
+        "size": 30,
+        "bold": true
+      },
+      "<qtyColumnWidth>"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Tam, Kaşarlı",
+      {
+        "size": 26,
+        "indentPx": 40
       }
     ]
   },
@@ -165,8 +162,14 @@
       {
         "size": 26,
         "bold": true,
-        "indentPx": 24
+        "indentPx": 40
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "dotted"
     ]
   },
   {
@@ -178,7 +181,8 @@
       {
         "size": 30,
         "bold": true
-      }
+      },
+      "<qtyColumnWidth>"
     ]
   },
   {
@@ -199,9 +203,30 @@
     ]
   },
   {
-    "method": "rule",
+    "method": "gap",
     "args": [
-      "solid"
+      8
+    ]
+  },
+  {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "KAPIDA KART",
+          "size": 36
+        },
+        {
+          "text": "360,00 ₺",
+          "size": 50
+        }
+      ]
+    ]
+  },
+  {
+    "method": "gap",
+    "args": [
+      8
     ]
   },
   {
@@ -209,7 +234,7 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 40,
+        "size": 26,
         "bold": true
       }
     ]

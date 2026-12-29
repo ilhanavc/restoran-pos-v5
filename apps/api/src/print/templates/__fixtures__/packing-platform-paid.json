@@ -1,5 +1,12 @@
 [
   {
+    "method": "icon",
+    "args": [
+      "<fn>",
+      90
+    ]
+  },
+  {
     "method": "centered",
     "args": [
       "Pide Salonu",
@@ -10,11 +17,22 @@
     ]
   },
   {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "TRENDYOL GO",
+          "size": 44
+        }
+      ]
+    ]
+  },
+  {
     "method": "centered",
     "args": [
-      "PAKET SİPARİŞ",
+      "047",
       {
-        "size": 40,
+        "size": 84,
         "bold": true
       }
     ]
@@ -22,17 +40,7 @@
   {
     "method": "centered",
     "args": [
-      "Trendyol Go 047 (9)",
-      {
-        "size": 40,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "centered",
-    "args": [
-      "28.12.2026  19:10",
+      "28.12.2026  19:10 · Adisyon No: 23",
       {
         "size": 24
       }
@@ -47,9 +55,9 @@
   {
     "method": "left",
     "args": [
-      "Adisyon No: 23",
+      "Ayşe Yılmaz",
       {
-        "size": 26,
+        "size": 30,
         "bold": true
       }
     ]
@@ -57,17 +65,33 @@
   {
     "method": "left",
     "args": [
-      "Kasa",
+      "Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
       {
-        "size": 26,
+        "size": 30,
         "bold": true
       }
     ]
   },
   {
-    "method": "left",
+    "method": "rule",
     "args": [
-      "Sipariş Kanalı: Trendyol Go",
+      "dashed"
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "0212 000 00 00",
+      {
+        "size": 40,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "Arama kodu: 11999999999",
       {
         "size": 26,
         "bold": true
@@ -81,39 +105,15 @@
     ]
   },
   {
-    "method": "left",
+    "method": "qtyColumnWidth",
     "args": [
-      "Müşteri: Ayşe Yılmaz",
+      [
+        "1"
+      ],
       {
-        "size": 26,
+        "size": 30,
         "bold": true
       }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Telefon: 0212 000 00 00",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Adres: Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "solid"
     ]
   },
   {
@@ -125,7 +125,8 @@
       {
         "size": 30,
         "bold": true
-      }
+      },
+      "<qtyColumnWidth>"
     ]
   },
   {
@@ -146,29 +147,30 @@
     ]
   },
   {
-    "method": "centered",
+    "method": "gap",
     "args": [
-      "ÖDENDİ",
-      {
-        "size": 40,
-        "bold": true
-      }
+      8
     ]
   },
   {
-    "method": "centered",
+    "method": "band",
     "args": [
-      "Müşteriden para alınmaz",
-      {
-        "size": 26,
-        "bold": true
-      }
+      [
+        {
+          "text": "ÖDENDİ",
+          "size": 40
+        },
+        {
+          "text": "Müşteriden para alınmaz",
+          "size": 26
+        }
+      ]
     ]
   },
   {
-    "method": "rule",
+    "method": "gap",
     "args": [
-      "solid"
+      8
     ]
   },
   {
@@ -176,7 +178,7 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 40,
+        "size": 26,
         "bold": true
       }
     ]

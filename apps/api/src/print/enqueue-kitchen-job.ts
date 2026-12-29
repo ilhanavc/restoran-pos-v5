@@ -27,7 +27,7 @@
  */
 
 import { readPlatformSlipDetails } from '@restoran-pos/db';
-import { PLATFORM_NAMES, joinNotes, platformOrderLabel } from '../delivery/texts.js';
+import { PLATFORM_NAMES, joinNotes } from '../delivery/texts.js';
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
@@ -273,7 +273,7 @@ export async function enqueueKitchenJob(
       planned_payment_type: null,
       order_note: joinNotes(platform?.note, order.note),
       // The kitchen gets the number to call out, not the person (K9).
-      platform: platform === null ? null : { name: PLATFORM_NAMES[platform.platform], label: platformOrderLabel(platform) },
+      platform: platform === null ? null : { name: PLATFORM_NAMES[platform.platform], code: platform.externalCode },
     });
 
     await db

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TAIL_FEED_LINES } from '../raster/raster-encode.js';
 import { renderPackingReceipt, type PackingReceiptParams } from './packing-receipt.js';
-import type { ReceiptCanvas } from '../raster/canvas-render.js';
+import { ReceiptCanvas } from '../raster/canvas-render.js';
 import { pushPlatformPayment, type ReceiptPlatformPayment } from './receipt-layout.js';
 import { PACKING_SCENARIOS } from './receipt-golden-scenarios.js';
 
@@ -82,19 +82,85 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
   describe('platform siparişinde ödeme satırı (ADR-067 K4)', () => {
     const said = (payment: Partial<ReceiptPlatformPayment>): string[] => {
       const lines: string[] = [];
-      const rc = { centered: (t: string) => lines.push(t), leftRight: (l: string, r: string) => lines.push(`${l} | ${r}`) } as unknown as ReceiptCanvas;
+      const rc = {
+        gap: () => undefined,
+        band: (rows: ReadonlyArray<{ text: string }>) => lines.push(rows.map((r) => r.text).join(' | ')),
+        leftRight: (l: string, r: string) => lines.push(`${l} | ${r}`),
+      } as unknown as ReceiptCanvas;
       pushPlatformPayment(rc, { delivery_mode: 'vendor', collect_cents: 0, collect_extra_cents: 0, collect_type: null, platform_due_cents: 0, ...payment });
       return lines;
     };
     it.each([
-      ['internetten ödendi', { platform_due_cents: 9000 }, ['ÖDENDİ', 'Müşteriden para alınmaz']],
+      ['internetten ödendi', { platform_due_cents: 9000 }, ['ÖDENDİ | Müşteriden para alınmaz']],
       ['kapıda nakit, bir kısmını platform öder', { collect_cents: 8000, collect_type: 'cash', platform_due_cents: 1000 }, ['KAPIDA NAKİT | 80,00 ₺', 'Kalan (platformdan) | 10,00 ₺']],
       ['kapıda kart, bahşişli', { collect_cents: 8500, collect_extra_cents: 500, collect_type: 'card' }, ['KAPIDA KART | 85,00 ₺', 'Bahşiş (içinde) | 5,00 ₺']],
       ['müşteri gelip alır', { delivery_mode: 'pickup', collect_cents: 8000, collect_type: 'cash' }, ['KASADA NAKİT | 80,00 ₺']],
-      ['platform kuryesi, para platformda', { delivery_mode: 'platform', platform_due_cents: 9000 }, ['ÖDEME PLATFORMDA', 'Restoran para almaz']],
+      ['platform kuryesi, para platformda', { delivery_mode: 'platform', platform_due_cents: 9000 }, ['ÖDEME PLATFORMDA | Restoran para almaz']],
       ['platform kuryesi bize nakit verir', { delivery_mode: 'platform', collect_cents: 8000, collect_type: 'cash' }, ['KURYEDEN NAKİT | 80,00 ₺']],
     ])('%s', (_name, payment, lines) => {
       expect(said(payment)).toEqual(lines);
+    });
+  });
+
+  describe('ADR-004 Amd16 — paket fişinin düzeni', () => {
+    /** Every text of the slip, in the order it is drawn. */
+    const drawn = (params: PackingReceiptParams): string[] => {
+      const texts: string[] = [];
+      for (const method of ['centered', 'left', 'boxed'] as const) {
+        const original = ReceiptCanvas.prototype[method];
+        vi.spyOn(ReceiptCanvas.prototype, method).mockImplementation(function (this: ReceiptCanvas, text, opts) {
+          texts.push(text);
+          return original.call(this, text, opts);
+        });
+      }
+      const band = ReceiptCanvas.prototype.band;
+      vi.spyOn(ReceiptCanvas.prototype, 'band').mockImplementation(function (this: ReceiptCanvas, lines) {
+        texts.push(`[${lines.map((l) => l.text).join(' | ')}]`);
+        return band.call(this, lines);
+      });
+      try {
+        renderPackingReceipt(params);
+      } finally {
+        vi.restoreAllMocks();
+      }
+      return texts;
+    };
+
+    it('telefonla gelen paket: PAKET, büyük sıra numarası, telefon ayrı, alınacak para en altta', () => {
+      expect(drawn(baseParams())).toEqual([
+        'Pide Salonu',
+        '[PAKET]',
+        '15',
+        '17.11.2026  19:10',
+        'Ayşe Yılmaz',
+        'Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4',
+        'Tarif: Zile basmayın',
+        '0532 000 00 00',
+        'NOT: ÇATAL BIÇAK İSTEMİYOR',
+        'Tam, Kaşarlı',
+        '(DİLİMLENSİN)',
+        '[KAPIDA KART | 360,00 ₺]',
+        'AFİYET OLSUN',
+      ]);
+    });
+
+    it('Trendyol Go: kısa numara büyük, arama kodu telefonun altında, uzun numara ikinci kez yazılmaz', () => {
+      const texts = drawn(PACKING_SCENARIOS['packing-platform-paid']!);
+      expect(texts.slice(1, 4)).toEqual(['[TRENDYOL GO]', '047', '28.12.2026  19:10 · Adisyon No: 23']);
+      expect(texts).toContain('0212 000 00 00');
+      expect(texts).toContain('Arama kodu: 11999999999');
+      expect(texts.some((t) => t.startsWith('Sipariş kodu'))).toBe(false);
+      expect(texts).toContain('[ÖDENDİ | Müşteriden para alınmaz]');
+    });
+
+    it('Yemeksepeti: uzun kod kaybolmaz', () => {
+      const texts = drawn(PACKING_SCENARIOS['packing-platform-cash']!);
+      expect(texts.slice(1, 3)).toEqual(['[YEMEKSEPETİ]', '42']);
+      expect(texts).toContain('Sipariş kodu: n0s1-w0k1');
+    });
+
+    it('ödeme türü bilinmiyorsa para şeridi basılmaz', () => {
+      expect(drawn(baseParams({ planned_payment_type: null })).filter((t) => t.startsWith('['))).toEqual(['[PAKET]']);
     });
   });
 

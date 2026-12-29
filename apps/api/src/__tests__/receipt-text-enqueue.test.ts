@@ -330,7 +330,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         await withTenant(ctx.appDb!, TENANT_ID, (trx) =>
           enqueuePackingJob(trx, { orderId, tenantId: TENANT_ID, actorUserId: ACTOR, trigger: 'auto' }),
         );
-        expect(texts.slice(0, 3)).toEqual(['Fiş Metni Test', 'Tel: 0212 555 44 33', 'PAKET SİPARİŞ']);
+        expect(texts.slice(0, 2)).toEqual(['Fiş Metni Test', 'Tel: 0212 555 44 33']);
       });
     });
   },

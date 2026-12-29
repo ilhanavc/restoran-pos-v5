@@ -55,6 +55,8 @@ const DRAW_METHODS = [
   'rule',
   'icon',
   'gap',
+  'band',
+  'boxed',
 ] as const;
 
 /** Kaydedilen ama çizmeyen (ölçen) yöntem — `itemRow`'un ölçülen girdisinin kaynağı. */

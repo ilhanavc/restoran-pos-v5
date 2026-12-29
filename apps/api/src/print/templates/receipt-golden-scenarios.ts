@@ -101,16 +101,17 @@ export const PACKING_SCENARIOS: Readonly<Record<string, PackingReceiptParams>> =
     ...PLATFORM_PACKAGE,
     platform: {
       name: 'Yemeksepeti',
-      label: 'Yemeksepeti 42 (n0s1-w0k1)',
+      code: '42 (n0s1-w0k1)',
       payment: { delivery_mode: 'vendor', collect_cents: 32000, collect_extra_cents: 0, collect_type: 'cash', platform_due_cents: 4000 },
     },
   },
   'packing-platform-paid': {
     ...PLATFORM_PACKAGE,
+    customer_phone: '0212 000 00 00 (11999999999)',
     planned_payment_type: null,
     platform: {
       name: 'Trendyol Go',
-      label: 'Trendyol Go 047 (9)',
+      code: '047 (11999999999)',
       payment: { delivery_mode: 'vendor', collect_cents: 0, collect_extra_cents: 0, collect_type: null, platform_due_cents: 36000 },
     },
   },
@@ -197,4 +198,22 @@ const KITCHEN_TABLE: KitchenReceiptParams = {
 export const KITCHEN_SCENARIOS: Readonly<Record<string, KitchenReceiptParams>> = {
   // Recorded BEFORE ADR-004 Amd16 changed the package slips: the table slip stays as it was.
   'kitchen-dine-in': KITCHEN_TABLE,
+  'kitchen-package': {
+    ...KITCHEN_TABLE,
+    order_type: 'takeaway',
+    table_label: null,
+    area_label: null,
+    customer_name: 'Ayşe Yılmaz',
+    order_note: 'Çatal bıçak istemiyor',
+  },
+  'kitchen-platform': {
+    ...KITCHEN_TABLE,
+    order_type: 'takeaway',
+    table_label: null,
+    area_label: null,
+    server_name: null,
+    items: [{ name: 'Kaşarlı Pide', qty: 1, variantName: null, modifiers: ['1.5 Porsiyon'], note: null }],
+    order_note: null,
+    platform: { name: 'Trendyol Go', code: '047 (11999999999)' },
+  },
 };

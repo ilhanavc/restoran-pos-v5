@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — paket fişlerinin düzeni (2026-12-29)
+
+- Mutfak ve kurye fişinde platform adı (ya da "PAKET") siyah şeritte, sipariş numarası çok büyük, not çerçeve içinde. Kurye fişinde telefon ayrı ve büyük, alınacak para en altta siyah şeritte; bisiklet ikonu artık onda da var. Masa ve kasa fişleri değişmedi (ADR-004 Amd16).
+
 ### Değişti — Trendyol Go siparişi daha çabuk düşer (2026-12-28)
 
 - Yeni siparişler dakikada bir yerine 10 saniyede bir sorulur (migration `098`, additive; ADR-067 Amd6).

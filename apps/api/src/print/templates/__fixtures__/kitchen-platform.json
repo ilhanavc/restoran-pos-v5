@@ -1,0 +1,97 @@
+[
+  {
+    "method": "icon",
+    "args": [
+      "<fn>",
+      90
+    ]
+  },
+  {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "TRENDYOL GO",
+          "size": 44
+        }
+      ]
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "047",
+      {
+        "size": 84,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "17.11.2026 20:35 · Paket",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "qtyColumnWidth",
+    "args": [
+      [
+        "1"
+      ],
+      {
+        "size": 38,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "itemRow",
+    "args": [
+      "1",
+      "Kaşarlı Pide",
+      "",
+      {
+        "size": 38,
+        "bold": true
+      },
+      "<qtyColumnWidth>"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "1.5 PORSİYON",
+      {
+        "size": 30,
+        "bold": true,
+        "indentPx": 40
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "Adisyon No: 42",
+      {
+        "size": 24
+      }
+    ]
+  }
+]
