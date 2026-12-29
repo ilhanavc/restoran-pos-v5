@@ -2745,6 +2745,8 @@ Yanlış ayar API'yi **durdurmaz**: kapı kapalı kalır (404), `[delivery]` ile
 
 ### 22.2 Nginx — Yemeksepeti yolu yalnız platformun IP'lerine
 
+⚠️ **29 Aralık 2026:** platform sabit IP listesi vermediğini yazdı; aşağıdaki sınır bu hâliyle kurulamaz. ADR-067'ye ek yazılıp yerine ne konacağı kararlaştırılmadan Yemeksepeti kapısı **açılmaz**.
+
 Belirteç bütün restoranlar için aynı ve süresizdir (K6.1); IP sınırı ikinci kapıdır. Liste platformdan **teyit edilmeden** bağlantı açılmaz. `/api/` bloğundan önce:
 
 ```nginx

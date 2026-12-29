@@ -54,7 +54,7 @@ Ardından 4 Oca: sır rotasyonu.
 | P3 | **"Platform hesabımdan düştü" iadesi:** kapıda ödenmiş siparişte de | Platform iadeyi restoranın hesabından kesiyor; bugün `REFUND_TYPE_MISMATCH`, nakit yazmak kasayı bozar | ADR-063 + ADR-067 K3 eki |
 | P4 | **Panelden tek ürün iptali** programda en az uyarı verir | Fark edilmiyor, kurye eski tutarı ister | — |
 | P5 | **Fiş düzeni:** platform adı şeritte, büyük numara, not çerçevede, telefon ayrı, alınacak para siyah şeritte, bisiklet iki paket fişinde de | Ürün sahibi iki fişi düzensiz buldu; üçüncü taslağı onayladı (29 Ara) | ADR-004 Amd16; ✅ canlıda 29 Ara (#1046, eski bilgilerle #1047), son hâli **kâğıtta kontrol** bekliyor |
-| P6 | **İnternet kesilince dükkânı platformda kapatma** (izin verilmişse) | Yazıcı bağlantısı koparsa otomatik kabul durur, Trendyol 7 dakikada iptal eder | 🔶 kapsam: ADR-067'de yok, ek + açık onay |
+| P6 | **İnternet kesilince dükkânı platformda kapatma** (izin verilmişse) | Yazıcı bağlantısı koparsa otomatik kabul durur, Trendyol 7 dakikada iptal eder | 🔶 kapsam: ADR-067'de yok, ek + açık onay. **29 Ara: Yemeksepeti'nin Direct izni için gerekli** (belgede zorunlu; `POS vendor availability status` ucuyla) |
 | P7 | **Tükenen ürünü / dükkânı programdan kapatma** | Tek yerden kapatmak platformda da geçerli olsun | 🔶 kapsam: P6 ile aynı |
 | P8 | **Platforma göre rapor** (adet, ciro, iptal) | Bugün yalnız toplam platform satışı var | ikinci platform bağlanınca; ADR-015 eki |
 | P9 | **Yemeksepeti açılmadan önce:** fişte, ekranda ve indirme dosyasında indirimin platform/restoran dağılımı görünmez, tek toplam satırı yazılır | Platformun şartı; bugün fişte "Kalan (platformdan)", indirme dosyasında iki ayrı indirim sütunu var | platformun belgeleri netleşince; ADR-067 K3/K4 eki |
