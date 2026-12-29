@@ -231,11 +231,20 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
     it('the shop has just been switched on: what was over before is not ours, what waits is', async () => {
       await pool.query('UPDATE platform_connections SET on_since = now(), synced_at = NULL WHERE id = $1', [TGO]);
       const early = Date.now() - 30 * MINUTE;
-      const [over, waiting] = [onPlatform({ packageStatus: 'Delivered', packageCreationDate: early }), onPlatform({ packageCreationDate: early })];
+      const [over, waiting] = [onPlatform({ packageStatus: 'Delivered', packageCreationDate: early }), onPlatform({ packageCreationDate: Date.now() - 3 * MINUTE })];
       await look();
       await look();
       expect(await byNumber(over.id)).toBeUndefined();
       expect(await byNumber(waiting.id)).toMatchObject({ status: 'pending' });
+    });
+
+    it('seven minutes to answer, counted from the order and not from our first look (Amd7)', async () => {
+      const [late, inTime] = [onPlatform({ packageCreationDate: Date.now() - 8 * MINUTE }), onPlatform({ packageCreationDate: Date.now() - 6 * MINUTE })];
+      await look();
+      expect(await byNumber(late.id)).toMatchObject({ status: 'expired', reason_code: 'NO_ANSWER' });
+      expect(await press(late.id, 'accept', { prepMinutes: 20 })).toBe(409);
+      expect(await byNumber(inTime.id)).toMatchObject({ status: 'pending' });
+      expect(await press(inTime.id, 'accept', { prepMinutes: 20 })).toBe(202);
     });
 
     it('back after five hours: it looks back that far, not two hours', async () => {
