@@ -120,6 +120,39 @@ describe('ReceiptCanvas.build', () => {
     });
   });
 
+  // ADR-004 Amendment 16 — paket fişinin şeridi ve çerçevesi.
+  describe('band + boxed (ADR-004 Amd16)', () => {
+    const pixel = (canvas: ReturnType<ReceiptCanvas['build']>, x: number, y: number): number =>
+      canvas.getContext('2d').getImageData(x, y, 1, 1).data[0] as number;
+
+    it('şerit siyah, üstündeki yazı beyaz; sonraki satır yine siyah yazılır', () => {
+      const canvas = new ReceiptCanvas()
+        .band([{ text: 'TRENDYOL GO', size: SIZES.band }])
+        .centered('001', { size: SIZES.meta, bold: true })
+        .build();
+      const data = canvas.getContext('2d').getImageData(0, 0, RECEIPT_WIDTH, canvas.height).data;
+      const row = (y: number): number[] => Array.from({ length: RECEIPT_WIDTH }, (_, x) => data[(y * RECEIPT_WIDTH + x) * 4] as number);
+      expect(pixel(canvas, 30, 40)).toBe(0); // the band, left of the text
+      expect(row(45).some((v) => v > 200 && v <= 255)).toBe(true); // white letters in it
+      const below = Array.from({ length: 30 }, (_, i) => row(canvas.height - 12 - i)).flat();
+      expect(below.some((v) => v < 60)).toBe(true); // black letters again after it
+    });
+
+    it('Ö ve İ noktaları şeridin üst kenarına değmez', () => {
+      const canvas = new ReceiptCanvas().band([{ text: 'ÖDENDİ', size: SIZES.callout }]).build();
+      const { data } = canvas.getContext('2d').getImageData(20, 16, RECEIPT_WIDTH - 40, 4); // PAD_TOP=16
+      expect(data.filter((_, i) => i % 4 === 0).every((v) => v === 0)).toBe(true);
+    });
+
+    it('uzun not çerçevenin içinde satırlara bölünür, çerçeve büyür', () => {
+      const one = new ReceiptCanvas().boxed('NOT: ACI SOS', { size: SIZES.meta, bold: true }).build();
+      const many = new ReceiptCanvas().boxed('NOT: ' + 'ZİLE BASMAYIN '.repeat(12), { size: SIZES.meta, bold: true }).build();
+      expect(many.height).toBeGreaterThan(one.height * 2);
+      expect(pixel(many, 21, Math.floor(many.height / 2))).toBe(0); // left edge of the frame
+      expect(pixel(many, RECEIPT_WIDTH - 10, Math.floor(many.height / 2))).toBe(255); // nothing outside it
+    });
+  });
+
   // ADR-027 Amendment 3 K2 — ortak adet-kolonu (kasa fişi hizası).
   describe('qtyColumnWidth (ADR-027 Amd3 K2)', () => {
     const opts = { size: SIZES.itemName, bold: true };

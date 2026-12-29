@@ -1,5 +1,12 @@
 [
   {
+    "method": "icon",
+    "args": [
+      "<fn>",
+      90
+    ]
+  },
+  {
     "method": "centered",
     "args": [
       "Pide Salonu",
@@ -10,11 +17,22 @@
     ]
   },
   {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "YEMEKSEPETİ",
+          "size": 44
+        }
+      ]
+    ]
+  },
+  {
     "method": "centered",
     "args": [
-      "PAKET SİPARİŞ",
+      "42",
       {
-        "size": 40,
+        "size": 84,
         "bold": true
       }
     ]
@@ -22,17 +40,16 @@
   {
     "method": "centered",
     "args": [
-      "Yemeksepeti 42 (n0s1-w0k1)",
+      "28.12.2026  19:10 · Adisyon No: 23",
       {
-        "size": 40,
-        "bold": true
+        "size": 24
       }
     ]
   },
   {
     "method": "centered",
     "args": [
-      "28.12.2026  19:10",
+      "Sipariş kodu: n0s1-w0k1",
       {
         "size": 24
       }
@@ -47,9 +64,9 @@
   {
     "method": "left",
     "args": [
-      "Adisyon No: 23",
+      "Ayşe Yılmaz",
       {
-        "size": 26,
+        "size": 30,
         "bold": true
       }
     ]
@@ -57,19 +74,25 @@
   {
     "method": "left",
     "args": [
-      "Kasa",
+      "Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
       {
-        "size": 26,
+        "size": 30,
         "bold": true
       }
     ]
   },
   {
-    "method": "left",
+    "method": "rule",
     "args": [
-      "Sipariş Kanalı: Yemeksepeti",
+      "dashed"
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "0212 000 00 00",
       {
-        "size": 26,
+        "size": 40,
         "bold": true
       }
     ]
@@ -81,39 +104,15 @@
     ]
   },
   {
-    "method": "left",
+    "method": "qtyColumnWidth",
     "args": [
-      "Müşteri: Ayşe Yılmaz",
+      [
+        "1"
+      ],
       {
-        "size": 26,
+        "size": 30,
         "bold": true
       }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Telefon: 0212 000 00 00",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Adres: Cumhuriyet Mah. Atatürk Cad. No: 12 Daire: 4",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "solid"
     ]
   },
   {
@@ -125,7 +124,8 @@
       {
         "size": 30,
         "bold": true
-      }
+      },
+      "<qtyColumnWidth>"
     ]
   },
   {
@@ -146,14 +146,30 @@
     ]
   },
   {
-    "method": "leftRight",
+    "method": "gap",
     "args": [
-      "KAPIDA NAKİT",
-      "320,00 ₺",
-      {
-        "size": 40,
-        "bold": true
-      }
+      8
+    ]
+  },
+  {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "KAPIDA NAKİT",
+          "size": 36
+        },
+        {
+          "text": "320,00 ₺",
+          "size": 50
+        }
+      ]
+    ]
+  },
+  {
+    "method": "gap",
+    "args": [
+      8
     ]
   },
   {
@@ -168,17 +184,11 @@
     ]
   },
   {
-    "method": "rule",
-    "args": [
-      "solid"
-    ]
-  },
-  {
     "method": "centered",
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 40,
+        "size": 26,
         "bold": true
       }
     ]

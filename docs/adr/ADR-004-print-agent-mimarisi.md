@@ -1800,3 +1800,19 @@ API + web birlikte, restoran **kapalıyken** (`pos-release deploy`); önce migra
 **ADR-004 Amendment (2026-12-23, denetim N-17) — Geç gelen yazıcı sonucu**
 
 Ajan sonucu bildirirken işi aldığı andaki `updatedAt`'i `claimedAt` olarak geri gönderir. İş o arada başka bir çekime geçtiyse sunucu yanıtı yok sayar (200 + güncel hâl), süren baskının sonucuna yazmaz. Alan isteğe bağlıdır: 0.0.5 ve öncesi ajanlar bugünkü gibi çalışır, koruma yeni ajan dükkâna kurulunca başlar.
+
+---
+
+**ADR-004 Amendment 16 (2026-12-29) — Paket fişlerinin düzeni**
+
+**Durum:** Accepted (ürün sahibi, 29 Aralık 2026: taslak üç kez gösterildi, "Başla"). Amd5'in Layout B'si, ADR-032 Amd3 K4'ün paket fişi ve ADR-067 Amd4'ün 2–3. maddelerindeki yerleşim bununla değişir. Masa (Layout A), kasa ve iptal fişleri **değişmez**; masa ve kasa fişi altın kayıtla korunur.
+
+**Neden:** ilk gerçek Trendyol Go siparişinin iki fişinde önemli bilgiler dağınıktı: platform adı iki kez, uzun numara başlıkta, alınacak para iki satıra bölünmüş, personel satırı boş "-".
+
+- **K1.** İki paket fişinin başı aynıdır: bisiklet (kurye fişine de eklendi), siyah şeritte platformun adı ya da "PAKET", altında çok büyük numara. Numara platformun kısa kodu, kendi paketimizde adisyon numarasıdır; poşet onunla bulunur. **Logo yoktur** (ADR-067 Amd5 madde 6).
+- **K2.** Sipariş notu çerçeve içinde, ürünlerin hemen üstündedir. Ürünler arasında noktalı çizgi; porsiyon, seçenek ve kalem notu adın altındadır (Amd5 K4'ün "adet + porsiyon" sütunu yalnız masa ve kasa fişinde kalır).
+- **K3. Mutfak fişi:** fiyat, telefon, adres ve ödeme yine **yoktur** (ADR-032 Amd3 K3/K14). Müşteri adı kendi paketimizde kalır, platform siparişinde yoktur (ADR-067 K9). İşletme adı ve "AFİYET OLSUN" kalktı.
+- **K4. Kurye fişi:** ad ve adres, sonra tek başına büyük telefon. Trendyol Go'nun arama kodu "Arama kodu" diye ayrı satırdadır. Platformun uzun sipariş kodu, arama koduyla aynı değilse küçük basılır.
+- **K5.** Alınacak para en altta siyah şerittedir: "KAPIDA NAKİT / KART + tutar", "ÖDENDİ", "ÖDEME PLATFORMDA". Kendi paketimizde de aynı şerit kullanılır; ödeme türü yoksa basılmaz. Teslim edilip ödenmiş paketin fişi yeniden basılırsa şeritte yalnız "ÖDENDİ" yazar: para ikinci kez istenmez.
+- **K6.** İki paket fişinden siparişi giren personelin adı ve "Sipariş Kanalı" satırı kalktı; personel programda kayıtlıdır.
+- **K7.** `ReceiptCanvas`'a iki çizim eklendi: `band` ve `boxed`. Altın kayıt ikisini de yazar. Şema, yazıcı programı ve ayar değişmez; geri dönüş önceki sürümdür.

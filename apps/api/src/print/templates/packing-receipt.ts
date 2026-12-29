@@ -31,12 +31,16 @@ import type { OrderType, PaymentType } from '@restoran-pos/shared-types';
 import { ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
 import { encodeRaster, wrapPrintJob } from '../raster/raster-encode.js';
 import {
-  ORDER_TYPE_LABELS,
-  PAYMENT_TYPE_LABELS,
   moneyDigits,
+  pushBoxedNote,
   pushDiscountLines,
-  pushPlatformLabel,
+  pushDoorPayment,
+  pushPackageHead,
+  pushPackageIcon,
+  pushPaid,
   pushPlatformPayment,
+  splitTrailingCode,
+  withoutSeconds,
   type ReceiptDiscount,
   type ReceiptPlatform,
   type ReceiptPlatformPayment,
@@ -74,6 +78,8 @@ export interface PackingReceiptParams {
   delivery_address: string | null;
   delivery_note: string | null;
   planned_payment_type: PaymentType | null;
+  /** The bill is closed (a package is paid at its delivery): a second print asks for no money. */
+  paid?: boolean;
   /** Sipariş toplamı — "TUTAR" satırı. */
   total_cents: number;
   /** ADR-064 K9 — verilmezse ya da `null` ise fiş birebir indirimsiz fiştir. */
@@ -93,103 +99,60 @@ export interface PackingReceiptParams {
   platform?: (ReceiptPlatform & { payment: ReceiptPlatformPayment }) | null;
 }
 
-/** Sipariş-seviyesi not — ÜST BİLGİ bloğunun son satırı (kitchen-receipt ikizi). */
-function pushOrderNote(rc: ReceiptCanvas, order_note: string | null): void {
-  if (order_note !== null && order_note.length > 0) {
-    rc.left(`NOT: ${order_note.toLocaleUpperCase('tr-TR')}`, {
-      size: SIZES.meta,
-      bold: true,
-    });
-  }
-}
-
-/** "adet + porsiyon" ("5 Tam"); variant null → yalnız adet. */
-function qtyLabel(item: PackingReceiptItem): string {
-  const variant =
-    item.variantName !== null && item.variantName.length > 0
-      ? ` ${item.variantName}`
-      : '';
-  return `${item.qty}${variant}`;
-}
-
 /**
- * Paket fişini ESC/POS byte akışına render eder (raster; ADR-004 Amd9).
+ * Paket fişini ESC/POS byte akışına render eder (raster; ADR-004 Amd9, düzen Amd16).
  *
  * Pure function: no IO, no clock, no randomness.
  */
 export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
   const rc = new ReceiptCanvas();
+  const { platform } = params;
+  const phone = splitTrailingCode(params.customer_phone ?? '');
 
-  // Başlık — işletme + "PAKET SİPARİŞ". İkinci satır kâğıt üzerinde bu fişi
-  // adisyon fişinden ayırt eder (ikisi de aynı kasa yazıcısından çıkıyor).
+  pushPackageIcon(rc);
   rc.centered(params.tenant_header, { size: SIZES.header, bold: true });
   // ADR-045 K2 — işletmenin üst bilgisi adın hemen altında (kasa fişiyle aynı
-  // yer); tek punto, kalın değil. Boş dizi → çizim yok (bugünkü fiş).
+  // yer); tek punto, kalın değil. Boş dizi → çizim yok.
   for (const line of params.receipt_text.header) {
     rc.centered(line, { size: SIZES.meta });
   }
-  rc.centered('PAKET SİPARİŞ', { size: SIZES.header, bold: true });
-  pushPlatformLabel(rc, params.platform);
-  rc.centered(params.created_at_local, { size: SIZES.small });
-  rc.rule('solid');
-
-  // Meta.
-  rc.left(`Adisyon No: ${params.order_no}`, { size: SIZES.meta, bold: true });
-  rc.left(params.server_name ?? '-', { size: SIZES.meta, bold: true });
-  rc.left(`Sipariş Kanalı: ${params.platform?.name ?? ORDER_TYPE_LABELS[params.order_type]}`, {
-    size: SIZES.meta,
-    bold: true,
-  });
-  pushOrderNote(rc, params.order_note);
+  pushPackageHead(rc, platform, params.order_no);
+  const time = withoutSeconds(params.created_at_local);
+  rc.centered(platform ? `${time} · Adisyon No: ${params.order_no}` : time, { size: SIZES.small });
+  // The long number is what the platform's support asks for; Trendyol Go prints it by the phone.
+  const longCode = platform ? splitTrailingCode(platform.code).code : null;
+  if (longCode !== null && longCode !== phone.code) rc.centered(`Sipariş kodu: ${longCode}`, { size: SIZES.small });
   rc.rule('solid');
 
   // Müşteri/teslimat bloğu — YALNIZ dolu alanlar (müşterisiz paket çökmez).
-  // Adres/Tarif uzun olabilir → left() otomatik kaydırır.
-  let hasCustomerBlock = false;
-  const label = (labelText: string, value: string): void => {
-    rc.left(`${labelText}: ${value}`, { size: SIZES.meta, bold: true });
-    hasCustomerBlock = true;
-  };
-  if (params.customer_name !== null && params.customer_name.length > 0) {
-    label('Müşteri', params.customer_name);
+  const big = { size: SIZES.itemBig, bold: true };
+  const who: string[] = [params.customer_name, params.delivery_address].filter((t): t is string => t !== null && t.length > 0);
+  for (const text of who) rc.left(text, big);
+  const hasDirections = params.delivery_note !== null && params.delivery_note.length > 0;
+  if (hasDirections) rc.left(`Tarif: ${params.delivery_note}`, { size: SIZES.meta });
+  const hasPhone = phone.main.length > 0 || phone.code !== null;
+  if (hasPhone) {
+    if (who.length > 0 || hasDirections) rc.rule('dashed');
+    if (phone.main.length > 0) rc.centered(phone.main, { size: SIZES.header, bold: true });
+    if (phone.code !== null) rc.centered(`Arama kodu: ${phone.code}`, { size: SIZES.meta, bold: true });
   }
-  if (params.customer_phone !== null && params.customer_phone.length > 0) {
-    label('Telefon', params.customer_phone);
-  }
-  if (params.delivery_address !== null && params.delivery_address.length > 0) {
-    label('Adres', params.delivery_address);
-  }
-  if (params.delivery_note !== null && params.delivery_note.length > 0) {
-    label('Tarif', params.delivery_note);
-  }
-  // A platform order says it below, with the amount.
-  if (params.planned_payment_type !== null && !params.platform) {
-    label('Ödeme', PAYMENT_TYPE_LABELS[params.planned_payment_type]);
-  }
-  if (hasCustomerBlock) rc.rule('solid');
+  const hasNote = params.order_note !== null && params.order_note.length > 0;
+  if (hasNote) pushBoxedNote(rc, params.order_note);
+  else if (who.length > 0 || hasDirections || hasPhone) rc.rule('solid');
 
   // Kalemler — adet · ad · TUTAR (mutfak fişinin aksine fiyatlı).
-  for (const item of params.items) {
-    rc.itemRow(qtyLabel(item), item.name, moneyDigits(item.lineTotalCents), {
-      size: SIZES.itemBig,
-      bold: true,
-    });
-    if (item.modifiers.length > 0) {
-      rc.left(`[${item.modifiers.join(', ')}]`, {
-        size: SIZES.meta,
-        indentPx: 24,
-      });
-    }
+  const qtyCol = rc.qtyColumnWidth(params.items.map((i) => String(i.qty)), big);
+  params.items.forEach((item, index) => {
+    if (index > 0) rc.rule('dotted');
+    rc.itemRow(String(item.qty), item.name, moneyDigits(item.lineTotalCents), big, qtyCol);
+    const details = [item.variantName, ...item.modifiers].filter((d): d is string => d !== null && d.length > 0);
+    if (details.length > 0) rc.left(details.join(', '), { size: SIZES.meta, indentPx: 40 });
     if (item.note !== null && item.note.length > 0) {
       // Parantez (S104, ürün sahibi) — kasa/mutfak fişleriyle hizalı;
       // büyük harf + kalın vurgu KORUNUR.
-      rc.left(`(${item.note.toLocaleUpperCase('tr-TR')})`, {
-        size: SIZES.meta,
-        bold: true,
-        indentPx: 24,
-      });
+      rc.left(`(${item.note.toLocaleUpperCase('tr-TR')})`, { size: SIZES.meta, bold: true, indentPx: 40 });
     }
-  }
+  });
 
   rc.rule('solid');
   pushDiscountLines(rc, params.total_cents, params.discount);
@@ -197,13 +160,14 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
     size: SIZES.total,
     bold: true,
   });
-  if (params.platform) pushPlatformPayment(rc, params.platform.payment);
-  rc.rule('solid');
+  if (params.paid === true) pushPaid(rc);
+  else if (platform) pushPlatformPayment(rc, platform.payment);
+  else if (params.planned_payment_type !== null) pushDoorPayment(rc, params.planned_payment_type, params.total_cents);
 
-  // ADR-045 K3.2: `default` → gömülü kapanış AYNEN; `custom` → işletmenin
-  // satırları yerine (boş dizi = hiç alt bilgi).
+  // ADR-045 K3.2: `default` → gömülü kapanış; `custom` → işletmenin satırları
+  // yerine (boş dizi = hiç alt bilgi).
   if (params.receipt_text.footer.kind === 'default') {
-    rc.centered('AFİYET OLSUN', { size: SIZES.header, bold: true });
+    rc.centered('AFİYET OLSUN', { size: SIZES.meta, bold: true });
   } else {
     for (const line of params.receipt_text.footer.lines) {
       rc.centered(line, { size: SIZES.meta });

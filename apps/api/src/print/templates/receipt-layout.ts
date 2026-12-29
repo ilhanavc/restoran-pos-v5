@@ -11,6 +11,7 @@
 import { formatMoney } from '@restoran-pos/shared-domain';
 import type { OrderType, PaymentType } from '@restoran-pos/shared-types';
 import { SIZES, type ReceiptCanvas } from '../raster/canvas-render.js';
+import { drawTakeawayIcon } from '../raster/icons.js';
 
 /** "Sipariş Kanalı" satırı — order_type Türkçe etiketi. */
 export const ORDER_TYPE_LABELS: Readonly<Record<OrderType, string>> = {
@@ -31,8 +32,8 @@ export const PAYMENT_TYPE_LABELS: Readonly<Record<PaymentType, string>> = {
 export interface ReceiptPlatform {
   /** "Yemeksepeti" */
   name: string;
-  /** "Yemeksepeti 42" — what the courier and the kitchen call out. */
-  label: string;
+  /** "42 (n0s1-w0k1)" — the number the kitchen and the courier call out, then the long one. */
+  code: string;
 }
 
 /** Who pays what when the package is handed over. */
@@ -48,25 +49,81 @@ export interface ReceiptPlatformPayment {
   platform_due_cents: number;
 }
 
-/** The order number of the platform, as large as the title: the bag is found by it. */
-export function pushPlatformLabel(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined): void {
-  if (platform === null || platform === undefined) return;
-  rc.centered(platform.label, { size: SIZES.header, bold: true });
+/** "x (y)" → x and y, "(y)" → y alone, anything else is x. Platform codes and their phone numbers come so. */
+export function splitTrailingCode(text: string): { main: string; code: string | null } {
+  const m = /^(?:(.*\S) )?\(([^()]+)\)$/.exec(text);
+  return m === null ? { main: text, code: null } : { main: m[1] ?? '', code: m[2] as string };
+}
+
+/** "29.12.2026 13:32:33" → without the seconds. */
+export function withoutSeconds(local: string): string {
+  return local.replace(/(\d{2}:\d{2}):\d{2}$/, '$1');
+}
+
+/** ADR-004 Amd16 — the bicycle: a package is told from a table slip at a glance. */
+export function pushPackageIcon(rc: ReceiptCanvas): void {
+  rc.icon(drawTakeawayIcon, 90);
+}
+
+/** ADR-004 Amd16 — whose order it is, and the number the bag is found by. */
+export function pushPackageHead(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined, orderNo: number): void {
+  rc.band([{ text: platform ? platform.name.toLocaleUpperCase('tr-TR') : 'PAKET', size: SIZES.band }]);
+  const parts = splitTrailingCode(platform?.code ?? String(orderNo));
+  const number = parts.main || (parts.code ?? '');
+  // A platform that sent no short number: the long one in one line.
+  rc.centered(number, { size: number.length > 6 ? SIZES.header : SIZES.bagNumber, bold: true });
+}
+
+/** ADR-004 Amd16 — the note of the whole order, framed, right above the products. */
+export function pushBoxedNote(rc: ReceiptCanvas, note: string | null): void {
+  if (note === null || note.length === 0) return;
+  rc.gap(6);
+  rc.boxed(`NOT: ${note.toLocaleUpperCase('tr-TR')}`, { size: SIZES.meta, bold: true });
+  rc.gap(6);
+}
+
+const DOOR_LABELS: Readonly<Record<string, string>> = { cash: 'NAKİT', card: 'KART', transfer: 'HAVALE/EFT' };
+
+/** ADR-004 Amd16 — what the courier has to know about the money, in a black band. */
+function pushMoneyBand(rc: ReceiptCanvas, where: string, type: string | null, cents: number): void {
+  rc.gap(8);
+  rc.band([
+    { text: `${where} ${DOOR_LABELS[type ?? ''] ?? 'ÖDEME'}`, size: SIZES.title },
+    { text: `${moneyDigits(cents)} ₺`, size: SIZES.bandAmount },
+  ]);
+  rc.gap(8);
+}
+
+/** Our own package: the whole bill is paid at the door, as it was agreed on the phone. */
+export function pushDoorPayment(rc: ReceiptCanvas, type: PaymentType, totalCents: number): void {
+  pushMoneyBand(rc, 'KAPIDA', type, totalCents);
+}
+
+/** A slip printed again after the delivery: the money is in, nobody asks for it twice. */
+export function pushPaid(rc: ReceiptCanvas): void {
+  rc.gap(8);
+  rc.band([{ text: 'ÖDENDİ', size: SIZES.callout }]);
+  rc.gap(8);
 }
 
 /** Under TUTAR, because the two can differ: the platform may pay a part of it (K3). */
 export function pushPlatformPayment(rc: ReceiptCanvas, payment: ReceiptPlatformPayment): void {
   const small = { size: SIZES.meta, bold: true };
+  const nothingToTake = (title: string, detail: string): void => {
+    rc.gap(8);
+    rc.band([
+      { text: title, size: SIZES.callout },
+      { text: detail, size: SIZES.meta },
+    ]);
+    rc.gap(8);
+  };
   if (payment.delivery_mode === 'platform' && payment.collect_cents === 0) {
-    rc.centered('ÖDEME PLATFORMDA', { size: SIZES.header, bold: true });
-    rc.centered('Restoran para almaz', small);
+    nothingToTake('ÖDEME PLATFORMDA', 'Restoran para almaz');
   } else if (payment.collect_cents === 0) {
-    rc.centered('ÖDENDİ', { size: SIZES.callout, bold: true });
-    rc.centered('Müşteriden para alınmaz', small);
+    nothingToTake('ÖDENDİ', 'Müşteriden para alınmaz');
   } else {
     const where = payment.delivery_mode === 'pickup' ? 'KASADA' : payment.delivery_mode === 'platform' ? 'KURYEDEN' : 'KAPIDA';
-    const how = payment.collect_type === 'cash' ? 'NAKİT' : payment.collect_type === 'card' ? 'KART' : 'ÖDEME';
-    rc.leftRight(`${where} ${how}`, `${moneyDigits(payment.collect_cents)} ₺`, { size: SIZES.callout, bold: true });
+    pushMoneyBand(rc, where, payment.collect_type, payment.collect_cents);
     if (payment.collect_extra_cents > 0) rc.leftRight('Bahşiş (içinde)', `${moneyDigits(payment.collect_extra_cents)} ₺`, small);
     if (payment.platform_due_cents > 0) rc.leftRight('Kalan (platformdan)', `${moneyDigits(payment.platform_due_cents)} ₺`, small);
   }

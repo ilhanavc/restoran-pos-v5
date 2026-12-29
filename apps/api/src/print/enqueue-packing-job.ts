@@ -20,7 +20,7 @@
  */
 
 import { readPlatformSlipDetails } from '@restoran-pos/db';
-import { PLATFORM_NAMES, joinNotes, platformOrderLabel } from '../delivery/texts.js';
+import { PLATFORM_NAMES, joinNotes } from '../delivery/texts.js';
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
 import type { DB } from '@restoran-pos/db';
@@ -92,6 +92,7 @@ export async function enqueuePackingJob(
       'delivery_address_snapshot',
       'delivery_note',
       'planned_payment_type',
+      'status',
       'customer_id',
       'created_at',
       'note',
@@ -283,6 +284,7 @@ export async function enqueuePackingJob(
     delivery_address: deliveryAddress,
     delivery_note: platform?.directions ?? order.delivery_note,
     planned_payment_type: order.planned_payment_type,
+    paid: order.status === 'paid',
     total_cents: order.total_cents,
     discount: receiptDiscount(order),
     order_note: joinNotes(platform?.note, order.note),
@@ -292,7 +294,7 @@ export async function enqueuePackingJob(
         ? null
         : {
             name: PLATFORM_NAMES[platform.platform],
-            label: platformOrderLabel(platform),
+            code: platform.externalCode,
             payment: {
               delivery_mode: platform.deliveryMode,
               collect_cents: platform.collectCents,

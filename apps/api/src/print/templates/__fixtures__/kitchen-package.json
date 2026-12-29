@@ -1,0 +1,145 @@
+[
+  {
+    "method": "icon",
+    "args": [
+      "<fn>",
+      90
+    ]
+  },
+  {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "PAKET",
+          "size": 44
+        }
+      ]
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "42",
+      {
+        "size": 84,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "17.11.2026 20:35",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "centered",
+    "args": [
+      "Ayşe Yılmaz",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "gap",
+    "args": [
+      6
+    ]
+  },
+  {
+    "method": "boxed",
+    "args": [
+      "NOT: ÇATAL BIÇAK İSTEMİYOR",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "gap",
+    "args": [
+      6
+    ]
+  },
+  {
+    "method": "qtyColumnWidth",
+    "args": [
+      [
+        "2",
+        "3"
+      ],
+      {
+        "size": 38,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "itemRow",
+    "args": [
+      "2",
+      "Kıymalı Pide",
+      "",
+      {
+        "size": 38,
+        "bold": true
+      },
+      "<qtyColumnWidth>"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "BİR BUÇUK, ACILI, BOL SOĞAN",
+      {
+        "size": 30,
+        "bold": true,
+        "indentPx": 40
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "(AZ PİŞMİŞ)",
+      {
+        "size": 30,
+        "bold": true,
+        "indentPx": 40
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "dotted"
+    ]
+  },
+  {
+    "method": "itemRow",
+    "args": [
+      "3",
+      "Lahmacun",
+      "",
+      {
+        "size": 38,
+        "bold": true
+      },
+      "<qtyColumnWidth>"
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  }
+]

@@ -1,5 +1,12 @@
 [
   {
+    "method": "icon",
+    "args": [
+      "<fn>",
+      90
+    ]
+  },
+  {
     "method": "centered",
     "args": [
       "Pide Salonu",
@@ -10,11 +17,22 @@
     ]
   },
   {
+    "method": "band",
+    "args": [
+      [
+        {
+          "text": "PAKET",
+          "size": 44
+        }
+      ]
+    ]
+  },
+  {
     "method": "centered",
     "args": [
-      "PAKET SİPARİŞ",
+      "16",
       {
-        "size": 40,
+        "size": 84,
         "bold": true
       }
     ]
@@ -35,39 +53,15 @@
     ]
   },
   {
-    "method": "left",
+    "method": "qtyColumnWidth",
     "args": [
-      "Adisyon No: 16",
+      [
+        "1"
+      ],
       {
-        "size": 26,
+        "size": 30,
         "bold": true
       }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "-",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Sipariş Kanalı: Paket / Gel-Al",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "solid"
     ]
   },
   {
@@ -79,7 +73,8 @@
       {
         "size": 30,
         "bold": true
-      }
+      },
+      "<qtyColumnWidth>"
     ]
   },
   {
@@ -100,17 +95,11 @@
     ]
   },
   {
-    "method": "rule",
-    "args": [
-      "solid"
-    ]
-  },
-  {
     "method": "centered",
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 40,
+        "size": 26,
         "bold": true
       }
     ]
