@@ -249,6 +249,29 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(texts).not.toContain('AFİYET OLSUN');
     });
 
+    it('teslim edilip ödenmiş paketin yeniden basılan fişi "KAPIDA NAKİT" demez, ÖDENDİ der (ADR-004 Amd16)', async () => {
+      const bands: string[] = [];
+      const band = ReceiptCanvas.prototype.band;
+      vi.spyOn(ReceiptCanvas.prototype, 'band').mockImplementation(function (this: ReceiptCanvas, lines) {
+        bands.push(lines.map((l) => l.text).join(' | '));
+        return band.call(this, lines);
+      });
+      const print = (orderId: string): Promise<boolean> =>
+        withTenant(ctx.appDb!, TENANT_ID, (trx) =>
+          enqueuePackingJob(trx, { orderId, tenantId: TENANT_ID, actorUserId: ACTOR, trigger: 'auto' }),
+        );
+      const orderId = await seedOrder('takeaway');
+      await ctx.db!.updateTable('orders').set({ planned_payment_type: 'cash' }).where('id', '=', orderId).execute();
+
+      await print(orderId);
+      expect(bands).toEqual(['PAKET', 'KAPIDA NAKİT | 200,00 ₺']);
+
+      bands.length = 0;
+      await ctx.db!.updateTable('orders').set({ status: 'paid', takeaway_stage: 'delivered' }).where('id', '=', orderId).execute();
+      await print(orderId);
+      expect(bands).toEqual(['PAKET', 'ÖDENDİ']);
+    });
+
     it('🔴 FAIL-OPEN (paket): bozuk alt bilgi → paket fişi YİNE basılır, gömülü kapanışla + logger.error', async () => {
       await setSettings({ receipt_footer_lines: ['a'.repeat(200)] });
       const orderId = await seedOrder('takeaway');

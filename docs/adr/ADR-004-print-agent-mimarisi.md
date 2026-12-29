@@ -1813,6 +1813,6 @@ Ajan sonucu bildirirken işi aldığı andaki `updatedAt`'i `claimedAt` olarak g
 - **K2.** Sipariş notu çerçeve içinde, ürünlerin hemen üstündedir. Ürünler arasında noktalı çizgi; porsiyon, seçenek ve kalem notu adın altındadır (Amd5 K4'ün "adet + porsiyon" sütunu yalnız masa ve kasa fişinde kalır).
 - **K3. Mutfak fişi:** fiyat, telefon, adres ve ödeme yine **yoktur** (ADR-032 Amd3 K3/K14). Müşteri adı kendi paketimizde kalır, platform siparişinde yoktur (ADR-067 K9). İşletme adı ve "AFİYET OLSUN" kalktı.
 - **K4. Kurye fişi:** ad ve adres, sonra tek başına büyük telefon. Trendyol Go'nun arama kodu "Arama kodu" diye ayrı satırdadır. Platformun uzun sipariş kodu, arama koduyla aynı değilse küçük basılır.
-- **K5.** Alınacak para en altta siyah şerittedir: "KAPIDA NAKİT / KART + tutar", "ÖDENDİ", "ÖDEME PLATFORMDA". Kendi paketimizde de aynı şerit kullanılır; ödeme türü yoksa basılmaz.
+- **K5.** Alınacak para en altta siyah şerittedir: "KAPIDA NAKİT / KART + tutar", "ÖDENDİ", "ÖDEME PLATFORMDA". Kendi paketimizde de aynı şerit kullanılır; ödeme türü yoksa basılmaz. Teslim edilip ödenmiş paketin fişi yeniden basılırsa şeritte yalnız "ÖDENDİ" yazar: para ikinci kez istenmez.
 - **K6.** İki paket fişinden siparişi giren personelin adı ve "Sipariş Kanalı" satırı kalktı; personel programda kayıtlıdır.
 - **K7.** `ReceiptCanvas`'a iki çizim eklendi: `band` ve `boxed`. Altın kayıt ikisini de yazar. Şema, yazıcı programı ve ayar değişmez; geri dönüş önceki sürümdür.

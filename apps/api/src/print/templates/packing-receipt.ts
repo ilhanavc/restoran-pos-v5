@@ -37,6 +37,7 @@ import {
   pushDoorPayment,
   pushPackageHead,
   pushPackageIcon,
+  pushPaid,
   pushPlatformPayment,
   splitTrailingCode,
   withoutSeconds,
@@ -77,6 +78,8 @@ export interface PackingReceiptParams {
   delivery_address: string | null;
   delivery_note: string | null;
   planned_payment_type: PaymentType | null;
+  /** The bill is closed (a package is paid at its delivery): a second print asks for no money. */
+  paid?: boolean;
   /** Sipariş toplamı — "TUTAR" satırı. */
   total_cents: number;
   /** ADR-064 K9 — verilmezse ya da `null` ise fiş birebir indirimsiz fiştir. */
@@ -157,7 +160,8 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
     size: SIZES.total,
     bold: true,
   });
-  if (platform) pushPlatformPayment(rc, platform.payment);
+  if (params.paid === true) pushPaid(rc);
+  else if (platform) pushPlatformPayment(rc, platform.payment);
   else if (params.planned_payment_type !== null) pushDoorPayment(rc, params.planned_payment_type, params.total_cents);
 
   // ADR-045 K3.2: `default` → gömülü kapanış; `custom` → işletmenin satırları

@@ -99,6 +99,13 @@ export function pushDoorPayment(rc: ReceiptCanvas, type: PaymentType, totalCents
   pushMoneyBand(rc, 'KAPIDA', type, totalCents);
 }
 
+/** A slip printed again after the delivery: the money is in, nobody asks for it twice. */
+export function pushPaid(rc: ReceiptCanvas): void {
+  rc.gap(8);
+  rc.band([{ text: 'ÖDENDİ', size: SIZES.callout }]);
+  rc.gap(8);
+}
+
 /** Under TUTAR, because the two can differ: the platform may pay a part of it (K3). */
 export function pushPlatformPayment(rc: ReceiptCanvas, payment: ReceiptPlatformPayment): void {
   const small = { size: SIZES.meta, bold: true };

@@ -165,6 +165,12 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       expect(texts).not.toContain('(11999999999)');
     });
 
+    it('para alınmışsa yeniden basılan fiş para istemez; kapıda ödenen platform siparişinde de', () => {
+      const bands = (p: PackingReceiptParams): string[] => drawn(p).filter((t) => t.startsWith('['));
+      expect(bands(baseParams({ paid: true }))).toEqual(['[PAKET]', '[ÖDENDİ]']);
+      expect(bands({ ...PACKING_SCENARIOS['packing-platform-cash']!, paid: true })).toEqual(['[YEMEKSEPETİ]', '[ÖDENDİ]']);
+    });
+
     it('ödeme türü bilinmiyorsa para şeridi basılmaz', () => {
       expect(drawn(baseParams({ planned_payment_type: null })).filter((t) => t.startsWith('['))).toEqual(['[PAKET]']);
     });
