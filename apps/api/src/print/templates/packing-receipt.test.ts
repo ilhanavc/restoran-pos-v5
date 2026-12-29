@@ -159,6 +159,12 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       expect(texts).toContain('Sipariş kodu: n0s1-w0k1');
     });
 
+    it('telefon boş, yalnız arama kodu gelirse kod telefon numarası gibi basılmaz', () => {
+      const texts = drawn({ ...PACKING_SCENARIOS['packing-platform-paid']!, customer_phone: '(11999999999)' });
+      expect(texts).toContain('Arama kodu: 11999999999');
+      expect(texts).not.toContain('(11999999999)');
+    });
+
     it('ödeme türü bilinmiyorsa para şeridi basılmaz', () => {
       expect(drawn(baseParams({ planned_payment_type: null })).filter((t) => t.startsWith('['))).toEqual(['[PAKET]']);
     });

@@ -127,14 +127,15 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
   for (const text of who) rc.left(text, big);
   const hasDirections = params.delivery_note !== null && params.delivery_note.length > 0;
   if (hasDirections) rc.left(`Tarif: ${params.delivery_note}`, { size: SIZES.meta });
-  if (phone.main.length > 0) {
+  const hasPhone = phone.main.length > 0 || phone.code !== null;
+  if (hasPhone) {
     if (who.length > 0 || hasDirections) rc.rule('dashed');
-    rc.centered(phone.main, { size: SIZES.header, bold: true });
+    if (phone.main.length > 0) rc.centered(phone.main, { size: SIZES.header, bold: true });
     if (phone.code !== null) rc.centered(`Arama kodu: ${phone.code}`, { size: SIZES.meta, bold: true });
   }
   const hasNote = params.order_note !== null && params.order_note.length > 0;
   if (hasNote) pushBoxedNote(rc, params.order_note);
-  else if (who.length > 0 || hasDirections || phone.main.length > 0) rc.rule('solid');
+  else if (who.length > 0 || hasDirections || hasPhone) rc.rule('solid');
 
   // Kalemler — adet · ad · TUTAR (mutfak fişinin aksine fiyatlı).
   const qtyCol = rc.qtyColumnWidth(params.items.map((i) => String(i.qty)), big);

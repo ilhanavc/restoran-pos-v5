@@ -49,10 +49,10 @@ export interface ReceiptPlatformPayment {
   platform_due_cents: number;
 }
 
-/** "x (y)" → x and y; anything else is x alone. Platform codes and their phone numbers come so. */
+/** "x (y)" → x and y, "(y)" → y alone, anything else is x. Platform codes and their phone numbers come so. */
 export function splitTrailingCode(text: string): { main: string; code: string | null } {
-  const m = /^(.*\S) \(([^()]+)\)$/.exec(text);
-  return m === null ? { main: text, code: null } : { main: m[1] as string, code: m[2] as string };
+  const m = /^(?:(.*\S) )?\(([^()]+)\)$/.exec(text);
+  return m === null ? { main: text, code: null } : { main: m[1] ?? '', code: m[2] as string };
 }
 
 /** "29.12.2026 13:32:33" → without the seconds. */
@@ -68,7 +68,8 @@ export function pushPackageIcon(rc: ReceiptCanvas): void {
 /** ADR-004 Amd16 — whose order it is, and the number the bag is found by. */
 export function pushPackageHead(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined, orderNo: number): void {
   rc.band([{ text: platform ? platform.name.toLocaleUpperCase('tr-TR') : 'PAKET', size: SIZES.band }]);
-  const number = platform ? splitTrailingCode(platform.code).main : String(orderNo);
+  const parts = splitTrailingCode(platform?.code ?? String(orderNo));
+  const number = parts.main || (parts.code ?? '');
   // A platform that sent no short number: the long one in one line.
   rc.centered(number, { size: number.length > 6 ? SIZES.header : SIZES.bagNumber, bold: true });
 }
