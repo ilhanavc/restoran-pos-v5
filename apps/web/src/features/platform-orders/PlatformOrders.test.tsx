@@ -145,6 +145,17 @@ describe('a shop closed because its printers cannot be reached (Amd10)', () => {
     expect(h.success.mock.calls).toEqual([[said('opened')]]);
   });
 
+  it('its row moves the others down: a press meant for another warning does not count', async () => {
+    board.alerts = [warning(1, 'no_answer')];
+    await render();
+    await act(async () => vi.advanceTimersByTimeAsync(SETTLE_MS));
+    await show({ closedShops: [closed] });
+    await pressAtOnce(t('alerts.seen'));
+    expect(h.post).not.toHaveBeenCalled();
+    await press(t('alerts.seen'));
+    expect(h.post).toHaveBeenCalledTimes(1);
+  });
+
   it('on a page without warnings it comes as a note, and is still watched when the shop is switched off', async () => {
     board = { ...board, connected: false, closedShops: [closed] };
     await render('cashier', <PlatformOrderWatcher />);

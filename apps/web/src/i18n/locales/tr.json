@@ -1027,7 +1027,7 @@
       "autoAcceptHelp": "Tutarı ya da ödemesi belirsiz sipariş yine size sorulur.",
       "autoAcceptPrep": "Otomatik kabulde hazırlama süresi",
       "closeWhenOffline": "Bağlantı kopunca dükkânı kapat",
-      "closeWhenOfflineHelp": "Yazıcı programına 3 dakika ulaşılamazsa dükkân platformda kapatılır, bağlantı gelince açılır. Sizin kapattığınız dükkân açılmaz.",
+      "closeWhenOfflineHelp": "Yazıcı programına 3 dakika ulaşılamazsa dükkân platformda kapatılır. Bağlantı gelince, çalışma saatindeyse yeniden açılır. Sizin kapattığınız dükkâna dokunulmaz.",
       "on": "Açık",
       "off": "Kapalı",
       "changeKey": "Anahtarı Değiştir",
@@ -1850,7 +1850,7 @@
     "PLATFORM_REASON_NOT_ALLOWED": "Platform bu sebebi kabul etmiyor. Başka bir sebep seçin",
     "DELIVERY_CONNECTION_NOT_FOUND": "Bağlantı bulunamadı",
     "DELIVERY_KEY_REFUSED": "Trendyol Go bu bilgileri kabul etmedi. Satıcı numarasını ve anahtarları kontrol edin",
-    "DELIVERY_PRINTER_OFFLINE": "Yazıcı programı bağlı değil. Mutfak ve kasa yazıcısı bağlanınca açabilirsiniz.",
+    "DELIVERY_PRINTER_OFFLINE": "Yazıcı programı bağlı değil. Mutfak ve kasa yazıcısını yöneten program bağlanınca açabilirsiniz.",
     "DELIVERY_NOT_VERIFIED": "Dükkân henüz doğrulanmadı, doğrulanınca açabilirsiniz",
     "DELIVERY_PLATFORM_UNREACHABLE": "Platforma ulaşılamadı. Biraz sonra yeniden deneyin",
     "DELIVERY_RATE_LIMITED": "Çok fazla deneme yapıldı. 1 dakika sonra yeniden deneyin",
@@ -2715,7 +2715,7 @@
     "soundBlocked": "Sipariş sesi kapalı. Açmak için tıklayın.",
     "shopClosed": {
       "title": "{{platform}} dükkânı kapatıldı",
-      "body": "Yazıcılara ulaşılamadığı için yeni sipariş alınmıyor. Bağlantı gelince çalışma saatinde kendiliğinden açılır.",
+      "body": "Yazıcı programına ulaşılamadığı için yeni sipariş alınmıyor. Bağlantı gelince, çalışma saatindeyse dükkân kendiliğinden açılır; açılmazsa platformun ekranından açın.",
       "opened": "{{platform}} dükkânı yeniden açıldı"
     },
     "alerts": {

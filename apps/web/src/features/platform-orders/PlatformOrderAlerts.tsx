@@ -45,7 +45,7 @@ function Alerts({ board }: { board: Board }): JSX.Element {
   const hidden = others.length - VISIBLE_ROWS;
   // Rows move up when one is closed and down when one arrives: a second press must not close
   // a warning nobody has read.
-  const isMeant = usePressGuard(visible.map((a) => a.id + a.version).join());
+  const isMeant = usePressGuard([...board.closedShops.map((s) => s.connectionId), ...visible.map((a) => a.id + a.version)].join());
   const connections = [...new Set(autoAccepted.map((a) => a.connectionId))];
   return (
     <section aria-label={t('platformOrders.alerts.title')} className="max-h-[45vh] overflow-y-auto border-b border-stone-200 bg-stone-50 py-2 pl-16 pr-4 text-sm">
