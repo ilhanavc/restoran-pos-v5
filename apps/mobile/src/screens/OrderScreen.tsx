@@ -917,7 +917,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
             <Text style={styles.retryText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
-      ) : isLoading ? (
+      ) : isLoading || (isTakeaway && orderByIdQuery.isPending) ? (
         <View style={styles.centerBox}>
           <Text style={styles.centerText}>{t('common.loading')}</Text>
         </View>

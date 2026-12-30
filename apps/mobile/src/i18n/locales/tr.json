@@ -232,7 +232,7 @@
   "order": {
     "platformLock": {
       "title": "Platform siparişinin ürünleri değiştirilemez",
-      "body": "Müşteri ek ürün isterse yeni bir paket siparişi aç."
+      "body": "Müşteri ek ürün isterse yeni bir paket siparişi aç. Bir sorun varsa kasaya haber ver."
     },
     "header": {
       "back": "Geri",

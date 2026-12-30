@@ -102,6 +102,7 @@ vi.mock('./api', () => ({
   useAssignCustomer: () => h.assignCustomer,
   useOrderById: (id: string | null) => ({
     data: id === null ? undefined : h.ordersById.get(id),
+    isPending: id !== null && !h.ordersById.has(id),
     isError: false,
     refetch: vi.fn(),
   }),
@@ -534,6 +535,18 @@ describe('an order of a delivery platform (ADR-067 Amd8)', () => {
     expect(container.textContent).toContain('order.platformLock.body');
     expect(byTestId('back')?.getAttribute('data-locked')).toBe('true');
     expect(byTestId('back')?.textContent).toBe('platformOrders.platform.trendyol_go');
+  });
+
+  it('offers no products before it knows whose package it is', async () => {
+    await mount('/orders/new?type=takeaway&orderId=tk-late');
+    expect(byTestId('add-prod-p')).toBeNull();
+  });
+
+  it('names the very order', async () => {
+    const base = persistedOrder('tk-p', 'takeaway');
+    h.ordersById.set('tk-p', { ...base, order: { ...base.order, channel: 'trendyol_go', platform_label: 'Trendyol Go 101' } });
+    await mount('/orders/new?type=takeaway&orderId=tk-p');
+    expect(byTestId('back')?.textContent).toBe('Trendyol Go 101');
   });
 
   it('our own package stays as it was', async () => {

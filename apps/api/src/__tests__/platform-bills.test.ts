@@ -167,6 +167,13 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
       expect(JSON.stringify(shown)).not.toMatch(/Ayşe|0555|Gizli/);
     });
 
+    it('the order screen is told which order of the platform it is, and nothing about the guest (Amd8)', async () => {
+      const { orderId } = await openBill();
+      const res = await auth(request(app).get(`/orders/${orderId}`));
+      expect((res.body as { data: { order: Record<string, unknown> } }).data.order).toMatchObject({ channel: 'yemeksepeti', platform_label: 'Yemeksepeti 42 (n0s1)' });
+      expect(JSON.stringify(res.body)).not.toMatch(/Ayşe|0555|Gizli/);
+    });
+
     it('twice, also at the same moment: one bill', async () => {
       const id = await platformOrder();
       const results = await Promise.all([open(id), open(id), open(id)]);
