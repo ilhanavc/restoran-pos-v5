@@ -39,6 +39,8 @@ const GAP_MS = MINUTE;
 const ASK_AGAIN_MS = 5 * MINUTE;
 const RETRY_MS = MINUTE;
 const STILL_CLOSED_MS = 10 * MINUTE;
+/** No answer, or one that says nothing: the request may have done its work all the same. */
+const MAY_HAVE_ARRIVED = /^(TIMEOUT|NETWORK|ANSWER_TOO_LARGE|[A-Z]+_5\d\d)$/;
 
 export interface ShopGuard {
   look(): Promise<void>;
@@ -81,14 +83,23 @@ export function createShopGuard(deps: {
     // Not open: closed by the restaurant or by the platform, and not ours to open later. With
     // our mark on it, our own request had arrived after all.
     if (closing === null && view.state !== 'open') return false;
+    if (view.state === 'other') throw new DeliveryPlatformError('SHOP_STATE_UNKNOWN');
     if (!view.isWorkingTime) return false;
     // Before the request: whoever finds the mark knows that the shop may be closed by us.
     if (closing === null && !(await move(c, null, 'closing'))) return false;
-    if (view.state === 'open') await view.change('closed');
-    if (await move(c, 'closing', 'closed', { type: 'shop_closed', reason: 'printers_offline' })) {
-      logger.warn({ platform: c.platform, connectionId: c.connectionId }, '[delivery] yazıcı bağlantısı koptu, dükkân platformda kapatıldı');
-      desk.changed(c.tenantId);
+    if (view.state === 'open') {
+      try {
+        await view.change('closed');
+      } catch (err) {
+        // A plain no: the shop is open, and if somebody closes it now, that is not ours to undo.
+        if (err instanceof DeliveryPlatformError && !MAY_HAVE_ARRIVED.test(err.code)) await move(c, 'closing', null);
+        throw err;
+      }
     }
+    // Without our mark nobody would open it again.
+    if (!(await move(c, 'closing', 'closed', { type: 'shop_closed', reason: 'printers_offline' }))) throw new DeliveryPlatformError('MARK_LOST');
+    logger.warn({ platform: c.platform, connectionId: c.connectionId }, '[delivery] yazıcı bağlantısı koptu, dükkân platformda kapatıldı');
+    desk.changed(c.tenantId);
     return true;
   }
 
@@ -128,9 +139,9 @@ export function createShopGuard(deps: {
     // Switched off meanwhile: opened at once, or it would stay closed for good.
     const wantsOpen = closing !== null && (!shop.isGuarded || (state.online && lasted >= ONLINE_FOR_MS));
     if ((!wantsClosed && !wantsOpen) || now < state.askAfter) return;
-    const lookAtShop = deps.shops[connection.platform as DeliveryPlatform];
-    if (lookAtShop === null) return;
     try {
+      const lookAtShop = deps.shops[connection.platform as DeliveryPlatform];
+      if (lookAtShop === null) throw new DeliveryPlatformError('PLATFORM_OFF');
       const view = await lookAtShop(connection, new Date(now));
       const isDone =
         closing !== null && wantsOpen
@@ -143,7 +154,7 @@ export function createShopGuard(deps: {
       const message = `[delivery] ${connection.platform}: dükkân platformda ${wantsOpen ? 'açılamıyor' : 'kapatılamıyor'} (${code})`;
       logger.warn({ platform: connection.platform, connectionId: ref.connectionId, code, ...(code === 'UNEXPECTED' ? { err: describeError(err) } : {}) }, message);
       // The first failures of an opening are ordinary: the line has only just come back.
-      if (wantsClosed || !shop.isGuarded || lasted >= STILL_CLOSED_MS) alarm(ref.connectionId, message);
+      if (wantsClosed || !shop.isGuarded || code === 'PLATFORM_OFF' || lasted >= STILL_CLOSED_MS) alarm(ref.connectionId, message);
     }
   }
 

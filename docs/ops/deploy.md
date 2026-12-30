@@ -1307,7 +1307,7 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **096'yı aşan geri alma:** `delivery_connection_prove` ve `delivery_connection_confirm` için de `security-definer-not-allowlisted` alarmı gelir. Kesinti değildir, kolon ve fonksiyonlar kalır.
 
-**101'i aşan geri alma:** `delivery_shops_to_watch` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir; kesinti değildir. 🔴 Eski sürüm, bağlantı koptuğu için **bizim kapattığımız dükkânı açmaz**. Dönmeden önce §22.9'daki sorgu çalıştırılır; satır varsa dükkân platformun panelinden açılır.
+**101'i aşan geri alma:** `delivery_shops_to_watch` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir; kesinti değildir. 🔴 Eski sürüm, bağlantı koptuğu için **bizim kapattığımız dükkânı açmaz**. Dönmeden önce §22.9'daki sorgu çalıştırılır; satır varsa dükkân platformun panelinden açılır. Yeniden ileri geçmeden önce de bakılır: kalan işaret, restoranın o arada kendisi kapattığı dükkânı açtırabilir. O zaman root ile `UPDATE platform_connections SET shop_closing = NULL, shop_closing_since = NULL WHERE id = '<bağlantı>';` çalıştırılır.
 
 **097'yi aşan geri alma:** `delivery_poll_claim` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir. Kesinti değildir. 🔴 Eski sürümde 30 günlük temizlik **yoktur**: tabloda platform siparişi varsa ve geri dönüş bir günden uzun sürecekse `backup-strategy.md` 5c adımındaki komut her gün elle koşulur.
 
@@ -2907,7 +2907,7 @@ SELECT created_at, status, is_test, delivery_mode, sale_total_cents, collect_cen
 ```
 
 **Dur:** tutar ya da adres yanlış · sipariş 3 dakikada düşmedi · kabul Trendyol'da görünmedi · fiş çıkmadı → bağlantı **"Kapalı"** yapılır, siparişler tabletten sürer. Bu, geri dönüşün tamamıdır; sunucuya dokunulmaz.
-**Kapıyı tamamen kapatmak:** önce açık platform paketleri bitirilir, sonra `DELIVERY_PLATFORMS_ENABLED` satırı silinir ve `pm2 restart pos-api --time`. `DELIVERY_CREDENTIALS_KEY` silinmez (kayıtlı anahtarı açan odur).
+**Kapıyı tamamen kapatmak:** önce açık platform paketleri bitirilir ve §22.9'daki sorguyla bizim kapattığımız dükkân var mı bakılır (varsa ayar kapatılıp açılması beklenir; kapı kapandıktan sonra kimse açmaz), sonra `DELIVERY_PLATFORMS_ENABLED` satırı silinir ve `pm2 restart pos-api --time`. `DELIVERY_CREDENTIALS_KEY` silinmez (kayıtlı anahtarı açan odur).
 
 **Bilinen eksik:** Trendyol iadeleri programda görünmez; panelden **4 saat** içinde cevaplanır.
 

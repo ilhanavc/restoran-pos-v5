@@ -29,8 +29,9 @@ ALTER TABLE public.platform_connections
 ALTER TABLE public.platform_connections
   DROP CONSTRAINT IF EXISTS platform_connections_shop_closing_check,
   ADD CONSTRAINT platform_connections_shop_closing_check
-    CHECK (shop_closing IN ('closing', 'closed') AND shop_closing_since IS NOT NULL
-           OR shop_closing IS NULL AND shop_closing_since IS NULL);
+    -- Never NULL as a whole: a CHECK that is NULL lets the row through.
+    CHECK ((shop_closing IS NULL) = (shop_closing_since IS NULL)
+           AND (shop_closing IS NULL OR shop_closing IN ('closing', 'closed')));
 GRANT UPDATE (close_when_offline, shop_closing, shop_closing_since) ON public.platform_connections TO app_tenant;
 GRANT SELECT (close_when_offline, shop_closing, shop_closing_since) ON public.platform_connections TO ops_readonly;
 COMMENT ON COLUMN public.platform_connections.close_when_offline IS

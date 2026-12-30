@@ -259,6 +259,43 @@ describeDb('a shop whose printers cannot be reached (ADR-067 Amd10)', () => {
     });
   });
 
+  describe('a closing that did not happen is not ours to undo (security review)', () => {
+    it('refused for good: the mark goes, and a shop closed by hand afterwards stays closed', async () => {
+      platforms.fail = [{ at: '/status', how: 400 }];
+      await printers('gone');
+      await pass(2 * MINUTE + 20_000);
+      expect([await mark(), store.workingStatus, await audits()]).toEqual([null, 'OPEN', []]);
+      expect(String(alarm.mock.calls[0]![0])).toContain('kapatılamıyor (HTTP_400)');
+      store.workingStatus = 'CLOSED'; // the restaurant, on the platform's screen
+      await pass(5 * MINUTE);
+      await printers('online');
+      await pass(3 * MINUTE);
+      expect([asked().length, store.workingStatus]).toEqual([1, 'CLOSED']);
+    });
+
+    it('a state we do not know after a lost request: not written down as closed', async () => {
+      platforms.fail = [{ at: '/status', how: 'lost' }];
+      await printers('gone');
+      await pass(2 * MINUTE + 20_000);
+      store.workingStatus = 'SUSPENDED';
+      await pass(2 * MINUTE);
+      expect([await mark(), await audits(), asked().length]).toEqual(['closing', [], 1]);
+    });
+
+    it('the platform is not set up on this server any more: a shop closed by us raises an alarm', async () => {
+      await closeIt();
+      const { trendyolGo: _gone, ...rest } = config;
+      const own = createDeliveryWorker({
+        db, desk: createDeliveryDesk({ db }), config: { ...rest, trendyolGo: null }, alarm, fetch: platforms.fetch, isLocked: () => false, resolveHost: async () => ['93.184.216.34'], now: () => clock,
+      });
+      worker = own;
+      await printers('online');
+      await pass(2 * MINUTE);
+      expect(String(alarm.mock.calls[0]![0])).toContain('PLATFORM_OFF');
+      expect(await mark()).toBe('closed');
+    });
+  });
+
   describe('opening', () => {
     it('after a minute with both printers, and the warning is gone', async () => {
       await closeIt();
@@ -368,6 +405,14 @@ describeDb('a shop whose printers cannot be reached (ADR-067 Amd10)', () => {
       expect(asked()).toEqual([]);
       expect(alarm.mock.calls.map((c) => String(c[0]))).toEqual(expect.arrayContaining([expect.stringContaining('NOT_READY'), expect.stringContaining('NOT_CHANGEABLE')]));
     });
+  });
+
+  it.each([
+    ['a time without a mark', `shop_closing = NULL, shop_closing_since = now()`],
+    ['a mark without a time', `shop_closing = 'closed', shop_closing_since = NULL`],
+    ['another word', `shop_closing = 'open', shop_closing_since = now()`],
+  ])('the database refuses %s (mig 101)', async (_name, set) => {
+    await expect(pool.query(`UPDATE platform_connections SET ${set} WHERE id = $1`, [TGO])).rejects.toMatchObject({ constraint: 'platform_connections_shop_closing_check' });
   });
 
   describe('the switch', () => {
