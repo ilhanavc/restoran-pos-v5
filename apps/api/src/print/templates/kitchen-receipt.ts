@@ -45,8 +45,9 @@ import {
   pushBoxedNote,
   pushPackageHead,
   pushPackageIcon,
-  pushPackageInfo,
+  channelLabel,
   qtyWithPortion,
+  staffLabel,
   type ReceiptPlatform,
 } from './receipt-layout.js';
 
@@ -201,38 +202,35 @@ function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
   const rc = new ReceiptCanvas({ padX: PAD_X_PACKAGE });
 
   pushPackageIcon(rc);
-  rc.centered(params.tenant_header, { size: SIZES.title, bold: true });
-  pushPackageHead(rc, params.platform, params.order_no);
-  pushPackageInfo(rc, {
-    orderNo: params.order_no,
-    createdAtLocal: params.created_at_local,
-    staffName: params.server_name,
-    orderType: params.order_type,
-    platform: params.platform,
-  });
+  rc.centered(params.tenant_header, { size: SIZES.itemBig, bold: true });
+  pushPackageHead(rc, params.platform, params.order_no, SIZES.bagNumberKitchen);
+  // Amd17 K5 — nothing left out, but thin and on two lines: bold is what is cooked.
+  const info = { size: SIZES.small };
+  rc.leftRight(`Adisyon No: ${params.order_no}`, params.created_at_local, info);
+  rc.leftRight(`Personel: ${staffLabel(params.server_name, params.platform)}`, channelLabel(params.order_type, params.platform), info);
   // ADR-032 Amd3 K14 — müşterinin yalnız ADI: poşetleri ayırt etmenin yolu. Telefon, adres
   // ve ödeme kuryenin fişindedir (kişisel veri her istasyonda çoğalmasın). Platform
   // siparişinde ad da yoktur, poşet büyük numarayla bulunur (ADR-067 K9).
   if (params.customer_name !== null && params.customer_name.length > 0) {
-    rc.left(`Müşteri: ${params.customer_name}`, { size: SIZES.meta, bold: true });
+    rc.left(`Müşteri: ${params.customer_name}`, { size: SIZES.meta });
   }
   if (params.order_note === null || params.order_note.length === 0) rc.rule('solid');
   pushBoxedNote(rc, params.order_note);
 
   // Kalemler — fiyatsız (ADR-032 Amd3 K3: mutfak fişi NE PİŞECEĞİNİ söyler). Porsiyon adedin
   // yanında, seçenekler altında, kalın ve büyük harf: pişirmeyi değiştiren bilgi odur.
-  const opts = { size: SIZES.itemKitchen, bold: true };
+  const opts = { size: SIZES.itemBig, bold: true };
   const qtyCol = rc.qtyColumnWidth(params.items.map(qtyWithPortion), opts);
   params.items.forEach((item) => {
     rc.itemRow(qtyWithPortion(item), item.name, '', opts, qtyCol);
     if (item.modifiers.length > 0) {
-      rc.left(item.modifiers.join(', ').toLocaleUpperCase('tr-TR'), { size: SIZES.itemBig, bold: true, indentPx: 40 });
+      rc.left(item.modifiers.join(', ').toLocaleUpperCase('tr-TR'), { size: SIZES.meta, bold: true, indentPx: 40 });
     }
     if (item.note !== null && item.note.length > 0) {
-      rc.left(`(${item.note.toLocaleUpperCase('tr-TR')})`, { size: SIZES.itemBig, bold: true, indentPx: 40 });
+      rc.left(`(${item.note.toLocaleUpperCase('tr-TR')})`, { size: SIZES.meta, bold: true, indentPx: 40 });
     }
   });
   rc.rule('solid');
-  rc.centered('AFİYET OLSUN', { size: SIZES.meta, bold: true });
+  rc.centered('AFİYET OLSUN', { size: SIZES.small });
   return rc;
 }

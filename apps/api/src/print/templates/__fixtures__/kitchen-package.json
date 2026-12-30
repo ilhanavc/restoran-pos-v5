@@ -11,7 +11,7 @@
     "args": [
       "Pide Salonu",
       {
-        "size": 36,
+        "size": 30,
         "bold": true
       }
     ]
@@ -31,7 +31,7 @@
       },
       {
         "text": "42",
-        "size": 84
+        "size": 60
       }
     ]
   },
@@ -47,28 +47,17 @@
       "Adisyon No: 42",
       "17.11.2026 20:35:12",
       {
-        "size": 24,
-        "bold": true
+        "size": 24
       }
     ]
   },
   {
-    "method": "left",
+    "method": "leftRight",
     "args": [
       "Personel: İlhan",
+      "Paket / Gel-Al",
       {
-        "size": 24,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Sipariş Kanalı: Paket / Gel-Al",
-      {
-        "size": 24,
-        "bold": true
+        "size": 24
       }
     ]
   },
@@ -77,8 +66,7 @@
     "args": [
       "Müşteri: Ayşe Yılmaz",
       {
-        "size": 26,
-        "bold": true
+        "size": 26
       }
     ]
   },
@@ -112,7 +100,7 @@
         "3"
       ],
       {
-        "size": 34,
+        "size": 30,
         "bold": true
       }
     ]
@@ -124,7 +112,7 @@
       "Kıymalı Pide",
       "",
       {
-        "size": 34,
+        "size": 30,
         "bold": true
       },
       "<qtyColumnWidth>"
@@ -135,7 +123,7 @@
     "args": [
       "ACILI, BOL SOĞAN",
       {
-        "size": 30,
+        "size": 26,
         "bold": true,
         "indentPx": 40
       }
@@ -146,7 +134,7 @@
     "args": [
       "(AZ PİŞMİŞ)",
       {
-        "size": 30,
+        "size": 26,
         "bold": true,
         "indentPx": 40
       }
@@ -159,7 +147,7 @@
       "Lahmacun",
       "",
       {
-        "size": 34,
+        "size": 30,
         "bold": true
       },
       "<qtyColumnWidth>"
@@ -176,8 +164,7 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 26,
-        "bold": true
+        "size": 24
       }
     ]
   }

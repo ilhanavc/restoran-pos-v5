@@ -80,8 +80,8 @@ export const SIZES = {
   source: 38,
   /** Amd17 — what the courier takes at the door, in the frame. */
   doorAmount: 46,
-  /** Amd16 — products on the package slip of the kitchen. */
-  itemKitchen: 34,
+  /** Amd17 K5 — the same number on the slip of the kitchen, which has to be short. */
+  bagNumberKitchen: 60,
 } as const;
 
 const FONT_REGULAR = 'ReceiptSans';

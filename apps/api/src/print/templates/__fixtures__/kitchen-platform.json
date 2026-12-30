@@ -11,7 +11,7 @@
     "args": [
       "Pide Salonu",
       {
-        "size": 36,
+        "size": 30,
         "bold": true
       }
     ]
@@ -31,7 +31,7 @@
       },
       {
         "text": "047",
-        "size": 84
+        "size": 60
       }
     ]
   },
@@ -47,28 +47,17 @@
       "Adisyon No: 42",
       "17.11.2026 20:35:12",
       {
-        "size": 24,
-        "bold": true
+        "size": 24
       }
     ]
   },
   {
-    "method": "left",
+    "method": "leftRight",
     "args": [
       "Personel: Otomatik kabul",
+      "Trendyol Go",
       {
-        "size": 24,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "left",
-    "args": [
-      "Sipariş Kanalı: Trendyol Go",
-      {
-        "size": 24,
-        "bold": true
+        "size": 24
       }
     ]
   },
@@ -85,7 +74,7 @@
         "1"
       ],
       {
-        "size": 34,
+        "size": 30,
         "bold": true
       }
     ]
@@ -97,7 +86,7 @@
       "Kaşarlı Pide",
       "",
       {
-        "size": 34,
+        "size": 30,
         "bold": true
       },
       "<qtyColumnWidth>"
@@ -108,7 +97,7 @@
     "args": [
       "1.5 PORSİYON",
       {
-        "size": 30,
+        "size": 26,
         "bold": true,
         "indentPx": 40
       }
@@ -125,8 +114,7 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 26,
-        "bold": true
+        "size": 24
       }
     ]
   }
