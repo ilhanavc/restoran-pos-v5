@@ -27,6 +27,14 @@ export interface DoorCollection {
   shortReason?: RefundReasonCode | undefined;
 }
 
+export interface PlatformPaymentsResult {
+  payments: DeliveryPayment[];
+  /** Amd9 — the part that did not come back, already written as a refund. */
+  short: RefundPaymentTxResult | null;
+  /** Amd9 — what the platform had asked for, tip included; only next to a `collected`. */
+  asked: { amountCents: number; type: string | null } | null;
+}
+
 /** One key per order and type: the drawer part and the platform part are two rows (K3). */
 export function platformPaymentKey(orderId: string, type: string): string {
   const hex = createHash('sha256').update(`platform-payment|${orderId}|${type}`).digest('hex');
@@ -44,7 +52,7 @@ export async function writePlatformPayments(
     tenantId: string; orderId: string; platformOrderId: string; totalCents: number; actorUserId: string | null;
     collected?: DoorCollection | undefined;
   },
-): Promise<{ payments: DeliveryPayment[]; short: RefundPaymentTxResult | null }> {
+): Promise<PlatformPaymentsResult> {
   const source = await trx
     .selectFrom('platform_orders')
     .select(['collect_cents', 'collect_extra_cents', 'collect_type', 'platform_due_cents', 'cancel_requested_at'])
@@ -107,7 +115,8 @@ export async function writePlatformPayments(
       )
       .execute();
   }
-  if (missing === null) return { payments, short: null };
+  const asked = o.collected === undefined ? null : { amountCents: source.collect_cents, type: source.collect_type };
+  if (missing === null) return { payments, short: null, asked };
   // Amd9 — the sale stays whole and the missing part goes straight back out of the same type:
   // the drawer ends up with what is really in it, and the reason is on record.
   const short = await refundPaymentTx(trx, o.tenantId, platformPaymentKey(o.orderId, `${missing.type}-id`), {
@@ -117,7 +126,7 @@ export async function writePlatformPayments(
     idempotencyKey: platformPaymentKey(o.orderId, 'door-short'),
     actorUserId: missing.actorUserId,
   });
-  return { payments, short };
+  return { payments, short, asked };
 }
 
 /** K5 — a bill follows its platform order, it is never cancelled ahead of it. */

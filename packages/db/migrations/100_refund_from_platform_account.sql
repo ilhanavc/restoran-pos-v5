@@ -27,7 +27,7 @@ DECLARE
 BEGIN
   SELECT p.payment_type::text, o.platform_order_id IS NOT NULL INTO v_paid, v_from_platform
     FROM public.payments p
-    JOIN public.orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
+    LEFT JOIN public.orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
    WHERE p.id = NEW.payment_id AND p.tenant_id = NEW.tenant_id;
   -- No such payment: the foreign key says so.
   IF v_paid IS NULL OR v_paid = NEW.refund_type::text THEN

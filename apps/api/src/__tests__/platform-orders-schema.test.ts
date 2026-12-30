@@ -283,7 +283,7 @@ describeDb('platform order tables (ADR-067 mig 092, 093)', () => {
           ),
         ),
       );
-    expect(await refund(platform, 'cash')).toBe('refunds_platform_type_guard');
+    for (const type of ['cash', 'card', 'transfer']) expect(await refund(platform, type)).toBe('refunds_platform_type_guard');
     expect(await refund(cash, 'platform')).toBe('refunds_platform_type_guard');
     expect(await refund(platform, 'platform')).toBeUndefined();
     expect(await refund(cash, 'card')).toBeUndefined();

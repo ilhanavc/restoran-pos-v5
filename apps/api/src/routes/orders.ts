@@ -1372,6 +1372,12 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                 // 2026-11-26 — teslimde GERÇEKTEN tahsil edilen (kalan);
                 // önceden kısmi ödeme alındıysa toplam değil.
                 amount_cents: r.collectedCents ?? detailBefore.order.total_cents,
+                ...(collected !== undefined && r.asked != null
+                  ? {
+                      asked_cents: r.asked.amountCents, asked_type: r.asked.type,
+                      received_cents: collected.amountCents, received_type: collected.type,
+                    }
+                  : {}),
               },
             });
           }

@@ -127,6 +127,21 @@ describe('the door of a platform order (ADR-067 Amd9)', () => {
     expect([submit().disabled, submit().textContent]).toEqual([true, t('platformOrders.door.fixAmount')]);
   });
 
+  it('a product was cancelled there: the amount is of before, so Enter does not close the package', async () => {
+    await show(row({ ...platform(CASH), hasCancelledItems: true }));
+    await delivered();
+    expect(document.activeElement).toBe(dialog()!.querySelector('input'));
+    expect(dialog()!.textContent).toContain(t('platformOrders.door.itemCancelled'));
+  });
+
+  it('the second click of a double click does not answer the question', async () => {
+    await show(row(platform(CASH)));
+    await delivered();
+    await act(async () => void submit().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 })));
+    await flush();
+    expect(h.patch).not.toHaveBeenCalled();
+  });
+
   it('the way is not known: nothing is chosen for the cashier', async () => {
     await show(row(platform({ ...CASH, type: null })));
     await delivered();

@@ -1744,7 +1744,8 @@
       "amountHelp": "En fazla {{max}} iade edilebilir.",
       "amountInvalid": "0'dan büyük, en fazla {{max}} bir tutar yazın.",
       "wayLabel": "Para nasıl geri veriliyor?",
-      "wayPlatform": "Platform hesabımdan düştü",
+      "wayPlatform": "Platform alacağından",
+      "wayPlatformNote": "Platform iadeyi hesabınızdan kestiyse bunu seçin. Kasadan para çıkmaz.",
       "reasonLabel": "İade sebebi",
       "reasonMissing": "Devam etmek için bir sebep seçin.",
       "fromPayment": "İade edilen ödeme: {{payment}}",
@@ -2669,14 +2670,14 @@
         "card": "Platforma göre {{amount}} kartla alınacaktı. Farklı ödendiyse düzeltin."
       },
       "bodyUnclear": "Platforma göre {{amount}} alınacaktı, ödeme şekli belli değil. Nasıl ödendiğini seçin.",
-      "itemCancelled": "Bu siparişte platformdan ürün iptal edildi. Platformun ekranındaki yeni tutara bakın.",
+      "itemCancelled": "Platform bu siparişten ürün iptal etti. Yeni tutarı platform ekranından kontrol edin.",
       "typeLabel": "Nasıl ödendi?",
       "amountLabel": "Alınan tutar (₺)",
       "amountHelp": "Eksik ödeme aldıysanız tutarı düzeltin.",
-      "tipHelp": "Bu tutarın {{tip}} kadarı bahşiş.",
+      "tipHelp": "Bu tutara {{tip}} bahşiş dahil.",
       "amountInvalid": "0'dan büyük, en fazla {{max}} bir tutar yazın.",
       "shortLabel": "{{amount}} eksik. Sebebi nedir?",
-      "shortNote": "Eksik tutar, sebebiyle birlikte bugünün raporundan iade olarak düşülür.",
+      "shortNote": "Eksik tutar bugünün raporuna iade olarak yazılır ve bu kayıt silinemez. Müşteriye para vermeyin.",
       "reason": {
         "not_delivered": "Eksik ürün",
         "complaint": "Müşteri şikâyeti",
@@ -2688,6 +2689,10 @@
       "confirm": {
         "cash": "Teslim Edildi · {{amount}} nakit",
         "card": "Teslim Edildi · {{amount}} kart"
+      },
+      "confirmShort": {
+        "cash": "Teslim Edildi · {{amount}} nakit, {{short}} eksik",
+        "card": "Teslim Edildi · {{amount}} kart, {{short}} eksik"
       }
     },
     "cancelBeingChecked": "Platform iptal bildirdi, doğruluğu kontrol ediliyor. Lütfen bekleyin.",

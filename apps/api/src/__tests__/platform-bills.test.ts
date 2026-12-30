@@ -393,11 +393,14 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
       expect((await door(id, { amountCents: 7000, type: 'card', shortReason: 'not_delivered' }, as('cashier'))).status).toBe(200);
       expect(await money(id)).toEqual({ paid: [{ t: 'card', c: 9000 }, { t: 'platform', c: 1000 }], back: [{ t: 'card', c: 2000, why: 'not_delivered' }] });
       expect(await one('SELECT status, total_cents FROM orders WHERE id = $1', [id])).toEqual({ status: 'paid', total_cents: 10000 });
-      const audit = await many<{ event_type: string }>(
-        `SELECT event_type FROM audit_logs WHERE tenant_id = $1 AND payload->>'order_id' = $2 AND event_type IN ('order.paid', 'payment.refunded') ORDER BY 1`,
+      const audit = await many<{ event_type: string; payload: object }>(
+        `SELECT event_type, payload FROM audit_logs WHERE tenant_id = $1 AND payload->>'order_id' = $2 AND event_type IN ('order.paid', 'payment.refunded') ORDER BY 1`,
         [T, id],
       );
-      expect(audit.map((a) => a.event_type)).toEqual(['order.paid', 'payment.refunded']);
+      expect(audit).toMatchObject([
+        { event_type: 'order.paid', payload: { asked_cents: 9000, asked_type: 'cash', received_cents: 7000, received_type: 'card' } },
+        { event_type: 'payment.refunded', payload: { payment_type: 'card', refund_type: 'card', amount_cents: 2000, refund_reason_code: 'not_delivered', remaining_cents: 7000 } },
+      ]);
     });
 
     it('the tip is what is missing first', async () => {

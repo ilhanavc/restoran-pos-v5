@@ -369,6 +369,10 @@ function RefundForm({
                 />
               )}
 
+              {payment.payment_type !== 'platform' && way === 'platform' && (
+                <p className="-mt-2 text-[12px] text-muted-foreground">{t('payment.refund.wayPlatformNote')}</p>
+              )}
+
               <Choices
                 labelId={ids.reason}
                 label={t('payment.refund.reasonLabel')}

@@ -22,8 +22,8 @@ import {
   writePlatformPayments,
   type DeliveryPayment,
   type DoorCollection,
+  type PlatformPaymentsResult,
 } from './platform-payments.js';
-import type { RefundPaymentTxResult } from './refunds.js';
 export { TERMINAL_ORDER_STATUSES } from './order-status.js';
 import { TERMINAL_ORDER_STATUSES } from './order-status.js';
 
@@ -563,8 +563,9 @@ export interface OrdersRepository {
     collectedCents?: number;
     /** ADR-067 K3 — what a platform order was really paid with. */
     payments?: DeliveryPayment[];
-    /** ADR-067 Amd9 — the part that did not come back, already written as a refund. */
-    short?: RefundPaymentTxResult | null;
+    /** ADR-067 Amd9 — see `PlatformPaymentsResult`. */
+    short?: PlatformPaymentsResult['short'];
+    asked?: PlatformPaymentsResult['asked'];
   }>;
 
   /**
@@ -2185,7 +2186,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         }
         if (updated.platform_order_id !== null) {
           // ADR-067 K3 — never the "empty means cash" rule below.
-          const { payments, short } = await writePlatformPayments(tx, {
+          const { payments, short, asked } = await writePlatformPayments(tx, {
             tenantId,
             orderId,
             platformOrderId: updated.platform_order_id,
@@ -2193,7 +2194,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
             actorUserId,
             collected,
           });
-          return { rowCount: 1, paid: true, collectedCents: updated.total_cents, payments, short };
+          return { rowCount: 1, paid: true, collectedCents: updated.total_cents, payments, short, asked };
         }
         // The amount of an ordinary package never comes from the client (ADR-039 Amd2).
         if (collected !== undefined) throw new RepositoryError('check', 'DOOR_COLLECTION_INVALID');

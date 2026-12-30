@@ -38,15 +38,18 @@ export function DoorPaymentDialog({
   onSubmit: (collected: DoorCollected) => void;
 }): JSX.Element {
   const submitRef = useRef<HTMLButtonElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
       <DialogContent
         className="max-h-[90vh] overflow-y-auto"
         onOpenAutoFocus={(e) => {
-          // The usual case is "as the platform said": Enter closes the package.
-          if (submitRef.current === null || submitRef.current.disabled) return;
+          // The usual case is "as the platform said": Enter closes the package. With a product
+          // cancelled there the amount is of before, so that is where the cashier starts.
+          const first = hasCancelledItems ? amountRef.current : submitRef.current;
+          if (first === null || first.disabled) return;
           e.preventDefault();
-          submitRef.current.focus();
+          first.focus();
         }}
       >
         {/* Mounted with the window: opened again, it starts from what the platform said. */}
@@ -56,6 +59,7 @@ export function DoorPaymentDialog({
           hasCancelledItems={hasCancelledItems}
           pending={pending}
           submitRef={submitRef}
+          amountRef={amountRef}
           onCancel={() => onOpenChange(false)}
           onSubmit={onSubmit}
         />
@@ -70,6 +74,7 @@ function DoorPaymentForm({
   hasCancelledItems,
   pending,
   submitRef,
+  amountRef,
   onCancel,
   onSubmit,
 }: {
@@ -78,11 +83,12 @@ function DoorPaymentForm({
   hasCancelledItems: boolean;
   pending: boolean;
   submitRef: React.RefObject<HTMLButtonElement>;
+  amountRef: React.RefObject<HTMLInputElement>;
   onCancel: () => void;
   onSubmit: (collected: DoorCollected) => void;
 }): JSX.Element {
   const { t } = useTranslation();
-  const ids = { amount: useId(), type: useId(), reason: useId() };
+  const ids = { amount: useId(), type: useId(), reason: useId(), cancelled: useId() };
   const [amountText, setAmountText] = useState(toInput(door.collectCents));
   const [type, setType] = useState(door.type);
   const [reason, setReason] = useState<DoorShortReason | null>(null);
@@ -113,7 +119,7 @@ function DoorPaymentForm({
       </DialogHeader>
 
       {hasCancelledItems && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+        <p id={ids.cancelled} className="rounded-md bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
           {t('platformOrders.door.itemCancelled')}
         </p>
       )}
@@ -133,14 +139,16 @@ function DoorPaymentForm({
       <div>
         <Label htmlFor={ids.amount} className="mb-1.5 block">{t('platformOrders.door.amountLabel')}</Label>
         <Input
+          ref={amountRef}
           id={ids.amount}
+          onFocus={(e) => e.target.select()}
           inputMode="decimal"
           autoComplete="off"
           value={amountText}
           onChange={(e) => setAmountText(e.target.value)}
           disabled={pending}
           aria-invalid={shortCents === null}
-          aria-describedby={`${ids.amount}-help`}
+          aria-describedby={`${hasCancelledItems ? `${ids.cancelled} ` : ''}${ids.amount}-help`}
           className="tabular-nums"
         />
         <p
@@ -158,7 +166,7 @@ function DoorPaymentForm({
 
       {isShort && (
         <div>
-          <p id={ids.reason} className="mb-2 text-sm font-medium">
+          <p id={ids.reason} role="status" className="mb-2 text-sm font-medium">
             {t('platformOrders.door.shortLabel', { amount: formatMoney(shortCents as never) })}
           </p>
           <Choices
@@ -177,12 +185,22 @@ function DoorPaymentForm({
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
-        <Button ref={submitRef} type="submit" disabled={!ready || pending}>
+        <Button
+          ref={submitRef}
+          type="submit"
+          disabled={!ready || pending}
+          // The press that opened the window must not also answer it: a held Enter, a double click.
+          onKeyDown={(e) => e.repeat && e.preventDefault()}
+          onClick={(e) => e.detail > 1 && e.preventDefault()}
+        >
           {pending
             ? t('takeaway.actions.processing')
             : missing !== null || amountCents === null || type === null
               ? t(`platformOrders.door.${missing ?? 'fixAmount'}`)
-              : t(`platformOrders.door.confirm.${type}`, { amount: formatMoney(amountCents as never) })}
+              : t(`platformOrders.door.${isShort ? 'confirmShort' : 'confirm'}.${type}`, {
+                  amount: formatMoney(amountCents as never),
+                  short: formatMoney((shortCents ?? 0) as never),
+                })}
         </Button>
       </DialogFooter>
     </form>
