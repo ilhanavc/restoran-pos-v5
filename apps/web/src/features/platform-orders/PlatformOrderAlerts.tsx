@@ -76,7 +76,8 @@ function Alerts({ board }: { board: Board }): JSX.Element {
 export const alertTextKey = (alert: PlatformOrderAlert): string => (alert.kind === 'cancelled' && alert.hadBill ? 'cancelled_in_kitchen' : alert.kind);
 /** What the words of a warning may name: "2× Kıymalı Pide, 1× Ayran". */
 export const bodyOf = (alert: PlatformOrderAlert): { items: string } => ({
-  items: alert.cancelledItems.map((item) => `${String(item.quantity)}× ${item.name}`).join(', '),
+  // A server of before this field (after a rollback) does not send it.
+  items: ((alert.cancelledItems as PlatformOrderAlert['cancelledItems'] | undefined) ?? []).map((item) => `${String(item.quantity)}× ${item.name}`).join(', '),
 });
 const seenOf = ({ id, version }: PlatformOrderAlert): { id: string; version: string } => ({ id, version });
 

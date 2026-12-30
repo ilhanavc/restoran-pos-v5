@@ -27,17 +27,21 @@ const UnitsSchema = z.object({
 });
 
 /**
- * Amd8 — units of an accepted order that are gone on the platform: ordered here, minus what is
- * still live there, per product. `null` = nothing more than we know already.
+ * Amd8 — units of an accepted order that the platform itself calls cancelled, per product and
+ * never more than were ordered here (some may have been gone before the order came). A line that
+ * is merely missing says nothing. `null` = nothing more than we know already.
  */
 export function newlyCancelledItems(known: KnownPlatformOrder, value: unknown): CancelledItem[] | null {
   if (known.status !== 'accepted' || known.openStage === null || known.cancelRequested) return null;
   const read = UnitsSchema.safeParse(value);
   if (!read.success) return null;
   const live = new Map<string, number>();
+  const cancelled = new Map<string, number>();
   for (const line of read.data.lines) {
     const id = String(line.productId);
-    live.set(id, (live.get(id) ?? 0) + line.items.filter((unit) => unit.isCancelled !== true).length);
+    const gone = line.items.filter((unit) => unit.isCancelled === true).length;
+    cancelled.set(id, (cancelled.get(id) ?? 0) + gone);
+    live.set(id, (live.get(id) ?? 0) + line.items.length - gone);
   }
   const ordered = new Map<string, CancelledItem>();
   for (const line of known.items as DeliveryOrderLine[]) {
@@ -46,11 +50,14 @@ export function newlyCancelledItems(known: KnownPlatformOrder, value: unknown): 
     ordered.set(line.externalProductId, { name: before?.name ?? line.name ?? '', quantity: (before?.quantity ?? 0) + line.quantity });
   }
   const gone = [...ordered].flatMap(([id, { name, quantity }]) => {
-    const missing = quantity - (live.get(id) ?? 0);
+    const missing = Math.min(quantity - (live.get(id) ?? 0), cancelled.get(id) ?? 0);
     return missing > 0 ? [{ name, quantity: missing }] : [];
   });
   const count = (items: readonly CancelledItem[]): number => items.reduce((sum, item) => sum + item.quantity, 0);
-  return count(gone) > count(known.cancelledItems) ? gone : null;
+  const now = count(gone);
+  const before = count(known.cancelledItems);
+  const isOther = now === before && gone.some((g) => known.cancelledItems.find((k) => k.name === g.name)?.quantity !== g.quantity);
+  return now > before || isOther ? gone : null;
 }
 
 /** Does the platform know more than we do? Asked for every package of every look at the list (K7). */
@@ -75,7 +82,8 @@ export async function takeTrendyolGoPackage(
   const reasonCode = trendyolGoCancelReason(body);
   const heard = (platformOrderId: string): Promise<void> => desk.cancelled({ tenantId, platformOrderId, reasonCode, source });
   const known = (await withTenant(db, tenantId, (trx) => readKnownPlatformOrders(trx, connection, [body.id]))).get(body.id);
-  if (known !== undefined && body.packageStatus !== 'Created') {
+  // Accepted by us, and their list still says "new": it is not a new order.
+  if (known !== undefined && (body.packageStatus !== 'Created' || known.status === 'accepted')) {
     // First of all: a cancelled package may hold nothing that can still be read as an order.
     if (cancelled) await heard(known.id);
     else {
