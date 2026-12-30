@@ -4,7 +4,8 @@
  * and the drawer keep counting the sale; nothing in the database changes.
  */
 const ONE_DISCOUNT: ReadonlySet<string> = new Set(['yemeksepeti']);
-export const isOneDiscount = (platform: string): boolean => ONE_DISCOUNT.has(platform);
+export const isOneDiscount = (platform: string | null | undefined): boolean =>
+  platform != null && ONE_DISCOUNT.has(platform);
 
 export interface ShownMoney {
   totalCents: number;

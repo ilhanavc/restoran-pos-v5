@@ -27,15 +27,19 @@ export function orderTotals(input: {
         0,
       )
     : null;
-  return previewTotals({
+  const totals = previewTotals({
     order: input.order,
     editedItemsCents,
     cartSubtotalCents: input.cartSubtotalCents,
   });
+  return totals.discount !== null && input.order?.combined_discount === true
+    ? { ...totals, discount: { ...totals.discount, combined: true } }
+    : totals;
 }
 
 /** "İndirim (%10)", or "İndirim" for one given in TL. */
 export function discountLabel(t: TFunction, discount: ShownDiscount): string {
+  if (discount.combined === true) return t('order.discount.labelCombined');
   return discount.percent === null
     ? t('order.discount.label')
     : t('order.discount.labelPercent', { percent: discount.percent });

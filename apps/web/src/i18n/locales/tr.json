@@ -1469,6 +1469,7 @@
     "discount": {
       "label": "İndirim",
       "labelPercent": "İndirim (%{{percent}})",
+      "labelCombined": "Toplam İndirim Bedeli",
       "give": "İndirim yap",
       "change": "Değiştir",
       "giveTitle": "İndirim yap",

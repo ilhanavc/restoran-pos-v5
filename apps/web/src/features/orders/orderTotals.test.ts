@@ -36,6 +36,13 @@ describe('savedTotals', () => {
 describe('adisyonTotals', () => {
   const saved = { total_cents: 21000, ...TEN_PERCENT, discount_cents: 2333 };
 
+  it.each([['yemeksepeti', true], ['trendyol_go', undefined], [null, undefined]])('%s: one discount for both shares? %s (ADR-067 Amd8)', (channel, combined) => {
+    const order = { total_cents: 40000, discount_type: 'amount', discount_value: 8000, discount_cents: 8000, channel } as const;
+    const { discount } = adisyonTotals({ order, mergedItems: [], hasStagedEdits: false, cartSubtotalCents: 0 });
+    expect(discount?.cents).toBe(8000);
+    expect(discount?.combined).toBe(combined);
+  });
+
   it('a new order: only the cart', () => {
     expect(
       adisyonTotals({ order: undefined, mergedItems: [], hasStagedEdits: false, cartSubtotalCents: 700 }),

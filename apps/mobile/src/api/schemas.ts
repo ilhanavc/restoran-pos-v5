@@ -1,3 +1,4 @@
+import { isOneDiscount } from '@restoran-pos/shared-domain';
 import {
   ProductWithVariantsSchema,
   type Area,
@@ -255,6 +256,7 @@ export function toActiveOrder(
     discount_value: parsed.data.order.discount_value,
     discount_cents: parsed.data.order.discount_cents,
     is_platform: parsed.data.order.channel !== null,
+    combined_discount: isOneDiscount(parsed.data.order.channel),
     items,
   };
 }
