@@ -25,7 +25,7 @@ import {
   readPlatformSlipDetails,
 } from '@restoran-pos/db';
 import { allowedReasons } from '../delivery/reasons.js';
-import { platformOrderLabel } from '../delivery/texts.js';
+import { platformOrderLabel, shownBill } from '../delivery/texts.js';
 import {
   CreateOrderRequestSchema,
   OrderAssignCustomerSchema,
@@ -92,7 +92,7 @@ import { enqueueCancelJob } from '../print/enqueue-cancel-job.js';
 import { enqueueBillJob } from '../print/enqueue-bill-job.js';
 import { enqueuePackingJob } from '../print/enqueue-packing-job.js';
 import { logger } from '../logger.js';
-import { tableLabel } from '@restoran-pos/shared-domain';
+import { shownMoney, tableLabel } from '@restoran-pos/shared-domain';
 
 /**
  * ADR-027 Amendment 2 K7 — `POST /orders/:id/cancel` gövdesi.
@@ -1109,7 +1109,10 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
               r.platform === null
                 ? r.customer_name
                 : platformOrderLabel({ platform: r.platform.channel as DeliveryPlatform, externalCode: r.platform.externalCode }),
-            totalCents: r.total_cents,
+            totalCents:
+              r.platform === null
+                ? r.total_cents
+                : shownMoney(r.platform.channel, { totalCents: r.total_cents, discountCents: r.platform.discountCents, platformDiscountCents: r.platform.platformDiscountCents }).totalCents,
             takeawayStage: r.takeaway_stage,
             plannedPaymentType: r.planned_payment_type,
             createdAt: r.created_at.toISOString(),
@@ -3425,6 +3428,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             order: {
               ...maskOrderRow(result.order, req.user!.role),
               platform_label: platform === null ? null : platformOrderLabel(platform),
+              ...(platform === null || result.order.status !== 'open' ? {} : shownBill(result.order, platform)),
             },
             items: result.items,
           },

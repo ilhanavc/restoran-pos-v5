@@ -24,10 +24,10 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Kysely } from 'kysely';
-import { createPaymentsRepository, type DB } from '@restoran-pos/db';
+import { createPaymentsRepository, readPlatformSlipDetails, type DB } from '@restoran-pos/db';
 import { ESC_POS } from '@restoran-pos/shared-domain';
 import { renderBillReceipt } from './templates/bill-receipt.js';
-import { receiptDiscount } from './templates/receipt-layout.js';
+import { slipMoney, slipPayments } from './platform-money.js';
 import { formatReceiptDateTime } from './format-receipt-datetime.js';
 import { RECEIPT_TEXT_COLUMNS, resolveTenantReceiptText } from './receipt-text-settings.js';
 
@@ -70,6 +70,7 @@ export async function enqueueBillJob(
       'discount_value',
       'discount_cents',
       'note',
+      'platform_order_id',
     ])
     .where('tenant_id', '=', tenantId)
     .where('id', '=', orderId)
@@ -127,8 +128,14 @@ export async function enqueueBillJob(
   //    toplamı yalnız AKTİF (voided_at IS NULL) ödemeleri sayar.
   const payments = await createPaymentsRepository(db).findByOrderId(tenantId, orderId);
   const activePayments = payments.filter((p) => p.voided_at === null);
-  const paidTotalCents = activePayments.reduce((sum, p) => sum + p.amount_cents, 0);
-  const remainingCents = order.total_cents - paidTotalCents;
+  // ADR-067 Amd8 — one discount on the slip of some platforms; the payments follow that total.
+  const money = slipMoney(order, await readPlatformSlipDetails(db, tenantId, order.platform_order_id));
+  const shownPayments = slipPayments(
+    activePayments.map((p) => ({ type: p.payment_type, amountCents: p.amount_cents })),
+    order.total_cents - money.totalCents,
+  );
+  const paidTotalCents = shownPayments.reduce((sum, p) => sum + p.amountCents, 0);
+  const remainingCents = money.totalCents - paidTotalCents;
 
   // 5. Garson adı (waiter snapshot) — null ise render "-" basar.
   let serverName: string | null = null;
@@ -181,14 +188,11 @@ export async function enqueueBillJob(
         note: it.note,
         modifiers: modsByItem.get(it.id) ?? [],
       })),
-      totalCents: order.total_cents,
-      discount: receiptDiscount(order),
+      totalCents: money.totalCents,
+      discount: money.discount,
       // ADR-033 — fiş ödeme dökümü yalnız AKTİF ödemeleri gösterir (void'lenmiş
       // satır fişte GÖRÜNMEZ; koşullu parçalı-ödeme dökümü ADR-027 Amd1).
-      payments: activePayments.map((p) => ({
-        type: p.payment_type,
-        amountCents: p.amount_cents,
-      })),
+      payments: shownPayments,
       paidTotalCents,
       remainingCents,
       created_at_local: formatReceiptDateTime(renderedAt, timezone),

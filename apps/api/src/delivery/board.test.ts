@@ -5,7 +5,7 @@ import { alertKinds, toWaiting } from './board.js';
 const NOW = new Date('2026-12-28T12:00:00Z');
 const row = (over: Partial<PlatformBoardRow>): PlatformBoardRow => ({
   id: 'o', connectionId: 'c', platform: 'yemeksepeti', externalCode: '42', status: 'pending', isTest: false, deliveryMode: 'vendor',
-  receivedAt: NOW, changedAt: NOW, expiresAt: null, saleTotalCents: 10000, vendorDiscountCents: 0, collectCents: 0, collectExtraCents: 0, collectType: null,
+  receivedAt: NOW, changedAt: NOW, expiresAt: null, saleTotalCents: 10000, vendorDiscountCents: 0, platformDiscountCents: 0, collectCents: 0, collectExtraCents: 0, collectType: null,
   flags: [], items: [], customerName: null, customerPhone: null, address: null, directions: null, note: null, prepMinutes: 30, decidedAt: null,
   decidedSource: null, reasonCode: null, cancelRequestedAt: null, cancelledItems: [], seen: false, version: 'v', bornClosed: false, bill: null, failedNews: [], queuedNews: [], ...over,
 });

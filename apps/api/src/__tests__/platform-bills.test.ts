@@ -49,17 +49,17 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
   const line = (over: Partial<DeliveryOrderLine>): DeliveryOrderLine => ({
     kind: 'food', externalProductId: null, name: 'Bilinmeyen Dürüm', quantity: 1, unitPriceCents: 10000, note: null, options: [], ...over,
   });
-  interface Over { sale?: number; vendor?: number; collect?: number; extra?: number; due?: number; type?: string | null; flags?: string[]; test?: boolean; status?: string; lines?: DeliveryOrderLine[] }
+  interface Over { sale?: number; vendor?: number; share?: number; collect?: number; extra?: number; due?: number; type?: string | null; flags?: string[]; test?: boolean; status?: string; lines?: DeliveryOrderLine[] }
   async function platformOrder(over: Over = {}): Promise<string> {
     const id = randomUUID();
     const sale = over.sale ?? 10000;
     await pool.query(
       `INSERT INTO platform_orders (id, tenant_id, connection_id, external_id, external_code, delivery_mode, placed_at, status, is_test,
          sale_total_cents, vendor_discount_cents, collect_cents, collect_extra_cents, platform_due_cents, collect_type, flags, items,
-         customer_name, customer_phone, delivery_address, delivery_directions, customer_note)
-       VALUES ($1, $2, $3, $4, '42 (n0s1)', 'vendor', now(), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'Ayşe Gizli', '0555', 'Gizli Sokak 5', 'zile basma', 'acısız olsun')`,
+         customer_name, customer_phone, delivery_address, delivery_directions, customer_note, platform_discount_cents)
+       VALUES ($1, $2, $3, $4, '42 (n0s1)', 'vendor', now(), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'Ayşe Gizli', '0555', 'Gizli Sokak 5', 'zile basma', 'acısız olsun', $15)`,
       [id, T, SHOP, randomUUID(), over.status ?? 'accepting', over.test ?? false, sale, over.vendor ?? 0, over.collect ?? 0, over.extra ?? 0,
-        over.due ?? sale, over.type ?? null, over.flags ?? [], JSON.stringify(over.lines ?? [line({})])],
+        over.due ?? sale, over.type ?? null, over.flags ?? [], JSON.stringify(over.lines ?? [line({})]), over.share ?? 0],
     );
     return id;
   }
@@ -172,6 +172,21 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
       const res = await auth(request(app).get(`/orders/${orderId}`));
       expect((res.body as { data: { order: Record<string, unknown> } }).data.order).toMatchObject({ channel: 'yemeksepeti', platform_label: 'Yemeksepeti 42 (n0s1)' });
       expect(JSON.stringify(res.body)).not.toMatch(/Ayşe|0555|Gizli/);
+    });
+
+    it('Yemeksepeti: screens show one discount and what the guest pays; the sale and the payments stay whole (Amd8)', async () => {
+      // Food 100, we give 10, the platform 5: sold for 90, the guest pays 85 at the door.
+      const { orderId } = await openBill({ sale: 9000, vendor: 1000, share: 500, collect: 8500, type: 'cash', due: 500 });
+      const seen = async (): Promise<Record<string, unknown>> => ((await auth(request(app).get(`/orders/${orderId}`))).body as { data: { order: Record<string, unknown> } }).data.order;
+      expect(await seen()).toMatchObject({ total_cents: 8500, discount_cents: 1500 });
+      const list = (await auth(request(app).get('/orders?type=takeaway&status=open'))).body as { data: Array<{ id: string; totalCents: number }> };
+      expect(list.data.find((o) => o.id === orderId)?.totalCents).toBe(8500);
+      expect(await one('SELECT total_cents, discount_cents FROM orders WHERE id = $1', [orderId])).toEqual({ total_cents: 9000, discount_cents: 1000 });
+
+      expect((await stage(orderId, 'out_for_delivery')).status).toBe(200);
+      expect((await stage(orderId, 'delivered')).status).toBe(200);
+      expect(await many('SELECT payment_type::text AS t, amount_cents AS c FROM payments WHERE order_id = $1 ORDER BY 2 DESC', [orderId])).toEqual([{ t: 'cash', c: 8500 }, { t: 'platform', c: 500 }]);
+      expect(await seen()).toMatchObject({ total_cents: 9000, discount_cents: 1000 }); // a closed bill is accounting
     });
 
     it('twice, also at the same moment: one bill', async () => {

@@ -16,6 +16,7 @@ export interface PlatformBoardRow {
   expiresAt: Date | null;
   saleTotalCents: number;
   vendorDiscountCents: number;
+  platformDiscountCents: number;
   collectCents: number;
   collectExtraCents: number;
   collectType: string | null;
@@ -66,7 +67,7 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
     .leftJoin('orders as b', (j) => j.onRef('b.platform_order_id', '=', 'po.id').onRef('b.tenant_id', '=', 'po.tenant_id'))
     .select([
       'po.id', 'po.connection_id', 'c.platform', 'po.external_code', 'po.status', 'po.is_test', 'po.delivery_mode', 'po.created_at', 'po.updated_at',
-      'po.expires_at', 'po.sale_total_cents', 'po.vendor_discount_cents', 'po.collect_cents', 'po.collect_extra_cents', 'po.collect_type', 'po.flags',
+      'po.expires_at', 'po.sale_total_cents', 'po.vendor_discount_cents', 'po.platform_discount_cents', 'po.collect_cents', 'po.collect_extra_cents', 'po.collect_type', 'po.flags',
       'po.items', 'po.customer_name', 'po.customer_phone', 'po.delivery_address', 'po.delivery_directions', 'po.customer_note', 'po.prep_minutes',
       'po.decided_at', 'po.decided_source', 'po.reason_code', 'po.cancel_requested_at', 'po.cancelled_items', 'b.status as bill_status', 'b.takeaway_stage',
       warningVersion('po').as('version'),
@@ -113,6 +114,7 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
       expiresAt: r.expires_at,
       saleTotalCents: r.sale_total_cents,
       vendorDiscountCents: r.vendor_discount_cents,
+      platformDiscountCents: r.platform_discount_cents,
       collectCents: r.collect_cents,
       collectExtraCents: r.collect_extra_cents,
       collectType: r.collect_type,

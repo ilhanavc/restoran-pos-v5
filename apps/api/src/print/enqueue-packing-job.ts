@@ -28,7 +28,7 @@ import {
   renderPackingReceipt,
   type PackingReceiptItem,
 } from './templates/packing-receipt.js';
-import { receiptDiscount } from './templates/receipt-layout.js';
+import { slipMoney } from './platform-money.js';
 import { formatReceiptDateTime } from './format-receipt-datetime.js';
 import { RECEIPT_TEXT_COLUMNS, resolveTenantReceiptText } from './receipt-text-settings.js';
 import { isReceiptTextEnabled } from '../config/receiptTextConfig.js';
@@ -269,6 +269,7 @@ export async function enqueuePackingJob(
     note: platform?.itemNotes.get(it.id) ?? it.note,
   }));
 
+  const money = slipMoney(order, platform);
   const bytes = renderPackingReceipt({
     tenant_header: tenant.name,
     order_type: order.order_type,
@@ -285,8 +286,8 @@ export async function enqueuePackingJob(
     delivery_note: platform?.directions ?? order.delivery_note,
     planned_payment_type: order.planned_payment_type,
     paid: order.status === 'paid',
-    total_cents: order.total_cents,
-    discount: receiptDiscount(order),
+    total_cents: money.totalCents,
+    discount: money.discount,
     order_note: joinNotes(platform?.note, order.note),
     receipt_text: receiptText,
     platform:
@@ -300,7 +301,7 @@ export async function enqueuePackingJob(
               collect_cents: platform.collectCents,
               collect_extra_cents: platform.collectExtraCents,
               collect_type: platform.collectType,
-              platform_due_cents: platform.platformDueCents,
+              platform_due_cents: platform.collectCents > 0 ? money.platformDueCents : platform.platformDueCents,
             },
           },
   });
