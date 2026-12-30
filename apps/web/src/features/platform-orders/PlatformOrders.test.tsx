@@ -111,11 +111,11 @@ beforeEach(async () => {
   await i18n.changeLanguage('tr');
   [h.get, h.post, h.success, h.error, h.warning].forEach((f) => f.mockReset());
   h.sockets.clear();
-  board = { connected: true, asOf: new Date().toISOString(), waiting: [], alerts: [] };
+  board = { connected: true, asOf: new Date().toISOString(), waiting: [], alerts: [], closedShops: [] };
   h.get.mockImplementation(() => Promise.resolve({ data: { data: { ...board, asOf: new Date().toISOString() } } }));
   h.post.mockResolvedValue({ data: {} });
   Object.assign(audio, { state: 'running', beeps: 0, allowed: true });
-  usePlatformOrdersStore.setState({ minimized: false, heard: new Set(), underWay: new Map(), hasBanner: false });
+  usePlatformOrdersStore.setState({ minimized: false, heard: new Set(), underWay: new Map(), hasBanner: false, closedShops: new Map() });
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
 });
@@ -123,6 +123,44 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.useRealTimers();
+});
+
+describe('a shop closed because its printers cannot be reached (Amd10)', () => {
+  const closed = { connectionId: ID(900), platform: 'trendyol_go' as const, since: '2026-12-28T11:30:00.000Z' };
+  const said = (key: string): string => t(`shopClosed.${key}`, { platform: 'Trendyol Go' });
+
+  it('stays on the page without a button, is heard once, and its opening is said', async () => {
+    await render();
+    const before = audio.beeps;
+    await show({ closedShops: [closed] });
+    expect(text()).toContain(said('title'));
+    expect(text()).toContain(said('body'));
+    expect(container.querySelectorAll('button')).toHaveLength(0);
+    expect(audio.beeps - before).toBe(3);
+    expect(h.warning).not.toHaveBeenCalled(); // the page says it
+    await show({ closedShops: [closed] });
+    expect(audio.beeps - before).toBe(3);
+    await show({ closedShops: [] });
+    expect(text()).not.toContain(said('title'));
+    expect(h.success.mock.calls).toEqual([[said('opened')]]);
+  });
+
+  it('on a page without warnings it comes as a note, and is still watched when the shop is switched off', async () => {
+    board = { ...board, connected: false, closedShops: [closed] };
+    await render('cashier', <PlatformOrderWatcher />);
+    expect(h.warning.mock.calls[0]![0]).toBe(said('title'));
+    board = { ...board, closedShops: [] };
+    await act(async () => vi.advanceTimersByTimeAsync(10_100));
+    await flush();
+    expect(h.success).toHaveBeenCalledWith(said('opened'));
+  });
+
+  it('a server that does not know the list yet', async () => {
+    const { closedShops: _unknown, ...older } = board;
+    board = older as PlatformOrderBoard;
+    await render();
+    expect(text()).toBe('');
+  });
 });
 
 describe('a new order', () => {

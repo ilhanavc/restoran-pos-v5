@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AxiosError, type AxiosResponse } from 'axios';
 import type { PlatformConnection } from '@restoran-pos/shared-types';
 
 const h = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), success: vi.fn(), error: vi.fn() }));
@@ -25,7 +26,7 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const t = (key: string, o: Record<string, unknown> = {}): string => i18n.t(`admin.deliveryPlatforms.${key}`, o);
 const shop = (over: Partial<PlatformConnection> = {}): PlatformConnection => ({
-  id: 'c-1', platform: 'trendyol_go', supplierId: '100', vendorId: '7', status: 'active', verified: true, autoAccept: false, autoAcceptPrepMinutes: 30, ...over,
+  id: 'c-1', platform: 'trendyol_go', supplierId: '100', vendorId: '7', status: 'active', verified: true, autoAccept: false, autoAcceptPrepMinutes: 30, closeWhenOffline: false, ...over,
 });
 
 let container: HTMLDivElement;
@@ -118,5 +119,21 @@ describe('DeliveryPlatformsPage', () => {
     await open([shop({ autoAccept: true })]);
     await press(i18n.t('platformOrders.minutes', { minutes: 45 }));
     expect(h.patch.mock.calls.at(-1)).toEqual(['/platform-connections/c-1', { autoAcceptPrepMinutes: 45 }]);
+  });
+
+  it('closing the shop when the connection breaks: on and off, and why it was refused (Amd10)', async () => {
+    const toggle = async (): Promise<void> => {
+      await act(async () => container.querySelectorAll<HTMLButtonElement>('[role=switch]')[1]!.click());
+      await flush();
+    };
+    await open([shop()]);
+    expect(text()).toContain(t('closeWhenOfflineHelp'));
+    h.patch.mockRejectedValueOnce(new AxiosError('x', 'ERR', undefined, undefined, { status: 409, data: { error: { code: 'DELIVERY_PRINTER_OFFLINE' } } } as AxiosResponse));
+    await toggle();
+    expect(h.patch.mock.calls).toEqual([['/platform-connections/c-1', { closeWhenOffline: true }]]);
+    expect(h.error).toHaveBeenCalledWith(i18n.t('error.DELIVERY_PRINTER_OFFLINE'));
+    await open([shop({ closeWhenOffline: true })]);
+    await toggle();
+    expect(h.patch.mock.calls.at(-1)).toEqual(['/platform-connections/c-1', { closeWhenOffline: false }]);
   });
 });

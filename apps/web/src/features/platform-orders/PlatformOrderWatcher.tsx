@@ -25,7 +25,7 @@ export function PlatformOrderWatcher(): JSX.Element | null {
 
 function Watching({ board }: { board: Board }): JSX.Element {
   const { t } = useTranslation();
-  const { minimized, setMinimized, heard, hasBanner, underWay, remember } = usePlatformOrdersStore();
+  const { minimized, setMinimized, heard, hasBanner, underWay, closedShops, remember } = usePlatformOrdersStore();
   const accept = useAcceptPlatformOrder();
   const reject = useRejectPlatformOrder();
   const isSoundBlocked = useSoundBlocked();
@@ -87,6 +87,21 @@ function Watching({ board }: { board: Board }): JSX.Element {
     }
     remember({ underWay: now });
   }, [answering, board.alerts, pending, underWay, remember, t]);
+
+  // Amd10 — the shop was closed by the program: heard once, and said where no page shows it. The
+  // opening is said everywhere, there the warning only disappears.
+  useEffect(() => {
+    const now = new Map(board.closedShops.map((s) => [s.connectionId, s.platform]));
+    const fresh = [...now].filter(([id]) => !closedShops.has(id));
+    const gone = [...closedShops].filter(([id]) => !now.has(id));
+    if (fresh.length === 0 && gone.length === 0) return;
+    remember({ closedShops: now });
+    if (fresh.length > 0) beep(3);
+    for (const [, platform] of hasBanner ? [] : fresh) {
+      toast.warning(t('platformOrders.shopClosed.title', { platform: t(`platformOrders.platform.${platform}`) }), { description: t('platformOrders.shopClosed.body'), duration: 20_000 });
+    }
+    for (const [, platform] of gone) toast.success(t('platformOrders.shopClosed.opened', { platform: t(`platformOrders.platform.${platform}`) }));
+  }, [board.closedShops, closedShops, hasBanner, remember, t]);
 
   // The next first order opens the window again only if it was closed by being answered.
   useEffect(() => {
