@@ -171,8 +171,9 @@ export default function App(): React.JSX.Element {
             ) : (
               <View style={{ flex: 1, backgroundColor: colors.background }} />
             )}
-            {/* Last, so it is drawn over the screens (ADR-026 Amd8). */}
-            <ConnectionSpinner />
+            {/* Last, so it is drawn over the screens (ADR-026 Amd8). The key: signing out
+                while the server is away is not "the connection is back". */}
+            <ConnectionSpinner key={String(isAuthenticated)} />
           </SafeAreaView>
         </QueryClientProvider>
       </GestureHandlerRootView>

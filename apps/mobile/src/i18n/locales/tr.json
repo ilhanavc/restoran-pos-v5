@@ -12,7 +12,8 @@
     "offline": "İnternet bağlantısı yok",
     "connection": {
       "connecting": "Bağlanıyor…",
-      "offline": "Sunucu bağlantısı yok"
+      "offline": "Sunucu bağlantısı yok",
+      "back": "Bağlantı geri geldi"
     }
   },
   "nav": {

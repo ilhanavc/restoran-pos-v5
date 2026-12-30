@@ -28,8 +28,10 @@ export function ConnectionSpinner(): React.JSX.Element | null {
   });
 
   // The circle has no words, so the reason is given to the screen reader.
-  const label =
-    notice === 'offline'
+  const isWell = notice === null;
+  const label = isWell
+    ? t('common.connection.back')
+    : notice === 'offline'
       ? t('common.offline')
       : notice === 'disconnected'
         ? t('common.connection.offline')
@@ -37,22 +39,18 @@ export function ConnectionSpinner(): React.JSX.Element | null {
   const lost = notice === 'offline' || notice === 'disconnected';
 
   // Signing in and a short reconnect pass through these states: only a lasting one is shown.
-  const isWell = notice === null;
-  const [lasting, setLasting] = useState(false);
+  // Once it was shown, the good news is shown too, for a second.
+  const [isShown, setIsShown] = useState(false);
   useEffect(() => {
-    if (isWell) {
-      setLasting(false);
-      return;
-    }
-    const timer = setTimeout(() => setLasting(true), SHOWN_AFTER_MS);
+    const timer = setTimeout(() => setIsShown(!isWell), isWell ? BACK_FOR_MS : SHOWN_AFTER_MS);
     return () => clearTimeout(timer);
   }, [isWell]);
 
+  const isSaid = isShown && (lost || isWell);
   useEffect(() => {
-    if (lasting && lost) AccessibilityInfo.announceForAccessibility(label);
-  }, [lasting, lost, label]);
+    if (isSaid) AccessibilityInfo.announceForAccessibility(label);
+  }, [isSaid, label]);
 
-  const isShown = !isWell && lasting;
   const turn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!isShown) return;
@@ -71,7 +69,7 @@ export function ConnectionSpinner(): React.JSX.Element | null {
 
   if (!isShown) return null;
 
-  const color = lost ? colors.danger : colors.accent;
+  const color = isWell ? colors.available : lost ? colors.danger : colors.accent;
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
     <View
@@ -82,7 +80,10 @@ export function ConnectionSpinner(): React.JSX.Element | null {
       accessibilityLabel={label}
     >
       <Animated.View
-        style={[styles.ring, { borderTopColor: color, transform: [{ rotate }] }]}
+        style={[
+          styles.ring,
+          isWell ? { borderColor: color } : { borderTopColor: color, transform: [{ rotate }] },
+        ]}
       />
       <MaterialCommunityIcons name={lost ? 'wifi-off' : 'wifi'} size={28} color={color} />
     </View>
@@ -90,6 +91,7 @@ export function ConnectionSpinner(): React.JSX.Element | null {
 }
 
 const SHOWN_AFTER_MS = 1000;
+const BACK_FOR_MS = 1000;
 const TURN_MS = 1000;
 const SIZE = 64;
 /**
