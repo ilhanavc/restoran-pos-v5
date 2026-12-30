@@ -67,20 +67,14 @@ export function pushPackageIcon(rc: ReceiptCanvas): void {
   rc.icon((ctx, cx, cy) => drawTakeawayIcon(ctx, cx, cy - 11), 68);
 }
 
-/** ADR-004 Amd17 — whose order it is and, on the same line, the number the bag is found by. */
-export function pushPackageHead(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined, orderNo: number): void {
-  const parts = splitTrailingCode(platform?.code ?? String(orderNo));
-  const number = parts.main || (parts.code ?? '');
-  // A platform that sent no short number: the long one in one line.
+/** ADR-004 Amd18 — whose order it is, in the middle; its number is in the block below. */
+export function pushPackageHead(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined): void {
   rc.rule('solid');
-  rc.edges(
-    { text: platform ? platform.name.toLocaleUpperCase('tr-TR') : 'PAKET', size: SIZES.source },
-    { text: number, size: number.length > 6 ? SIZES.header : SIZES.bagNumber },
-  );
+  rc.centered(platform ? platform.name.toLocaleUpperCase('tr-TR') : 'PAKET', { size: SIZES.source, bold: true });
   rc.rule('solid');
 }
 
-/** ADR-004 Amd16 K6 — what the slips always said about the order, in one block under the number. */
+/** ADR-004 Amd16 K6 — what the slips always said about the order, in one block under the head. */
 export function pushPackageInfo(
   rc: ReceiptCanvas,
   order: { orderNo: number; createdAtLocal: string; staffName: string | null; orderType: OrderType; platform: ReceiptPlatform | null | undefined },

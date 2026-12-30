@@ -118,7 +118,7 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
   for (const line of params.receipt_text.header) {
     rc.centered(line, { size: SIZES.meta });
   }
-  pushPackageHead(rc, platform, params.order_no);
+  pushPackageHead(rc, platform);
   pushPackageInfo(rc, {
     orderNo: params.order_no,
     createdAtLocal: params.created_at_local,
@@ -126,9 +126,13 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
     orderType: params.order_type,
     platform,
   });
-  // The long number is what the platform's support asks for; Trendyol Go prints it by the phone.
-  const longCode = platform ? splitTrailingCode(platform.code).code : null;
-  if (longCode !== null && longCode !== phone.code) rc.left(`Sipariş kodu: ${longCode}`, { size: SIZES.small, bold: true });
+  // Amd18 — the short number the guest and the platform's screen say; the long one is what the
+  // support asks for, and Trendyol Go prints that by the phone.
+  if (platform) {
+    const { main, code } = splitTrailingCode(platform.code);
+    const shown = main !== '' && code !== null && code === phone.code ? main : platform.code;
+    rc.left(`Sipariş kodu: ${shown}`, { size: SIZES.small, bold: true });
+  }
   rc.rule('solid');
 
   // Müşteri/teslimat bloğu — YALNIZ dolu alanlar (müşterisiz paket çökmez).

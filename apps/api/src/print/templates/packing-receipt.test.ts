@@ -103,7 +103,7 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
     });
   });
 
-  describe('ADR-004 Amd16 + Amd17 — paket fişinin düzeni', () => {
+  describe('ADR-004 Amd16–18 — paket fişinin düzeni', () => {
     /** Every text of the slip, in the order it is drawn. */
     const drawn = (params: PackingReceiptParams): string[] => {
       const texts: string[] = [];
@@ -137,10 +137,10 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       return texts;
     };
 
-    it('telefonla gelen paket: PAKET, büyük sıra numarası, telefon ayrı, alınacak para en altta', () => {
+    it('telefonla gelen paket: ortada PAKET, büyük numara yok, telefon ayrı, alınacak para en altta', () => {
       expect(drawn(baseParams())).toEqual([
         'Pide Salonu',
-        'PAKET | 15',
+        'PAKET',
         'Adisyon No: 15 | 17.11.2026  19:10',
         'Personel: Kasa',
         'Sipariş Kanalı: Paket / Adrese Teslim',
@@ -157,24 +157,24 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       ]);
     });
 
-    it('Trendyol Go: kısa numara büyük, arama kodu telefonun altında, uzun numara ikinci kez yazılmaz', () => {
+    it('Trendyol Go: kısa numara bilgi satırında, arama kodu telefonun altında, uzun numara ikinci kez yazılmaz', () => {
       const texts = drawn(PACKING_SCENARIOS['packing-platform-paid']!);
-      expect(texts.slice(1, 5)).toEqual([
-        'TRENDYOL GO | 047',
+      expect(texts.slice(1, 6)).toEqual([
+        'TRENDYOL GO',
         'Adisyon No: 23 | 28.12.2026  19:10',
         'Personel: Kasa',
         'Sipariş Kanalı: Trendyol Go',
+        'Sipariş kodu: 047',
       ]);
       expect(texts).toContain('Telefon: 0212 000 00 00');
       expect(texts).toContain('Arama kodu: 11999999999');
-      expect(texts.some((t) => t.startsWith('Sipariş kodu'))).toBe(false);
       expect(texts).toContain('[ÖDENDİ | Müşteriden para alınmaz]');
     });
 
-    it('Yemeksepeti: uzun kod kaybolmaz', () => {
+    it('Yemeksepeti: kısa ve uzun kod kaybolmaz', () => {
       const texts = drawn(PACKING_SCENARIOS['packing-platform-cash']!);
-      expect(texts[1]).toBe('YEMEKSEPETİ | 42');
-      expect(texts).toContain('Sipariş kodu: n0s1-w0k1');
+      expect(texts[1]).toBe('YEMEKSEPETİ');
+      expect(texts).toContain('Sipariş kodu: 42 (n0s1-w0k1)');
     });
 
     it('telefon boş, yalnız arama kodu gelirse kod telefon numarası gibi basılmaz', () => {
