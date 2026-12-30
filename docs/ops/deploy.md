@@ -2401,6 +2401,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-30 | OTA `48455502` (`f3e8bc39`: #1032, #1052, #1055; önce garsonun Android telefonunda denendi, manifest iki platformda yeni kimliği verdi). Canlı sunucuya dokunulmadı | ürün sahibi, sohbette | `mobile-release.md` §9.2 |
 | 2026-12-30 | OTA `204cafd0` (`76d1b782`: #1058, bağlantı göstergesi; manifest iki platformda yeni kimliği verdi). Canlı sunucuya dokunulmadı | ürün sahibi, sohbette | `mobile-release.md` §9.2 |
 | 2026-12-30 | Bir paket siparişinin fişi, karşılaştırma için kasa yazıcısına üç kez basıldı: eski sürümün (`e1d7c56`) koduyla ve (kurye + mutfak düzeni) #1059'un çizim dosyalarıyla (`/root`'ta geçici kopya, silindi). `print_jobs`'a üç satır, hepsi kasa türünde; sipariş ve canlı sürüm değişmedi | ürün sahibi, sohbette | `enqueuePackingJob`, `trigger: manual` |
+| 2026-12-30 | Yayın `20261230T114027Z-da3e8e7` (#1052, #1054 mig 099 additive, #1055, #1059 kurye fişi + eski mutfak fişi; **servis içinde 14:40**, 0 açık sipariş; geçiş 13 sn) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
