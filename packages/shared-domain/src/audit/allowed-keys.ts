@@ -59,6 +59,10 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   'platform_connection.status_changed': ['connection_id', 'platform', 'from_status', 'to_status'],
   'platform_connection.credentials_changed': ['connection_id', 'platform'],
   'platform_connection.auto_accept_changed': ['connection_id', 'platform', 'auto_accept', 'prep_minutes'],
+  'platform_connection.close_when_offline_changed': ['connection_id', 'platform', 'close_when_offline'],
+  // `reason`: `printers_offline`; for the opening `printers_back` or `switched_off`.
+  'platform_connection.shop_closed': ['connection_id', 'platform', 'reason'],
+  'platform_connection.shop_opened': ['connection_id', 'platform', 'reason'],
   // ADR-014 Amd1 K4 — auto: son-canlı-kalem iptalinde otomatik sipariş iptali
   // işareti (boolean); trigger_item_id: tetikleyen kalem UUID'si. PII değil.
   // `reason`: ADR-027 Amd2 K12 — iptal sebebi ENUM kodu (customer_left |

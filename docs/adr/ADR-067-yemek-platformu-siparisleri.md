@@ -340,6 +340,45 @@ Planın P2 ve P3 satırları (ürün sahibinin 30 Aralık'taki "başla"sı).
 
 **Kapsam dışı:** internetten ödenmiş siparişte eksik ürün. Platformun ücreti nasıl düştüğü *doğrulanmamış*; o zamana kadar yönetici var olan iade penceresini kullanır. Telefon beklenen tutar ve türü yazmayı sürdürür.
 
+### Amendment 10 (2026-12-30) — Dükkânın yazıcı bağlantısı koparsa dükkân platformda kapatılır
+
+**Kapsam:** planın P6 satırı; ürün sahibi 30 Aralık'ta açıkça "yap" dedi. Yemeksepeti'nin Direct izni için de gerekli ("ulaşılamıyor / yeniden ulaşılıyor" bildirimi).
+
+**Neden:** dükkânın interneti ya da bilgisayarı giderse sipariş gelir ama fiş basılmaz, kimse görmez; Trendyol Go 7 dakikada iptal eder (Amd7) ve müşteri boşuna bekler.
+
+**Belgeler (30 Aralık'ta okundu):**
+
+| | Trendyol Go | Yemeksepeti |
+|---|---|---|
+| Durumu okuma | `GET stores` → `workingStatus`, `workingHours` | `GET …/remoteVendors/{posVendorId}/availability`; 204 = sonra sor |
+| Değiştirme | `PUT stores/{storeId}/status` `OPEN` / `CLOSED` | aynı adrese `PUT`; yalnız `changeable` ise ve GET'in saydığı durum ve sebeplerle |
+| Kendiliğinden açılma | belgede yok: **biz açmazsak kapalı kalır** | yalnız süreli kapatmada |
+
+**Kararlar**
+
+1. **Ayar dükkân başınadır, kapalı başlar, yalnız yönetici açar.** Açılırken mutfak ve kasa yazıcısının programı bağlı değilse 409 `DELIVERY_PRINTER_OFFLINE`: hiç bağlanmamış bir işletme ayarı açar açmaz kapanırdı.
+2. **Ne kopma sayılır?** Otomatik kabulün ölçütü (Amd1 md. 10): son 60 saniyede görülmüş mutfak **ve** kasa yazıcı programı yok. Sunucu bunu **2 dakika kesintisiz** görürse kapatır; son temastan yaklaşık 3 dakika sonra. Geri geldiği 1 dakika kesintisiz görülünce açar. Kısa kopma dükkânı açıp kapatmaz.
+3. **Sayaç sunucunun belleğindedir.** Sunucu yeniden başlarsa ya da bir süre bakamamışsa baştan sayar: sunucunun kendi kesintisi "dükkân koptu" sanılıp herkesi kapatmaz.
+4. **Yalnız açık dükkân, yalnız çalışma saatinde kapatılır.** Önce platforma sorulur; `OPEN` değilse ya da saat dışındaysa dokunulmaz. Akşam bilgisayarın kapatılması bu yüzden bir şey yapmaz.
+5. **Yalnız bizim kapattığımız açılır.** `platform_connections.shop_closing` istekten **önce** yazılır (`closing` → `closed`): sunucu tam arada kapanırsa kapalı dükkân unutulmaz. Açarken önce sorulur: biri açmışsa yalnız işaret silinir. Bağlantı kopukken biri panelden açarsa yeniden kapatmayız.
+6. **Açma da çalışma saatini bekler.** Sabah bilgisayar açılış saatinden önce açılırsa dükkân saatinde açılır; o gün panelde kapalıysa açılmaz.
+7. **Ayar kapatılırsa ya da bağlantı `active` olmaktan çıkarsa** bizim kapattığımız dükkân yazıcı beklenmeden açılır; yoksa kapalı unutulurdu. Aboneliği kilitli işletmenin dükkânı ne kapatılır ne açılır (siparişi zaten kendiliğinden reddediliyor, K12.5).
+8. **Unutulmasın:** kapalıyken kasada kapatma saatiyle uyarı durur ve "Gördüm" ile gitmez. Platform kapatma ya da açma isteğini kabul etmezse dakikada bir denenir; yazıcılar 10 dakikadır bağlıyken dükkân hâlâ açılamadıysa alarm düşer.
+9. **Denetim kaydı:** `platform_connection.shop_closed`, `shop_opened`, `close_when_offline_changed`.
+10. Açık siparişlere, otomatik kabul ayarına ve fişlere dokunulmaz.
+
+**Sınırlar (bilinerek kabul edildi)**
+- **Sunucunun kendisi durursa dükkânı kapatamaz.** O durumda sipariş platformun ekranından alınır.
+- Yalnız **programın** bağlantısı izlenir; prizi çekili ya da kâğıdı bitmiş yazıcı anlaşılmaz.
+- Biz kapattıktan sonra restoran da kapalı kalsın isterse program bunu bilemez, bağlantı gelince açar. O gün kapalı kalacaksa çalışma saati panelden kapatılır; saat dışında açmayız.
+- Kopmadan hemen önce gelmiş sipariş yine cevapsız kalabilir.
+
+**Şema (mig 101, additive):** `platform_connections.close_when_offline`, `shop_closing`, `shop_closing_since`; RLS'ten önce hangi dükkâna bakılacağını söyleyen `delivery_shops_to_watch()` (yalnız iki kimlik; `SECURITY DEFINER`, EXECUTE yalnız `app_tenant`).
+
+🔴 **Eski sürüme dönüş:** eski sürüm işareti okumaz, bizim kapattığımız dükkânı açmaz. Dönmeden önce açık işaret aranır, varsa dükkân panelden açılır (`deploy.md` §22.9).
+
+**Doğrulanmamış:** `workingStatus`'un `OPEN` dışındaki değerleri ve saat dışında ne yazdığı · çalışma saati dışında gönderilen `OPEN`'ın etkisi (bu yüzden göndermiyoruz) · platformun kendi kapattığı dükkânı bu ucun açıp açmadığı · Yemeksepeti'nin bu ucu bize açıp açmadığı. Ayar canlıda açılmadan önce gerçek dükkânda ürün sahibiyle bir kez denenir.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.

@@ -1,11 +1,13 @@
 import { openSecret, sealSecret } from '../platform/secret-seal.js';
 import { z } from 'zod';
 import type { DeliveryConnection, PlatformOrderWork } from '@restoran-pos/db';
+import { isWorkingTime } from '@restoran-pos/shared-domain';
 import { answerForStatus, type PlatformAnswer, type PlatformClient, type StageNews } from './answer.js';
 import { CREDENTIALS_KEY_VERSION, type TrendyolGoConfig } from './config.js';
 import { DeliveryPlatformError, callPlatform, parseJson, type PlatformResponse } from './http.js';
 import { platformReason } from './reasons.js';
 import { TrendyolGoPackageSchema, parseBody, type TrendyolGoPackageBody } from './schemas.js';
+import type { LookAtShop } from './shop-guard.js';
 
 export { DeliveryPlatformError } from './http.js';
 
@@ -116,17 +118,56 @@ export function readTrendyolGoPackage(connection: DeliveryConnection, value: unk
 }
 
 const StoresSchema = z.object({
-  restaurants: z.array(z.object({ id: z.number().int(), name: z.string().nullish(), supplierId: z.number().int().nullish() })),
+  restaurants: z.array(
+    // The last two are read only when the shop is closed or opened (Amd10); connecting must not fail over them.
+    z.object({ id: z.number().int(), name: z.string().nullish(), supplierId: z.number().int().nullish(), workingStatus: z.unknown(), workingHours: z.unknown() }),
+  ),
   totalPages: z.number().int().nullish(),
 });
 const MAX_STORE_PAGES = 10;
+type Store = z.infer<typeof StoresSchema>['restaurants'][number];
 
 /**
  * K6.3, Amd2 item 5 — the shops this key belongs to. Being on this list, read with a key only
  * the seller has, is the proof that the shop is theirs.
  */
 export async function fetchTrendyolGoStores(deps: Deps, supplierId: string, credentials: TrendyolGoCredentials): Promise<Array<{ id: string; name: string }>> {
-  const stores: Array<{ id: string; name: string }> = [];
+  return (await listStores(deps, supplierId, credentials)).map((r) => ({ id: String(r.id), name: r.name ?? String(r.id) }));
+}
+
+const HoursSchema = z.array(z.object({ dayOfWeek: z.string(), openingTime: z.string(), closingTime: z.string() }));
+
+/** Amd10 — is this shop open there now, and should it be? Closed by us, it stays closed until we open it. */
+export function createTrendyolGoShops(deps: Deps): LookAtShop {
+  return async (connection, now) => {
+    const supplierId = connection.externalSupplierId ?? '';
+    const shopId = connection.externalVendorId;
+    const credentials = openCredentials(deps.config.credentialsKey, connection);
+    const store = (await listStores(deps, supplierId, credentials)).find((s) => String(s.id) === shopId);
+    if (store === undefined || !/^\d{1,20}$/.test(shopId)) throw new DeliveryPlatformError('SHOP_NOT_LISTED');
+    const hours = HoursSchema.safeParse(store.workingHours);
+    let isOpenTime: boolean;
+    try {
+      if (!hours.success) throw new RangeError('working hours');
+      isOpenTime = isWorkingTime(hours.data, now);
+    } catch {
+      throw new DeliveryPlatformError('HOURS_UNREADABLE');
+    }
+    return {
+      state: store.workingStatus === 'OPEN' ? 'open' : store.workingStatus === 'CLOSED' ? 'closed' : 'other',
+      isWorkingTime: isOpenTime,
+      async change(to) {
+        const { status } = await callSupplier(deps, supplierId, credentials, 'store', `stores/${shopId}/status`, {
+          timeoutMs: 10_000, maxBytes: 64 * 1024, put: { status: to === 'open' ? 'OPEN' : 'CLOSED' },
+        });
+        if (status !== 200) throw new DeliveryPlatformError(`HTTP_${String(status)}`);
+      },
+    };
+  };
+}
+
+async function listStores(deps: Deps, supplierId: string, credentials: TrendyolGoCredentials): Promise<Store[]> {
+  const stores: Store[] = [];
   for (let page = 0; page < MAX_STORE_PAGES; page += 1) {
     const { status, text } = await callSupplier(deps, supplierId, credentials, 'store', `stores?page=${String(page)}&size=50`, {
       timeoutMs: 10_000, maxBytes: 1024 * 1024,
@@ -136,7 +177,7 @@ export async function fetchTrendyolGoStores(deps: Deps, supplierId: string, cred
     if (!parsed.success) throw new DeliveryPlatformError('ANSWER_UNREADABLE');
     for (const r of parsed.data.restaurants) {
       if (r.supplierId !== null && r.supplierId !== undefined && String(r.supplierId) !== supplierId) throw new DeliveryPlatformError('OTHER_SHOP');
-      stores.push({ id: String(r.id), name: r.name ?? String(r.id) });
+      stores.push(r);
     }
     if (page + 1 >= (parsed.data.totalPages ?? 1)) break;
   }

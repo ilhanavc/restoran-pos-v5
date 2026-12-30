@@ -22,7 +22,9 @@ export class FakeDeliveryPlatforms {
   /** Trendyol Go: package id → the package. */
   readonly tgo = new Map<string, Record<string, unknown> & { packageStatus: string }>();
   /** Trendyol Go: seller → its shops; the key of a seller is `key-<seller>`. */
-  readonly stores = new Map<string, Array<{ id: number; name: string }>>();
+  readonly stores = new Map<string, Array<{ id: number; name: string; workingStatus?: string; workingHours?: unknown }>>();
+  /** Yemeksepeti: our id of a shop → what its availability endpoint answers; `null` = 204, not ready. */
+  readonly availability = new Map<string, Record<string, unknown> | null>();
   readonly sent: Sent[] = [];
   /** Answered in turn before anything else; matched by a piece of the address. */
   fail: Array<{ at: string; how: Failure }> = [];
@@ -59,7 +61,7 @@ export class FakeDeliveryPlatforms {
     if (typeof how === 'object') return this.json(how.body, how.status);
     const answer = url.startsWith(YS_API)
       ? this.yemeksepeti(url, body, headers)
-      : url.includes('/store/meal/') ? this.shops(url, headers) : this.trendyolGo(url, body);
+      : url.includes('/store/meal/') ? this.shops(url, headers, body) : this.trendyolGo(url, body);
     if (how === 'answer-lost') throw new DOMException('t', 'TimeoutError');
     return answer;
   };
@@ -85,6 +87,21 @@ export class FakeDeliveryPlatforms {
       const ids = [...this.ys].filter(([, o]) => o.status === 'cancelled' && o.vendor === query.get('vendorId')).map(([token]) => token);
       return this.json({ orderIdentifiers: ids, count: ids.length });
     }
+    const shop = /^\/v2\/chains\/chain-1\/remoteVendors\/([^/]+)\/availability$/.exec(path);
+    if (shop !== null) {
+      const entry = this.availability.get(shop[1]!);
+      if (entry === undefined) return this.json({ code: 'POS_ERROR' }, 404);
+      if (entry === null) return new Response(null, { status: 204 });
+      if (Object.keys(body).length === 0) return this.json([entry]);
+      // Its own rule: only what the reading has offered.
+      const wanted = String(body['availabilityState']);
+      const isOffered = entry['changeable'] === true && (entry['availabilityStates'] as string[]).includes(wanted)
+        && (wanted === 'OPEN' || (entry['closingReasons'] as string[]).includes(String(body['closedReason'])))
+        && body['platformKey'] === entry['platformKey'] && body['platformRestaurantId'] === entry['platformRestaurantId'];
+      if (!isOffered) return this.json({ code: 'POS_ERROR' }, 400);
+      entry['availabilityState'] = wanted;
+      return this.json({});
+    }
     const report = /^\/v2\/chains\/chain-1\/orders\/(.+)$/.exec(path);
     if (report !== null) {
       const order = this.ys.get(decodeURIComponent(report[1]!));
@@ -106,12 +123,18 @@ export class FakeDeliveryPlatforms {
     return this.json({ message: 'Order status successfully changed.' });
   }
 
-  private shops(url: string, headers: Record<string, string>): Response {
+  private shops(url: string, headers: Record<string, string>, body: Record<string, unknown>): Response {
     const { pathname, searchParams } = new URL(url);
-    const seller = /\/suppliers\/(\d+)\/stores$/.exec(pathname)?.[1] ?? '';
+    const [, seller = '', changed] = /\/suppliers\/(\d+)\/stores(?:\/(\d+)\/status)?$/.exec(pathname) ?? [];
     const key = Buffer.from((headers['authorization'] ?? '').slice(6), 'base64').toString().split(':')[0];
     if (key !== `key-${seller}`) return this.json({}, 401);
     const all = this.stores.get(seller) ?? [];
+    if (changed !== undefined) {
+      const store = all.find((s) => String(s.id) === changed);
+      if (store === undefined || !['OPEN', 'CLOSED'].includes(String(body['status']))) return this.json({}, 400);
+      store.workingStatus = String(body['status']);
+      return this.json({});
+    }
     const [page, size] = [Number(searchParams.get('page')), Number(searchParams.get('size'))];
     return this.json({
       restaurants: all.slice(page * size, (page + 1) * size).map((s) => ({ ...s, supplierId: Number(seller), email: 'gizli@example.com' })),

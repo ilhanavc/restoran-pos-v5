@@ -98,7 +98,13 @@ export function deliveryOrdersRouter(deps: DeliveryOrdersRouterDeps): Router {
           const [first, ...also] = alertKinds(row);
           if (first !== undefined) alerts.push(toAlert(row, [first, ...also]));
         }
-        return { connected: connections.some((c) => c.status !== 'off'), asOf: board.asOf, waiting, alerts: alerts.slice(-100) };
+        // Amd10 — stays on the screen until the shop is open again; "Gördüm" does not open it.
+        const closedShops = connections.flatMap((c) =>
+          c.shop_closing === 'closed' && c.shop_closing_since !== null
+            ? [{ connectionId: c.id, platform: c.platform as DeliveryPlatform, since: c.shop_closing_since.toISOString() }]
+            : [],
+        );
+        return { connected: connections.some((c) => c.status !== 'off'), asOf: board.asOf, waiting, alerts: alerts.slice(-100), closedShops };
       });
       res.status(200).json({ data });
     } catch (err) {

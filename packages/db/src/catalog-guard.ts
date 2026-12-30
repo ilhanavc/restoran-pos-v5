@@ -279,6 +279,8 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.delivery_connection_confirm(uuid, text)': [],
     // ADR-067 K7 (mig 097): which shops are due for reading; two ids.
     'public.delivery_poll_claim(text[])': ['app_tenant'],
+    // ADR-067 Amd10 (mig 101): shops whose printers are watched; two ids.
+    'public.delivery_shops_to_watch()': ['app_tenant'],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {
