@@ -1744,6 +1744,8 @@
       "amountHelp": "En fazla {{max}} iade edilebilir.",
       "amountInvalid": "0'dan büyük, en fazla {{max}} bir tutar yazın.",
       "wayLabel": "Para nasıl geri veriliyor?",
+      "wayPlatform": "Platform alacağından",
+      "wayPlatformNote": "Platform iadeyi hesabınızdan kestiyse bunu seçin. Kasadan para çıkmaz.",
       "reasonLabel": "İade sebebi",
       "reasonMissing": "Devam etmek için bir sebep seçin.",
       "fromPayment": "İade edilen ödeme: {{payment}}",
@@ -2660,6 +2662,39 @@
       "bad_weather": "Hava koşulları",
       "card_reader_broken": "Kart cihazı çalışmıyor",
       "late": "Sipariş gecikti"
+    },
+    "door": {
+      "title": "Ne kadar ödeme aldınız? — {{order}}",
+      "body": {
+        "cash": "Platforma göre {{amount}} nakit alınacaktı. Farklı ödendiyse düzeltin.",
+        "card": "Platforma göre {{amount}} kartla alınacaktı. Farklı ödendiyse düzeltin."
+      },
+      "bodyUnclear": "Platforma göre {{amount}} alınacaktı, ödeme şekli belli değil. Nasıl ödendiğini seçin.",
+      "itemCancelled": "Platform bu siparişten ürün iptal etti. Yeni tutarı platform ekranından kontrol edin.",
+      "typeLabel": "Nasıl ödendi?",
+      "amountLabel": "Alınan tutar (₺)",
+      "amountHelp": "Eksik ödeme aldıysanız tutarı düzeltin.",
+      "tipHelp": "Platformun yazdığı tutara {{tip}} bahşiş dahil.",
+      "amountInvalid": "0'dan büyük, en fazla {{max}} bir tutar yazın.",
+      "shortLabel": "{{amount}} eksik. Sebebi nedir?",
+      "shortNote": "Eksik tutar bugünün raporuna iade olarak yazılır ve bu kayıt silinemez. Müşteriye para vermeyin.",
+      "reason": {
+        "not_delivered": "Eksik ürün",
+        "complaint": "Müşteri şikâyeti",
+        "other": "Diğer"
+      },
+      "back": "Vazgeç",
+      "chooseType": "Önce ödeme şeklini seçin",
+      "chooseReason": "Önce sebep seçin",
+      "fixAmount": "Önce tutarı düzeltin",
+      "confirm": {
+        "cash": "Teslim Edildi · {{amount}} nakit",
+        "card": "Teslim Edildi · {{amount}} kart"
+      },
+      "confirmShort": {
+        "cash": "Teslim Edildi · {{amount}} nakit, {{short}} eksik",
+        "card": "Teslim Edildi · {{amount}} kart, {{short}} eksik"
+      }
     },
     "cancelBeingChecked": "Platform iptal bildirdi, doğruluğu kontrol ediliyor. Lütfen bekleyin.",
     "announce": "Yeni platform siparişi: {{order}}. Cevabınızı bekliyor.",

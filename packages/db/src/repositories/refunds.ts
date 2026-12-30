@@ -86,7 +86,7 @@ export async function refundPaymentTx(
   }
   const order = await trx
     .selectFrom('orders')
-    .select(['id', 'status'])
+    .select(['id', 'status', 'platform_order_id'])
     .where('tenant_id', '=', tenantId)
     .where('id', '=', payment.order_id)
     .forUpdate()
@@ -154,8 +154,11 @@ export async function refundPaymentTx(
   }
 
   // ADR-067 K3 — no money left the drawer for a platform payment, and none can come back
-  // into it. The trigger of mig 093 says the same; this one has a name for the screen.
-  if ((payment.payment_type === 'platform') !== (params.refundType === 'platform')) {
+  // into it. Amd9: what was paid at the door of a platform order may also be taken out of what
+  // the platform owes us. The trigger of mig 100 says the same; this one has a name for the screen.
+  const allowed =
+    params.refundType === 'platform' ? order.platform_order_id !== null : payment.payment_type !== 'platform';
+  if (!allowed) {
     throw new RepositoryError('check', 'REFUND_TYPE_MISMATCH', `paid=${payment.payment_type}`);
   }
   const remainingBefore = payment.amount_cents - (await refundedCents());

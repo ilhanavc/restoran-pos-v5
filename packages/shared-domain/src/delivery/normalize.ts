@@ -236,6 +236,19 @@ export function deliveryPayments(
   return rows;
 }
 
+/**
+ * Amd9 — how much of the sale is missing when `receivedCents` came back from the door;
+ * null = not an amount this order can bring. The tip is no part of the sale (K3), so it is
+ * what is missing first.
+ */
+export function doorShortCents(
+  order: Pick<NormalizedDeliveryOrder, 'collectCents' | 'collectExtraCents'>,
+  receivedCents: number,
+): number | null {
+  if (!Number.isInteger(receivedCents) || receivedCents <= 0 || receivedCents > order.collectCents) return null;
+  return Math.max(0, order.collectCents - order.collectExtraCents - receivedCents);
+}
+
 export type AutoAcceptBlocker = 'off' | 'test_order' | 'printer_offline' | 'too_late' | DeliveryOrderFlag;
 
 /** K14 — null = accept without asking; otherwise why a person has to look. */

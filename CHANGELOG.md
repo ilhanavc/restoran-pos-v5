@@ -8,6 +8,11 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — teslimde alınan para sorulur, platform alacağından iade (2026-12-30)
+
+- Kasada, kapıda ödenen platform siparişinde "Teslim Edildi"ye basınca ne kadar ve nasıl ödendiği sorulur; ikisi de dolu gelir. Nakit yerine kart ödendiyse doğru türle, eksik ödendiyse sebebiyle iade olarak yazılır. Garson, mutfak ve telefon değişmez (ADR-067 Amd9).
+- Kapıda ödenmiş platform siparişinin iadesi "Platform alacağından" da yapılabilir; kasa değişmez (migration `100`, additive).
+
 ### Değişti — kurye fişi sadeleşti, mutfak fişi eski hâline döndü (2026-12-30)
 
 - Paketin kasadan çıkan fişinde platform adı ile büyük numara aynı satırda, alınacak para çerçeve içinde. Siyah dolgu ve ürünlerin arasındaki çizgiler kalktı, porsiyon adedin yanında ("1 Tam"), yazı kâğıdın kenarına yaklaştı. Yedi ürünlü fiş 18,1 cm yerine 11,9 cm; hiçbir bilgi eksilmedi.

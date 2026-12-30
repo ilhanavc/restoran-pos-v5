@@ -24,6 +24,7 @@ import {
   type DeliveryPlatform,
   readPlatformSlipDetails,
 } from '@restoran-pos/db';
+import { auditRefund } from '../audit/refund-audit.js';
 import { allowedReasons } from '../delivery/reasons.js';
 import { platformOrderLabel, shownBill } from '../delivery/texts.js';
 import {
@@ -42,6 +43,7 @@ import {
   OrderUpdateSchema,
   TakeawayListQuerySchema,
   UpdateTakeawayStageInputSchema,
+  type UpdateTakeawayStageInput,
   OrderCreatedPayloadSchema,
   OrderStatusChangedPayloadSchema,
   OrderCancelledPayloadSchema,
@@ -1123,6 +1125,15 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                     orderId: r.platform.orderId,
                     cancelReasons: allowedReasons({ platform: r.platform.channel as DeliveryPlatform, deliveryMode: r.platform.deliveryMode }, 'cancel'),
                     hasCancelledItems: r.platform.hasCancelledItems,
+                    // Amd9 — null: the courier brings no money back for the sale.
+                    door:
+                      r.platform.collectCents > r.platform.collectExtraCents
+                        ? {
+                            collectCents: r.platform.collectCents,
+                            collectExtraCents: r.platform.collectExtraCents,
+                            type: r.platform.collectType === 'cash' || r.platform.collectType === 'card' ? r.platform.collectType : null,
+                          }
+                        : null,
                   },
           })),
           total: rows.length,
@@ -1249,7 +1260,11 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
    *   preparing → out_for_delivery
    *   out_for_delivery → delivered (delivered = paid + payments insert tx-içi)
    *
+   * `collected` (ADR-067 Amd9): what really came back from the door of a platform order;
+   * admin and cashier only. Less than asked → the difference is written as a refund.
+   *
    * 400 NOT_TAKEAWAY: takeaway_stage NULL (dine_in/delivery sipariş).
+   * 400 VALIDATION_ERROR: `collected` does not fit the order.
    * 409 INVALID_TRANSITION: kural dışı geçiş veya yarış (rowCount=0).
    */
   router.patch(
@@ -1280,7 +1295,11 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         const tenantId = req.user!.tenantId;
         const actorUserId = req.user!.userId;
         const orderId = req.params.id as string;
-        const targetStage = req.body.stage as 'out_for_delivery' | 'delivered';
+        const { stage: targetStage, collected } = req.body as UpdateTakeawayStageInput;
+        // The other roles close the bill with the amounts of the server (ADR-039 Amd2 K5.2).
+        if (collected !== undefined && req.user!.role !== 'admin' && req.user!.role !== 'cashier') {
+          return next(domainError('AUTH_FORBIDDEN', 403));
+        }
         const repo = createOrdersRepository(deps.db);
 
         // ADR-041 F3a — orders RLS'li → withTenant context.
@@ -1317,6 +1336,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
             targetStage,
             // ADR-039 Amd2 — `delivered` ödemesinin aktörü kayda geçer.
             req.user!.userId,
+            collected,
           );
           if (r.rowCount === 0) {
             // Yarış durumu: stage başkası tarafından değişti.
@@ -1352,9 +1372,16 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                 // 2026-11-26 — teslimde GERÇEKTEN tahsil edilen (kalan);
                 // önceden kısmi ödeme alındıysa toplam değil.
                 amount_cents: r.collectedCents ?? detailBefore.order.total_cents,
+                ...(collected !== undefined && r.asked != null
+                  ? {
+                      asked_cents: r.asked.amountCents, asked_type: r.asked.type,
+                      received_cents: collected.amountCents, received_type: collected.type,
+                    }
+                  : {}),
               },
             });
           }
+          if (r.short != null) await auditRefund(trx, { tenantId, actorUserId, result: r.short });
           return r;
         });
 
@@ -1385,6 +1412,9 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
           (err.messageKey === 'PLATFORM_PAYMENT_UNCLEAR' || err.messageKey === 'PLATFORM_ORDER_CANCELLED')
         ) {
           return next(domainError(err.messageKey, 409));
+        }
+        if (err instanceof RepositoryError && err.messageKey === 'DOOR_COLLECTION_INVALID') {
+          return next(domainError('VALIDATION_ERROR', 400));
         }
         return next(err);
       }

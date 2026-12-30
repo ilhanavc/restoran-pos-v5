@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OrderDiscountRequest, PlatformOrderReason } from '@restoran-pos/shared-types';
+import type { DoorCollected, OrderDiscountRequest, PlatformOrderReason } from '@restoran-pos/shared-types';
 import { api } from '../../lib/api';
+import type { DoorMoney } from '../platform-orders/DoorPaymentDialog';
 
 /**
  * Orders API hooks — PR-4 (Kaydet → POST /orders + items).
@@ -606,6 +607,8 @@ export interface OpenTakeawayOrderRow {
     cancelReasons: PlatformOrderReason[];
     /** A product was cancelled there: the total and the slip are of before (Amd8). */
     hasCancelledItems?: boolean;
+    /** What the courier takes at the door, tip included; null = nothing (Amd9). */
+    door?: DoorMoney | null;
   } | null;
 }
 
@@ -684,10 +687,11 @@ export function useUpdateTakeawayStage() {
     mutationFn: async (input: {
       orderId: string;
       stage: 'out_for_delivery' | 'delivered';
+      collected?: DoorCollected;
     }): Promise<TakeawayOrderDetail> => {
       const res = await api.patch<TakeawayDetailEnvelope>(
         `/orders/${input.orderId}/takeaway-stage`,
-        { stage: input.stage },
+        { stage: input.stage, ...(input.collected !== undefined ? { collected: input.collected } : {}) },
       );
       return res.data.data;
     },

@@ -16,7 +16,10 @@ import {
 import { Button } from '../../../components/ui/button';
 import { getErrorMessage } from '../../../lib/error';
 import { usePrintBill } from '../../payment/api';
+import type { DoorCollected } from '@restoran-pos/shared-types';
+import { DoorPaymentDialog } from '../../platform-orders/DoorPaymentDialog';
 import { PlatformCancelDialog } from '../../platform-orders/PlatformCancelDialog';
+import { useAuthStore } from '../../../store/auth';
 import { PrintTargetDialog } from './PrintTargetDialog';
 import {
   useCancelTakeawayOrder,
@@ -56,6 +59,14 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
 
   /** İptal onay diyaloğu (S104 — tek dokunuşla iptal footgun'ı kapatıldı). */
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  /**
+   * ADR-067 Amd9 — the counter says what came back from the door of a platform order. The
+   * other roles close the package with what the platform said; the server allows no more.
+   */
+  const canCount = useAuthStore((st) => st.user?.role === 'admin' || st.user?.role === 'cashier');
+  const door = canCount ? (order.platform?.door ?? null) : null;
+  const [doorOpen, setDoorOpen] = useState(false);
 
   /** ADR-032 Amd4 — hedef yazıcı seçim modali istendi mi. */
   const [printRequested, setPrintRequested] = useState(false);
@@ -158,9 +169,10 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
     }
   };
 
-  const goNextStage = async (next: 'out_for_delivery' | 'delivered') => {
+  const goNextStage = async (next: 'out_for_delivery' | 'delivered', collected?: DoorCollected) => {
     try {
-      await updateStage.mutateAsync({ orderId: order.id, stage: next });
+      await updateStage.mutateAsync({ orderId: order.id, stage: next, ...(collected !== undefined ? { collected } : {}) });
+      setDoorOpen(false);
       // ONAY TOAST'I YOK (ürün sahibi kararı, S141). S130'da süresi 1600 ms'ye
       // çekilmişti; gerekçe ("aşama zaten kartın kendisinde renk+etiketle
       // görünür, yoğun servisi meşgul etmesin") tamamen kaldırmayı da
@@ -183,6 +195,7 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
         // (kasa gereksiz panik/tekrar-deneme yapmasın).
         if (err.response?.status === 409 && code === 'INVALID_TRANSITION') {
           toast.info(t('takeaway.info.alreadyUpdated'));
+          setDoorOpen(false);
           return;
         }
         const localized = code ? t(`error.${code}`, { defaultValue: '' }) : '';
@@ -457,7 +470,7 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
         <button
           type="button"
           disabled={!canMarkDelivered}
-          onClick={() => goNextStage('delivered')}
+          onClick={() => (door === null ? void goNextStage('delivered') : setDoorOpen(true))}
           style={{
             ...btnBase,
             background: canMarkDelivered ? 'var(--success-muted)' : 'var(--bg-tertiary)',
@@ -479,6 +492,18 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
         onResolved={runPrint}
         onCancel={cancelPrint}
       />
+
+      {door !== null && (
+        <DoorPaymentDialog
+          name={customerName}
+          door={door}
+          hasCancelledItems={order.platform?.hasCancelledItems === true}
+          open={doorOpen}
+          pending={isPending}
+          onOpenChange={setDoorOpen}
+          onSubmit={(collected) => void goNextStage('delivered', collected)}
+        />
+      )}
 
       {/* İptal onayı — geri alınamaz aksiyon, tek dokunuşla tetiklenmez. */}
       {order.platform ? (

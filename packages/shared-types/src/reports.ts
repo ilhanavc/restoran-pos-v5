@@ -341,6 +341,8 @@ export const ClosedOrderSummarySchema = z.object({
   // (more) of it. Never true together with `paymentVoidAllowed` (K6).
   refundedCents: MoneyCentsSchema,
   refundAllowed: z.boolean(),
+  /** ADR-067 Amd9 — of a delivery platform: a refund may also come out of what it owes. */
+  fromPlatform: z.boolean(),
 });
 export type ClosedOrderSummary = z.infer<typeof ClosedOrderSummarySchema>;
 

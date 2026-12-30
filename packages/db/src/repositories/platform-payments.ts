@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Transaction } from 'kysely';
-import { deliveryPayments } from '@restoran-pos/shared-domain';
+import { deliveryPayments, doorShortCents } from '@restoran-pos/shared-domain';
 import { RepositoryError } from '../errors.js';
 import type { DB } from '../generated.js';
+import { refundPaymentTx, type RefundPaymentTxResult, type RefundReasonCode } from './refunds.js';
 
 /**
  * ADR-067 K2 — an order that came from a delivery platform is not changed here. Not a
@@ -19,6 +20,21 @@ export class PlatformOrderLockedError extends Error {
 
 export type DeliveryPayment = ReturnType<typeof deliveryPayments>[number];
 
+/** Amd9 — what the courier really brought back; absent = what the platform said. */
+export interface DoorCollection {
+  amountCents: number;
+  type: 'cash' | 'card';
+  shortReason?: RefundReasonCode | undefined;
+}
+
+export interface PlatformPaymentsResult {
+  payments: DeliveryPayment[];
+  /** Amd9 — the part that did not come back, already written as a refund. */
+  short: RefundPaymentTxResult | null;
+  /** Amd9 — what the platform had asked for, tip included; only next to a `collected`. */
+  asked: { amountCents: number; type: string | null } | null;
+}
+
 /** One key per order and type: the drawer part and the platform part are two rows (K3). */
 export function platformPaymentKey(orderId: string, type: string): string {
   const hex = createHash('sha256').update(`platform-payment|${orderId}|${type}`).digest('hex');
@@ -32,8 +48,11 @@ export function platformPaymentKey(orderId: string, type: string): string {
  */
 export async function writePlatformPayments(
   trx: Transaction<DB>,
-  o: { tenantId: string; orderId: string; platformOrderId: string; totalCents: number; actorUserId: string | null },
-): Promise<DeliveryPayment[]> {
+  o: {
+    tenantId: string; orderId: string; platformOrderId: string; totalCents: number; actorUserId: string | null;
+    collected?: DoorCollection | undefined;
+  },
+): Promise<PlatformPaymentsResult> {
   const source = await trx
     .selectFrom('platform_orders')
     .select(['collect_cents', 'collect_extra_cents', 'collect_type', 'platform_due_cents', 'cancel_requested_at'])
@@ -44,7 +63,21 @@ export async function writePlatformPayments(
   // a lock here would be taken after `orders` and could deadlock with the cancellation.
   if (source.cancel_requested_at !== null) throw new RepositoryError('check', 'PLATFORM_ORDER_CANCELLED');
   const doorCents = source.collect_cents - source.collect_extra_cents;
-  const collectType = source.collect_type;
+  const collectType = o.collected?.type ?? source.collect_type;
+  let missing: { cents: number; type: 'cash' | 'card'; reasonCode: RefundReasonCode; actorUserId: string } | null = null;
+  if (o.collected !== undefined) {
+    const { amountCents, type, shortReason } = o.collected;
+    const cents = doorShortCents(
+      { collectCents: source.collect_cents, collectExtraCents: source.collect_extra_cents },
+      amountCents,
+    );
+    if (doorCents <= 0 || cents === null) throw new RepositoryError('check', 'DOOR_COLLECTION_INVALID');
+    if (cents > 0) {
+      // Never close the bill as if it were whole when nobody says why it is not.
+      if (shortReason === undefined || o.actorUserId === null) throw new RepositoryError('check', 'DOOR_COLLECTION_INVALID');
+      missing = { cents, type, reasonCode: shortReason, actorUserId: o.actorUserId };
+    }
+  }
   if (doorCents > 0 && collectType !== 'cash' && collectType !== 'card') {
     throw new RepositoryError('check', 'PLATFORM_PAYMENT_UNCLEAR');
   }
@@ -82,7 +115,18 @@ export async function writePlatformPayments(
       )
       .execute();
   }
-  return payments;
+  const asked = o.collected === undefined ? null : { amountCents: source.collect_cents, type: source.collect_type };
+  if (missing === null) return { payments, short: null, asked };
+  // Amd9 — the sale stays whole and the missing part goes straight back out of the same type:
+  // the drawer ends up with what is really in it, and the reason is on record.
+  const short = await refundPaymentTx(trx, o.tenantId, platformPaymentKey(o.orderId, `${missing.type}-id`), {
+    amountCents: missing.cents,
+    refundType: missing.type,
+    reasonCode: missing.reasonCode,
+    idempotencyKey: platformPaymentKey(o.orderId, 'door-short'),
+    actorUserId: missing.actorUserId,
+  });
+  return { payments, short, asked };
 }
 
 /** K5 — a bill follows its platform order, it is never cancelled ahead of it. */

@@ -26,6 +26,7 @@ import {
   type PaymentVoidReason,
   type RefundCreateRequest,
 } from '@restoran-pos/shared-types';
+import { auditRefund } from '../audit/refund-audit.js';
 import type { OwnPasswordGuard } from '../auth/own-password.js';
 import { authenticate } from '../middleware/authenticate';
 import { authorize } from '../middleware/authorize';
@@ -748,25 +749,7 @@ export function paymentsRouter(deps: PaymentsRouterDeps): ExpressRouter {
             idempotencyKey: body.idempotencyKey,
             actorUserId,
           });
-          if (!r.replayed) {
-            await writeAudit(trx, {
-              tenantId,
-              eventType: 'payment.refunded',
-              actorUserId,
-              entityType: 'payment',
-              entityId: r.refund.payment_id,
-              rawPayload: {
-                order_id: r.orderId,
-                payment_id: r.refund.payment_id,
-                refund_id: r.refund.id,
-                payment_type: r.paymentType,
-                refund_type: r.refund.refund_type,
-                amount_cents: r.refund.amount_cents,
-                refund_reason_code: r.refund.reason_code,
-                remaining_cents: r.remainingCents,
-              },
-            });
-          }
+          await auditRefund(trx, { tenantId, actorUserId, result: r });
           return r;
         });
 

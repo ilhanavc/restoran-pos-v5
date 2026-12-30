@@ -283,10 +283,12 @@ describeDb('platform order tables (ADR-067 mig 092, 093)', () => {
           ),
         ),
       );
-    expect(await refund(platform, 'cash')).toBe('refunds_platform_type_guard');
+    for (const type of ['cash', 'card', 'transfer']) expect(await refund(platform, type)).toBe('refunds_platform_type_guard');
     expect(await refund(cash, 'platform')).toBe('refunds_platform_type_guard');
     expect(await refund(platform, 'platform')).toBeUndefined();
     expect(await refund(cash, 'card')).toBeUndefined();
+    // Amd9 (mig 100): cash of the door of a platform order may come out of what the platform owes.
+    expect(await refund(await pay(viaPlatform, 'cash'), 'platform')).toBeUndefined();
   });
 
   it('a deleted product takes its link with it and does not block the menu (K10)', async () => {

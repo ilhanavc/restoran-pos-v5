@@ -21,6 +21,8 @@ import {
   assertPlatformCancelled,
   writePlatformPayments,
   type DeliveryPayment,
+  type DoorCollection,
+  type PlatformPaymentsResult,
 } from './platform-payments.js';
 export { TERMINAL_ORDER_STATUSES } from './order-status.js';
 import { TERMINAL_ORDER_STATUSES } from './order-status.js';
@@ -108,6 +110,8 @@ export interface OpenTakeawayOrderSummary {
   platform: {
     orderId: string; channel: string; externalCode: string; deliveryMode: string;
     hasCancelledItems: boolean; discountCents: number; platformDiscountCents: number;
+    /** Amd9 — what the courier takes at the door, tip included. */
+    collectCents: number; collectExtraCents: number; collectType: string | null;
   } | null;
 }
 
@@ -551,12 +555,17 @@ export interface OrdersRepository {
      * hesap verebilirlik yüzeyi büyüdü; alan artık dolduruluyor.
      */
     actorUserId: string | null,
+    /** ADR-067 Amd9 — platform order paid at the door: what really came back. */
+    collected?: DoorCollection | undefined,
   ): Promise<{
     rowCount: 0 | 1;
     paid?: boolean;
     collectedCents?: number;
     /** ADR-067 K3 — what a platform order was really paid with. */
     payments?: DeliveryPayment[];
+    /** ADR-067 Amd9 — see `PlatformPaymentsResult`. */
+    short?: PlatformPaymentsResult['short'];
+    asked?: PlatformPaymentsResult['asked'];
   }>;
 
   /**
@@ -2101,6 +2110,9 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           'po.platform_discount_cents',
           'o.discount_cents',
           'po.cancelled_items',
+          'po.collect_cents',
+          'po.collect_extra_cents',
+          'po.collect_type',
           'o.order_no',
           'o.customer_id',
           'c.full_name as customer_name',
@@ -2138,6 +2150,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
                   orderId: r.platform_order_id, channel: r.channel, externalCode: r.external_code, deliveryMode: r.delivery_mode,
                   discountCents: r.discount_cents, platformDiscountCents: r.platform_discount_cents ?? 0,
                   hasCancelledItems: r.cancelled_items !== null,
+                  collectCents: r.collect_cents ?? 0, collectExtraCents: r.collect_extra_cents ?? 0, collectType: r.collect_type,
                 },
         }));
     },
@@ -2149,6 +2162,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
       fromStage,
       toStage,
       actorUserId,
+      collected,
     ) {
       // delivered transition: aynı tx içinde status='paid' + payments insert.
       if (toStage === 'delivered') {
@@ -2172,15 +2186,18 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
         }
         if (updated.platform_order_id !== null) {
           // ADR-067 K3 — never the "empty means cash" rule below.
-          const payments = await writePlatformPayments(tx, {
+          const { payments, short, asked } = await writePlatformPayments(tx, {
             tenantId,
             orderId,
             platformOrderId: updated.platform_order_id,
             totalCents: updated.total_cents,
             actorUserId,
+            collected,
           });
-          return { rowCount: 1, paid: true, collectedCents: updated.total_cents, payments };
+          return { rowCount: 1, paid: true, collectedCents: updated.total_cents, payments, short, asked };
         }
+        // The amount of an ordinary package never comes from the client (ADR-039 Amd2).
+        if (collected !== undefined) throw new RepositoryError('check', 'DOOR_COLLECTION_INVALID');
 
         // 2026-11-26 — FAZLA TAHSİLAT düzeltmesi: teslimden önce alınmış
         // (void edilmemiş) ödemeler düşülür, yalnız KALAN tahsil edilir —
