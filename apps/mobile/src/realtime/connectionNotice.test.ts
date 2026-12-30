@@ -14,8 +14,8 @@ describe('connectionNotice (ADR-026 Amd8)', () => {
   });
 
   it('internet but no server', () => {
-    expect(connectionNotice({ offline: false, signedIn: true, status: 'connecting' })).toBe('connecting');
-    expect(connectionNotice({ offline: false, signedIn: true, status: 'disconnected' })).toBe('disconnected');
+    expect(connectionNotice({ offline: false, signedIn: true, status: 'connecting' })).toBe('noServer');
+    expect(connectionNotice({ offline: false, signedIn: true, status: 'disconnected' })).toBe('noServer');
   });
 
   it('login screen: no server connection yet is normal, no internet is not', () => {

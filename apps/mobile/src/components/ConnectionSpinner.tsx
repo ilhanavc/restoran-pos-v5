@@ -33,12 +33,9 @@ export function ConnectionSpinner(): React.JSX.Element | null {
     ? t('common.connection.back')
     : notice === 'offline'
       ? t('common.offline')
-      : notice === 'disconnected'
-        ? t('common.connection.offline')
-        : t('common.connection.connecting');
-  const lost = notice === 'offline' || notice === 'disconnected';
+      : t('common.connection.offline');
 
-  // Signing in and a short reconnect pass through these states: only a lasting one is shown.
+  // Signing in and waking the phone up pass through this state: only a lasting one is shown.
   // Once it was shown, the good news is shown too, for a second.
   const [isShown, setIsShown] = useState(false);
   useEffect(() => {
@@ -46,10 +43,9 @@ export function ConnectionSpinner(): React.JSX.Element | null {
     return () => clearTimeout(timer);
   }, [isWell]);
 
-  const isSaid = isShown && (lost || isWell);
   useEffect(() => {
-    if (isSaid) AccessibilityInfo.announceForAccessibility(label);
-  }, [isSaid, label]);
+    if (isShown) AccessibilityInfo.announceForAccessibility(label);
+  }, [isShown, label]);
 
   const turn = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -69,7 +65,7 @@ export function ConnectionSpinner(): React.JSX.Element | null {
 
   if (!isShown) return null;
 
-  const color = isWell ? colors.available : lost ? colors.danger : colors.accent;
+  const color = isWell ? colors.available : colors.danger;
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
     <View
@@ -85,12 +81,12 @@ export function ConnectionSpinner(): React.JSX.Element | null {
           isWell ? { borderColor: color } : { borderTopColor: color, transform: [{ rotate }] },
         ]}
       />
-      <MaterialCommunityIcons name={lost ? 'wifi-off' : 'wifi'} size={28} color={color} />
+      <MaterialCommunityIcons name={isWell ? 'wifi' : 'wifi-off'} size={28} color={color} />
     </View>
   );
 }
 
-const SHOWN_AFTER_MS = 1000;
+const SHOWN_AFTER_MS = 2000;
 const BACK_FOR_MS = 1000;
 const TURN_MS = 1000;
 const SIZE = 64;
