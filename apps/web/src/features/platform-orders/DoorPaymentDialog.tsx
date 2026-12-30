@@ -183,7 +183,7 @@ function DoorPaymentForm({
 
       <DialogFooter>
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
-          {t('common.cancel')}
+          {t('platformOrders.door.back')}
         </Button>
         <Button
           ref={submitRef}

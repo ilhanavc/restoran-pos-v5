@@ -330,7 +330,8 @@ Planın P2 ve P3 satırları (ürün sahibinin 30 Aralık'taki "başla"sı).
 - **Tutar eksikse sebep zorunludur** (eksik ürün, müşteri şikâyeti, diğer). Satış ve ödeme satırı **tam** yazılır, eksik kısım aynı işlemde `refunds` defterine aynı türden iade olarak düşer. Kasadaki net nakit doğru çıkar, "ciro = ödeme toplamı" kuralı bozulmaz, eksik İptal/Düzeltme listesinde sebebiyle görünür.
 - Bahşiş satışa yazılmadığı için (K3) eksik önce bahşişten düşer. Beklenenden **fazla** ya da sıfır tutar kabul edilmez.
 - **Yetki:** `collected` yalnız yönetici ve kasiyerden kabul edilir (garson ve mutfak 403); tutarın istemciden gelmediği ADR-039 Amd2 sınırı onlar için durur. Eksik tutarı kasiyerin de yazabilmesi ADR-063'ün "iade yalnız yönetici" kararına **istisnadır**: kasadan para çıkmaz, zaten alınmamış para kayda geçer. Şifre sorulmaz. 🔶 *Ürün sahibi onayı yayından önce alınır; "yalnız yönetici" derse tek rol denetimi değişir.*
-- İki denetim kaydı yazılır: `order.paid` (gerçek satırlar) ve eksik varsa `payment.refunded`.
+- İki denetim kaydı yazılır: `order.paid` (gerçek satırlar + platformun istediği ve kasanın yazdığı tutar ile tür) ve eksik varsa `payment.refunded`.
+- Platformda ürün iptal edilmişse dolu gelen tutar eskidir: uyarı çıkar, odak onay düğmesinde değil tutardadır.
 - Abonelik kilitliyken de çalışır: açık hesabı kapatmanın parçasıdır (ADR-053 K3.3).
 
 **2. "Platform hesabımdan düştü" iadesi (P3).** Platform, kapıda ödenmiş siparişin iadesini de restoranın hesabından kesebiliyor; nakit yazmak kasayı bozardı.

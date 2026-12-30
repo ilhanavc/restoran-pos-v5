@@ -2674,7 +2674,7 @@
       "typeLabel": "Nasıl ödendi?",
       "amountLabel": "Alınan tutar (₺)",
       "amountHelp": "Eksik ödeme aldıysanız tutarı düzeltin.",
-      "tipHelp": "Bu tutara {{tip}} bahşiş dahil.",
+      "tipHelp": "Platformun yazdığı tutara {{tip}} bahşiş dahil.",
       "amountInvalid": "0'dan büyük, en fazla {{max}} bir tutar yazın.",
       "shortLabel": "{{amount}} eksik. Sebebi nedir?",
       "shortNote": "Eksik tutar bugünün raporuna iade olarak yazılır ve bu kayıt silinemez. Müşteriye para vermeyin.",
@@ -2683,6 +2683,7 @@
         "complaint": "Müşteri şikâyeti",
         "other": "Diğer"
       },
+      "back": "Vazgeç",
       "chooseType": "Önce ödeme şeklini seçin",
       "chooseReason": "Önce sebep seçin",
       "fixAmount": "Önce tutarı düzeltin",
