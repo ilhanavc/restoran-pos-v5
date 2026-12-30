@@ -596,7 +596,12 @@ export interface OpenTakeawayOrderRow {
   plannedPaymentType: PlannedPaymentType | null;
   createdAt: string;
   /** ADR-067 — an order of a delivery platform; the reasons it takes for a cancellation. */
-  platform?: { orderId: string; cancelReasons: PlatformOrderReason[] } | null;
+  platform?: {
+    orderId: string;
+    cancelReasons: PlatformOrderReason[];
+    /** A product was cancelled there: the total and the slip are of before (Amd8). */
+    hasCancelledItems?: boolean;
+  } | null;
 }
 
 interface OpenTakeawayListEnvelope {

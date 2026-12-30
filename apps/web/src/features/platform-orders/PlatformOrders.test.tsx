@@ -394,6 +394,26 @@ describe('warnings', () => {
     expect(text()).toContain(t('alerts.seen'));
   });
 
+  it('whose discount it is: said for Trendyol Go, never for Yemeksepeti (Amd8)', async () => {
+    board.waiting = [waiting(1, { platform: 'trendyol_go', discountCents: 1500 })];
+    await render();
+    expect(text()).toContain(t('discount'));
+    await show({ waiting: [waiting(2, { platform: 'yemeksepeti', discountCents: 1500 })] });
+    expect(text()).toContain('Toplam İndirim Bedeli');
+    expect(text()).not.toContain(t('discount'));
+  });
+
+  it('another product cancelled before "Gördüm": heard again', async () => {
+    const gone = (quantity: number): PlatformOrderAlert => warning(1, 'items_cancelled', { cancelledItems: [{ name: 'Ayran', quantity }] });
+    board.alerts = [gone(1)];
+    await render('cashier', <PlatformOrderWatcher />);
+    expect(h.warning).toHaveBeenCalledTimes(1);
+    await show({ alerts: [gone(1)] });
+    expect(h.warning).toHaveBeenCalledTimes(1);
+    await show({ alerts: [gone(2)] });
+    expect(h.warning).toHaveBeenCalledTimes(2);
+  });
+
   it('two things about one order: both are said, one "Gördüm" closes both', async () => {
     board.alerts = [warning(1, 'cancel_refused', { also: ['stage_failed'] })];
     await render();

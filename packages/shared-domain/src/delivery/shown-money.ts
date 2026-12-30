@@ -4,6 +4,7 @@
  * and the drawer keep counting the sale; nothing in the database changes.
  */
 const ONE_DISCOUNT: ReadonlySet<string> = new Set(['yemeksepeti']);
+export const isOneDiscount = (platform: string): boolean => ONE_DISCOUNT.has(platform);
 
 export interface ShownMoney {
   totalCents: number;
@@ -16,7 +17,7 @@ export function shownMoney(
   /** `totalCents`: the sale, after the share of the restaurant (`orders.total_cents`). */
   sale: { totalCents: number; discountCents: number; platformDiscountCents: number },
 ): ShownMoney {
-  if (!ONE_DISCOUNT.has(platform)) return { totalCents: sale.totalCents, discountCents: sale.discountCents, isOneDiscount: false };
+  if (!isOneDiscount(platform)) return { totalCents: sale.totalCents, discountCents: sale.discountCents, isOneDiscount: false };
   return {
     totalCents: sale.totalCents - sale.platformDiscountCents,
     discountCents: sale.discountCents + sale.platformDiscountCents,

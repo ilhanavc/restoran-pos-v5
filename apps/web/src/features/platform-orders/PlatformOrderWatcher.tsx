@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import type { WaitingPlatformOrder } from '@restoran-pos/shared-types';
+import type { PlatformOrderAlert, WaitingPlatformOrder } from '@restoran-pos/shared-types';
 import { getErrorMessage } from '../../lib/error';
 import { alertTextKey, bodyOf } from './PlatformOrderAlerts';
 import { PlatformOrderPopup, clockText, timeLeft, useNow } from './PlatformOrderPopup';
@@ -61,8 +61,10 @@ function Watching({ board }: { board: Board }): JSX.Element {
 
   // Every warning is heard once, also across pages.
   useEffect(() => {
-    const keys = board.alerts.map((a) => `${a.id}:${a.kind}`);
-    const fresh = board.alerts.filter((a) => !heard.has(`${a.id}:${a.kind}`));
+    // All that is said about it: something added to a warning still open is news as well.
+    const keyOf = (a: PlatformOrderAlert): string => [a.id, a.kind, ...a.also, bodyOf(a).items].join(':');
+    const keys = board.alerts.map(keyOf);
+    const fresh = board.alerts.filter((a) => !heard.has(keyOf(a)));
     if (fresh.length === 0 && keys.length === heard.size) return;
     remember({ heard: new Set(keys) });
     if (fresh.length > 0) beep(fresh.every((a) => a.kind === 'auto_accepted') ? 1 : 3);

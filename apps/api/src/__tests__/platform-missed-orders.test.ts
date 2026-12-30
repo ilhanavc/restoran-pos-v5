@@ -247,6 +247,9 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       await look();
       expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: [{ name: 'Pide', quantity: 2 }, { name: 'Ayran', quantity: 1 }] });
       expect((await bill(pkg.id))!['total_cents']).toBe(before!['total_cents']);
+      // After "Gördüm" the card still says it: the amount on it is of before.
+      const list = await request(app).get('/orders?type=takeaway&status=open').set('authorization', `Bearer ${signAccessToken({ sub: ADMIN, tenant_id: T, role: 'admin' }, SECRET)}`);
+      expect((list.body as { data: Array<{ id: string; platform: unknown }> }).data.find((o) => o.id === before!['id'])?.platform).toMatchObject({ hasCancelledItems: true });
     });
 
     it('accepted on the tablet while it waited here', async () => {

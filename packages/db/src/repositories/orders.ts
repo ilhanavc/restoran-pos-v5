@@ -105,7 +105,10 @@ export interface OpenTakeawayOrderSummary {
   planned_payment_type: 'cash' | 'card' | null;
   created_at: Date;
   /** ADR-067 — where the package comes from; `null` = our own. */
-  platform: { orderId: string; channel: string; externalCode: string; deliveryMode: string; discountCents: number; platformDiscountCents: number } | null;
+  platform: {
+    orderId: string; channel: string; externalCode: string; deliveryMode: string;
+    hasCancelledItems: boolean; discountCents: number; platformDiscountCents: number;
+  } | null;
 }
 
 export type OrderRow = Selectable<Orders>;
@@ -2097,6 +2100,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
           'po.delivery_mode',
           'po.platform_discount_cents',
           'o.discount_cents',
+          'po.cancelled_items',
           'o.order_no',
           'o.customer_id',
           'c.full_name as customer_name',
@@ -2133,6 +2137,7 @@ export function createOrdersRepository(db: Kysely<DB>): OrdersRepository {
               : {
                   orderId: r.platform_order_id, channel: r.channel, externalCode: r.external_code, deliveryMode: r.delivery_mode,
                   discountCents: r.discount_cents, platformDiscountCents: r.platform_discount_cents ?? 0,
+                  hasCancelledItems: r.cancelled_items !== null,
                 },
         }));
     },

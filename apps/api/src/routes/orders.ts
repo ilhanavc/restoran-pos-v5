@@ -1122,6 +1122,7 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
                 : {
                     orderId: r.platform.orderId,
                     cancelReasons: allowedReasons({ platform: r.platform.channel as DeliveryPlatform, deliveryMode: r.platform.deliveryMode }, 'cancel'),
+                    hasCancelledItems: r.platform.hasCancelledItems,
                   },
           })),
           total: rows.length,
