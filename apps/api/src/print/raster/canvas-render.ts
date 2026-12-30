@@ -26,7 +26,7 @@ export const RECEIPT_WIDTH = 576;
 
 /** Yatay kenar boşluğu (sol/sağ). */
 const PAD_X = 20;
-/** ADR-004 Amd17 — the same on the package slips: the printer itself leaves 4 mm of the paper white. */
+/** ADR-004 Amd17 — the same on the package slip of the till: the printer itself leaves 4 mm of the paper white. */
 export const PAD_X_PACKAGE = 4;
 /** Üst kenar boşluğu. */
 const PAD_TOP = 16;
@@ -80,8 +80,6 @@ export const SIZES = {
   source: 38,
   /** Amd17 — what the courier takes at the door, in the frame. */
   doorAmount: 46,
-  /** Amd17 K5 — the same number on the slip of the kitchen, which has to be short. */
-  bagNumberKitchen: 60,
 } as const;
 
 const FONT_REGULAR = 'ReceiptSans';

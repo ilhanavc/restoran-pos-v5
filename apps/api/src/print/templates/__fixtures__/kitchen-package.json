@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      68
+      90
     ]
   },
   {
@@ -11,40 +11,14 @@
     "args": [
       "Pide Salonu",
       {
-        "size": 30,
+        "size": 40,
         "bold": true
       }
     ]
   },
   {
-    "method": "rule",
+    "method": "centered",
     "args": [
-      "solid"
-    ]
-  },
-  {
-    "method": "edges",
-    "args": [
-      {
-        "text": "PAKET",
-        "size": 38
-      },
-      {
-        "text": "42",
-        "size": 60
-      }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "solid"
-    ]
-  },
-  {
-    "method": "leftRight",
-    "args": [
-      "Adisyon No: 42",
       "17.11.2026 20:35:12",
       {
         "size": 24
@@ -52,32 +26,43 @@
     ]
   },
   {
-    "method": "leftRight",
+    "method": "rule",
     "args": [
-      "Personel: İlhan",
-      "Paket / Gel-Al",
+      "solid"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Adisyon No: 42",
       {
-        "size": 24
+        "size": 26,
+        "bold": true
       }
     ]
   },
   {
     "method": "left",
     "args": [
-      "Müşteri: Ayşe Yılmaz",
+      "İlhan",
       {
-        "size": 26
+        "size": 26,
+        "bold": true
       }
     ]
   },
   {
-    "method": "gap",
+    "method": "left",
     "args": [
-      6
+      "Sipariş Kanalı: Paket / Gel-Al",
+      {
+        "size": 26,
+        "bold": true
+      }
     ]
   },
   {
-    "method": "boxed",
+    "method": "left",
     "args": [
       "NOT: ÇATAL BIÇAK İSTEMİYOR",
       {
@@ -87,22 +72,25 @@
     ]
   },
   {
-    "method": "gap",
+    "method": "rule",
     "args": [
-      6
+      "solid"
     ]
   },
   {
-    "method": "qtyColumnWidth",
+    "method": "left",
     "args": [
-      [
-        "2 Bir buçuk",
-        "3"
-      ],
+      "Müşteri: Ayşe Yılmaz",
       {
-        "size": 30,
+        "size": 26,
         "bold": true
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {
@@ -114,18 +102,16 @@
       {
         "size": 30,
         "bold": true
-      },
-      "<qtyColumnWidth>"
+      }
     ]
   },
   {
     "method": "left",
     "args": [
-      "ACILI, BOL SOĞAN",
+      "[Acılı, Bol soğan]",
       {
         "size": 26,
-        "bold": true,
-        "indentPx": 40
+        "indentPx": 24
       }
     ]
   },
@@ -136,7 +122,7 @@
       {
         "size": 26,
         "bold": true,
-        "indentPx": 40
+        "indentPx": 24
       }
     ]
   },
@@ -149,8 +135,7 @@
       {
         "size": 30,
         "bold": true
-      },
-      "<qtyColumnWidth>"
+      }
     ]
   },
   {
@@ -164,7 +149,8 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 24
+        "size": 40,
+        "bold": true
       }
     ]
   }

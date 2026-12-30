@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      68
+      90
     ]
   },
   {
@@ -11,40 +11,24 @@
     "args": [
       "Pide Salonu",
       {
-        "size": 30,
+        "size": 40,
         "bold": true
       }
     ]
   },
   {
-    "method": "rule",
+    "method": "centered",
     "args": [
-      "solid"
-    ]
-  },
-  {
-    "method": "edges",
-    "args": [
+      "Trendyol Go 047 (11999999999)",
       {
-        "text": "TRENDYOL GO",
-        "size": 38
-      },
-      {
-        "text": "047",
-        "size": 60
+        "size": 40,
+        "bold": true
       }
     ]
   },
   {
-    "method": "rule",
+    "method": "centered",
     "args": [
-      "solid"
-    ]
-  },
-  {
-    "method": "leftRight",
-    "args": [
-      "Adisyon No: 42",
       "17.11.2026 20:35:12",
       {
         "size": 24
@@ -52,12 +36,38 @@
     ]
   },
   {
-    "method": "leftRight",
+    "method": "rule",
     "args": [
-      "Personel: Otomatik kabul",
-      "Trendyol Go",
+      "solid"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Adisyon No: 42",
       {
-        "size": 24
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "-",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Sipariş Kanalı: Trendyol Go",
+      {
+        "size": 26,
+        "bold": true
       }
     ]
   },
@@ -65,18 +75,6 @@
     "method": "rule",
     "args": [
       "solid"
-    ]
-  },
-  {
-    "method": "qtyColumnWidth",
-    "args": [
-      [
-        "1"
-      ],
-      {
-        "size": 30,
-        "bold": true
-      }
     ]
   },
   {
@@ -88,18 +86,16 @@
       {
         "size": 30,
         "bold": true
-      },
-      "<qtyColumnWidth>"
+      }
     ]
   },
   {
     "method": "left",
     "args": [
-      "1.5 PORSİYON",
+      "[1.5 Porsiyon]",
       {
         "size": 26,
-        "bold": true,
-        "indentPx": 40
+        "indentPx": 24
       }
     ]
   },
@@ -114,7 +110,8 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 24
+        "size": 40,
+        "bold": true
       }
     ]
   }

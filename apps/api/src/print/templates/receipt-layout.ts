@@ -68,30 +68,16 @@ export function pushPackageIcon(rc: ReceiptCanvas): void {
 }
 
 /** ADR-004 Amd17 — whose order it is and, on the same line, the number the bag is found by. */
-export function pushPackageHead(
-  rc: ReceiptCanvas,
-  platform: ReceiptPlatform | null | undefined,
-  orderNo: number,
-  numberSize: number = SIZES.bagNumber,
-): void {
+export function pushPackageHead(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined, orderNo: number): void {
   const parts = splitTrailingCode(platform?.code ?? String(orderNo));
   const number = parts.main || (parts.code ?? '');
   // A platform that sent no short number: the long one in one line.
   rc.rule('solid');
   rc.edges(
     { text: platform ? platform.name.toLocaleUpperCase('tr-TR') : 'PAKET', size: SIZES.source },
-    { text: number, size: number.length > 6 ? SIZES.header : numberSize },
+    { text: number, size: number.length > 6 ? SIZES.header : SIZES.bagNumber },
   );
   rc.rule('solid');
-}
-
-/** Nobody entered an order that was accepted by itself (ADR-067 K14). */
-export function staffLabel(staffName: string | null, platform: ReceiptPlatform | null | undefined): string {
-  return staffName ?? (platform ? 'Otomatik kabul' : '-');
-}
-
-export function channelLabel(orderType: OrderType, platform: ReceiptPlatform | null | undefined): string {
-  return platform?.name ?? ORDER_TYPE_LABELS[orderType];
 }
 
 /** ADR-004 Amd16 K6 — what the slips always said about the order, in one block under the number. */
@@ -101,8 +87,9 @@ export function pushPackageInfo(
 ): void {
   const line = { size: SIZES.small, bold: true };
   rc.leftRight(`Adisyon No: ${order.orderNo}`, order.createdAtLocal, line);
-  rc.left(`Personel: ${staffLabel(order.staffName, order.platform)}`, line);
-  rc.left(`Sipariş Kanalı: ${channelLabel(order.orderType, order.platform)}`, line);
+  // Nobody entered an order that was accepted by itself (ADR-067 K14).
+  rc.left(`Personel: ${order.staffName ?? (order.platform ? 'Otomatik kabul' : '-')}`, line);
+  rc.left(`Sipariş Kanalı: ${order.platform?.name ?? ORDER_TYPE_LABELS[order.orderType]}`, line);
 }
 
 /** ADR-004 Amd16 — the note of the whole order, framed, right above the products. */
