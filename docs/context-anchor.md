@@ -15,13 +15,15 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın; birbirine dokunmayan işler aynı anda yürür. 30 Ara talebi: kalan işler **5'li paketlerle** biter (paket 1–9), sırası ve önümüzdeki günler: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261230T114027Z-da3e8e7`** (30 Ara 14:40, DB head `099`). Geri dönüş: `20261229T190556Z-8c3c884` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku.
+- Canlı **`20261230T180924Z-5b4cec6`** (30 Ara 21:10, DB head `100`). Geri dönüş: `20261230T114027Z-da3e8e7` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku.
 - Telefonlarda OTA **`204cafd0`** (30 Ara 13:07, `76d1b782`; telefonda görünen kimlik `01a2c66a`): platform siparişinde ekran kilidi (`48455502`, 12:37) + bağlantı şeridi yerine sağ altta kırmızı/yeşil ağ işareti (#1058). Garsonun Android telefonunda denendi; mavinin kaldırılması denemeden sonra yapıldı. Geri alma: önceki grup `48455502`.
 - **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı · **Trendyol Go** (satıcı 858753, mağaza 295927): bağlantı **29 Ara 13:27'den beri Açık**, otomatik kabul açık (30 dk). Yemeksepeti yolu 404.
 - 🗓️ **Dükkân 31 Ara, 1 Oca ve 2 Oca KAPALI.** Trendyol panelinde haftalık **Cumartesi 3–8 Ocak arasında yeniden açılmalı** (11:30–19:00).
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
+- **Canlıda (30 Ara 21:10):** #1061 (teslimde alınan para sorulur, platform alacağından iade; mig 100, ADR-067 Amd9) · #1062 (kurye fişinde büyük numara yok, ADR-004 Amd18). Kâğıtta ve kasada henüz denenmedi. **#1063 (P6, bağlantı kopunca dükkânı kapatma, mig 101, ADR-067 Amd10) `main`'de, yayın bekler;** ayar kapalı başlar, ekranları tarayıcıda görülmedi, gerçek platformda denenmedi.
+- 🔴 **Mutfak yazıcısı 30 Ara akşamı 18:27–19:43 arasında beş fişi basmadı (`TCP timeout`);** kablo 21 Ara'da değişmişti, nedeni bilinmiyor.
 - **Canlıda (30 Ara 14:40):** #1052 (platform siparişinde ekran kilidi) · #1054 (tek ürün iptali uyarısı, mig 099) · #1055 (Yemeksepeti'nde tek indirim satırı) · #1059 (kısa ve az siyahlı **kurye fişi**; paketin **mutfak fişi 29 Ara öncesi hâline döndü**, ADR-004 Amd17).
 - **#1053 TASLAK** (eski ortak köprü anahtarının kaldırılması, ADR-052 PR-5): kod ve inceleme tamam. ⛔ Birleştirilmeden önce canlıda root ile 7 günlük `legacy_token` sayacı ölçülür (`deploy.md` §12.5 f, PR'daki hâli); sıfır değilse beklenir. `main`'e girerse sıradaki yayınla iner.
 - `feat/adr-057-owner-approved-publish`: push'lu, PR yok; hukuki metinler kesinleşince.
