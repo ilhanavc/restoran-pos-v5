@@ -68,6 +68,7 @@ export function alertKinds(row: PlatformBoardRow, now = Date.now()): PlatformOrd
   if (row.seen) return [];
   const kinds: PlatformOrderAlertKind[] = [];
   if (cancelled && row.bill?.status === 'paid') kinds.push('cancelled_delivered');
+  if (row.cancelledItems.length > 0) kinds.push('items_cancelled');
   if (row.failedNews.includes('cancel')) kinds.push('cancel_refused');
   if (row.failedNews.includes('verify_cancel')) kinds.push('cancel_unconfirmed');
   if (row.failedNews.some((k) => ['prepared', 'picked_up', 'delivered'].includes(k))) kinds.push('stage_failed');
@@ -97,6 +98,7 @@ export function toAlert(row: PlatformBoardRow, [kind, ...also]: readonly [Platfo
     prepMinutes: row.prepMinutes,
     connectionId: row.connectionId,
     hadBill: row.bill !== null,
+    cancelledItems: [...row.cancelledItems],
     also,
     version: row.version,
   };

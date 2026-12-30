@@ -8,7 +8,7 @@ import type { Kysely } from 'kysely';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { claimDeliveryPolls, createKysely, updatePlatformConnection, withTenant, type DB } from '@restoran-pos/db';
+import { claimDeliveryPolls, createKysely, noteCancelledItemsTx, updatePlatformConnection, withTenant, type DB } from '@restoran-pos/db';
 import { buildApp } from '../app';
 import { signAccessToken } from '../auth/jwt';
 import type { DeliveryConfig } from '../delivery/config';
@@ -211,6 +211,49 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       expect(await byNumber(pkg.id)).toMatchObject({ status: 'accepted', cancel_requested_at: expect.any(Date) as Date });
       expect((await audits(pkg.id)).filter((a) => a['event_type'] === 'platform_order.cancelled_by_platform')).toHaveLength(1);
       expect(await press(pkg.id, 'close-on-road', {})).toBe(202);
+    });
+
+    it('a product cancelled on the panel after we accepted: noted once, the bill stays (Amd8)', async () => {
+      const line = (name: string, productId: number, count: number): Row => ({
+        name, productId, unitSellingPrice: 50, items: Array.from({ length: count }, (_, i) => ({ packageItemId: `${String(productId)}-${String(i)}` })),
+      });
+      const pkg = await accepted({ totalPrice: 200, lines: [line('Pide', 1, 3), line('Ayran', 2, 1)] });
+      const before = await bill(pkg.id);
+      await look();
+      expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: null });
+
+      const cancel = (l: number, i: number): void => {
+        (pkg['lines'] as Array<{ items: Array<{ isCancelled?: boolean }> }>)[l]!.items[i]!.isCancelled = true;
+      };
+      pkg.packageStatus = 'Picking';
+      cancel(0, 0);
+      await look();
+      const first = await byNumber(pkg.id);
+      expect(first).toMatchObject({ status: 'accepted', cancelled_items: [{ name: 'Pide', quantity: 1 }], sale_total_cents: 20000 });
+      await look();
+      expect((await byNumber(pkg.id))!['updated_at']).toEqual(first!['updated_at']); // the same news is not written again
+
+      // A line that is merely missing is no cancellation: only what says so itself.
+      const whole = pkg['lines'];
+      pkg['lines'] = [(whole as unknown[])[0]];
+      await look();
+      pkg['lines'] = [];
+      await look();
+      expect((await byNumber(pkg.id))!['updated_at']).toEqual(first!['updated_at']);
+      pkg['lines'] = whole;
+
+      cancel(0, 1);
+      cancel(1, 0);
+      await look();
+      expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: [{ name: 'Pide', quantity: 2 }, { name: 'Ayran', quantity: 1 }] });
+      // Another look that had read the order before all this comes late: the newer count stays.
+      const late = { tenantId: T, id: String(first!['id']), items: [{ name: 'Pide', quantity: 1 }], before: [] };
+      expect(await withTenant(db, T, (trx) => noteCancelledItemsTx(trx, late))).toBe(false);
+      expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: [{ name: 'Pide', quantity: 2 }, { name: 'Ayran', quantity: 1 }] });
+      expect((await bill(pkg.id))!['total_cents']).toBe(before!['total_cents']);
+      // After "Gördüm" the card still says it: the amount on it is of before.
+      const list = await request(app).get('/orders?type=takeaway&status=open').set('authorization', `Bearer ${signAccessToken({ sub: ADMIN, tenant_id: T, role: 'admin' }, SECRET)}`);
+      expect((list.body as { data: Array<{ id: string; platform: unknown }> }).data.find((o) => o.id === before!['id'])?.platform).toMatchObject({ hasCancelledItems: true });
     });
 
     it('accepted on the tablet while it waited here', async () => {

@@ -1,5 +1,6 @@
 import { sql, type Selectable, type Transaction } from 'kysely';
 import type { DB, PlatformConnections } from '../generated.js';
+import { asCancelledItems, type CancelledItem } from './platform-sync.js';
 
 /** ADR-067 K8, Amd2 — what the counter screen shows, and the shops behind it. */
 export interface PlatformBoardRow {
@@ -30,6 +31,8 @@ export interface PlatformBoardRow {
   decidedSource: string | null;
   reasonCode: string | null;
   cancelRequestedAt: Date | null;
+  /** Cancelled on the platform's screen after we accepted (Amd8). */
+  cancelledItems: readonly CancelledItem[];
   /** What a warning about this order is made of; sent back with "Gördüm". */
   version: string;
   /** Somebody pressed "Gördüm" on exactly this. */
@@ -47,7 +50,7 @@ export interface PlatformBoardRow {
  * transaction began, so a cancellation could be older than the press that never saw it.
  */
 export const warningVersion = (alias: 'po' | 'platform_orders') => sql<string>`md5(concat_ws('|',
-  ${sql.ref(`${alias}.status`)}, ${sql.ref(`${alias}.reason_code`)}, ${sql.ref(`${alias}.cancel_requested_at`)},
+  ${sql.ref(`${alias}.status`)}, ${sql.ref(`${alias}.reason_code`)}, ${sql.ref(`${alias}.cancel_requested_at`)}, ${sql.ref(`${alias}.cancelled_items`)}::text,
   (SELECT string_agg(v.kind || v.updated_at::text, ',' ORDER BY v.kind) FROM platform_outbox v
     WHERE v.tenant_id = ${sql.ref(`${alias}.tenant_id`)} AND v.platform_order_id = ${sql.ref(`${alias}.id`)} AND v.status = 'failed')))`;
 
@@ -65,7 +68,7 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
       'po.id', 'po.connection_id', 'c.platform', 'po.external_code', 'po.status', 'po.is_test', 'po.delivery_mode', 'po.created_at', 'po.updated_at',
       'po.expires_at', 'po.sale_total_cents', 'po.vendor_discount_cents', 'po.collect_cents', 'po.collect_extra_cents', 'po.collect_type', 'po.flags',
       'po.items', 'po.customer_name', 'po.customer_phone', 'po.delivery_address', 'po.delivery_directions', 'po.customer_note', 'po.prep_minutes',
-      'po.decided_at', 'po.decided_source', 'po.reason_code', 'po.cancel_requested_at', 'b.status as bill_status', 'b.takeaway_stage',
+      'po.decided_at', 'po.decided_source', 'po.reason_code', 'po.cancel_requested_at', 'po.cancelled_items', 'b.status as bill_status', 'b.takeaway_stage',
       warningVersion('po').as('version'),
       'po.acknowledged_version',
       sql<boolean>`po.decided_at IS NOT DISTINCT FROM po.created_at`.as('born_closed'),
@@ -125,6 +128,7 @@ export async function readPlatformBoard(trx: Transaction<DB>, tenantId: string):
       decidedSource: r.decided_source,
       reasonCode: r.reason_code,
       cancelRequestedAt: r.cancel_requested_at,
+      cancelledItems: asCancelledItems(r.cancelled_items),
       version: r.version,
       seen: r.version === r.acknowledged_version,
       bornClosed: r.born_closed,

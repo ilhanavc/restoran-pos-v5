@@ -20,7 +20,7 @@ import { describeError } from './describe-error.js';
 import type { DeliveryDesk } from './desk.js';
 import { DeliveryPlatformError } from './http.js';
 import { fetchTrendyolGoChanges, readTrendyolGoPackage } from './trendyol-go-client.js';
-import { isTrendyolGoNews, takeTrendyolGoPackage } from './trendyol-go-intake.js';
+import { isTrendyolGoNews, newlyCancelledItems, takeTrendyolGoPackage } from './trendyol-go-intake.js';
 import type { YemeksepetiClient } from './yemeksepeti-client.js';
 
 /**
@@ -97,7 +97,7 @@ export function createDeliveryPoller(deps: {
       // Dealt with elsewhere before the shop was switched on here: no missed order. One that
       // still waits for an answer is taken, however old.
       const ours = packageStatus === 'Created' || (sync.onSince !== null && packageCreationDate >= sync.onSince.getTime());
-      const wanted = here === undefined ? ours : isTrendyolGoNews(here, packageStatus);
+      const wanted = here === undefined ? ours : isTrendyolGoNews(here, packageStatus) || newlyCancelledItems(here, value) !== null;
       if (!wanted) continue;
       try {
         const taken = await takeTrendyolGoPackage({ db, desk }, connection, readTrendyolGoPackage(connection, value), 'poll');

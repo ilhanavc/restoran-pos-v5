@@ -417,6 +417,11 @@ export function TakeawayOrderCard({ order, onOpen }: TakeawayOrderCardProps) {
               ? t('takeaway.card.stage.outForDelivery')
               : t('takeaway.card.stage.preparing')}
           </span>
+          {order.platform?.hasCancelledItems === true && (
+            <span className="inline-flex items-center rounded-lg border border-red-300 bg-red-50 px-2 py-1 text-[12px] font-bold leading-none text-red-700">
+              {t('takeaway.card.itemCancelled')}
+            </span>
+          )}
         </div>
       </button>
 

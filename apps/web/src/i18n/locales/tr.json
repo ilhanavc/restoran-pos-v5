@@ -2037,7 +2037,8 @@
       "stage": {
         "preparing": "Hazırlanıyor",
         "outForDelivery": "Teslimatta"
-      }
+      },
+      "itemCancelled": "Ürün iptal edildi"
     },
     "print": {
       "printing": "Adisyon yazıcıya gönderiliyor…",
@@ -2713,6 +2714,10 @@
       "cancelled_delivered": {
         "title": "{{order}} teslim edildikten sonra iptal edildi",
         "body": "Ödeme kaydı duruyor. Gerekiyorsa yönetici iade kaydı girer."
+      },
+      "items_cancelled": {
+        "title": "{{order}} siparişinden ürün iptal edildi",
+        "body": "Mutfağa haber verin, hazırlanmayacak: {{items}}. Adisyondaki ve fişteki tutar değişmedi. Ödeme kapıdaysa yeni tutarı platformun ekranından öğrenip kuryeye bildirin."
       },
       "cancel_unconfirmed": {
         "title": "{{order}} iptal edilmedi, devam edin",

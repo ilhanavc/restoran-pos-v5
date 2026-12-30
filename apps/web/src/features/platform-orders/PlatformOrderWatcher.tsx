@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import type { WaitingPlatformOrder } from '@restoran-pos/shared-types';
+import type { PlatformOrderAlert, WaitingPlatformOrder } from '@restoran-pos/shared-types';
 import { getErrorMessage } from '../../lib/error';
-import { alertTextKey } from './PlatformOrderAlerts';
+import { alertTextKey, bodyOf } from './PlatformOrderAlerts';
 import { PlatformOrderPopup, clockText, timeLeft, useNow } from './PlatformOrderPopup';
 import { ABOVE_DIALOGS } from './press';
 import { useAcceptPlatformOrder, usePlatformBoard, useRejectPlatformOrder, type Board } from './api';
@@ -61,8 +61,10 @@ function Watching({ board }: { board: Board }): JSX.Element {
 
   // Every warning is heard once, also across pages.
   useEffect(() => {
-    const keys = board.alerts.map((a) => `${a.id}:${a.kind}`);
-    const fresh = board.alerts.filter((a) => !heard.has(`${a.id}:${a.kind}`));
+    // All that is said about it: something added to a warning still open is news as well.
+    const keyOf = (a: PlatformOrderAlert): string => [a.id, a.kind, ...a.also, bodyOf(a).items].join(':');
+    const keys = board.alerts.map(keyOf);
+    const fresh = board.alerts.filter((a) => !heard.has(keyOf(a)));
     if (fresh.length === 0 && keys.length === heard.size) return;
     remember({ heard: new Set(keys) });
     if (fresh.length > 0) beep(fresh.every((a) => a.kind === 'auto_accepted') ? 1 : 3);
@@ -71,7 +73,7 @@ function Watching({ board }: { board: Board }): JSX.Element {
     // and stays on top of the other pages until somebody presses "Gördüm".
     for (const a of fresh.filter((x) => x.kind !== 'auto_accepted').slice(-3)) {
       const key = `platformOrders.alerts.${alertTextKey(a)}`;
-      toast.warning(t(`${key}.title`, { order: `${t(`platformOrders.platform.${a.platform}`)} ${a.code}` }), { description: t(`${key}.body`), duration: 20_000 });
+      toast.warning(t(`${key}.title`, { order: `${t(`platformOrders.platform.${a.platform}`)} ${a.code}` }), { description: t(`${key}.body`, bodyOf(a)), duration: 20_000 });
     }
   }, [board.alerts, heard, hasBanner, remember, t]);
 
