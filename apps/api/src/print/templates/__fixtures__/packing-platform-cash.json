@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      90
+      68
     ]
   },
   {
@@ -17,24 +17,28 @@
     ]
   },
   {
-    "method": "band",
+    "method": "rule",
     "args": [
-      [
-        {
-          "text": "YEMEKSEPETİ",
-          "size": 44
-        }
-      ]
+      "solid"
     ]
   },
   {
-    "method": "centered",
+    "method": "edges",
     "args": [
-      "42",
       {
-        "size": 84,
-        "bold": true
+        "text": "YEMEKSEPETİ",
+        "size": 38
+      },
+      {
+        "text": "42",
+        "size": 84
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {
@@ -105,13 +109,7 @@
     ]
   },
   {
-    "method": "rule",
-    "args": [
-      "dashed"
-    ]
-  },
-  {
-    "method": "centered",
+    "method": "left",
     "args": [
       "Telefon: 0212 000 00 00",
       {
@@ -175,18 +173,17 @@
     ]
   },
   {
-    "method": "band",
+    "method": "edges",
     "args": [
-      [
-        {
-          "text": "KAPIDA NAKİT",
-          "size": 36
-        },
-        {
-          "text": "320,00 ₺",
-          "size": 50
-        }
-      ]
+      {
+        "text": "KAPIDA NAKİT",
+        "size": 30
+      },
+      {
+        "text": "320,00 ₺",
+        "size": 46
+      },
+      true
     ]
   },
   {

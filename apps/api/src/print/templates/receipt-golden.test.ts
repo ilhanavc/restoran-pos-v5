@@ -55,8 +55,9 @@ const DRAW_METHODS = [
   'rule',
   'icon',
   'gap',
-  'band',
+  'edges',
   'boxed',
+  'boxedCentered',
 ] as const;
 
 /** Kaydedilen ama çizmeyen (ölçen) yöntem — `itemRow`'un ölçülen girdisinin kaynağı. */
@@ -67,7 +68,7 @@ const MEASURE_METHODS = ['qtyColumnWidth'] as const;
  * yöntem bu testi kırmızıya çevirir: ya kayda alınır (çiziyorsa) ya da
  * bilinçle "çizmez" listesine yazılır.
  */
-const NON_RECORDED_METHODS = ['constructor', 'build', 'widthOf', 'wrap'] as const;
+const NON_RECORDED_METHODS = ['constructor', 'build', 'widthOf', 'wrap', 'frame'] as const;
 
 type DrawCall = { method: string; args: unknown[] };
 

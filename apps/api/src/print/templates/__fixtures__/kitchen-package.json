@@ -11,39 +11,32 @@
     "args": [
       "Pide Salonu",
       {
-        "size": 36,
+        "size": 40,
         "bold": true
       }
-    ]
-  },
-  {
-    "method": "band",
-    "args": [
-      [
-        {
-          "text": "PAKET",
-          "size": 44
-        }
-      ]
     ]
   },
   {
     "method": "centered",
     "args": [
-      "42",
+      "17.11.2026 20:35:12",
       {
-        "size": 84,
-        "bold": true
+        "size": 24
       }
     ]
   },
   {
-    "method": "leftRight",
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "left",
     "args": [
       "Adisyon No: 42",
-      "17.11.2026 20:35:12",
       {
-        "size": 24,
+        "size": 26,
         "bold": true
       }
     ]
@@ -51,9 +44,9 @@
   {
     "method": "left",
     "args": [
-      "Personel: İlhan",
+      "İlhan",
       {
-        "size": 24,
+        "size": 26,
         "bold": true
       }
     ]
@@ -63,9 +56,25 @@
     "args": [
       "Sipariş Kanalı: Paket / Gel-Al",
       {
-        "size": 24,
+        "size": 26,
         "bold": true
       }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "NOT: ÇATAL BIÇAK İSTEMİYOR",
+      {
+        "size": 26,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {
@@ -79,61 +88,30 @@
     ]
   },
   {
-    "method": "gap",
+    "method": "rule",
     "args": [
-      6
-    ]
-  },
-  {
-    "method": "boxed",
-    "args": [
-      "NOT: ÇATAL BIÇAK İSTEMİYOR",
-      {
-        "size": 26,
-        "bold": true
-      }
-    ]
-  },
-  {
-    "method": "gap",
-    "args": [
-      6
-    ]
-  },
-  {
-    "method": "qtyColumnWidth",
-    "args": [
-      [
-        "2",
-        "3"
-      ],
-      {
-        "size": 38,
-        "bold": true
-      }
+      "solid"
     ]
   },
   {
     "method": "itemRow",
     "args": [
-      "2",
+      "2 Bir buçuk",
       "Kıymalı Pide",
       "",
       {
-        "size": 38,
+        "size": 30,
         "bold": true
-      },
-      "<qtyColumnWidth>"
+      }
     ]
   },
   {
     "method": "left",
     "args": [
-      "BİR BUÇUK, ACILI, BOL SOĞAN",
+      "[Acılı, Bol soğan]",
       {
-        "size": 30,
-        "bold": true,
-        "indentPx": 40
+        "size": 26,
+        "indentPx": 24
       }
     ]
   },
@@ -142,16 +120,10 @@
     "args": [
       "(AZ PİŞMİŞ)",
       {
-        "size": 30,
+        "size": 26,
         "bold": true,
-        "indentPx": 40
+        "indentPx": 24
       }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "dotted"
     ]
   },
   {
@@ -161,10 +133,9 @@
       "Lahmacun",
       "",
       {
-        "size": 38,
+        "size": 30,
         "bold": true
-      },
-      "<qtyColumnWidth>"
+      }
     ]
   },
   {
@@ -178,7 +149,7 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 26,
+        "size": 40,
         "bold": true
       }
     ]

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TAIL_FEED_LINES } from '../raster/raster-encode.js';
 import { renderPackingReceipt, type PackingReceiptParams } from './packing-receipt.js';
 import { ReceiptCanvas } from '../raster/canvas-render.js';
-import { pushPlatformPayment, type ReceiptPlatformPayment } from './receipt-layout.js';
+import { pushPlatformPayment, qtyAndDetails, type ReceiptPlatformPayment } from './receipt-layout.js';
 import { PACKING_SCENARIOS } from './receipt-golden-scenarios.js';
 
 /**
@@ -84,7 +84,8 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       const lines: string[] = [];
       const rc = {
         gap: () => undefined,
-        band: (rows: ReadonlyArray<{ text: string }>) => lines.push(rows.map((r) => r.text).join(' | ')),
+        boxedCentered: (rows: ReadonlyArray<{ text: string }>) => lines.push(rows.map((r) => r.text).join(' | ')),
+        edges: (l: { text: string }, r: { text: string }) => lines.push(`${l.text} | ${r.text}`),
         leftRight: (l: string, r: string) => lines.push(`${l} | ${r}`),
       } as unknown as ReceiptCanvas;
       pushPlatformPayment(rc, { delivery_mode: 'vendor', collect_cents: 0, collect_extra_cents: 0, collect_type: null, platform_due_cents: 0, ...payment });
@@ -102,7 +103,7 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
     });
   });
 
-  describe('ADR-004 Amd16 — paket fişinin düzeni', () => {
+  describe('ADR-004 Amd16 + Amd17 — paket fişinin düzeni', () => {
     /** Every text of the slip, in the order it is drawn. */
     const drawn = (params: PackingReceiptParams): string[] => {
       const texts: string[] = [];
@@ -118,10 +119,15 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
         texts.push(`${l} | ${r}`);
         return leftRight.call(this, l, r, opts);
       });
-      const band = ReceiptCanvas.prototype.band;
-      vi.spyOn(ReceiptCanvas.prototype, 'band').mockImplementation(function (this: ReceiptCanvas, lines) {
+      const { boxedCentered, edges } = ReceiptCanvas.prototype;
+      vi.spyOn(ReceiptCanvas.prototype, 'boxedCentered').mockImplementation(function (this: ReceiptCanvas, lines) {
         texts.push(`[${lines.map((l) => l.text).join(' | ')}]`);
-        return band.call(this, lines);
+        return boxedCentered.call(this, lines);
+      });
+      vi.spyOn(ReceiptCanvas.prototype, 'edges').mockImplementation(function (this: ReceiptCanvas, l, r, frame) {
+        const text = `${l.text} | ${r.text}`;
+        texts.push(frame === true ? `[${text}]` : text);
+        return edges.call(this, l, r, frame);
       });
       try {
         renderPackingReceipt(params);
@@ -134,8 +140,7 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
     it('telefonla gelen paket: PAKET, büyük sıra numarası, telefon ayrı, alınacak para en altta', () => {
       expect(drawn(baseParams())).toEqual([
         'Pide Salonu',
-        '[PAKET]',
-        '15',
+        'PAKET | 15',
         'Adisyon No: 15 | 17.11.2026  19:10',
         'Personel: Kasa',
         'Sipariş Kanalı: Paket / Adrese Teslim',
@@ -144,7 +149,7 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
         'Tarif: Zile basmayın',
         'Telefon: 0532 000 00 00',
         'NOT: ÇATAL BIÇAK İSTEMİYOR',
-        'Tam, Kaşarlı',
+        'Kaşarlı',
         '(DİLİMLENSİN)',
         'TUTAR | 360,00 ₺',
         '[KAPIDA KART | 360,00 ₺]',
@@ -154,9 +159,8 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
 
     it('Trendyol Go: kısa numara büyük, arama kodu telefonun altında, uzun numara ikinci kez yazılmaz', () => {
       const texts = drawn(PACKING_SCENARIOS['packing-platform-paid']!);
-      expect(texts.slice(1, 6)).toEqual([
-        '[TRENDYOL GO]',
-        '047',
+      expect(texts.slice(1, 5)).toEqual([
+        'TRENDYOL GO | 047',
         'Adisyon No: 23 | 28.12.2026  19:10',
         'Personel: Kasa',
         'Sipariş Kanalı: Trendyol Go',
@@ -169,7 +173,7 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
 
     it('Yemeksepeti: uzun kod kaybolmaz', () => {
       const texts = drawn(PACKING_SCENARIOS['packing-platform-cash']!);
-      expect(texts.slice(1, 3)).toEqual(['[YEMEKSEPETİ]', '42']);
+      expect(texts[1]).toBe('YEMEKSEPETİ | 42');
       expect(texts).toContain('Sipariş kodu: n0s1-w0k1');
     });
 
@@ -179,10 +183,34 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       expect(texts).not.toContain('(11999999999)');
     });
 
+    it('porsiyon adedin yanında, ürün başına tek satır; ürünlerin arasında çizgi yok (Amd17 K4)', () => {
+      const rows: string[] = [];
+      const { itemRow, rule } = ReceiptCanvas.prototype;
+      vi.spyOn(ReceiptCanvas.prototype, 'itemRow').mockImplementation(function (this: ReceiptCanvas, qty, name, ...rest) {
+        rows.push(`${qty} ${name}`);
+        return itemRow.call(this, qty, name, ...rest);
+      });
+      vi.spyOn(ReceiptCanvas.prototype, 'rule').mockImplementation(function (this: ReceiptCanvas, style) {
+        rows.push(style ?? 'solid');
+        return rule.call(this, style);
+      });
+      renderPackingReceipt(baseParams());
+      expect(rows.slice(-4)).toEqual(['solid', '1 Tam Karışık Pide', '2 Kola', 'solid']);
+      expect(rows).not.toContain('dotted');
+    });
+
+    it('uzun porsiyon adı ürün adına yer bırakmaz: seçeneklerle birlikte alta yazılır', () => {
+      const long = 'Bir buçuk porsiyon, ince hamur';
+      const item = { ...baseParams().items[0]!, variantName: long };
+      expect(qtyAndDetails(item)).toEqual({ qty: '1', details: [long, 'Kaşarlı'] });
+      expect(qtyAndDetails({ ...item, variantName: 'Bir buçuk' })).toEqual({ qty: '1 Bir buçuk', details: ['Kaşarlı'] });
+      expect(drawn(baseParams({ items: [item] }))).toContain(`${long}, Kaşarlı`);
+    });
+
     it('para alınmışsa yeniden basılan fiş para istemez; kapıda ödenen platform siparişinde de', () => {
       const bands = (p: PackingReceiptParams): string[] => drawn(p).filter((t) => t.startsWith('['));
-      expect(bands(baseParams({ paid: true }))).toEqual(['[PAKET]', '[ÖDENDİ]']);
-      expect(bands({ ...PACKING_SCENARIOS['packing-platform-cash']!, paid: true })).toEqual(['[YEMEKSEPETİ]', '[ÖDENDİ]']);
+      expect(bands(baseParams({ paid: true }))).toEqual(['[ÖDENDİ]']);
+      expect(bands({ ...PACKING_SCENARIOS['packing-platform-cash']!, paid: true })).toEqual(['[ÖDENDİ]']);
     });
 
     it('kendiliğinden kabul edilen platform siparişinde personel yerine bunu yazar; personelsiz kendi paketimizde "-"', () => {
@@ -200,8 +228,8 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       expect(drawn(baseParams({ customer_phone: raw }))).toContain(`Telefon: ${shown}`);
     });
 
-    it('ödeme türü bilinmiyorsa para şeridi basılmaz', () => {
-      expect(drawn(baseParams({ planned_payment_type: null })).filter((t) => t.startsWith('['))).toEqual(['[PAKET]']);
+    it('ödeme türü bilinmiyorsa para çerçevesi basılmaz', () => {
+      expect(drawn(baseParams({ planned_payment_type: null })).filter((t) => t.startsWith('['))).toEqual([]);
     });
   });
 

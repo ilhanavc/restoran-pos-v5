@@ -105,15 +105,11 @@ describe('kasa fişi — deneme işareti (ADR-045 K7, PR-2)', () => {
 });
 
 describe('paket fişi — işletme metni', () => {
-  it('üst satırlar işletme adı ile sipariş numarası arasında', () => {
+  it('üst satırlar işletme adının hemen altında', () => {
     const texts = centeredTexts(() =>
       renderPackingReceipt({ ...PACKING, receipt_text: custom(['Tel: 0212 555 44 33'], null) }),
     );
-    expect(texts.slice(0, 3).map((t) => t.text)).toEqual([
-      PACKING.tenant_header,
-      'Tel: 0212 555 44 33',
-      String(PACKING.order_no),
-    ]);
+    expect(texts.slice(0, 2).map((t) => t.text)).toEqual([PACKING.tenant_header, 'Tel: 0212 555 44 33']);
   });
 
   it('alt bilgi NULL → "AFİYET OLSUN"; özel → yerine; [] → hiç', () => {

@@ -18,10 +18,14 @@
  *   bold çalışan → çizgi → per item BÜYÜK "<ad> ...... <adet porsiyon>" +
  *   modifiye/not alt-satır → çizgi → ortalı büyük "- N -".
  *
- * Layout B (paket; ADR-004 Amd16): bisiklet → işletme adı → siyah şeritte platform
- *   adı ya da "PAKET" → çok büyük sipariş numarası → adisyon no, tarih-saat, personel,
- *   sipariş kanalı → (yalnız kendi paketimizde) müşteri adı → çerçeveli sipariş notu → per item adet · ad + altında porsiyon/
- *   seçenek/not. Fiyat, telefon, adres ve ödeme YOK (ADR-032 Amd3 K3/K14).
+ * Layout B (paket fişi — MÜŞTERİ/ADRES/ÖDEME var, FİYAT YOK; K2/K7/K8):
+ *   ortalı büyük tenant +
+ *   tarih → çizgi → meta (Adisyon No / çalışan / kanal) → çizgi → müşteri bloğu
+ *   (yalnız dolu: Müşteri/Telefon/Adres-wrap/Tarif/Ödeme) → çizgi → per item
+ *   (adet · ad-wrap) + modifiye/not → ortalı büyük "AFİYET OLSUN".
+ *
+ * ADR-004 Amd17 K5 (2026-12-30): Amd16'nın mutfak düzeni geri alındı, fiş ondan önceki
+ *   hâlindedir (ürün sahibi, kâğıda bakarak). Kurye fişi (`packing-receipt.ts`) ayrı düzendedir.
  *
  * ADR-032 Amendment 3 (2026-07-21): fiyat/TUTAR Layout B'den KALDIRILDI (K3 —
  * "mutfak fişinde tutar bilgisi olmasına gerek yok").
@@ -36,18 +40,13 @@
 
 import type { OrderType, PaymentType } from '@restoran-pos/shared-types';
 import { ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
+import { drawTakeawayIcon } from '../raster/icons.js';
 import {
   encodeRaster,
   wrapPrintJob,
   KITCHEN_TAIL_FEED_LINES,
 } from '../raster/raster-encode.js';
-import {
-  pushBoxedNote,
-  pushPackageHead,
-  pushPackageIcon,
-  pushPackageInfo,
-  type ReceiptPlatform,
-} from './receipt-layout.js';
+import { ORDER_TYPE_LABELS, type ReceiptPlatform } from './receipt-layout.js';
 
 /** Kalem girdisi — ADR-004 Amd5 K4/K5/K6. */
 export interface KitchenReceiptItem {
@@ -195,45 +194,78 @@ function buildLayoutA(params: KitchenReceiptParams): ReceiptCanvas {
   return rc;
 }
 
-/** Layout B — paket (takeaway/delivery) mutfak fişi; düzen: ADR-004 Amd16. */
+/** Layout B — paket (takeaway/delivery) kurye fişi (K2/K7/K8). */
 function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
   const rc = new ReceiptCanvas();
 
-  pushPackageIcon(rc);
-  rc.centered(params.tenant_header, { size: SIZES.title, bold: true });
-  pushPackageHead(rc, params.platform, params.order_no);
-  pushPackageInfo(rc, {
-    orderNo: params.order_no,
-    createdAtLocal: params.created_at_local,
-    staffName: params.server_name,
-    orderType: params.order_type,
-    platform: params.platform,
-  });
-  // ADR-032 Amd3 K14 — müşterinin yalnız ADI: poşetleri ayırt etmenin yolu. Telefon, adres
-  // ve ödeme kuryenin fişindedir (kişisel veri her istasyonda çoğalmasın). Platform
-  // siparişinde ad da yoktur, poşet büyük numarayla bulunur (ADR-067 K9).
-  if (params.customer_name !== null && params.customer_name.length > 0) {
-    rc.left(`Müşteri: ${params.customer_name}`, { size: SIZES.meta, bold: true });
-  }
-  if (params.order_note === null || params.order_note.length === 0) rc.rule('solid');
-  pushBoxedNote(rc, params.order_note);
+  // ADR-004 Amd10 K3 — bisiklet ikonu (silüetten anlık ayırt edicilik, masa
+  // fişi Layout A'dan farkı; buildLayoutA'ya BİLİNÇLİ olarak eklenmez, K4).
+  rc.icon(drawTakeawayIcon, 90);
 
-  // Kalemler — fiyatsız (ADR-032 Amd3 K3: mutfak fişi NE PİŞECEĞİNİ söyler). Porsiyon ve
-  // seçenekler adın altında, kalın ve büyük harf: pişirmeyi değiştiren bilgi odur.
-  const opts = { size: SIZES.itemKitchen, bold: true };
-  const qtyCol = rc.qtyColumnWidth(params.items.map((i) => String(i.qty)), opts);
-  params.items.forEach((item, index) => {
-    if (index > 0) rc.rule('dotted');
-    rc.itemRow(String(item.qty), item.name, '', opts, qtyCol);
-    const details = [item.variantName, ...item.modifiers].filter((d): d is string => d !== null && d.length > 0);
-    if (details.length > 0) {
-      rc.left(details.join(', ').toLocaleUpperCase('tr-TR'), { size: SIZES.itemBig, bold: true, indentPx: 40 });
-    }
-    if (item.note !== null && item.note.length > 0) {
-      rc.left(`(${item.note.toLocaleUpperCase('tr-TR')})`, { size: SIZES.itemBig, bold: true, indentPx: 40 });
-    }
-  });
+  // İşletme adı (K3 — kurye/müşteriye giden fiş) + yerel saat.
+  rc.centered(params.tenant_header, { size: SIZES.header, bold: true });
+  // The order number of the platform, as large as the title: the bag is found by it.
+  if (params.platform) {
+    rc.centered(`${params.platform.name} ${params.platform.code}`, { size: SIZES.header, bold: true });
+  }
+  rc.centered(params.created_at_local, { size: SIZES.small });
   rc.rule('solid');
-  rc.centered('AFİYET OLSUN', { size: SIZES.meta, bold: true });
+
+  // Meta: adisyon no + çalışan + sipariş kanalı — hepsi bold (S99 kağıt-smoke:
+  // üst-bilgi "daha belirgin").
+  rc.left(`Adisyon No: ${params.order_no}`, { size: SIZES.meta, bold: true });
+  rc.left(params.server_name ?? '-', { size: SIZES.meta, bold: true });
+  rc.left(`Sipariş Kanalı: ${params.platform?.name ?? ORDER_TYPE_LABELS[params.order_type]}`, {
+    size: SIZES.meta,
+    bold: true,
+  });
+  pushOrderNote(rc, params.order_note);
+  rc.rule('solid');
+
+  // Müşteri bloğu — YALNIZ dolu alanlar (K8; müşterisiz paket fişi çökmez).
+  // Adres/Tarif uzun → left() otomatik kaydırır.
+  let hasCustomerBlock = false;
+  const label = (labelText: string, value: string): void => {
+    rc.left(`${labelText}: ${value}`, { size: SIZES.meta, bold: true });
+    hasCustomerBlock = true;
+  };
+  if (params.customer_name !== null && params.customer_name.length > 0) {
+    label('Müşteri', params.customer_name);
+  }
+  // ADR-032 Amd3 K14 — Telefon / Adres / Tarif / Ödeme KALDIRILDI; yalnız
+  // müşteri ADI kalır. Gerekçe: (a) KVKK veri minimizasyonu — mutfak bu
+  // bilgileri kullanmaz ve bölünmeyle blok her istasyonda tekrarlanıyor, yani
+  // minimize etmemek PII'yi fiziksel olarak N kat kâğıda yayar; (b) ad,
+  // paketleme sırasında poşetleri ayırt etmenin doğal aracı; (c) adres/telefon
+  // KURYENİN işi ve artık kuryeye giden ayrı bir kâğıt var (K4 paket fişi) —
+  // bilgi kaybolmuyor, DOĞRU kâğıda taşınıyor.
+  //
+  // ZORUNLU SIRALAMA: bu daraltma K4 (kasa paket fişi) ile AYNI sürümde gider.
+  // K4'süz uygulanırsa adres hiçbir kâğıtta kalmaz ve kurye teslimat yapamaz.
+  if (hasCustomerBlock) rc.rule('solid');
+
+  // Kalemler — adet · ad (wrap). Ürün-adı BÜYÜK punto.
+  //
+  // ADR-032 Amd3 K3 — kalem tutarı ve TUTAR satırı KALDIRILDI. Ürün sahibi
+  // (2026-07-21): "mutfak fişlerinde, paket veya masa farketmeksizin tutar
+  // bilgisi olmasına gerek yok." Layout A zaten fiyat basmıyordu; bu, iki
+  // yerleşimi aynı ilkede birleştirir: mutfak fişi NE PİŞECEĞİNİ söyler,
+  // para bilgisi kasa/paket fişinin işidir.
+  //
+  // Bu K1'in (paket siparişin istasyona bölünmesi) ÖN KOŞULUdur: Amd1 K4b
+  // bölünmeye tam olarak "her istasyon fişinde TUTAR tekrarlanır ve kalem
+  // toplamıyla çelişir" diye karşı çıkmıştı. Tutar kalkınca o çelişki
+  // yapısal olarak imkânsız hale gelir.
+  for (const item of params.items) {
+    rc.itemRow(qtyLabel(item), item.name, '', {
+      size: SIZES.itemBig,
+      bold: true,
+    });
+    pushItemSubLines(rc, item);
+  }
+  rc.rule('solid');
+
+  // Footer — AFİYET OLSUN (Adisyo paket fişi paritesi).
+  rc.centered('AFİYET OLSUN', { size: SIZES.header, bold: true });
   return rc;
 }

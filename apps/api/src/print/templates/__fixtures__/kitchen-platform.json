@@ -11,39 +11,42 @@
     "args": [
       "Pide Salonu",
       {
-        "size": 36,
+        "size": 40,
         "bold": true
       }
-    ]
-  },
-  {
-    "method": "band",
-    "args": [
-      [
-        {
-          "text": "TRENDYOL GO",
-          "size": 44
-        }
-      ]
     ]
   },
   {
     "method": "centered",
     "args": [
-      "047",
+      "Trendyol Go 047 (11999999999)",
       {
-        "size": 84,
+        "size": 40,
         "bold": true
       }
     ]
   },
   {
-    "method": "leftRight",
+    "method": "centered",
     "args": [
-      "Adisyon No: 42",
       "17.11.2026 20:35:12",
       {
-        "size": 24,
+        "size": 24
+      }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Adisyon No: 42",
+      {
+        "size": 26,
         "bold": true
       }
     ]
@@ -51,9 +54,9 @@
   {
     "method": "left",
     "args": [
-      "Personel: Otomatik kabul",
+      "-",
       {
-        "size": 24,
+        "size": 26,
         "bold": true
       }
     ]
@@ -63,7 +66,7 @@
     "args": [
       "Sipariş Kanalı: Trendyol Go",
       {
-        "size": 24,
+        "size": 26,
         "bold": true
       }
     ]
@@ -75,38 +78,24 @@
     ]
   },
   {
-    "method": "qtyColumnWidth",
-    "args": [
-      [
-        "1"
-      ],
-      {
-        "size": 38,
-        "bold": true
-      }
-    ]
-  },
-  {
     "method": "itemRow",
     "args": [
       "1",
       "Kaşarlı Pide",
       "",
       {
-        "size": 38,
+        "size": 30,
         "bold": true
-      },
-      "<qtyColumnWidth>"
+      }
     ]
   },
   {
     "method": "left",
     "args": [
-      "1.5 PORSİYON",
+      "[1.5 Porsiyon]",
       {
-        "size": 30,
-        "bold": true,
-        "indentPx": 40
+        "size": 26,
+        "indentPx": 24
       }
     ]
   },
@@ -121,7 +110,7 @@
     "args": [
       "AFİYET OLSUN",
       {
-        "size": 26,
+        "size": 40,
         "bold": true
       }
     ]

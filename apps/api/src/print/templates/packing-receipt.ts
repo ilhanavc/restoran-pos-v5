@@ -28,7 +28,7 @@
 
 import type { ResolvedReceiptText } from '@restoran-pos/shared-domain';
 import type { OrderType, PaymentType } from '@restoran-pos/shared-types';
-import { ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
+import { PAD_X_PACKAGE, ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
 import { encodeRaster, wrapPrintJob } from '../raster/raster-encode.js';
 import {
   moneyDigits,
@@ -40,6 +40,7 @@ import {
   pushPackageInfo,
   pushPaid,
   pushPlatformPayment,
+  qtyAndDetails,
   readablePhone,
   splitTrailingCode,
   type ReceiptDiscount,
@@ -106,7 +107,7 @@ export interface PackingReceiptParams {
  * Pure function: no IO, no clock, no randomness.
  */
 export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
-  const rc = new ReceiptCanvas();
+  const rc = new ReceiptCanvas({ padX: PAD_X_PACKAGE });
   const { platform } = params;
   const phone = splitTrailingCode(params.customer_phone ?? '');
 
@@ -138,20 +139,18 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
   if (hasDirections) rc.left(`Tarif: ${params.delivery_note}`, { size: SIZES.meta, bold: true });
   const hasPhone = phone.main.length > 0 || phone.code !== null;
   if (hasPhone) {
-    if (who.length > 0 || hasDirections) rc.rule('dashed');
-    if (phone.main.length > 0) rc.centered(`Telefon: ${readablePhone(phone.main)}`, { size: SIZES.total, bold: true });
-    if (phone.code !== null) rc.centered(`Arama kodu: ${phone.code}`, { size: SIZES.meta, bold: true });
+    if (phone.main.length > 0) rc.left(`Telefon: ${readablePhone(phone.main)}`, { size: SIZES.total, bold: true });
+    if (phone.code !== null) rc.left(`Arama kodu: ${phone.code}`, { size: SIZES.meta, bold: true });
   }
   const hasNote = params.order_note !== null && params.order_note.length > 0;
   if (hasNote) pushBoxedNote(rc, params.order_note);
   else if (who.length > 0 || hasDirections || hasPhone) rc.rule('solid');
 
   // Kalemler — adet · ad · TUTAR (mutfak fişinin aksine fiyatlı).
-  const qtyCol = rc.qtyColumnWidth(params.items.map((i) => String(i.qty)), big);
-  params.items.forEach((item, index) => {
-    if (index > 0) rc.rule('dotted');
-    rc.itemRow(String(item.qty), item.name, moneyDigits(item.lineTotalCents), big, qtyCol);
-    const details = [item.variantName, ...item.modifiers].filter((d): d is string => d !== null && d.length > 0);
+  const qtyCol = rc.qtyColumnWidth(params.items.map((i) => qtyAndDetails(i).qty), big);
+  params.items.forEach((item) => {
+    const { qty, details } = qtyAndDetails(item);
+    rc.itemRow(qty, item.name, moneyDigits(item.lineTotalCents), big, qtyCol);
     if (details.length > 0) rc.left(details.join(', '), { size: SIZES.meta, indentPx: 40 });
     if (item.note !== null && item.note.length > 0) {
       // Parantez (S104, ürün sahibi) — kasa/mutfak fişleriyle hizalı;

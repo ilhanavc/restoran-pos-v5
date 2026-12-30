@@ -26,6 +26,8 @@ export const RECEIPT_WIDTH = 576;
 
 /** Yatay kenar boşluğu (sol/sağ). */
 const PAD_X = 20;
+/** ADR-004 Amd17 — the same on the package slip of the till: the printer itself leaves 4 mm of the paper white. */
+export const PAD_X_PACKAGE = 4;
 /** Üst kenar boşluğu. */
 const PAD_TOP = 16;
 /**
@@ -74,12 +76,10 @@ export const SIZES = {
   small: 24,
   /** ADR-004 Amd16 — the number the bag is found by, on the package slips. */
   bagNumber: 84,
-  /** Amd16 — platform name (or "PAKET") in the black band. */
-  band: 44,
-  /** Amd16 — what the courier takes at the door, in the black band. */
-  bandAmount: 50,
-  /** Amd16 — products on the package slip of the kitchen. */
-  itemKitchen: 38,
+  /** Amd17 — platform name (or "PAKET"), beside the number. */
+  source: 38,
+  /** Amd17 — what the courier takes at the door, in the frame. */
+  doorAmount: 46,
 } as const;
 
 const FONT_REGULAR = 'ReceiptSans';
@@ -201,9 +201,11 @@ export class ReceiptCanvas {
   private readonly commands: DrawCommand[] = [];
   /** Ölçüm-only bağlam (build'den ÖNCE wrap/measureText için). */
   private readonly measure: SKRSContext2D;
+  private readonly padX: number;
 
-  constructor() {
+  constructor(options: { padX?: number } = {}) {
     ensureFonts();
+    this.padX = options.padX ?? PAD_X;
     this.measure = createCanvas(RECEIPT_WIDTH, 8).getContext('2d');
   }
 
@@ -223,7 +225,7 @@ export class ReceiptCanvas {
   centered(text: string, opts: TextOptions): this {
     const font = fontString(opts.size, opts.bold ?? false);
     const lh = computeLineHeight(opts.size);
-    const lines = this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - PAD_X * 2);
+    const lines = this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - this.padX * 2);
     this.commands.push({
       height: lines.length * lh,
       draw: (ctx, top) => {
@@ -242,12 +244,12 @@ export class ReceiptCanvas {
     const font = fontString(opts.size, opts.bold ?? false);
     const lh = computeLineHeight(opts.size);
     const indent = opts.indentPx ?? 0;
-    const lines = this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - PAD_X * 2 - indent);
+    const lines = this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - this.padX * 2 - indent);
     this.commands.push({
       height: lines.length * lh,
       draw: (ctx, top) => {
         ctx.font = font;
-        lines.forEach((ln, i) => ctx.fillText(ln, PAD_X + indent, top + i * lh));
+        lines.forEach((ln, i) => ctx.fillText(ln, this.padX + indent, top + i * lh));
       },
     });
     return this;
@@ -262,14 +264,14 @@ export class ReceiptCanvas {
     const lh = computeLineHeight(opts.size);
     const right = sanitizeText(rightText);
     const rightW = this.widthOf(right, font);
-    const maxLeft = RECEIPT_WIDTH - PAD_X * 2 - rightW - GAP;
+    const maxLeft = RECEIPT_WIDTH - this.padX * 2 - rightW - GAP;
     const leftLines = this.wrap(sanitizeText(leftText), font, Math.max(maxLeft, 1));
     this.commands.push({
       height: leftLines.length * lh,
       draw: (ctx, top) => {
         ctx.font = font;
-        leftLines.forEach((ln, i) => ctx.fillText(ln, PAD_X, top + i * lh));
-        ctx.fillText(right, RECEIPT_WIDTH - PAD_X - rightW, top);
+        leftLines.forEach((ln, i) => ctx.fillText(ln, this.padX, top + i * lh));
+        ctx.fillText(right, RECEIPT_WIDTH - this.padX - rightW, top);
       },
     });
     return this;
@@ -297,16 +299,16 @@ export class ReceiptCanvas {
     // paylaşır (ad kolonu hizalı başlar). Verilmezse satır kendi genişliğini
     // hesaplar — mutfak/paket/iptal şablonlarının davranışı DEĞİŞMEZ.
     const qtyCol = qtyColPx ?? Math.max(qtyW + 14, 40);
-    const nameLeft = PAD_X + qtyCol;
-    const nameMax = RECEIPT_WIDTH - PAD_X - amountW - GAP - nameLeft;
+    const nameLeft = this.padX + qtyCol;
+    const nameMax = RECEIPT_WIDTH - this.padX - amountW - GAP - nameLeft;
     const nameLines = this.wrap(sanitizeText(name), font, Math.max(nameMax, 1));
     this.commands.push({
       height: Math.max(nameLines.length, 1) * lh,
       draw: (ctx, top) => {
         ctx.font = font;
-        ctx.fillText(qtyText, PAD_X, top);
+        ctx.fillText(qtyText, this.padX, top);
         nameLines.forEach((ln, i) => ctx.fillText(ln, nameLeft, top + i * lh));
-        ctx.fillText(amountText, RECEIPT_WIDTH - PAD_X - amountW, top);
+        ctx.fillText(amountText, RECEIPT_WIDTH - this.padX - amountW, top);
       },
     });
     return this;
@@ -336,12 +338,12 @@ export class ReceiptCanvas {
       draw: (ctx, top) => {
         const y = top + Math.floor(height / 2);
         if (style === 'solid') {
-          ctx.fillRect(PAD_X, y, RECEIPT_WIDTH - PAD_X * 2, 2);
+          ctx.fillRect(this.padX, y, RECEIPT_WIDTH - this.padX * 2, 2);
           return;
         }
         const [dash, gap] = style === 'dotted' ? [3, 5] : [8, 6];
-        for (let x = PAD_X; x < RECEIPT_WIDTH - PAD_X; x += dash + gap) {
-          const w = Math.min(dash, RECEIPT_WIDTH - PAD_X - x);
+        for (let x = this.padX; x < RECEIPT_WIDTH - this.padX; x += dash + gap) {
+          const w = Math.min(dash, RECEIPT_WIDTH - this.padX - x);
           ctx.fillRect(x, y, w, 2);
         }
       },
@@ -367,28 +369,82 @@ export class ReceiptCanvas {
     return this;
   }
 
-  /** ADR-004 Amd16 — white bold lines, centered in a black band over the whole width. */
-  band(lines: ReadonlyArray<{ text: string; size: number }>): this {
-    const pad = 4;
-    const rows = lines.flatMap(({ text, size }) => {
+  /**
+   * ADR-004 Amd17 — two bold texts of different sizes on one line, one at each edge; on two
+   * lines when they do not fit. With `frame` a line is drawn around them.
+   */
+  edges(left: { text: string; size: number }, right: { text: string; size: number }, frame = false): this {
+    const border = frame ? 4 : 0;
+    const inset = frame ? border + 10 : 0;
+    const width = RECEIPT_WIDTH - this.padX * 2;
+    const items = [left, right].map(({ text, size }) => {
+      const font = fontString(size, true);
+      const clean = sanitizeText(text);
+      // On a line of its own a text wider than the paper is wrapped, never cut.
+      const lines = this.wrap(clean, font, width - inset * 2);
+      return { text: clean, size, font, w: this.widthOf(clean, font), lh: computeLineHeight(size), lines };
+    });
+    const [l, r] = items as [(typeof items)[number], (typeof items)[number]];
+    const isOneLine = l.w + r.w + GAP <= width - inset * 2;
+    // One line needs no room for a next one: 1.35 of the big size would be mostly white.
+    const inner = isOneLine ? Math.round(Math.max(l.size, r.size) * 1.15) : l.lines.length * l.lh + r.lines.length * r.lh;
+    const height = inner + (frame ? border * 2 : 0);
+    this.commands.push({
+      height,
+      draw: (ctx, top) => {
+        if (frame) this.frame(ctx, top, height, border);
+        let y = top + (frame ? border : 0);
+        const toRight = (text: string): number => RECEIPT_WIDTH - this.padX - inset - ctx.measureText(text).width;
+        ctx.font = l.font;
+        if (isOneLine) {
+          ctx.fillText(l.text, this.padX + inset, y + (inner - l.size) / 2);
+          ctx.font = r.font;
+          ctx.fillText(r.text, toRight(r.text), y + (inner - r.size) / 2);
+          return;
+        }
+        for (const ln of l.lines) {
+          ctx.fillText(ln, this.padX + inset, y + (l.lh - l.size) / 2);
+          y += l.lh;
+        }
+        ctx.font = r.font;
+        for (const ln of r.lines) {
+          ctx.fillText(ln, toRight(ln), y + (r.lh - r.size) / 2);
+          y += r.lh;
+        }
+      },
+    });
+    return this;
+  }
+
+  private frame(ctx: SKRSContext2D, top: number, height: number, border: number): void {
+    const width = RECEIPT_WIDTH - this.padX * 2;
+    ctx.fillRect(this.padX, top, width, border);
+    ctx.fillRect(this.padX, top + height - border, width, border);
+    ctx.fillRect(this.padX, top, border, height);
+    ctx.fillRect(this.padX + width - border, top, border, height);
+  }
+
+  /** ADR-004 Amd17 — centered bold lines in a frame. */
+  boxedCentered(texts: ReadonlyArray<{ text: string; size: number }>): this {
+    const border = 4;
+    // Room above the first line: the dots of Ö and İ stay clear of the frame.
+    const pad = border + 5;
+    const rows = texts.flatMap(({ text, size }) => {
       const font = fontString(size, true);
       const lh = computeLineHeight(size);
-      // The spare height of the line goes half above it: the dots of Ö and İ stay in the band.
-      return this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - PAD_X * 4).map((ln) => ({ ln, font, lh, lead: (lh - size) / 2 }));
+      return this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - this.padX * 2 - 32).map((ln) => ({ ln, font, lh, lead: (lh - size) / 2 }));
     });
     const height = rows.reduce((h, r) => h + r.lh, 0) + pad * 2;
     this.commands.push({
       height,
       draw: (ctx, top) => {
-        ctx.fillRect(PAD_X, top, RECEIPT_WIDTH - PAD_X * 2, height);
-        ctx.fillStyle = '#ffffff';
+        this.frame(ctx, top, height, border);
         let y = top + pad;
         for (const { ln, font, lh, lead } of rows) {
           ctx.font = font;
           ctx.fillText(ln, (RECEIPT_WIDTH - ctx.measureText(ln).width) / 2, y + lead);
           y += lh;
         }
-        ctx.fillStyle = '#000000';
       },
     });
     return this;
@@ -401,18 +457,15 @@ export class ReceiptCanvas {
     const padY = 8;
     const font = fontString(opts.size, opts.bold ?? false);
     const lh = computeLineHeight(opts.size);
-    const width = RECEIPT_WIDTH - PAD_X * 2;
+    const width = RECEIPT_WIDTH - this.padX * 2;
     const lines = this.wrap(sanitizeText(text), font, width - padX * 2);
     const height = lines.length * lh + padY * 2;
     this.commands.push({
       height,
       draw: (ctx, top) => {
-        ctx.fillRect(PAD_X, top, width, border);
-        ctx.fillRect(PAD_X, top + height - border, width, border);
-        ctx.fillRect(PAD_X, top, border, height);
-        ctx.fillRect(PAD_X + width - border, top, border, height);
+        this.frame(ctx, top, height, border);
         ctx.font = font;
-        lines.forEach((ln, i) => ctx.fillText(ln, PAD_X + padX, top + padY + (lh - opts.size) / 2 + i * lh));
+        lines.forEach((ln, i) => ctx.fillText(ln, this.padX + padX, top + padY + (lh - opts.size) / 2 + i * lh));
       },
     });
     return this;

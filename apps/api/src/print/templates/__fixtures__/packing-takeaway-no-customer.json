@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      90
+      68
     ]
   },
   {
@@ -17,24 +17,28 @@
     ]
   },
   {
-    "method": "band",
+    "method": "rule",
     "args": [
-      [
-        {
-          "text": "PAKET",
-          "size": 44
-        }
-      ]
+      "solid"
     ]
   },
   {
-    "method": "centered",
+    "method": "edges",
     "args": [
-      "16",
       {
-        "size": 84,
-        "bold": true
+        "text": "PAKET",
+        "size": 38
+      },
+      {
+        "text": "16",
+        "size": 84
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {

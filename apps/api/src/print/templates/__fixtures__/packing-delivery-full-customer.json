@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      90
+      68
     ]
   },
   {
@@ -17,24 +17,28 @@
     ]
   },
   {
-    "method": "band",
+    "method": "rule",
     "args": [
-      [
-        {
-          "text": "PAKET",
-          "size": 44
-        }
-      ]
+      "solid"
     ]
   },
   {
-    "method": "centered",
+    "method": "edges",
     "args": [
-      "15",
       {
-        "size": 84,
-        "bold": true
+        "text": "PAKET",
+        "size": 38
+      },
+      {
+        "text": "15",
+        "size": 84
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {
@@ -105,13 +109,7 @@
     ]
   },
   {
-    "method": "rule",
-    "args": [
-      "dashed"
-    ]
-  },
-  {
-    "method": "centered",
+    "method": "left",
     "args": [
       "Telefon: 0532 000 00 00",
       {
@@ -146,7 +144,7 @@
     "method": "qtyColumnWidth",
     "args": [
       [
-        "1",
+        "1 Tam",
         "2"
       ],
       {
@@ -158,7 +156,7 @@
   {
     "method": "itemRow",
     "args": [
-      "1",
+      "1 Tam",
       "Karışık Pide",
       "280,00",
       {
@@ -171,7 +169,7 @@
   {
     "method": "left",
     "args": [
-      "Tam, Kaşarlı",
+      "Kaşarlı",
       {
         "size": 26,
         "indentPx": 40
@@ -187,12 +185,6 @@
         "bold": true,
         "indentPx": 40
       }
-    ]
-  },
-  {
-    "method": "rule",
-    "args": [
-      "dotted"
     ]
   },
   {
@@ -232,18 +224,17 @@
     ]
   },
   {
-    "method": "band",
+    "method": "edges",
     "args": [
-      [
-        {
-          "text": "KAPIDA KART",
-          "size": 36
-        },
-        {
-          "text": "360,00 ₺",
-          "size": 50
-        }
-      ]
+      {
+        "text": "KAPIDA KART",
+        "size": 30
+      },
+      {
+        "text": "360,00 ₺",
+        "size": 46
+      },
+      true
     ]
   },
   {

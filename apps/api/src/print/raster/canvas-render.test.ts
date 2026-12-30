@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PAD_X_PACKAGE,
   ReceiptCanvas,
   RECEIPT_WIDTH,
   SIZES,
@@ -120,28 +121,40 @@ describe('ReceiptCanvas.build', () => {
     });
   });
 
-  // ADR-004 Amendment 16 — paket fişinin şeridi ve çerçevesi.
-  describe('band + boxed (ADR-004 Amd16)', () => {
+  // ADR-004 Amendment 16 + 17 — paket fişinin çerçeveleri.
+  describe('edges + boxed + boxedCentered (ADR-004 Amd16, Amd17)', () => {
     const pixel = (canvas: ReturnType<ReceiptCanvas['build']>, x: number, y: number): number =>
       canvas.getContext('2d').getImageData(x, y, 1, 1).data[0] as number;
 
-    it('şerit siyah, üstündeki yazı beyaz; sonraki satır yine siyah yazılır', () => {
-      const canvas = new ReceiptCanvas()
-        .band([{ text: 'TRENDYOL GO', size: SIZES.band }])
-        .centered('001', { size: SIZES.meta, bold: true })
-        .build();
-      const data = canvas.getContext('2d').getImageData(0, 0, RECEIPT_WIDTH, canvas.height).data;
-      const row = (y: number): number[] => Array.from({ length: RECEIPT_WIDTH }, (_, x) => data[(y * RECEIPT_WIDTH + x) * 4] as number);
-      expect(pixel(canvas, 30, 40)).toBe(0); // the band, left of the text
-      expect(row(45).some((v) => v > 200 && v <= 255)).toBe(true); // white letters in it
-      const below = Array.from({ length: 30 }, (_, i) => row(canvas.height - 12 - i)).flat();
-      expect(below.some((v) => v < 60)).toBe(true); // black letters again after it
+    /** Share of black dots in a picture. */
+    const blackShare = (canvas: ReturnType<ReceiptCanvas['build']>): number => {
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      return data.filter((v, i) => i % 4 === 0 && v < 128).length / (canvas.width * canvas.height);
+    };
+    const DOOR = [{ text: 'KAPIDA NAKİT', size: SIZES.itemBig }, { text: '1.347,50 ₺', size: SIZES.doorAmount }] as const;
+
+    it('para çerçevede yazar, siyah dolgu yoktur (Amd17)', () => {
+      const canvas = new ReceiptCanvas({ padX: PAD_X_PACKAGE }).edges(...DOOR, true).build();
+      const middle = Math.floor(canvas.height / 2);
+      expect(pixel(canvas, PAD_X_PACKAGE, middle)).toBe(0); // the frame, at the edge of the paper
+      expect(pixel(canvas, RECEIPT_WIDTH - PAD_X_PACKAGE - 1, middle)).toBe(0);
+      expect(pixel(canvas, PAD_X_PACKAGE + 7, middle)).toBe(255); // white inside it
+      expect(blackShare(canvas)).toBeLessThan(0.3);
     });
 
-    it('Ö ve İ noktaları şeridin üst kenarına değmez', () => {
-      const canvas = new ReceiptCanvas().band([{ text: 'ÖDENDİ', size: SIZES.callout }]).build();
-      const { data } = canvas.getContext('2d').getImageData(20, 16, RECEIPT_WIDTH - 40, 4); // PAD_TOP=16
-      expect(data.filter((_, i) => i % 4 === 0).every((v) => v === 0)).toBe(true);
+    it('platform adı ile numara bir satıra sığmazsa alt alta yazılır, taşmaz', () => {
+      const name = { text: 'YEMEKSEPETİ', size: SIZES.source };
+      const height = (number: string): number => new ReceiptCanvas({ padX: PAD_X_PACKAGE }).edges(name, { text: number, size: SIZES.bagNumber }).build().height;
+      expect(height('1015')).toBe(height('7'));
+      expect(height('101534')).toBeGreaterThan(height('7'));
+      // Wider than the paper: more lines, nothing drawn outside it.
+      expect(height('N0S1W0K1X7Y2Z9Q4')).toBeGreaterThan(height('101534'));
+    });
+
+    it('ÖDENDİ çerçevesi: Ö ve İ noktaları üst çizgiye değmez', () => {
+      const canvas = new ReceiptCanvas().boxedCentered([{ text: 'ÖDENDİ', size: SIZES.callout }]).build();
+      const { data } = canvas.getContext('2d').getImageData(30, 16 + 4, RECEIPT_WIDTH - 60, 3); // PAD_TOP=16, border 4
+      expect(data.filter((_, i) => i % 4 === 0).every((v) => v === 255)).toBe(true);
     });
 
     it('uzun not çerçevenin içinde satırlara bölünür, çerçeve büyür', () => {
