@@ -5,6 +5,7 @@ import type { Kysely, Transaction } from 'kysely';
 import { z } from 'zod';
 import {
   RepositoryError,
+  arePrintersOnline,
   insertPlatformConnection,
   listPlatformConnections,
   listPlatformProducts,
@@ -74,6 +75,7 @@ const toDto = (r: PlatformConnectionRow): PlatformConnection => ({
   verified: r.verified_at !== null,
   autoAccept: r.auto_accept,
   autoAcceptPrepMinutes: r.auto_accept_prep_minutes,
+  closeWhenOffline: r.close_when_offline,
 });
 
 /** A shop is taken, here or elsewhere: which of the two is not said (K6.3). */
@@ -209,7 +211,13 @@ export function deliveryConnectionsRouter(deps: DeliveryConnectionsRouterDeps): 
         const verified = before.verified_at !== null;
         if (change.status !== undefined && change.status !== 'off' && !verified) throw domainError('DELIVERY_NOT_VERIFIED', 409);
         if (change.vendorId !== undefined && (verified || before.platform !== 'yemeksepeti')) throw domainError('DELIVERY_SHOP_FIXED', 409);
+        const guarded = change.closeWhenOffline ?? before.close_when_offline;
+        // Amd10 — without a printer that has ever answered, the shop would be closed three minutes from now.
+        if (guarded && !before.close_when_offline && !(await arePrintersOnline(trx, ctx.tenantId))) throw domainError('DELIVERY_PRINTER_OFFLINE', 409);
         await updatePlatformConnection(trx, ctx.tenantId, id, change);
+        if (guarded !== before.close_when_offline) {
+          await audit(trx, ctx, 'platform_connection.close_when_offline_changed', before, { close_when_offline: guarded });
+        }
         if (change.status !== undefined && change.status !== before.status) {
           await audit(trx, ctx, 'platform_connection.status_changed', before, { from_status: before.status, to_status: change.status });
         }

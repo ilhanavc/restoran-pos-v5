@@ -5,6 +5,7 @@ import type { YemeksepetiConfig } from './config.js';
 import { DeliveryPlatformError, callPlatform, parseJson, requirePublicHost, type PlatformResponse, type ResolveHost } from './http.js';
 import { isAllowedCallback } from './ingest.js';
 import { platformReason } from './reasons.js';
+import type { LookAtShop } from './shop-guard.js';
 
 /**
  * Yemeksepeti (Delivery Hero "Integration Middleware", documentation read 2026-12-28). One
@@ -14,6 +15,20 @@ import { platformReason } from './reasons.js';
 const LoginSchema = z.object({ access_token: z.string().min(1), expires_in: z.number().positive() });
 const ReportSchema = z.object({ order: z.object({ status: z.string(), token: z.string().nullish() }) });
 const CancelledListSchema = z.object({ orderIdentifiers: z.array(z.string()) });
+/** "POS vendor availability status", one entry per platform the shop is on (read 2026-12-30). */
+const AvailabilitySchema = z.array(
+  z.object({
+    availabilityState: z.string(),
+    changeable: z.boolean(),
+    availabilityStates: z.array(z.string()).nullish(),
+    closingReasons: z.array(z.string()).nullish(),
+    closingMinutes: z.array(z.number().int().positive()).nullish(),
+    platformKey: z.string().nullish(),
+    platformRestaurantId: z.string().nullish(),
+  }),
+);
+/** The most fitting one the platform offers for this shop. */
+const CLOSING_REASONS = ['UNREACHABLE', 'TECHNICAL_PROBLEM', 'OTHER'] as const;
 const ConflictSchema = z.object({ currentState: z.string().nullish() });
 
 /**
@@ -43,6 +58,8 @@ export function acceptanceTime(order: Pick<PlatformOrderWork, 'requestedFor' | '
 export interface YemeksepetiClient extends PlatformClient {
   /** K7 — the numbers of the cancelled orders of one shop, from the last 24 hours. */
   listCancelled(remoteId: string): Promise<string[]>;
+  /** Amd10 — is this shop open there now? */
+  lookAtShop: LookAtShop;
 }
 
 export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch: typeof fetch; resolveHost: ResolveHost }): YemeksepetiClient {
@@ -80,7 +97,7 @@ export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch
   };
 
   /** Once more with a fresh token: the old one may have been withdrawn. */
-  const signed = async (method: 'GET' | 'POST', url: string, body?: object): Promise<PlatformResponse> => {
+  const signed = async (method: 'GET' | 'POST' | 'PUT', url: string, body?: object): Promise<PlatformResponse> => {
     for (let attempt = 0; ; attempt += 1) {
       const token = await login();
       const response = await request(url, {
@@ -134,7 +151,48 @@ export function createYemeksepetiClient(deps: { config: YemeksepetiConfig; fetch
       : tell(order, 'rejected', { status: 'order_rejected', reason }, 'cancelled');
   };
 
+  /**
+   * Amd10. Only what the platform itself offers may be sent back to it: whether the shop can be
+   * changed at all, to which states, and for which reasons.
+   */
+  const lookAtShop: LookAtShop = async (connection) => {
+    const url = `${config.apiUrl}/v2/chains/${encodeURIComponent(config.chainCode)}/remoteVendors/${encodeURIComponent(connection.connectionId)}/availability`;
+    const { status, text } = await signed('GET', url);
+    // 204: "acknowledged, but the result is not yet available" → the next look asks again.
+    if (status !== 200) throw new DeliveryPlatformError(status === 204 ? 'NOT_READY' : `AVAILABILITY_${String(status)}`);
+    const parsed = AvailabilitySchema.safeParse(parseJson(text));
+    if (!parsed.success) throw new DeliveryPlatformError('AVAILABILITY_UNREADABLE');
+    const shop = parsed.data.length === 1 ? parsed.data[0] : parsed.data.find((s) => s.platformRestaurantId === connection.externalVendorId);
+    if (shop === undefined) throw new DeliveryPlatformError('SHOP_NOT_LISTED');
+    const { platformKey, platformRestaurantId } = shop;
+    const states = shop.availabilityStates ?? [];
+    const state = shop.availabilityState === 'OPEN' ? 'open' : shop.availabilityState.startsWith('CLOSED') ? 'closed' : 'other';
+
+    /** Until we open it, as with the other platform; if only a time is offered, the longest one. */
+    const closing = (): object => {
+      const offered = shop.closingReasons ?? [];
+      const closedReason = CLOSING_REASONS.find((r) => offered.includes(r));
+      if (closedReason === undefined) throw new DeliveryPlatformError('REASON_NOT_ALLOWED');
+      if (states.includes('CLOSED')) return { availabilityState: 'CLOSED', closedReason };
+      const minutes = shop.closingMinutes ?? [];
+      if (!states.includes('CLOSED_UNTIL') || minutes.length === 0) throw new DeliveryPlatformError('NOT_CHANGEABLE');
+      return { availabilityState: 'CLOSED_UNTIL', closedReason, closingMinutes: Math.max(...minutes) };
+    };
+    return {
+      state,
+      // It sends no hours. A closed shop it does not offer to open is shut by its own hours.
+      isWorkingTime: state !== 'closed' || !shop.changeable || states.includes('OPEN'),
+      async change(to) {
+        if (!shop.changeable || !platformKey || !platformRestaurantId) throw new DeliveryPlatformError('NOT_CHANGEABLE');
+        const body = { platformKey, platformRestaurantId, ...(to === 'open' ? { availabilityState: 'OPEN' } : closing()) };
+        const answer = await signed('PUT', url, body);
+        if (answer.status !== 200) throw new DeliveryPlatformError(`AVAILABILITY_${String(answer.status)}`);
+      },
+    };
+  };
+
   return {
+    lookAtShop,
     accept: (order) =>
       tell(order, 'accepted', { status: 'order_accepted', acceptanceTime: acceptanceTime(order), remoteOrderId: order.id }, 'accepted'),
     reject: (order) => refuse(order, 'reject'),

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { DeliveryPlatformName } from '@restoran-pos/shared-types';
 
 /**
  * Every route brings its own copy of the watcher, so what has to survive a change of page
@@ -13,7 +14,9 @@ interface PlatformOrdersState {
   hasBanner: boolean;
   /** Orders the platform had not answered yet the last time we looked. */
   underWay: ReadonlyMap<string, 'accepting' | 'rejecting'>;
-  remember: (next: Partial<Pick<PlatformOrdersState, 'heard' | 'underWay' | 'hasBanner'>>) => void;
+  /** Shops the program had closed the last time we looked: connection → platform (Amd10). */
+  closedShops: ReadonlyMap<string, DeliveryPlatformName>;
+  remember: (next: Partial<Pick<PlatformOrdersState, 'heard' | 'underWay' | 'hasBanner' | 'closedShops'>>) => void;
 }
 
 export const usePlatformOrdersStore = create<PlatformOrdersState>((set) => ({
@@ -22,5 +25,6 @@ export const usePlatformOrdersStore = create<PlatformOrdersState>((set) => ({
   heard: new Set(),
   hasBanner: false,
   underWay: new Map(),
+  closedShops: new Map(),
   remember: (next) => set(next),
 }));

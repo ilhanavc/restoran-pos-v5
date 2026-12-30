@@ -156,10 +156,12 @@ export async function acknowledgePlatformOrderTx(trx: Transaction<DB>, tenantId:
 
 export type PlatformConnectionRow = Pick<
   Selectable<PlatformConnections>,
-  'id' | 'platform' | 'external_supplier_id' | 'external_vendor_id' | 'status' | 'verified_at' | 'auto_accept' | 'auto_accept_prep_minutes'
+  | 'id' | 'platform' | 'external_supplier_id' | 'external_vendor_id' | 'status' | 'verified_at' | 'auto_accept' | 'auto_accept_prep_minutes'
+  | 'close_when_offline' | 'shop_closing' | 'shop_closing_since'
 >;
 const CONNECTION_COLUMNS = [
   'id', 'platform', 'external_supplier_id', 'external_vendor_id', 'status', 'verified_at', 'auto_accept', 'auto_accept_prep_minutes',
+  'close_when_offline', 'shop_closing', 'shop_closing_since',
 ] as const;
 
 export function listPlatformConnections(trx: Transaction<DB>, tenantId: string): Promise<PlatformConnectionRow[]> {
@@ -197,6 +199,7 @@ export async function updatePlatformConnection(
   id: string,
   change: {
     status?: string | undefined; autoAccept?: boolean | undefined; autoAcceptPrepMinutes?: number | undefined; vendorId?: string | undefined;
+    closeWhenOffline?: boolean | undefined;
     credentials?: { sealed: string; keyVersion: number } | undefined;
   },
 ): Promise<void> {
@@ -209,6 +212,7 @@ export async function updatePlatformConnection(
         : { status: change.status, on_since: sql<Date>`CASE WHEN status = 'off' THEN now() ELSE on_since END` }),
       ...(change.autoAccept === undefined ? {} : { auto_accept: change.autoAccept }),
       ...(change.autoAcceptPrepMinutes === undefined ? {} : { auto_accept_prep_minutes: change.autoAcceptPrepMinutes }),
+      ...(change.closeWhenOffline === undefined ? {} : { close_when_offline: change.closeWhenOffline }),
       ...(change.vendorId === undefined ? {} : { external_vendor_id: change.vendorId }),
       ...(change.credentials === undefined
         ? {}

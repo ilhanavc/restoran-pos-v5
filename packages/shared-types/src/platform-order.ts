@@ -143,6 +143,8 @@ export const PlatformOrderBoardResponseSchema = z.object({
     asOf: z.string(),
     waiting: z.array(WaitingPlatformOrderSchema),
     alerts: z.array(PlatformOrderAlertSchema),
+    /** Closed on the platform by us because the printers cannot be reached (Amd10). */
+    closedShops: z.array(z.object({ connectionId: z.string().uuid(), platform: DeliveryPlatformSchema, since: z.string() })),
   }),
 });
 export type PlatformOrderBoardResponse = z.infer<typeof PlatformOrderBoardResponseSchema>;
@@ -169,6 +171,8 @@ export const PlatformConnectionSchema = z.object({
   verified: z.boolean(),
   autoAccept: z.boolean(),
   autoAcceptPrepMinutes: z.number(),
+  /** Amd10 — closed on the platform while the printers cannot be reached. */
+  closeWhenOffline: z.boolean(),
 });
 export type PlatformConnection = z.infer<typeof PlatformConnectionSchema>;
 
@@ -209,6 +213,7 @@ export const PlatformConnectionUpdateRequestSchema = z
     status: PlatformConnectionStatusSchema.optional(),
     autoAccept: z.boolean().optional(),
     autoAcceptPrepMinutes: PrepMinutesSchema.optional(),
+    closeWhenOffline: z.boolean().optional(),
     /** Yemeksepeti only, and only until the shop is verified. */
     vendorId: z.string().trim().min(1).max(64).optional(),
   })

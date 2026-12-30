@@ -99,7 +99,7 @@ function Card({ title, chip, children }: { title: string; chip?: ReactNode; chil
 
 function ConnectionCard({ connection: c }: { connection: PlatformConnection }): JSX.Element {
   const { t } = useTranslation();
-  const ids = { status: useId(), auto: useId(), prep: useId() };
+  const ids = { status: useId(), prep: useId() };
   const update = useUpdateConnection();
   const [form, setForm] = useState<'key' | 'vendor' | null>(null);
   const [showsProducts, setShowsProducts] = useState(false);
@@ -135,25 +135,13 @@ function ConnectionCard({ connection: c }: { connection: PlatformConnection }): 
             onChange={(status) => status !== c.status && save({ status })}
             options={(['off', 'test', 'active'] as const).map((s) => ({ value: s, label: t(`admin.deliveryPlatforms.state.${s}`) }))}
           />
-          <div className="mt-4 flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: 'var(--v3-border-subtle)' }}>
-            <div>
-              <p id={ids.auto} className="font-bold text-slate-900">{t('admin.deliveryPlatforms.autoAccept')}</p>
-              <p className="text-[13px] text-slate-600">{t('admin.deliveryPlatforms.autoAcceptHelp')}</p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={c.autoAccept}
-              aria-labelledby={ids.auto}
-              disabled={update.isPending}
-              onClick={() => save({ autoAccept: !c.autoAccept })}
-              className={`inline-flex h-11 min-w-[92px] shrink-0 items-center justify-center rounded-lg border text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ${
-                c.autoAccept ? 'border-green-800 bg-green-800 text-white' : 'border-slate-300 bg-white text-slate-700'
-              }`}
-            >
-              {t(c.autoAccept ? 'admin.deliveryPlatforms.on' : 'admin.deliveryPlatforms.off')}
-            </button>
-          </div>
+          <SwitchRow
+            label={t('admin.deliveryPlatforms.autoAccept')}
+            help={t('admin.deliveryPlatforms.autoAcceptHelp')}
+            isOn={c.autoAccept}
+            disabled={update.isPending}
+            onToggle={() => save({ autoAccept: !c.autoAccept })}
+          />
           {c.autoAccept && (
             <div className="mt-3">
               <p id={ids.prep} className="mb-1.5 text-[13px] font-bold text-slate-700">{t('admin.deliveryPlatforms.autoAcceptPrep')}</p>
@@ -167,6 +155,13 @@ function ConnectionCard({ connection: c }: { connection: PlatformConnection }): 
               />
             </div>
           )}
+          <SwitchRow
+            label={t('admin.deliveryPlatforms.closeWhenOffline')}
+            help={t('admin.deliveryPlatforms.closeWhenOfflineHelp')}
+            isOn={c.closeWhenOffline}
+            disabled={update.isPending}
+            onToggle={() => save({ closeWhenOffline: !c.closeWhenOffline })}
+          />
         </>
       )}
 
@@ -194,6 +189,33 @@ function ConnectionCard({ connection: c }: { connection: PlatformConnection }): 
         </div>
       )}
     </Card>
+  );
+}
+
+function SwitchRow({ label, help, isOn, disabled, onToggle }: { label: string; help: string; isOn: boolean; disabled: boolean; onToggle: () => void }): JSX.Element {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <div className="mt-4 flex items-center justify-between gap-4 border-t pt-4" style={{ borderColor: 'var(--v3-border-subtle)' }}>
+      <div>
+        <p id={id} className="font-bold text-slate-900">{label}</p>
+        <p id={`${id}-help`} className="text-[13px] text-slate-600">{help}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isOn}
+        aria-labelledby={id}
+        aria-describedby={`${id}-help`}
+        disabled={disabled}
+        onClick={onToggle}
+        className={`inline-flex h-11 min-w-[92px] shrink-0 items-center justify-center rounded-lg border text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ${
+          isOn ? 'border-green-800 bg-green-800 text-white' : 'border-slate-300 bg-white text-slate-700'
+        }`}
+      >
+        {t(isOn ? 'admin.deliveryPlatforms.on' : 'admin.deliveryPlatforms.off')}
+      </button>
+    </div>
   );
 }
 

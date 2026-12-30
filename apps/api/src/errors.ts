@@ -143,6 +143,7 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   DELIVERY_CONNECTION_NOT_FOUND: 'error.delivery.connectionNotFound',
   DELIVERY_KEY_REFUSED: 'error.delivery.keyRefused',
   DELIVERY_NOT_VERIFIED: 'error.delivery.notVerified',
+  DELIVERY_PRINTER_OFFLINE: 'error.delivery.printerOffline',
   DELIVERY_PLATFORM_UNREACHABLE: 'error.delivery.platformUnreachable',
   DELIVERY_RATE_LIMITED: 'error.delivery.rateLimited',
   DELIVERY_SHOP_FIXED: 'error.delivery.shopFixed',

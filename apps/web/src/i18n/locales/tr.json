@@ -1026,6 +1026,8 @@
       "autoAccept": "Otomatik kabul",
       "autoAcceptHelp": "Tutarı ya da ödemesi belirsiz sipariş yine size sorulur.",
       "autoAcceptPrep": "Otomatik kabulde hazırlama süresi",
+      "closeWhenOffline": "Bağlantı kopunca dükkânı kapat",
+      "closeWhenOfflineHelp": "Yazıcı programına 3 dakika ulaşılamazsa dükkân platformda kapatılır. Bağlantı gelince, çalışma saatindeyse yeniden açılır. Sizin kapattığınız dükkâna dokunulmaz.",
       "on": "Açık",
       "off": "Kapalı",
       "changeKey": "Anahtarı Değiştir",
@@ -1848,6 +1850,7 @@
     "PLATFORM_REASON_NOT_ALLOWED": "Platform bu sebebi kabul etmiyor. Başka bir sebep seçin",
     "DELIVERY_CONNECTION_NOT_FOUND": "Bağlantı bulunamadı",
     "DELIVERY_KEY_REFUSED": "Trendyol Go bu bilgileri kabul etmedi. Satıcı numarasını ve anahtarları kontrol edin",
+    "DELIVERY_PRINTER_OFFLINE": "Yazıcı programı bağlı değil. Mutfak ve kasa yazıcısını yöneten program bağlanınca açabilirsiniz.",
     "DELIVERY_NOT_VERIFIED": "Dükkân henüz doğrulanmadı, doğrulanınca açabilirsiniz",
     "DELIVERY_PLATFORM_UNREACHABLE": "Platforma ulaşılamadı. Biraz sonra yeniden deneyin",
     "DELIVERY_RATE_LIMITED": "Çok fazla deneme yapıldı. 1 dakika sonra yeniden deneyin",
@@ -2453,6 +2456,9 @@
       "platform_connection_status_changed": "Yemek platformu bağlantısının durumu değişti",
       "platform_connection_credentials_changed": "Yemek platformu anahtarı değişti",
       "platform_connection_auto_accept_changed": "Otomatik kabul ayarı değişti",
+      "platform_connection_close_when_offline_changed": "Bağlantı kopunca dükkânı kapatma ayarı değişti",
+      "platform_connection_shop_closed": "Dükkân platformda kapatıldı (bağlantı koptu)",
+      "platform_connection_shop_opened": "Dükkân platformda yeniden açıldı",
       "order_customer_assigned": "Siparişe müşteri atandı",
       "order_table_changed": "Sipariş başka masaya taşındı",
       "order_merged": "Adisyon birleştirildi",
@@ -2707,6 +2713,11 @@
     "accepted": "Platform onayladı. Sipariş paket listesinde.",
     "rejected": "Sipariş reddedildi.",
     "soundBlocked": "Sipariş sesi kapalı. Açmak için tıklayın.",
+    "shopClosed": {
+      "title": "{{platform}} dükkânı kapatıldı",
+      "body": "Yazıcı programına ulaşılamadığı için yeni sipariş alınmıyor. Bağlantı gelince, çalışma saatindeyse dükkân kendiliğinden açılır; açılmazsa platformun ekranından açın.",
+      "opened": "{{platform}} dükkânı yeniden açıldı"
+    },
     "alerts": {
       "title": "Platform siparişi uyarıları",
       "seen": "Gördüm",

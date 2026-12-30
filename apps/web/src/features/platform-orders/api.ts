@@ -53,7 +53,8 @@ export function usePlatformBoard() {
     queryFn: async (): Promise<Board | null> => {
       try {
         const { data } = (await api.get<PlatformOrderBoardResponse>('/platform-orders')).data;
-        return { ...data, skewMs: new Date(data.asOf).getTime() - Date.now() };
+        // A server of before Amd10 (after a rollback) does not send the last list.
+        return { ...data, closedShops: (data.closedShops as PlatformOrderBoard['closedShops'] | undefined) ?? [], skewMs: new Date(data.asOf).getTime() - Date.now() };
       } catch (err) {
         if (isAxiosError(err) && err.response?.status === 404) return null;
         throw err;
@@ -64,7 +65,7 @@ export function usePlatformBoard() {
     // Stops only when it is known that nothing can come. A first reading that failed is not that.
     refetchInterval: (query) => {
       const { data } = query.state;
-      const isQuiet = data === null || (data !== undefined && !data.connected && data.waiting.length === 0);
+      const isQuiet = data === null || (data !== undefined && !data.connected && data.waiting.length === 0 && data.closedShops.length === 0);
       return isQuiet ? false : PLATFORM_ORDERS_POLL_MS;
     },
     // The till is often behind another window; that is when the sound matters.

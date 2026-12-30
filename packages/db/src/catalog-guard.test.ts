@@ -235,8 +235,8 @@ function cleanSnapshot(): CatalogSnapshot {
         owner: 'migrator',
         ownerBypassesRls: true,
       },
-      ...['public.delivery_connection_lookup(text, uuid, text, text)', 'public.delivery_order_lookup(text, text)', 'public.delivery_work_tenants()', 'public.delivery_connection_prove(uuid)', 'public.delivery_poll_claim(text[])'].map((signature) => ({
-        // ADR-067 mig 094-097.
+      ...['public.delivery_connection_lookup(text, uuid, text, text)', 'public.delivery_order_lookup(text, text)', 'public.delivery_work_tenants()', 'public.delivery_connection_prove(uuid)', 'public.delivery_poll_claim(text[])', 'public.delivery_shops_to_watch()'].map((signature) => ({
+        // ADR-067 mig 094-101.
         signature,
         config: ['search_path=pg_catalog, public, pg_temp'],
         publicExecute: false,

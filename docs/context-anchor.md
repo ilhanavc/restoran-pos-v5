@@ -22,7 +22,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **Canlıda (30 Ara 21:10):** #1061 (teslimde alınan para sorulur, platform alacağından iade; mig 100, ADR-067 Amd9) · #1062 (kurye fişinde büyük numara yok, ADR-004 Amd18). Kâğıtta ve kasada henüz denenmedi. **#1063 (P6, bağlantı kopunca dükkânı kapatma) açık, birleştirilmedi.**
+- **Canlıda (30 Ara 21:10):** #1061 (teslimde alınan para sorulur, platform alacağından iade; mig 100, ADR-067 Amd9) · #1062 (kurye fişinde büyük numara yok, ADR-004 Amd18). Kâğıtta ve kasada henüz denenmedi. **#1063 (P6, bağlantı kopunca dükkânı kapatma, mig 101, ADR-067 Amd10) `main`'de, yayın bekler;** ayar kapalı başlar, ekranları tarayıcıda görülmedi, gerçek platformda denenmedi.
 - 🔴 **Mutfak yazıcısı 30 Ara akşamı 18:27–19:43 arasında beş fişi basmadı (`TCP timeout`);** kablo 21 Ara'da değişmişti, nedeni bilinmiyor.
 - **Canlıda (30 Ara 14:40):** #1052 (platform siparişinde ekran kilidi) · #1054 (tek ürün iptali uyarısı, mig 099) · #1055 (Yemeksepeti'nde tek indirim satırı) · #1059 (kısa ve az siyahlı **kurye fişi**; paketin **mutfak fişi 29 Ara öncesi hâline döndü**, ADR-004 Amd17).
 - **#1053 TASLAK** (eski ortak köprü anahtarının kaldırılması, ADR-052 PR-5): kod ve inceleme tamam. ⛔ Birleştirilmeden önce canlıda root ile 7 günlük `legacy_token` sayacı ölçülür (`deploy.md` §12.5 f, PR'daki hâli); sıfır değilse beklenir. `main`'e girerse sıradaki yayınla iner.
