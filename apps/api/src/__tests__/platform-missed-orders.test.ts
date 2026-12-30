@@ -233,6 +233,15 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       await look();
       expect((await byNumber(pkg.id))!['updated_at']).toEqual(first!['updated_at']); // the same news is not written again
 
+      // A line that is merely missing is no cancellation: only what says so itself.
+      const whole = pkg['lines'];
+      pkg['lines'] = [(whole as unknown[])[0]];
+      await look();
+      pkg['lines'] = [];
+      await look();
+      expect((await byNumber(pkg.id))!['updated_at']).toEqual(first!['updated_at']);
+      pkg['lines'] = whole;
+
       cancel(0, 1);
       cancel(1, 0);
       await look();
