@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { buttonHeight, colors, minTouchTarget, shadow, spacing } from '../theme'
  * nothing else (ADR-026 Amendment 8, asked for by the owner; it replaces both banners).
  *
  * One place for every screen: above the tab bar and the "Paket Sipariş" button of the kitchen
- * screen, which is also above the save bar. Touches go through it.
+ * screen, which is also above the save bar. Touches go through it. A sheet (RN `Modal`) covers it.
  */
 export function ConnectionSpinner(): React.JSX.Element | null {
   const { t } = useTranslation();
@@ -35,15 +35,27 @@ export function ConnectionSpinner(): React.JSX.Element | null {
         : t('common.connection.connecting');
   const lost = notice === 'offline' || notice === 'disconnected';
 
+  // Signing in and a short reconnect pass through these states: only a lasting one is shown.
+  const isWell = notice === null;
+  const [lasting, setLasting] = useState(false);
   useEffect(() => {
-    if (lost) AccessibilityInfo.announceForAccessibility(label);
-  }, [lost, label]);
+    if (isWell) {
+      setLasting(false);
+      return;
+    }
+    const timer = setTimeout(() => setLasting(true), SHOWN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [isWell]);
 
-  if (notice === null) return null;
+  useEffect(() => {
+    if (lasting && lost) AccessibilityInfo.announceForAccessibility(label);
+  }, [lasting, lost, label]);
+
+  if (isWell || !lasting) return null;
 
   return (
     <View
-      style={[styles.circle, { bottom: insets.bottom + ABOVE_BUTTONS }]}
+      style={[styles.circle, { bottom: 2 * insets.bottom + ABOVE_BUTTONS }]}
       pointerEvents="none"
       accessible
       accessibilityRole="alert"
@@ -54,8 +66,12 @@ export function ConnectionSpinner(): React.JSX.Element | null {
   );
 }
 
+const SHOWN_AFTER_MS = 1000;
 const SIZE = 44;
-/** Tab bar, then the button of the kitchen screen with its margin, then a gap. */
+/**
+ * Tab bar, then the button of the kitchen screen with its margin, then a gap. The bottom inset
+ * comes on top twice: the tab bar and that button both leave room for it.
+ */
 const ABOVE_BUTTONS = minTouchTarget + spacing.md + buttonHeight + spacing.sm;
 
 const styles = StyleSheet.create({
