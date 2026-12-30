@@ -76,16 +76,25 @@ export async function readKnownPlatformOrders(
   );
 }
 
-/** Amd8 — for the warning at the counter; the bill and the amounts stay as they are. */
-export async function noteCancelledItemsTx(trx: Transaction<DB>, tenantId: string, id: string, items: readonly CancelledItem[]): Promise<boolean> {
-  const stored = JSON.stringify(items);
+/**
+ * Amd8 — for the warning at the counter; the bill and the amounts stay as they are. Written only
+ * over what the caller compared with: a look and a webhook at the same time must not put an older
+ * count over a newer one. `false` = somebody was faster; the next look compares again.
+ */
+export async function noteCancelledItemsTx(
+  trx: Transaction<DB>,
+  o: { tenantId: string; id: string; items: readonly CancelledItem[]; before: readonly CancelledItem[] },
+): Promise<boolean> {
+  const { tenantId, id } = o;
+  const stored = JSON.stringify(o.items);
+  const before = o.before.length === 0 ? null : JSON.stringify(o.before);
   const { numUpdatedRows } = await trx
     .updateTable('platform_orders')
     .set({ cancelled_items: stored })
     .where('tenant_id', '=', tenantId)
     .where('id', '=', id)
     .where('status', '=', 'accepted')
-    .where(sql<boolean>`cancelled_items IS DISTINCT FROM ${stored}::jsonb`)
+    .where(sql<boolean>`cancelled_items IS NOT DISTINCT FROM ${before}::jsonb`)
     .executeTakeFirst();
   return numUpdatedRows > 0n;
 }

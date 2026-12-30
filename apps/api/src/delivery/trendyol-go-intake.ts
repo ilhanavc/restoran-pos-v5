@@ -92,7 +92,7 @@ export async function takeTrendyolGoPackage(
       const to = courierStage(known, body.packageStatus);
       if (to !== null) await desk.courierMoved({ tenantId, platformOrderId: known.id, to });
       const gone = newlyCancelledItems(known, body);
-      if (gone !== null && (await withTenant(db, tenantId, (trx) => noteCancelledItemsTx(trx, tenantId, known.id, gone)))) {
+      if (gone !== null && (await withTenant(db, tenantId, (trx) => noteCancelledItemsTx(trx, { tenantId, id: known.id, items: gone, before: known.cancelledItems })))) {
         logger.info({ platform: 'trendyol_go', platformOrderId: known.id, source }, '[delivery] platformda ürün iptal edildi');
         desk.changed(tenantId);
       }
