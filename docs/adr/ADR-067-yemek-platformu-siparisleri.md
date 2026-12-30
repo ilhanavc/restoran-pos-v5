@@ -296,6 +296,28 @@ Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözü
 
 **Doğrulanmamış:** 28 Aralık'ta panelde görünen 5 dakikalık sayaç. Panel sipariş verildikten 2 dakika sonra açıldıysa 7 dakikayla uyuşur. Sonraki siparişte panele hemen bakılır; süre başka çıkarsa tek sabit değişir (`ANSWER_WITHIN_MS`, `trendyol-go.ts`).
 
+### Amendment 8 (2026-12-30) — Kilit baştan görünür, tek ürün iptali uyarır, indirim tek satırdır
+
+Ürün sahibi 30 Aralık'ta planın P1–P9 satırlarına "başla" dedi. Bu ek P1, P4 ve P9'un kararıdır; P2, P3, P6 ve P7 kendi eklerini alır.
+
+**1. Kilit ekranda baştan görünür (P1).** Sunucu platform siparişinin ürününü, indirimini ve müşterisini zaten değiştirtmez (K2), ama kasa bunu ancak "Kaydet"te öğreniyordu.
+- Web sipariş ekranında platform siparişi açılınca ürün listesinin yerine "Platform siparişinin ürünleri değiştirilemez. Müşteri ek ürün isterse yeni bir paket siparişi açın." yazar. Kalem düzenleme, silme, ikram, indirim ve müşteri düğmeleri görünmez; başlıkta platformun adı yazar.
+- Sipariş notu ve **Yazdır** açık kalır: ikisi de müşterinin onayladığı tutarı değiştirmez, sunucu da engellemez.
+- Garson uygulaması aynı kuralı uygular.
+
+**2. Panelden yapılan tek ürün iptali uyarı olur (P4).** Trendyol Go belgesi (`ymk-siparis-iptali`, 30 Aralık'ta okundu): kısmi iptal aynı pakette ürünün `isCancelled` alanını değiştirir, paket numarası aynı kalır.
+- 10 saniyede bir okunan listede, **kabul edilmiş ve adisyonu açık** siparişin canlı ürün sayısı bizdekinden azsa farkı `platform_orders.cancelled_items`'a yazarız (mig 099, additive; ürün adı ve adet, kişisel bilgi yok) ve kasada uyarı çıkar: hangi üründen kaç adet iptal edilmiş.
+- **Adisyon, fiş ve tutar değişmez.** Platformun iptalden sonra tutar alanlarını güncelleyip güncellemediği *doğrulanmamış*; uyarı bu yüzden yeni tutarı söylemez, "platformun ekranından bakın" der. Tutarı teslimde düzeltmek P2'nin işidir.
+- "Gördüm" denen uyarı, aynı siparişte **yeni** bir ürün iptal edilirse yeniden çıkar.
+- Yemeksepeti'nde kısmi iptal haberi yoktur.
+
+**3. Yemeksepeti siparişinde indirim tek satırdır (P9).** Taahhütnamenin 12. maddesi indirimin payını ve dağılımını kullanıcının gördüğü fiş, adisyon ve benzerinde yasaklar, tek "Toplam İndirim Bedeli" satırı ister.
+- Yalnız Yemeksepeti siparişinde: fişte, adisyon ekranında ve gelen sipariş penceresinde indirim = restoranın payı + platformun payı, tek satır; altındaki tutar müşterinin ödediği toplamdır. "Kalan (platformdan)" satırı basılmaz.
+- İndirme dosyasında iki pay sütunu Yemeksepeti satırında boş kalır, yanında bütün platformlar için "Toplam indirim" sütunu vardır.
+- Veritabanı payları ayrı tutmayı sürdürür: ciro ve platform alacağı onlarsız hesaplanamaz. Trendyol Go'da bugünkü gösterim değişmez.
+
+**Kapsam:** ADR-046'nın "yemek platformu entegrasyonları" kalemi; yeni özellik değil, K2, K3 ve K8'in tamamlanması.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.

@@ -174,6 +174,8 @@ const OrderRowSchema = z.object({
   discount_type: z.enum(['percent', 'amount']).nullable().catch(null),
   discount_value: z.number().nullable().catch(null),
   discount_cents: z.number().default(0),
+  // ADR-067 Amd8 — left loose like `status`: a platform added later is locked as well.
+  channel: z.string().nullable().default(null),
 });
 
 /** Saved attribute snapshot — SUBSET (name + extra price for the K6 summary). */
@@ -252,6 +254,7 @@ export function toActiveOrder(
     discount_type: parsed.data.order.discount_type,
     discount_value: parsed.data.order.discount_value,
     discount_cents: parsed.data.order.discount_cents,
+    is_platform: parsed.data.order.channel !== null,
     items,
   };
 }

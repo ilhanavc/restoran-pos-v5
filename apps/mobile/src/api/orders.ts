@@ -81,6 +81,8 @@ export interface ApiActiveOrder extends BillRow {
    * dallar (masa etiketi, 3-nokta menüsü, ADR-035 taşıma) yanlış tetiklenir.
    */
   table_id: string | null;
+  /** ADR-067 Amd8 — it came from a delivery platform: read here, never changed. */
+  is_platform?: boolean;
   items: ApiOrderItem[];
 }
 

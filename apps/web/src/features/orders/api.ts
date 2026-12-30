@@ -52,6 +52,8 @@ export interface ApiOrder {
   discount_value: number | null;
   /** What the rule takes off now. Subtotal = `total_cents + discount_cents`. */
   discount_cents: number;
+  /** ADR-067 — the delivery platform it came from; `null` = our own order. */
+  channel?: 'yemeksepeti' | 'trendyol_go' | null;
   /** `null` on a table order. */
   takeaway_stage?: 'preparing' | 'out_for_delivery' | 'delivered' | null;
   note: string | null;
