@@ -1701,8 +1701,8 @@ Write-Output "Tamam: anahtar yazıldı, servis yeniden başlatıldı (TenantId $
 Kabul kanıtı (**200 tek başına kanıt değildir**):
 1. Test araması (kendi cep telefonundan dükkânı ara) → Caller ID istasyonunun ekranında açılır pencere.
 2. DB: `keys "$LIVE"` → yeni anahtarın `last_used_at`'i test aramasının dakikasında.
-4. Çapraz negatif, ters yön (ADR-052 PR tablosu "iki yön"): dosya sunucuda henüz silinmeden, aynı kabukta `DEMO=$(tid demo); H=$(mktemp)` + B'deki `post()` tanımı (kabuk yeniyse o satırları yeniden koş) → `K=$(cat /root/caller-bridge-key-dilan-pide.txt)` → `calls` → `post "$K" "$DEMO" 05550000006` → **401** → `calls` demo'da **+0** → `shred -u "$H"; unset K`.
-5. Bitince sunucuda `shred -u /root/caller-bridge-key-dilan-pide.txt`.
+3. Çapraz negatif, ters yön (ADR-052 PR tablosu "iki yön"): dosya sunucuda henüz silinmeden, aynı kabukta `DEMO=$(tid demo); H=$(mktemp)` + B'deki `post()` tanımı (kabuk yeniyse o satırları yeniden koş) → `K=$(cat /root/caller-bridge-key-dilan-pide.txt)` → `calls` → `post "$K" "$DEMO" 05550000006` → **401** → `calls` demo'da **+0** → `shred -u "$H"; unset K`.
+4. Bitince sunucuda `shred -u /root/caller-bridge-key-dilan-pide.txt`.
 
 Geri dönüş: dükkân PC'sinde `appsettings.json.bak-*` (en yenisi) `appsettings.json` üzerine geri kopyalanır → `Restart-Service restoran-pos-caller-bridge`. Yedekteki anahtar hâlâ geçerli bir `cb1_` anahtarıysa (iptal edilmemiş, grace'i dolmamış) Caller ID hemen döner; **eski ortak anahtar taşıyan bir yedek geri konmaz**, 401 alır. *Doğrulanmamış:* servis adı ve `PathName`'in tırnaklı tek yol olduğu — ilk koşumda `$svc.PathName` önce **okunur**.
 
