@@ -7,7 +7,7 @@ Her UI değişikliği, bu checklist'ten geçmek zorundadır. `hci-reviewer` sub-
 ### 1. Sistem durumu her zaman görünür
 
 - [ ] Yükleme (loading) göstergesi 200ms üzeri her işlemde var
-- [ ] Bağlantı durumu görünür: bağlantı kopunca uyarı bandı, geri gelince kendiliğinden kalkar (v5'te yerel mod / senkron kuyruğu yok)
+- [ ] Bağlantı durumu görünür: bağlantı kopunca uyarı (web: bant; telefon: sağ altta dönen yuvarlak, `exceptions.md` §8), geri gelince kendiliğinden kalkar (v5'te yerel mod / senkron kuyruğu yok)
 - [ ] Yazıcı durumu görünür: bağlı / meşgul / kağıt yok / offline
 - [ ] Caller ID aktif mi? Gösterge ışığı
 - [ ] Başarılı aksiyon sonrası Toast bildirimi ("Sipariş mutfağa gönderildi")

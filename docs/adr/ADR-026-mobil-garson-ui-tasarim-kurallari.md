@@ -614,3 +614,14 @@ Gates: security-reviewer APPROVE (2 turlu — ilk turda kesin/belirsiz ayrımı 
 ---
 
 > **2026-12-25 (ADR-063 K8):** telefondaki Satış ekranının toplamı artık `tahsil edilen − o gün iade edilen + açık adisyonlar`. İade satırı yalnız iade olan günde görünür. Hesap: `apps/mobile/src/features/sales/totals.ts`.
+
+---
+
+## ADR-026 Amendment 8 — Bağlantı göstergesi: şerit yerine dönen yuvarlak (2026-12-30)
+
+**Durum:** Accepted · **Kaynak:** ürün sahibi: "böyle bir şey olmasın, ekranın sağ altında bir yuvarlak dönsün" (simge + yazılı üç şerit taslağı gösterildi, üçü de istenmedi)
+
+- **K1 (Amd5 K4'ün yerine geçer).** İnternet yokken ve sunucuya ulaşılamazken üstte şerit çıkmaz. Sağ altta 64 pt'lik beyaz bir yuvarlağın ortasında kablosuz ağ işareti durur (üstü çizili), çevresinde halka döner (ilk hâli 44 pt ve işaretsizdi; ürün sahibi telefonda görüp büyüttürdü): bağlantı yoksa **kırmızı**, geri gelince **yeşil**; başka renk yoktur (ürün sahibi: "mor veya maviye gerek yok"), sunucuya yeniden bağlanmaya çalışmak da kırmızı sayılır. İki saniyeden kısa kopmada çıkmaz (telefon uyanınca her seferinde kırmızı yanmasın); bağlantı gelince çizgi kalkar, işaret ve halka 1 saniye yeşil durur, sonra kaybolur; her şey yolundayken yine hiçbir şey görünmez.
+- **K2.** Tek bileşen, tek yer (`ConnectionSpinner`, uygulama kabuğunda): sekmeler, sipariş, paket ve giriş ekranı. Sunucu durumu sipariş ve paket ekranında da görünür olur (eskiden yalnız sekmelerde). Giriş ekranında yalnız internet yokluğu sayılır.
+- **K3.** Sekme çubuğunun, "Paket Sipariş" düğmesinin ve Kaydet çubuğunun üstünde durur; dokunuşu altındakine geçirir, içeriği kaydırmaz. Açılan alt pencereler (RN `Modal`) onu örter.
+- **K4.** Ekranda yazı yoktur; ekran okuyucuya nedeni söylenir. Sapma `docs/hci/exceptions.md` §8'de kayıtlıdır. Kaydetme bağlantı yüzünden olmazsa çıkan yazılı mesajlar aynen kalır.

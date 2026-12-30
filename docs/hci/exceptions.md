@@ -20,6 +20,14 @@
 - **Kaynak:** ADR-026 Amendment 4 K8 (2026-07-18, S99) + hci-reviewer gate raporu (PR #394).
 - **Gözden geçirme koşulu:** Kasa dokunmatik-ekranlı bir donanıma taşınırsa (parmak-öncelikli), web dokunma hedefleri 52pt'e yükseltilir.
 
+## 8. Telefonda bağlantı göstergesi — yazısız dönen yuvarlak
+
+- **Kural:** pos-checklist "İkon + metin kombinasyonu — yalnız ikon yasak" ve "bağlantı kopunca uyarı bandı".
+- **Sapma:** `apps/mobile` bağlantı yokken yalnız sağ altta, ortasında ağ işareti olan dönen bir yuvarlak gösterir (`ConnectionSpinner`): bağlantı yokken kırmızı ve üstü çizili, geri gelince bir saniye yeşil. Ekranda yazı yoktur; neden yalnız ekran okuyucuya söylenir.
+- **Gerekçe:** Ürün sahibi kararı (30 Ara 2026). Yazılı şerit ve simge + yazılı üç taslak gösterildi, istenmedi. Bağlantı yüzünden kaydedilemeyen işte yazılı mesaj çıkmaya devam eder, yani garson sessizce veri kaybetmez.
+- **Kaynak:** ADR-026 Amendment 8.
+- **Gözden geçirme koşulu:** Garsonlar yuvarlağın ne demek olduğunu anlamazsa ya da kopukken sipariş almaya çalışırsa kısa bir yazı eklenir.
+
 ## 7. Yazıcı kartındaki rozetler — **ikon yok, metin + renk** taşıyor
 
 - **Kural:** pos-checklist "İkon + metin kombinasyonu" (yalnız ikona dayanan gösterim yasak).
