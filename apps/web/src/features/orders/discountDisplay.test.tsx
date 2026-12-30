@@ -126,6 +126,7 @@ describe('closed bill', () => {
     paymentVoidAllowed: false,
     refundedCents: 0,
     refundAllowed: false,
+    fromPlatform: false,
   };
   const modal = <ClosedOrderDetailModal order={row} onOpenChange={() => undefined} />;
   it('subtotal − discount = total; a comped item is in neither', async () => {

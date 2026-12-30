@@ -202,6 +202,7 @@ export function closedOrdersRoute(deps: {
       refundAllowed:
         r.needs_refund === true &&
         (refundedByOrder.get(r.order_id) ?? 0) < Number(r.paid_cents ?? 0),
+      fromPlatform: r.channel !== null,
     }));
 
     return parseResponse(ClosedOrdersResponseSchema, {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DeliveryOrderFormatError, deliveryPayments, autoAcceptBlocker } from './normalize.js';
+import { DeliveryOrderFormatError, deliveryPayments, doorShortCents, autoAcceptBlocker } from './normalize.js';
 import type { NormalizedDeliveryOrder } from './normalize.js';
 import { normalizeTrendyolGoOrder, type TrendyolGoPackage } from './trendyol-go.js';
 import { normalizeYemeksepetiOrder, type YemeksepetiOrder } from './yemeksepeti.js';
@@ -444,5 +444,21 @@ describe('autoAcceptBlocker (K14)', () => {
     [{ expiresAt: new Date('2026-12-27T17:01:00Z') }, null],
   ])('%o → %s', (over, expected) => {
     expect(autoAcceptBlocker({ ...ok, ...over })).toBe(expected);
+  });
+});
+
+describe('doorShortCents (ADR-067 Amd9)', () => {
+  const door = { collectCents: 10500, collectExtraCents: 500 };
+  it.each([
+    [10500, 0],
+    [10000, 0], // only the tip is missing
+    [9999, 1],
+    [1, 9999],
+    [0, null],
+    [-1, null],
+    [10501, null],
+    [99.5, null],
+  ])('%s received → %s of the sale is missing', (received, missing) => {
+    expect(doorShortCents(door, received)).toBe(missing);
   });
 });

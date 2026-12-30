@@ -86,6 +86,8 @@ Gövdede zorunlu `idempotencyKey` (uuid). Aynı anahtar + aynı ödeme, tutar, y
 - **Sebep zorunlu ve listeden:** `overcharge` (fazla veya yanlış tahsilat) · `duplicate` (mükerrer tahsilat) · `complaint` (müşteri şikâyeti) · `not_delivered` (teslim edilmedi / eksik) · `other`. Serbest metin yok: müşteri adı ya da telefonu yazılabilir (ADR-033 K6 gerekçesi).
 - **Denetim:** `payment.refunded`, `entity_type='payment'`. İzinli anahtarlar: `order_id, payment_id, refund_id, payment_type, refund_type, amount_cents, refund_reason_code, remaining_cents`. Kişisel veri yok. Olay adı enum'da ve web çevirisinde zaten var.
 
+- **İstisna (ADR-067 Amd9, 2026-12-30):** kapıda ödenen platform siparişi teslim edilirken eksik alınan para, kasiyer ya da yönetici tarafından şifresiz, aynı işlemde iade satırı olarak yazılır. Platform siparişinin kapıda alınan ödemesi yönetici tarafından `platform` türüyle de iade edilebilir.
+
 ### K6 — Hangi siparişe, hangi güne
 
 - **Koşul:** `status='paid'` ve **ödeme geri alınamıyor**. Yani şu üçünden biri: `store_date` bugünden önce (bulgu a'nın ifadesinin aynısı, tersine) · sipariş masa siparişi değil (`order_type <> 'dine_in'`) · masası silinmiş (`table_id IS NULL`) (bulgu b). Koşul, `voidPayment`'ın üç reddinin tam tümleyenidir ve tek yerde tanımlanır; ödenmiş bir hesapta ya geri alma ya iade vardır, ikisi birden ya da hiçbiri olmaz. Dün 23:50'de açılıp bugün 00:10'da ödenen hesap da buraya girer (geri alma onu zaten reddediyor).

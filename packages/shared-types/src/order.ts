@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { MoneyCentsSchema } from './money.js';
-import { PaymentTypeSchema } from './payment.js';
+import { MoneyCentsSchema, PositiveCentsSchema } from './money.js';
+import { PaymentTypeSchema, RefundReasonSchema } from './payment.js';
 import { yyyyMmDd } from './reports.js';
 
 /**
@@ -468,9 +468,27 @@ export type CreateOrderRequest = z.infer<typeof CreateOrderRequestSchema>;
 /** PATCH /orders/:id/takeaway-stage — sadece ileri geçişler.
  *  preparing → out_for_delivery, out_for_delivery → delivered.
  *  Geri dönüş + 'preparing' set yasak (route handler enforce eder). */
-export const UpdateTakeawayStageInputSchema = z.object({
-  stage: z.enum(['out_for_delivery', 'delivered']),
-});
+/** ADR-067 Amd9 — why less money came back from the door than the platform asked for. */
+export const DoorShortReasonSchema = RefundReasonSchema.extract(['not_delivered', 'complaint', 'other']);
+export type DoorShortReason = z.infer<typeof DoorShortReasonSchema>;
+
+/** ADR-067 Amd9 — what the courier really brought back for a platform order paid at the door. */
+export const DoorCollectedSchema = z
+  .object({
+    amountCents: PositiveCentsSchema,
+    type: PaymentTypeSchema.extract(['cash', 'card']),
+    shortReason: DoorShortReasonSchema.optional(),
+  })
+  .strict();
+export type DoorCollected = z.infer<typeof DoorCollectedSchema>;
+
+export const UpdateTakeawayStageInputSchema = z
+  .object({
+    stage: z.enum(['out_for_delivery', 'delivered']),
+    /** Absent → the amount and the type the platform named (phones, older screens). */
+    collected: DoorCollectedSchema.optional(),
+  })
+  .refine((d) => d.collected === undefined || d.stage === 'delivered', { path: ['collected'] });
 export type UpdateTakeawayStageInput = z.infer<
   typeof UpdateTakeawayStageInputSchema
 >;

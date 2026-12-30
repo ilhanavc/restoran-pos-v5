@@ -70,6 +70,7 @@ function makeOrders(n: number, startIdx = 0) {
       paymentVoidAllowed: !isTakeaway,
       refundedCents: 0,
       refundAllowed: false,
+      fromPlatform: false,
     };
   });
 }
@@ -247,7 +248,7 @@ describe('ClosedOrdersPage — ADR-015 Amd10', () => {
     const [table, takeaway] = makeOrders(2, 0);
     const rows = [
       table!, // voidable today
-      { ...takeaway!, refundAllowed: true, refundedCents: 4000 },
+      { ...takeaway!, refundAllowed: true,  fromPlatform: false, refundedCents: 4000 },
     ];
     const labels = (): string[][] =>
       Array.from(container.querySelectorAll('li')).map((li) =>

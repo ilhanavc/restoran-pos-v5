@@ -350,6 +350,117 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
     });
   });
 
+  describe('what the courier really brought back (Amd9)', () => {
+    const as = (role: 'cashier' | 'waiter' | 'kitchen'): string => signAccessToken({ sub: ADMIN, tenant_id: T, role }, SECRET);
+    const door = (id: string, collected: object, bearer = token, to = 'delivered'): request.Test =>
+      request(app).patch(`/orders/${id}/takeaway-stage`).set('authorization', `Bearer ${bearer}`).send({ stage: to, collected });
+    const onRoad = async (over: Over = {}): Promise<string> => {
+      const { orderId } = await openBill({ collect: 10000, due: 0, type: 'cash', ...over });
+      expect((await stage(orderId, 'out_for_delivery')).status).toBe(200);
+      return orderId;
+    };
+    const money = async (orderId: string): Promise<unknown> => ({
+      paid: await many('SELECT payment_type::text AS t, amount_cents AS c FROM payments WHERE order_id = $1 ORDER BY 2 DESC', [orderId]),
+      back: await many(
+        `SELECT r.refund_type::text AS t, r.amount_cents AS c, r.reason_code AS why FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE p.order_id = $1`,
+        [orderId],
+      ),
+    });
+    const status = async (orderId: string): Promise<string> => (await one<{ status: string }>('SELECT status FROM orders WHERE id = $1', [orderId])).status;
+
+    it('the list tells the counter what to expect; nothing for an order paid online', async () => {
+      const cash = await onRoad({ collect: 10500, extra: 500 });
+      const online = (await openBill()).orderId;
+      const rows = ((await auth(request(app).get('/orders?type=takeaway&status=open'))).body as { data: Array<{ id: string; platform: { door: unknown } }> }).data;
+      expect(rows.find((r) => r.id === cash)?.platform.door).toEqual({ collectCents: 10500, collectExtraCents: 500, type: 'cash' });
+      expect(rows.find((r) => r.id === online)?.platform.door).toBeNull();
+    });
+
+    it('as asked: one payment, no refund', async () => {
+      const id = await onRoad();
+      expect((await door(id, { amountCents: 10000, type: 'cash' })).status).toBe(200);
+      expect(await money(id)).toEqual({ paid: [{ t: 'cash', c: 10000 }], back: [] });
+    });
+
+    it('paid by card instead of cash: written as card', async () => {
+      const id = await onRoad();
+      expect((await door(id, { amountCents: 10000, type: 'card' }, as('cashier'))).status).toBe(200);
+      expect(await money(id)).toEqual({ paid: [{ t: 'card', c: 10000 }], back: [] });
+    });
+
+    it('a product was missing: the sale stays whole, the missing part goes back with its reason and two audit rows', async () => {
+      const id = await onRoad({ sale: 10000, collect: 9000, due: 1000 });
+      expect((await door(id, { amountCents: 7000, type: 'card', shortReason: 'not_delivered' }, as('cashier'))).status).toBe(200);
+      expect(await money(id)).toEqual({ paid: [{ t: 'card', c: 9000 }, { t: 'platform', c: 1000 }], back: [{ t: 'card', c: 2000, why: 'not_delivered' }] });
+      expect(await one('SELECT status, total_cents FROM orders WHERE id = $1', [id])).toEqual({ status: 'paid', total_cents: 10000 });
+      const audit = await many<{ event_type: string }>(
+        `SELECT event_type FROM audit_logs WHERE tenant_id = $1 AND payload->>'order_id' = $2 AND event_type IN ('order.paid', 'payment.refunded') ORDER BY 1`,
+        [T, id],
+      );
+      expect(audit.map((a) => a.event_type)).toEqual(['order.paid', 'payment.refunded']);
+    });
+
+    it('the tip is what is missing first', async () => {
+      const id = await onRoad({ collect: 10500, extra: 500 });
+      expect((await door(id, { amountCents: 10000, type: 'cash' })).status).toBe(200);
+      expect(await money(id)).toEqual({ paid: [{ t: 'cash', c: 10000 }], back: [] });
+    });
+
+    it('not known how it was paid: the counter says it and the package closes', async () => {
+      const { orderId, platformOrderId } = await openBill({ collect: 10000, due: 0, type: 'cash' });
+      await stage(orderId, 'out_for_delivery');
+      await pool.query(`UPDATE platform_orders SET collect_type = NULL, flags = '{payment_unclear}' WHERE id = $1`, [platformOrderId]);
+      expect((await door(orderId, { amountCents: 10000, type: 'card' })).status).toBe(200);
+      expect(await money(orderId)).toEqual({ paid: [{ t: 'card', c: 10000 }], back: [] });
+    });
+
+    it.each([
+      ['less without a reason', { amountCents: 9000, type: 'cash' }],
+      ['more than asked', { amountCents: 10001, type: 'cash' }],
+      ['nothing', { amountCents: 0, type: 'cash', shortReason: 'other' }],
+      ['platform money', { amountCents: 10000, type: 'platform' }],
+      ['a reason of the refund window only', { amountCents: 9000, type: 'cash', shortReason: 'duplicate' }],
+    ])('%s: 400, nothing is written', async (_name, collected) => {
+      const id = await onRoad();
+      expect((await door(id, collected)).status).toBe(400);
+      expect([await status(id), await money(id)]).toEqual(['open', { paid: [], back: [] }]);
+    });
+
+    it('paid online, an ordinary package, or on the way out: an amount does not belong there', async () => {
+      const online = await onRoad({ collect: 0, due: 10000, type: null });
+      expect((await door(online, { amountCents: 10000, type: 'cash' })).status).toBe(400);
+      expect(await status(online)).toBe('open');
+
+      const own = randomUUID();
+      await pool.query(
+        `INSERT INTO orders (id, tenant_id, order_no, order_type, status, total_cents, customer_id, takeaway_stage, planned_payment_type, store_date)
+         VALUES ($1, $2, 9001, 'takeaway', 'open', 5000, $3, 'out_for_delivery', 'cash', current_date)`,
+        [own, T, CUSTOMER],
+      );
+      expect((await door(own, { amountCents: 100, type: 'cash', shortReason: 'other' })).status).toBe(400);
+      expect(await status(own)).toBe('open');
+
+      const waiting = (await openBill({ collect: 10000, due: 0, type: 'cash' })).orderId;
+      expect((await door(waiting, { amountCents: 10000, type: 'cash' }, token, 'out_for_delivery')).status).toBe(400);
+    });
+
+    it.each(['waiter', 'kitchen'] as const)('%s names no amount, and still closes with the one of the platform', async (role) => {
+      const id = await onRoad();
+      expect((await door(id, { amountCents: 100, type: 'cash', shortReason: 'other' }, as(role))).status).toBe(403);
+      expect([await status(id), await money(id)]).toEqual(['open', { paid: [], back: [] }]);
+      expect((await request(app).patch(`/orders/${id}/takeaway-stage`).set('authorization', `Bearer ${as(role)}`).send({ stage: 'delivered' })).status).toBe(200);
+      expect(await money(id)).toEqual({ paid: [{ t: 'cash', c: 10000 }], back: [] });
+    });
+
+    it('pressed twice at the same moment: one payment, one refund', async () => {
+      const id = await onRoad();
+      const less = { amountCents: 8000, type: 'cash', shortReason: 'complaint' };
+      const both = await Promise.all([door(id, less), door(id, less)]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await money(id)).toEqual({ paid: [{ t: 'cash', c: 10000 }], back: [{ t: 'cash', c: 2000, why: 'complaint' }] });
+    });
+  });
+
   describe('cancellation (K5)', () => {
     const cancel = (platformOrderId: string, onRoad = false): Promise<PlatformBillCancel> =>
       withTenant(db, T, (trx) => cancelPlatformBillTx(trx, { tenantId: T, platformOrderId, onRoad, reasonCode: 'TGO_604', actorUserId: null }));
@@ -418,7 +529,7 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
     });
   });
 
-  it('platform money goes back as platform money only (K3)', async () => {
+  it('platform money goes back as platform money only (K3); money of the door also from the platform account (Amd9)', async () => {
     const { orderId } = await openBill({ sale: 9000, vendor: 1000, collect: 8000, due: 1000, type: 'cash' });
     await deliver(orderId);
     const rows = await many<{ id: string; payment_type: string }>('SELECT id, payment_type FROM payments WHERE order_id = $1', [orderId]);
@@ -432,8 +543,23 @@ describeDb('bill of a platform order (ADR-067 PR-4a)', () => {
       return [res.status, (res.body as { error?: { code: string } }).error?.code];
     };
     expect(await refund(platform.id, 'cash')).toEqual([409, 'REFUND_TYPE_MISMATCH']);
-    expect(await refund(cash.id, 'platform')).toEqual([409, 'REFUND_TYPE_MISMATCH']);
     expect(await refund(platform.id, 'platform')).toEqual([201, undefined]);
-    expect(await many('SELECT refund_type, amount_cents FROM refunds WHERE tenant_id = $1', [T])).toEqual([{ refund_type: 'platform', amount_cents: 500 }]);
+    expect(await refund(cash.id, 'platform')).toEqual([201, undefined]);
+    expect(
+      await many('SELECT p.payment_type::text AS paid, r.refund_type::text AS back FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE p.order_id = $1 ORDER BY 1', [orderId]),
+    ).toEqual([{ paid: 'cash', back: 'platform' }, { paid: 'platform', back: 'platform' }]);
+
+    // The cash of any other bill: never.
+    const [own, ownPayment] = [randomUUID(), randomUUID()];
+    await pool.query(
+      `INSERT INTO orders (id, tenant_id, order_no, order_type, status, total_cents, customer_id, takeaway_stage, planned_payment_type, store_date)
+       VALUES ($1, $2, 9002, 'takeaway', 'paid', 5000, $3, 'delivered', 'cash', current_date)`,
+      [own, T, CUSTOMER],
+    );
+    await pool.query(
+      `INSERT INTO payments (id, tenant_id, order_id, payment_type, payment_scope, amount_cents, idempotency_key) VALUES ($1, $2, $3, 'cash', 'full', 5000, $4)`,
+      [ownPayment, T, own, randomUUID()],
+    );
+    expect(await refund(ownPayment, 'platform')).toEqual([409, 'REFUND_TYPE_MISMATCH']);
   });
 });

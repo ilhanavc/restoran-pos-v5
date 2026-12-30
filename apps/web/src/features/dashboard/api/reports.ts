@@ -124,6 +124,8 @@ export interface ClosedOrderSummary {
   /** ADR-063 — given back so far, and whether an admin may give back (more). */
   refundedCents: number;
   refundAllowed: boolean;
+  /** Of a delivery platform: a refund may also come out of what it owes (ADR-067 Amd9). */
+  fromPlatform: boolean;
 }
 export interface ClosedOrders {
   orders: ClosedOrderSummary[];

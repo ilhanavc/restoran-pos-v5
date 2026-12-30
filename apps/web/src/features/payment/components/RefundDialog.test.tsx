@@ -34,6 +34,7 @@ const order = {
   discountCents: 0,
   refundedCents: 0,
   refundAllowed: true,
+  fromPlatform: false,
 };
 const payment = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'pay-1',
@@ -53,13 +54,13 @@ let client: QueryClient;
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 6; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
 };
-async function open(payments: unknown[]): Promise<void> {
+async function open(payments: unknown[], over: Partial<typeof order> = {}): Promise<void> {
   h.get.mockResolvedValue({ data: { data: { payments } } });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <RefundDialog order={order} onOpenChange={close} />
+        <RefundDialog order={{ ...order, ...over }} onOpenChange={close} />
       </QueryClientProvider>,
     ),
   );
@@ -123,6 +124,14 @@ describe('RefundDialog', () => {
     h.post.mockResolvedValue({ data: { data: {} } });
     await press(SAVE());
     expect(sent(0)).toMatchObject({ amountCents: 12000, refundType: 'platform' });
+  });
+
+  it('money of the door of a platform order may come out of the platform account; on any other bill it may not (Amd9)', async () => {
+    await open([payment()]);
+    expect(text()).not.toContain(t('payment.refund.wayPlatform'));
+    await act(async () => root.render(<div />));
+    await open([payment()], { fromPlatform: true });
+    expect(text()).toContain(t('payment.refund.wayPlatform'));
   });
 
   it('on a split bill the way chosen for the cash part does not reach the platform part', async () => {

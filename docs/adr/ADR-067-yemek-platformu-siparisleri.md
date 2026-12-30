@@ -320,6 +320,25 @@ Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözü
 
 **Kapsam:** ADR-046'nın "yemek platformu entegrasyonları" kalemi; yeni özellik değil, K2, K3 ve K8'in tamamlanması.
 
+### Amendment 9 (2026-12-30) — Teslimde alınan para sorulur, kapıda ödenen de platform alacağından iade edilir
+
+Planın P2 ve P3 satırları (ürün sahibinin 30 Aralık'taki "başla"sı).
+
+**1. Teslim penceresi (P2).** Kasa, kapıda para alınan platform siparişinde "Teslim edildi"ye basınca "Kuryeden ne kadar, nasıl aldınız?" sorulur. Tutar ve tür dolu gelir; değişiklik yoksa tek dokunuş daha gerekir.
+- `PATCH /orders/:id/takeaway-stage` gövdesine isteğe bağlı `collected: { amountCents, type, shortReason? }` eklenir; yalnız `stage = 'delivered'` ve kapıda parası olan platform siparişinde geçerlidir. Alan yoksa bugünkü davranış aynen sürer (telefon ve eski web).
+- **Tür değişirse** (nakit yerine kart) ödeme satırı gerçekten alınan türle yazılır. Kapıda ödeme şekli belirsizse pencere seçtirir; `PLATFORM_PAYMENT_UNCLEAR` çıkmazı kapanır.
+- **Tutar eksikse sebep zorunludur** (eksik ürün, müşteri şikâyeti, diğer). Satış ve ödeme satırı **tam** yazılır, eksik kısım aynı işlemde `refunds` defterine aynı türden iade olarak düşer. Kasadaki net nakit doğru çıkar, "ciro = ödeme toplamı" kuralı bozulmaz, eksik İptal/Düzeltme listesinde sebebiyle görünür.
+- Bahşiş satışa yazılmadığı için (K3) eksik önce bahşişten düşer. Beklenenden **fazla** ya da sıfır tutar kabul edilmez.
+- **Yetki:** `collected` yalnız yönetici ve kasiyerden kabul edilir (garson ve mutfak 403); tutarın istemciden gelmediği ADR-039 Amd2 sınırı onlar için durur. Eksik tutarı kasiyerin de yazabilmesi ADR-063'ün "iade yalnız yönetici" kararına **istisnadır**: kasadan para çıkmaz, zaten alınmamış para kayda geçer. Şifre sorulmaz. 🔶 *Ürün sahibi onayı yayından önce alınır; "yalnız yönetici" derse tek rol denetimi değişir.*
+- İki denetim kaydı yazılır: `order.paid` (gerçek satırlar) ve eksik varsa `payment.refunded`.
+- Abonelik kilitliyken de çalışır: açık hesabı kapatmanın parçasıdır (ADR-053 K3.3).
+
+**2. "Platform hesabımdan düştü" iadesi (P3).** Platform, kapıda ödenmiş siparişin iadesini de restoranın hesabından kesebiliyor; nakit yazmak kasayı bozardı.
+- Platform siparişinin nakit ya da kart ödemesi `platform` türüyle de iade edilebilir; o günün "Platform alacağı" eksilir, kasa değişmez. Yetki ve şifre ADR-063'teki gibidir (yalnız yönetici).
+- Değişmeyenler: `platform` ödemesi yalnız `platform` olarak iade edilir; platform siparişi **olmayan** ödeme hiçbir zaman `platform` olarak iade edilemez. Kural hem `refundPaymentTx`'te hem veritabanı tetikleyicisindedir (mig 100, additive).
+
+**Kapsam dışı:** internetten ödenmiş siparişte eksik ürün. Platformun ücreti nasıl düştüğü *doğrulanmamış*; o zamana kadar yönetici var olan iade penceresini kullanır. Telefon beklenen tutar ve türü yazmayı sürdürür.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.

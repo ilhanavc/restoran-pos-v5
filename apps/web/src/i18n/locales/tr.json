@@ -1744,6 +1744,7 @@
       "amountHelp": "En fazla {{max}} iade edilebilir.",
       "amountInvalid": "0'dan büyük, en fazla {{max}} bir tutar yazın.",
       "wayLabel": "Para nasıl geri veriliyor?",
+      "wayPlatform": "Platform hesabımdan düştü",
       "reasonLabel": "İade sebebi",
       "reasonMissing": "Devam etmek için bir sebep seçin.",
       "fromPayment": "İade edilen ödeme: {{payment}}",
@@ -2660,6 +2661,34 @@
       "bad_weather": "Hava koşulları",
       "card_reader_broken": "Kart cihazı çalışmıyor",
       "late": "Sipariş gecikti"
+    },
+    "door": {
+      "title": "Ne kadar ödeme aldınız? — {{order}}",
+      "body": {
+        "cash": "Platforma göre {{amount}} nakit alınacaktı. Farklı ödendiyse düzeltin.",
+        "card": "Platforma göre {{amount}} kartla alınacaktı. Farklı ödendiyse düzeltin."
+      },
+      "bodyUnclear": "Platforma göre {{amount}} alınacaktı, ödeme şekli belli değil. Nasıl ödendiğini seçin.",
+      "itemCancelled": "Bu siparişte platformdan ürün iptal edildi. Platformun ekranındaki yeni tutara bakın.",
+      "typeLabel": "Nasıl ödendi?",
+      "amountLabel": "Alınan tutar (₺)",
+      "amountHelp": "Eksik ödeme aldıysanız tutarı düzeltin.",
+      "tipHelp": "Bu tutarın {{tip}} kadarı bahşiş.",
+      "amountInvalid": "0'dan büyük, en fazla {{max}} bir tutar yazın.",
+      "shortLabel": "{{amount}} eksik. Sebebi nedir?",
+      "shortNote": "Eksik tutar, sebebiyle birlikte bugünün raporundan iade olarak düşülür.",
+      "reason": {
+        "not_delivered": "Eksik ürün",
+        "complaint": "Müşteri şikâyeti",
+        "other": "Diğer"
+      },
+      "chooseType": "Önce ödeme şeklini seçin",
+      "chooseReason": "Önce sebep seçin",
+      "fixAmount": "Önce tutarı düzeltin",
+      "confirm": {
+        "cash": "Teslim Edildi · {{amount}} nakit",
+        "card": "Teslim Edildi · {{amount}} kart"
+      }
     },
     "cancelBeingChecked": "Platform iptal bildirdi, doğruluğu kontrol ediliyor. Lütfen bekleyin.",
     "announce": "Yeni platform siparişi: {{order}}. Cevabınızı bekliyor.",

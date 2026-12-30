@@ -102,7 +102,8 @@ function RefundForm({
   const amountInput = amountText ?? (payment === undefined ? '' : toInput(remaining));
   const amountCents = parsePriceInput(amountInput);
   const amountOk = amountCents !== null && amountCents > 0 && amountCents <= remaining;
-  // No choice for a platform payment: it goes back the way it came (ADR-067 K3).
+  // No choice for a platform payment: it goes back the way it came (ADR-067 K3). Money of the
+  // door of a platform order may also come out of what the platform owes (Amd9).
   const paidAs = payment?.payment_type;
   const way = paidAs === 'platform' ? paidAs : (chosenWay ?? paidAs ?? null);
   const ready = payment !== undefined && amountOk && way !== null && reason !== null;
@@ -356,10 +357,15 @@ function RefundForm({
                   columns={2}
                   value={way}
                   onChange={setChosenWay}
-                  options={(payment.payment_type === 'transfer'
-                    ? (['cash', 'card', 'transfer'] as const)
-                    : (['cash', 'card'] as const)
-                  ).map((w) => ({ value: w, label: t(`dashboard.paymentType.${w}`) }))}
+                  options={(order.fromPlatform
+                    ? (['cash', 'card', 'platform'] as const)
+                    : payment.payment_type === 'transfer'
+                      ? (['cash', 'card', 'transfer'] as const)
+                      : (['cash', 'card'] as const)
+                  ).map((w) => ({
+                    value: w,
+                    label: t(w === 'platform' ? 'payment.refund.wayPlatform' : `dashboard.paymentType.${w}`),
+                  }))}
                 />
               )}
 
