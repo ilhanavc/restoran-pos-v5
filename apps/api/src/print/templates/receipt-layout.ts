@@ -100,9 +100,19 @@ export function pushBoxedNote(rc: ReceiptCanvas, note: string | null): void {
   rc.gap(6);
 }
 
-/** ADR-004 Amd17 K4 — "1 Tam", as before Amd16: the portion costs no line of its own. */
-export function qtyWithPortion(item: { qty: number; variantName: string | null }): string {
-  return item.variantName !== null && item.variantName.length > 0 ? `${item.qty} ${item.variantName}` : String(item.qty);
+/** Beside the quantity a portion longer than this would leave no room for the names of all products. */
+const PORTION_BESIDE_QTY_MAX = 12;
+
+/**
+ * ADR-004 Amd17 K4 — "1 Tam", as before Amd16: the portion costs no line of its own. A long one
+ * (the menu allows 64 letters) goes under the name, with the options.
+ */
+export function qtyAndDetails(item: { qty: number; variantName: string | null; modifiers: readonly string[] }): { qty: string; details: string[] } {
+  const portion = item.variantName ?? '';
+  if (portion === '') return { qty: String(item.qty), details: [...item.modifiers] };
+  return portion.length <= PORTION_BESIDE_QTY_MAX
+    ? { qty: `${item.qty} ${portion}`, details: [...item.modifiers] }
+    : { qty: String(item.qty), details: [portion, ...item.modifiers] };
 }
 
 const DOOR_LABELS: Readonly<Record<string, string>> = { cash: 'NAKİT', card: 'KART', transfer: 'HAVALE/EFT' };

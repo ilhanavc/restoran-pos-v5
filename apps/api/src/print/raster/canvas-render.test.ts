@@ -147,6 +147,8 @@ describe('ReceiptCanvas.build', () => {
       const height = (number: string): number => new ReceiptCanvas({ padX: PAD_X_PACKAGE }).edges(name, { text: number, size: SIZES.bagNumber }).build().height;
       expect(height('1015')).toBe(height('7'));
       expect(height('101534')).toBeGreaterThan(height('7'));
+      // Wider than the paper: more lines, nothing drawn outside it.
+      expect(height('N0S1W0K1X7Y2Z9Q4')).toBeGreaterThan(height('101534'));
     });
 
     it('ÖDENDİ çerçevesi: Ö ve İ noktaları üst çizgiye değmez', () => {

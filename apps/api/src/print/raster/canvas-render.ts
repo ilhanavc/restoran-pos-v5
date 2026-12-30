@@ -380,22 +380,37 @@ export class ReceiptCanvas {
     const items = [left, right].map(({ text, size }) => {
       const font = fontString(size, true);
       const clean = sanitizeText(text);
-      return { text: clean, size, font, w: this.widthOf(clean, font), lh: computeLineHeight(size) };
+      // On a line of its own a text wider than the paper is wrapped, never cut.
+      const lines = this.wrap(clean, font, width - inset * 2);
+      return { text: clean, size, font, w: this.widthOf(clean, font), lh: computeLineHeight(size), lines };
     });
     const [l, r] = items as [(typeof items)[number], (typeof items)[number]];
     const isOneLine = l.w + r.w + GAP <= width - inset * 2;
     // One line needs no room for a next one: 1.35 of the big size would be mostly white.
-    const inner = isOneLine ? Math.round(Math.max(l.size, r.size) * 1.15) : l.lh + r.lh;
+    const inner = isOneLine ? Math.round(Math.max(l.size, r.size) * 1.15) : l.lines.length * l.lh + r.lines.length * r.lh;
     const height = inner + (frame ? border * 2 : 0);
     this.commands.push({
       height,
       draw: (ctx, top) => {
         if (frame) this.frame(ctx, top, height, border);
-        const y = top + (frame ? border : 0);
+        let y = top + (frame ? border : 0);
+        const toRight = (text: string): number => RECEIPT_WIDTH - this.padX - inset - ctx.measureText(text).width;
         ctx.font = l.font;
-        ctx.fillText(l.text, this.padX + inset, y + ((isOneLine ? inner : l.lh) - l.size) / 2);
+        if (isOneLine) {
+          ctx.fillText(l.text, this.padX + inset, y + (inner - l.size) / 2);
+          ctx.font = r.font;
+          ctx.fillText(r.text, toRight(r.text), y + (inner - r.size) / 2);
+          return;
+        }
+        for (const ln of l.lines) {
+          ctx.fillText(ln, this.padX + inset, y + (l.lh - l.size) / 2);
+          y += l.lh;
+        }
         ctx.font = r.font;
-        ctx.fillText(r.text, RECEIPT_WIDTH - this.padX - inset - r.w, y + (isOneLine ? (inner - r.size) / 2 : l.lh + (r.lh - r.size) / 2));
+        for (const ln of r.lines) {
+          ctx.fillText(ln, toRight(ln), y + (r.lh - r.size) / 2);
+          y += r.lh;
+        }
       },
     });
     return this;

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TAIL_FEED_LINES } from '../raster/raster-encode.js';
 import { renderPackingReceipt, type PackingReceiptParams } from './packing-receipt.js';
 import { ReceiptCanvas } from '../raster/canvas-render.js';
-import { pushPlatformPayment, type ReceiptPlatformPayment } from './receipt-layout.js';
+import { pushPlatformPayment, qtyAndDetails, type ReceiptPlatformPayment } from './receipt-layout.js';
 import { PACKING_SCENARIOS } from './receipt-golden-scenarios.js';
 
 /**
@@ -197,6 +197,14 @@ describe('renderPackingReceipt (raster; ADR-032 Amd3 K4)', () => {
       renderPackingReceipt(baseParams());
       expect(rows.slice(-4)).toEqual(['solid', '1 Tam Karışık Pide', '2 Kola', 'solid']);
       expect(rows).not.toContain('dotted');
+    });
+
+    it('uzun porsiyon adı ürün adına yer bırakmaz: seçeneklerle birlikte alta yazılır', () => {
+      const long = 'Bir buçuk porsiyon, ince hamur';
+      const item = { ...baseParams().items[0]!, variantName: long };
+      expect(qtyAndDetails(item)).toEqual({ qty: '1', details: [long, 'Kaşarlı'] });
+      expect(qtyAndDetails({ ...item, variantName: 'Bir buçuk' })).toEqual({ qty: '1 Bir buçuk', details: ['Kaşarlı'] });
+      expect(drawn(baseParams({ items: [item] }))).toContain(`${long}, Kaşarlı`);
     });
 
     it('para alınmışsa yeniden basılan fiş para istemez; kapıda ödenen platform siparişinde de', () => {

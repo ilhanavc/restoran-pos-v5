@@ -40,7 +40,7 @@ import {
   pushPackageInfo,
   pushPaid,
   pushPlatformPayment,
-  qtyWithPortion,
+  qtyAndDetails,
   readablePhone,
   splitTrailingCode,
   type ReceiptDiscount,
@@ -147,10 +147,11 @@ export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
   else if (who.length > 0 || hasDirections || hasPhone) rc.rule('solid');
 
   // Kalemler — adet · ad · TUTAR (mutfak fişinin aksine fiyatlı).
-  const qtyCol = rc.qtyColumnWidth(params.items.map(qtyWithPortion), big);
+  const qtyCol = rc.qtyColumnWidth(params.items.map((i) => qtyAndDetails(i).qty), big);
   params.items.forEach((item) => {
-    rc.itemRow(qtyWithPortion(item), item.name, moneyDigits(item.lineTotalCents), big, qtyCol);
-    if (item.modifiers.length > 0) rc.left(item.modifiers.join(', '), { size: SIZES.meta, indentPx: 40 });
+    const { qty, details } = qtyAndDetails(item);
+    rc.itemRow(qty, item.name, moneyDigits(item.lineTotalCents), big, qtyCol);
+    if (details.length > 0) rc.left(details.join(', '), { size: SIZES.meta, indentPx: 40 });
     if (item.note !== null && item.note.length > 0) {
       // Parantez (S104, ürün sahibi) — kasa/mutfak fişleriyle hizalı;
       // büyük harf + kalın vurgu KORUNUR.
