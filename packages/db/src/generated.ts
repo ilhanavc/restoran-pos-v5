@@ -533,6 +533,10 @@ export interface Pgmigrations {
 export interface PlatformConnections {
   auto_accept: Generated<boolean>;
   auto_accept_prep_minutes: Generated<number>;
+  /**
+   * ADR-067 Amd10: yazıcı bağlantısı koparsa dükkân platformda kapatılsın mı? Yalnız yönetici açar.
+   */
+  close_when_offline: Generated<boolean>;
   created_at: Generated<Timestamp>;
   credentials_key_version: number | null;
   credentials_sealed: string | null;
@@ -548,6 +552,14 @@ export interface PlatformConnections {
    * ADR-067 K7: bu dükkânın listesi en son ne zaman okunmaya alındı. Yalnız delivery_poll_claim() yazar.
    */
   polled_at: Timestamp | null;
+  /**
+   * ADR-067 Amd10: dükkânı BİZ kapattık (closing = istek gidiyor, closed = platform kabul etti). NULL = biz kapatmadık. Yalnız bu işaret varken açarız.
+   */
+  shop_closing: string | null;
+  /**
+   * ADR-067 Amd10: kapatma kararının anı; kasadaki uyarı gösterir.
+   */
+  shop_closing_since: Timestamp | null;
   status: Generated<string>;
   /**
    * ADR-067 K7: platformun listesi en son hangi ana kadar okunabildi.

@@ -248,6 +248,9 @@ export const OPS_READONLY_COLUMNS: Readonly<Record<string, readonly string[]>> =
     'polled_at',
     'synced_at',
     'on_since',
+    'close_when_offline',
+    'shop_closing',
+    'shop_closing_since',
   ],
   platform_orders: [
     'id',

@@ -25,7 +25,8 @@ import type { DeliveryDesk } from './desk.js';
 import { describeError } from './describe-error.js';
 import { DeliveryPlatformError, resolveHost, type ResolveHost } from './http.js';
 import { createDeliveryPoller } from './poller.js';
-import { createTrendyolGoClient } from './trendyol-go-client.js';
+import { createShopGuard } from './shop-guard.js';
+import { createTrendyolGoClient, createTrendyolGoShops } from './trendyol-go-client.js';
 import { createYemeksepetiClient } from './yemeksepeti-client.js';
 
 /**
@@ -60,6 +61,8 @@ export interface DeliveryWorker {
   tick(): Promise<void>;
   /** Reads the lists of the shops that are due (K7); settles when they have been dealt with. */
   poll(): Promise<void>;
+  /** Closes and opens the shops whose printers are watched (Amd10). */
+  guardShops(): Promise<void>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -72,6 +75,8 @@ export interface DeliveryWorkerDeps {
   alarm: (err: Error) => unknown;
   fetch?: typeof fetch;
   resolveHost?: ResolveHost;
+  /** Tests let minutes pass. */
+  now?: () => number;
 }
 
 export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
@@ -321,21 +326,33 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
     db, desk, yemeksepeti, trendyolGo: config.trendyolGo && { config: config.trendyolGo, fetch: send }, alarm, kick: (tenantId) => void run(tenantId),
   });
 
+  const guard = createShopGuard({
+    db, desk, isLocked: deps.isLocked, alarm,
+    shops: {
+      yemeksepeti: yemeksepeti && yemeksepeti.lookAtShop,
+      trendyol_go: config.trendyolGo && createTrendyolGoShops({ config: config.trendyolGo, fetch: send }),
+    },
+    ...(deps.now === undefined ? {} : { now: deps.now }),
+  });
+
   return {
     kick: (tenantId) => void run(tenantId),
     workFor: run,
     tick,
     poll: poller.poll,
+    guardShops: guard.look,
     start() {
       timer = setInterval(() => void tick(), TICK_MS);
       timer.unref();
       poller.start();
+      guard.start();
     },
     async stop() {
       stopped = true;
       if (timer !== null) clearInterval(timer);
       // First: what it finds may still start a round.
       await poller.stop();
+      await guard.stop();
       await Promise.all([...running.values()].map((r) => r.round));
     },
   };

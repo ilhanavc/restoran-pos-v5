@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Eklendi — bağlantı kopunca dükkân platformda kapatılır (2026-12-30)
+
+- Mutfak ve kasa yazıcısının programına 3 dakika ulaşılamazsa dükkân Trendyol Go'da (açılınca Yemeksepeti'nde) kapatılır, bağlantı gelince yeniden açılır. Yalnız çalışma saatinde ve yalnız bizim kapattığımız dükkânda çalışır; kapalıyken kasada uyarı durur. Ayar dükkân başına, kapalı başlar, yalnız yönetici açar (migration `101`, additive; ADR-067 Amd10).
+
 ### Değişti — kurye fişinde büyük numara yok (2026-12-30)
 
 - Paketin kasadan çıkan fişinde büyük sipariş numarası kalktı, "PAKET" ya da platformun adı ortada yazar. Platform siparişinin kısa numarası "Sipariş kodu" satırına indi (ADR-004 Amendment 18).

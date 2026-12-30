@@ -32,7 +32,7 @@ export function PlatformOrderAlerts(): JSX.Element | null {
     remember({ hasBanner: true });
     return () => remember({ hasBanner: false });
   }, [remember]);
-  if (!board || board.alerts.length === 0) return null;
+  if (!board || (board.alerts.length === 0 && board.closedShops.length === 0)) return null;
   return <Alerts board={board} />;
 }
 
@@ -45,12 +45,22 @@ function Alerts({ board }: { board: Board }): JSX.Element {
   const hidden = others.length - VISIBLE_ROWS;
   // Rows move up when one is closed and down when one arrives: a second press must not close
   // a warning nobody has read.
-  const isMeant = usePressGuard(visible.map((a) => a.id + a.version).join());
+  const isMeant = usePressGuard([...board.closedShops.map((s) => s.connectionId), ...visible.map((a) => a.id + a.version)].join());
   const connections = [...new Set(autoAccepted.map((a) => a.connectionId))];
   return (
     <section aria-label={t('platformOrders.alerts.title')} className="max-h-[45vh] overflow-y-auto border-b border-stone-200 bg-stone-50 py-2 pl-16 pr-4 text-sm">
       <div role="alert">
         <ul className="space-y-2">
+          {/* No button: it goes when the shop is open again, and nothing here opens it. */}
+          {board.closedShops.map((shop) => (
+            <li key={shop.connectionId} className="rounded-lg border border-l-[5px] border-red-300 border-l-red-700 bg-white px-3 py-2">
+              <p className="font-bold text-stone-900">
+                {t('platformOrders.shopClosed.title', { platform: t(`platformOrders.platform.${shop.platform}`) })}{' '}
+                <span className="font-normal text-stone-600">{formatTimeHm(shop.since)}</span>
+              </p>
+              <p className="text-[13px] text-stone-700">{t('platformOrders.shopClosed.body')}</p>
+            </li>
+          ))}
           {visible.map((alert) => (
             <Row key={`${alert.id}:${alert.kind}`} alert={alert} isMeant={isMeant} />
           ))}

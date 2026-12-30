@@ -5,6 +5,7 @@ import { warningVersion } from './platform-board.js';
 import { cancelPlatformBillTx, type PlatformBillCancel } from './platform-bills.js';
 import type { DeliveryConnection, DeliveryPlatform } from './platform-orders.js';
 import { PlatformOrderLockedError } from './platform-payments.js';
+import { arePrintersOnline } from './platform-shops.js';
 
 /**
  * ADR-067 K1, K5, Amd1 — deciding on a platform order, and the queue of what the platform
@@ -322,16 +323,7 @@ export async function autoAcceptBlocker(
   if (order.isTest) return { blocker: 'test_order' };
   if (order.flags.length > 0) return { blocker: order.flags[0] as string };
   if (order.expiresAt !== null && order.expiresAt.getTime() < Date.now() + 60_000) return { blocker: 'too_late' };
-  const seen = await trx
-    .selectFrom('agents')
-    .select('declared_kinds')
-    .where('tenant_id', '=', tenantId)
-    .where('revoked_at', 'is', null)
-    .where('last_seen_at', '>', sql<Date>`now() - interval '60 seconds'`)
-    .execute();
-  // An agent that declares nothing prints everything (ADR-032 Amd2 K2).
-  const prints = (kind: string): boolean => seen.some((a) => a.declared_kinds === null || a.declared_kinds.includes(kind));
-  if (!prints('kitchen') || !prints('bill')) return { blocker: 'printer_offline' };
+  if (!(await arePrintersOnline(trx, tenantId))) return { blocker: 'printer_offline' };
   return { prepMinutes: connection.auto_accept_prep_minutes };
 }
 
