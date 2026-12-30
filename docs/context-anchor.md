@@ -16,7 +16,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın; birbirine dokunmayan işler aynı anda yürür. 30 Ara talebi: kalan işler **5'li paketlerle** biter (paket 1–9), sırası ve önümüzdeki günler: [active-plan.md](../.claude/plans/active-plan.md).
 - Canlı **`20261229T190556Z-8c3c884`** (29 Ara 22:06, DB head `098`). Geri dönüş: `20261229T132133Z-e784aa5` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku.
-- Telefonlarda OTA `43a93d4f`: kodu okundu, ödeme türünü hiç ayrıştırmıyor, platform siparişi listeleri bozmaz; yalnız platforma özel uyarı metinleri eksik.
+- Telefonlarda OTA **`48455502`** (30 Ara 12:37, `f3e8bc39`; telefonda görünen Android kimliği `01a2c650`): platform siparişinde ekran kilidi ve açık mesajlar. Garsonun Android telefonunda denendi, ürün sahibi onayladı. Geri alma: önceki grup `43a93d4f` yeniden yayımlanır.
 - **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı · **Trendyol Go** (satıcı 858753, mağaza 295927): bağlantı **29 Ara 13:27'den beri Açık**, otomatik kabul açık (30 dk). Yemeksepeti yolu 404.
 - 🗓️ **Dükkân 31 Ara, 1 Oca ve 2 Oca KAPALI.** Trendyol panelinde haftalık **Cumartesi 3–8 Ocak arasında yeniden açılmalı** (11:30–19:00).
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
@@ -34,7 +34,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Son test / CI
 - #1052, #1054 ve #1055 birleşme anında `ci` + Playwright yeşil.
-- **Denenmedi:** paket 1'in hiçbir ekranı gerçek dükkânda ya da telefonda · yeni fiş düzeni (#1047) **kâğıtta** · geri sayım gerçek siparişte · internetten ödenmiş platform siparişi · elle kabul ve ret · iptal · platformun karşıladığı indirim · OTA gerçek telefonda · Yemeksepeti'nin hiçbir parçası · 100.000 siparişlik silme süresi sunucuda.
+- **Denenmedi:** paket 1'in kasa ekranları gerçek dükkânda (telefondaki kilit 30 Ara'da denendi) · yeni fiş düzeni (#1047) **kâğıtta** · geri sayım gerçek siparişte · internetten ödenmiş platform siparişi · elle kabul ve ret · iptal · platformun karşıladığı indirim · yeni telefon sürümü iPhone'da · Yemeksepeti'nin hiçbir parçası · 100.000 siparişlik silme süresi sunucuda.
 - Yerelde tek bilinen kırmızı: `catalog-guard` 075 testi, `pos_test`'te eski kayıt varsa. Yeni worktree'de önce `shared-types` derlenir.
 
 ### Onaylanan kararlar (yeniden sorma)
@@ -56,7 +56,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 
 ### Bekleyen (sırayla)
 0. **Canlı yayın** (#1052, #1054, #1055; mig 099 yalnız kolon ekler), dükkân kapandıktan sonra, ürün sahibinin onayıyla. Sonra **paket 2** (P2, P3, P6, P7, K6.2).
-1. **Telefon OTA'sı:** garsonun Android telefonunda dene, onayla gönder. Ekran kilidi de bu güncellemede; denemeden önce `apps/mobile/src/config.ts`'e bilgisayarın LAN adresi yazılır (30 Ara'da 192.168.1.87 idi).
+1. ✅ Telefon OTA'sı gönderildi (30 Ara, `48455502`). Kalan: garsonların telefonunda inip inmediğine bakmak (Ayarlar'ın altı `01a2c650` göstermeli).
 2. **İnternetten ödenmiş Trendyol siparişi:** fişte ÖDENDİ, tutar "Platform alacağı" (`deploy.md` §22.8 adım 4).
 3. **Trendyol paneli:** yumurta seçeneklerinin dört kaydı ve 9 fotoğraf 29 Ara 16:58'de hâlâ onay bekliyordu. Onaylanınca satıştaki 10 pideye zorunlu, ücretsiz "Yumurta Seçimi" eklenir.
 4. **Yemeksepeti:** sıra onlarda (30 Ara 10:00'a kadar yalnız otomatik yanıt). **Gönderilmeyi bekleyen düzeltme postası Gmail'de taslak** (yedeklerin yeri yanlış yazılmıştı), ürün sahibinin onayı gerekir. Anket taslağında 12 sarı yer ürün sahibini bekliyor (depoda değil). **Taahhütname imzalanmaz**, avukat görür; indirim gösteriminin iki sorusu da ona (ADR-067 Amd8 notu). Şifre ve sır yalnız ürün sahibinin şifreli dosyasında.
