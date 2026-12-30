@@ -109,6 +109,7 @@ export const PlatformOrderAlertKindSchema = z.enum([
   'cancel_unconfirmed',
   'cancel_refused',
   'stage_failed',
+  'items_cancelled',
   'auto_accepted',
 ]);
 export type PlatformOrderAlertKind = z.infer<typeof PlatformOrderAlertKindSchema>;
@@ -125,6 +126,8 @@ export const PlatformOrderAlertSchema = z.object({
   connectionId: z.string().uuid(),
   /** The kitchen had it already and got a cancel slip. */
   hadBill: z.boolean(),
+  /** Of an accepted order, on the screen of the platform (Amd8); the slip does not know. */
+  cancelledItems: z.array(z.object({ name: z.string(), quantity: z.number().int().positive() })),
   /** Closed by the same "Gördüm", so said in the same warning. */
   also: z.array(PlatformOrderAlertKindSchema),
   /** Sent back with "Gördüm": what exactly was seen. */

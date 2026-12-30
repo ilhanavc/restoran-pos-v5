@@ -7,9 +7,10 @@ const row = (over: Partial<PlatformBoardRow>): PlatformBoardRow => ({
   id: 'o', connectionId: 'c', platform: 'yemeksepeti', externalCode: '42', status: 'pending', isTest: false, deliveryMode: 'vendor',
   receivedAt: NOW, changedAt: NOW, expiresAt: null, saleTotalCents: 10000, vendorDiscountCents: 0, collectCents: 0, collectExtraCents: 0, collectType: null,
   flags: [], items: [], customerName: null, customerPhone: null, address: null, directions: null, note: null, prepMinutes: 30, decidedAt: null,
-  decidedSource: null, reasonCode: null, cancelRequestedAt: null, seen: false, version: 'v', bornClosed: false, bill: null, failedNews: [], queuedNews: [], ...over,
+  decidedSource: null, reasonCode: null, cancelRequestedAt: null, cancelledItems: [], seen: false, version: 'v', bornClosed: false, bill: null, failedNews: [], queuedNews: [], ...over,
 });
 const open = { status: 'open', stage: 'out_for_delivery' };
+const GONE = [{ name: 'Ayran', quantity: 1 }];
 
 describe('what the counter has to know (ADR-067 Amd2)', () => {
   it.each<[string, Partial<PlatformBoardRow>, string | null]>([
@@ -33,6 +34,9 @@ describe('what the counter has to know (ADR-067 Amd2)', () => {
     ['"on its way" not delivered', { status: 'accepted', bill: open, failedNews: ['picked_up'] }, 'stage_failed'],
     ['accepted automatically just now', { status: 'accepted', decidedSource: 'auto', decidedAt: new Date(NOW.getTime() - 60_000), bill: open }, 'auto_accepted'],
     ['accepted automatically a while ago', { status: 'accepted', decidedSource: 'auto', decidedAt: new Date(NOW.getTime() - 11 * 60_000), bill: open }, null],
+    ['a product cancelled on their screen', { status: 'accepted', bill: open, cancelledItems: GONE }, 'items_cancelled'],
+    ['the same, delivered by now: the money differs all the same', { status: 'accepted', bill: { status: 'paid', stage: 'delivered' }, cancelledItems: GONE }, 'items_cancelled'],
+    ['the same, seen', { status: 'accepted', bill: open, cancelledItems: GONE, seen: true }, null],
     ['an ordinary accepted order', { status: 'accepted', decidedSource: 'user', decidedAt: NOW, bill: open }, null],
   ])('%s', (_n, over, expected) => {
     expect(alertKinds(row(over), NOW.getTime())).toEqual(expected === null ? [] : [expected]);

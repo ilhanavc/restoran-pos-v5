@@ -61,7 +61,7 @@ const waiting = (n: number, over: Partial<WaitingPlatformOrder> = {}): WaitingPl
   rejectReasons: ['item_unavailable', 'closed'], ...over,
 });
 const warning = (n: number, kind: PlatformOrderAlert['kind'], over: Partial<PlatformOrderAlert> = {}): PlatformOrderAlert => ({
-  id: ID(n), kind, platform: 'trendyol_go', code: String(40 + n), at: '2026-12-28T11:30:00.000Z', saleTotalCents: 21000, collectType: null, prepMinutes: 30, connectionId: ID(900), hadBill: false, also: [], version: 'a'.repeat(32), ...over,
+  id: ID(n), kind, platform: 'trendyol_go', code: String(40 + n), at: '2026-12-28T11:30:00.000Z', saleTotalCents: 21000, collectType: null, prepMinutes: 30, connectionId: ID(900), hadBill: false, cancelledItems: [], also: [], version: 'a'.repeat(32), ...over,
 });
 
 let container: HTMLDivElement;
@@ -383,6 +383,15 @@ describe('warnings', () => {
     expect(text()).toContain(t('alerts.cancelled_in_kitchen.title', { order: 'Trendyol Go 41' }));
     await show({ alerts: [...board.alerts, warning(3, 'no_answer')] });
     expect(h.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('a product cancelled on their screen: says which, how many, and that the slip is wrong now', async () => {
+    board.alerts = [warning(1, 'items_cancelled', { cancelledItems: [{ name: 'Kıymalı Pide', quantity: 2 }, { name: 'Ayran', quantity: 1 }] })];
+    await render();
+    expect(text()).toContain(t('alerts.items_cancelled.title', { order: 'Trendyol Go 41' }));
+    expect(text()).toContain('2× Kıymalı Pide, 1× Ayran');
+    expect(text()).not.toContain('{{');
+    expect(text()).toContain(t('alerts.seen'));
   });
 
   it('two things about one order: both are said, one "Gördüm" closes both', async () => {

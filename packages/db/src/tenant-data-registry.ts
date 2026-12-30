@@ -272,6 +272,7 @@ export const TENANT_DATA_REGISTRY = {
         decided_source: { heading: 'Kararın kaynağı' },
         reason_code: { skip: 'ret ya da iptalin teknik kodu' },
         cancel_requested_at: { heading: 'İptal zamanı' },
+        cancelled_items: { skip: 'platformda iptal edilen ürünün uyarısı; adisyonu değiştirmez' },
         acknowledged_version: { skip: 'teknik: "Gördüm" işareti' },
         created_at: ROW_TIME,
         updated_at: ROW_TIME,

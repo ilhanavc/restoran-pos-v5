@@ -31,6 +31,13 @@ export async function markDeliverySynced(trx: Transaction<DB>, ref: DeliveryConn
     .execute();
 }
 
+export interface CancelledItem {
+  name: string;
+  quantity: number;
+}
+/** Written only by `noteCancelledItemsTx`. */
+export const asCancelledItems = (stored: unknown): CancelledItem[] => (stored ?? []) as CancelledItem[];
+
 /** Where an order stands here, as far as the platform's own status can differ from it. */
 export interface KnownPlatformOrder {
   id: string;
@@ -39,6 +46,9 @@ export interface KnownPlatformOrder {
   cancelRequested: boolean;
   /** `null` = no bill, or one that is closed. */
   openStage: string | null;
+  /** What the guest ordered, as it was when the order came. */
+  items: unknown;
+  cancelledItems: readonly CancelledItem[];
 }
 
 export async function readKnownPlatformOrders(
@@ -50,7 +60,7 @@ export async function readKnownPlatformOrders(
   const rows = await trx
     .selectFrom('platform_orders as po')
     .leftJoin('orders as b', (j) => j.onRef('b.platform_order_id', '=', 'po.id').onRef('b.tenant_id', '=', 'po.tenant_id').on('b.status', '=', 'open'))
-    .select(['po.id', 'po.external_id', 'po.status', 'po.delivery_mode', 'po.cancel_requested_at', 'b.takeaway_stage'])
+    .select(['po.id', 'po.external_id', 'po.status', 'po.delivery_mode', 'po.cancel_requested_at', 'po.items', 'po.cancelled_items', 'b.takeaway_stage'])
     .where('po.tenant_id', '=', ref.tenantId)
     .where('po.connection_id', '=', ref.connectionId)
     .where('po.external_id', 'in', [...externalIds])
@@ -58,9 +68,26 @@ export async function readKnownPlatformOrders(
   return new Map(
     rows.map((r) => [
       r.external_id,
-      { id: r.id, status: r.status, deliveryMode: r.delivery_mode, cancelRequested: r.cancel_requested_at !== null, openStage: r.takeaway_stage },
+      {
+        id: r.id, status: r.status, deliveryMode: r.delivery_mode, cancelRequested: r.cancel_requested_at !== null, openStage: r.takeaway_stage,
+        items: r.items, cancelledItems: asCancelledItems(r.cancelled_items),
+      },
     ]),
   );
+}
+
+/** Amd8 — for the warning at the counter; the bill and the amounts stay as they are. */
+export async function noteCancelledItemsTx(trx: Transaction<DB>, tenantId: string, id: string, items: readonly CancelledItem[]): Promise<boolean> {
+  const stored = JSON.stringify(items);
+  const { numUpdatedRows } = await trx
+    .updateTable('platform_orders')
+    .set({ cancelled_items: stored })
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', id)
+    .where('status', '=', 'accepted')
+    .where(sql<boolean>`cancelled_items IS DISTINCT FROM ${stored}::jsonb`)
+    .executeTakeFirst();
+  return numUpdatedRows > 0n;
 }
 
 /**

@@ -2713,6 +2713,10 @@
         "title": "{{order}} teslim edildikten sonra iptal edildi",
         "body": "Ödeme kaydı duruyor. Gerekiyorsa yönetici iade kaydı girer."
       },
+      "items_cancelled": {
+        "title": "{{order}} siparişinden ürün iptal edildi",
+        "body": "İptal edilen: {{items}}. Adisyondaki ve fişteki tutar eski kaldı. Yeni tutara platformun ekranından bakın, kuryeye söyleyin."
+      },
       "cancel_unconfirmed": {
         "title": "{{order}} iptal edilmedi, devam edin",
         "body": "Bir iptal haberi geldi ama platform doğrulamadı. Sipariş geçerli."

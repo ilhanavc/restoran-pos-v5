@@ -1,6 +1,7 @@
 import type { Kysely } from 'kysely';
-import { readKnownPlatformOrders, withTenant, type DB, type DeliveryConnection, type KnownPlatformOrder } from '@restoran-pos/db';
-import { normalizeTrendyolGoOrder } from '@restoran-pos/shared-domain';
+import { z } from 'zod';
+import { noteCancelledItemsTx, readKnownPlatformOrders, withTenant, type CancelledItem, type DB, type DeliveryConnection, type KnownPlatformOrder } from '@restoran-pos/db';
+import { normalizeTrendyolGoOrder, type DeliveryOrderLine } from '@restoran-pos/shared-domain';
 import { logger } from '../logger.js';
 import type { DeliveryDesk } from './desk.js';
 import { storeOrder } from './ingest.js';
@@ -18,6 +19,38 @@ function courierStage(known: KnownPlatformOrder, packageStatus: string): 'out_fo
   if (to === undefined || known.status !== 'accepted' || known.deliveryMode !== 'platform' || known.cancelRequested) return null;
   const at = STAGES.indexOf(known.openStage);
   return at >= 0 && at < STAGES.indexOf(to) ? to : null;
+}
+
+/** Only what tells a cancelled unit from a live one; the rest of the package may be anything. */
+const UnitsSchema = z.object({
+  lines: z.array(z.object({ productId: z.number(), items: z.array(z.object({ isCancelled: z.boolean().nullish() })) })),
+});
+
+/**
+ * Amd8 — units of an accepted order that are gone on the platform: ordered here, minus what is
+ * still live there, per product. `null` = nothing more than we know already.
+ */
+export function newlyCancelledItems(known: KnownPlatformOrder, value: unknown): CancelledItem[] | null {
+  if (known.status !== 'accepted' || known.openStage === null || known.cancelRequested) return null;
+  const read = UnitsSchema.safeParse(value);
+  if (!read.success) return null;
+  const live = new Map<string, number>();
+  for (const line of read.data.lines) {
+    const id = String(line.productId);
+    live.set(id, (live.get(id) ?? 0) + line.items.filter((unit) => unit.isCancelled !== true).length);
+  }
+  const ordered = new Map<string, CancelledItem>();
+  for (const line of known.items as DeliveryOrderLine[]) {
+    if (line.kind !== 'food' || line.externalProductId === null) continue;
+    const before = ordered.get(line.externalProductId);
+    ordered.set(line.externalProductId, { name: before?.name ?? line.name ?? '', quantity: (before?.quantity ?? 0) + line.quantity });
+  }
+  const gone = [...ordered].flatMap(([id, { name, quantity }]) => {
+    const missing = quantity - (live.get(id) ?? 0);
+    return missing > 0 ? [{ name, quantity: missing }] : [];
+  });
+  const count = (items: readonly CancelledItem[]): number => items.reduce((sum, item) => sum + item.quantity, 0);
+  return count(gone) > count(known.cancelledItems) ? gone : null;
 }
 
 /** Does the platform know more than we do? Asked for every package of every look at the list (K7). */
@@ -50,6 +83,11 @@ export async function takeTrendyolGoPackage(
       await desk.close({ tenantId, platformOrderId: known.id, from: 'pending', to: 'expired', reasonCode: 'HANDLED_ELSEWHERE', source });
       const to = courierStage(known, body.packageStatus);
       if (to !== null) await desk.courierMoved({ tenantId, platformOrderId: known.id, to });
+      const gone = newlyCancelledItems(known, body);
+      if (gone !== null && (await withTenant(db, tenantId, (trx) => noteCancelledItemsTx(trx, tenantId, known.id, gone)))) {
+        logger.info({ platform: 'trendyol_go', platformOrderId: known.id, source }, '[delivery] platformda ürün iptal edildi');
+        desk.changed(tenantId);
+      }
     }
     return { created: false };
   }

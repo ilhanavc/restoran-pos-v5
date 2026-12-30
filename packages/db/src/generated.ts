@@ -595,6 +595,10 @@ export interface PlatformOrders {
   acknowledged_version: string | null;
   callback_urls: Json | null;
   cancel_requested_at: Timestamp | null;
+  /**
+   * ADR-067 Amd8: kabulden sonra platformun ekranından iptal edilen ürünler [{name, quantity}]. NULL = yok. Adisyonu ve tutarı değiştirmez, kasada uyarı çıkarır. Kişisel bilgi içermez.
+   */
+  cancelled_items: Json | null;
   collect_cents: number;
   collect_extra_cents: Generated<number>;
   collect_type: PaymentType | null;

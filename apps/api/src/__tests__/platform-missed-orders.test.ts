@@ -213,6 +213,33 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       expect(await press(pkg.id, 'close-on-road', {})).toBe(202);
     });
 
+    it('a product cancelled on the panel after we accepted: noted once, the bill stays (Amd8)', async () => {
+      const line = (name: string, productId: number, count: number): Row => ({
+        name, productId, unitSellingPrice: 50, items: Array.from({ length: count }, (_, i) => ({ packageItemId: `${String(productId)}-${String(i)}` })),
+      });
+      const pkg = await accepted({ totalPrice: 200, lines: [line('Pide', 1, 3), line('Ayran', 2, 1)] });
+      const before = await bill(pkg.id);
+      await look();
+      expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: null });
+
+      const cancel = (l: number, i: number): void => {
+        (pkg['lines'] as Array<{ items: Array<{ isCancelled?: boolean }> }>)[l]!.items[i]!.isCancelled = true;
+      };
+      pkg.packageStatus = 'Picking';
+      cancel(0, 0);
+      await look();
+      const first = await byNumber(pkg.id);
+      expect(first).toMatchObject({ status: 'accepted', cancelled_items: [{ name: 'Pide', quantity: 1 }], sale_total_cents: 20000 });
+      await look();
+      expect((await byNumber(pkg.id))!['updated_at']).toEqual(first!['updated_at']); // the same news is not written again
+
+      cancel(0, 1);
+      cancel(1, 0);
+      await look();
+      expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: [{ name: 'Pide', quantity: 2 }, { name: 'Ayran', quantity: 1 }] });
+      expect((await bill(pkg.id))!['total_cents']).toBe(before!['total_cents']);
+    });
+
     it('accepted on the tablet while it waited here', async () => {
       const pkg = onPlatform();
       await look();

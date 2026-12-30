@@ -74,6 +74,10 @@ function Alerts({ board }: { board: Board }): JSX.Element {
 }
 
 export const alertTextKey = (alert: PlatformOrderAlert): string => (alert.kind === 'cancelled' && alert.hadBill ? 'cancelled_in_kitchen' : alert.kind);
+/** What the words of a warning may name: "2× Kıymalı Pide, 1× Ayran". */
+export const bodyOf = (alert: PlatformOrderAlert): { items: string } => ({
+  items: alert.cancelledItems.map((item) => `${String(item.quantity)}× ${item.name}`).join(', '),
+});
 const seenOf = ({ id, version }: PlatformOrderAlert): { id: string; version: string } => ({ id, version });
 
 const useName = (): ((a: PlatformOrderAlert) => string) => {
@@ -104,10 +108,10 @@ function Row({ alert, isMeant }: { alert: PlatformOrderAlert; isMeant: () => boo
         <p className="font-bold text-stone-900">
           {t(`platformOrders.alerts.${textKey}.title`, { order })} <span className="font-normal text-stone-600">{formatTimeHm(alert.at)}</span>
         </p>
-        <p className="text-[13px] text-stone-700">{t(`platformOrders.alerts.${textKey}.body`)}</p>
+        <p className="text-[13px] text-stone-700">{t(`platformOrders.alerts.${textKey}.body`, bodyOf(alert))}</p>
         {alert.also.map((kind) => (
           <p key={kind} className="text-[13px] text-stone-700">
-            <strong>{t(`platformOrders.alerts.${kind}.title`, { order })}.</strong> {t(`platformOrders.alerts.${kind}.body`)}
+            <strong>{t(`platformOrders.alerts.${kind}.title`, { order })}.</strong> {t(`platformOrders.alerts.${kind}.body`, bodyOf(alert))}
           </p>
         ))}
       </div>
