@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — kurye fişinde büyük numara yok (2026-12-30)
+
+- Paketin kasadan çıkan fişinde büyük sipariş numarası kalktı, "PAKET" ya da platformun adı ortada yazar. Platform siparişinin kısa numarası "Sipariş kodu" satırına indi (ADR-004 Amendment 18).
+
 ### Eklendi — teslimde alınan para sorulur, platform alacağından iade (2026-12-30)
 
 - Kasada, kapıda ödenen platform siparişinde "Teslim Edildi"ye basınca ne kadar ve nasıl ödendiği sorulur; ikisi de dolu gelir. Nakit yerine kart ödendiyse doğru türle, eksik ödendiyse sebebiyle iade olarak yazılır. Garson, mutfak ve telefon değişmez (ADR-067 Amd9).

@@ -1828,3 +1828,12 @@ Ajan sonucu bildirirken işi aldığı andaki `updatedAt`'i `claimedAt` olarak g
 - **K4. Fiş kısalır** (ürün sahibi iki fişi kâğıtta yan yana koyup karşılaştırdı: *"fişler çok uzun çıkıyor çünkü ürünlerin arasında eskiye göre çok fazla boşluk var"*). Porsiyon Amd16'dan önceki gibi adedin yanındadır ("1 Tam Kıymalı Pide"); ürünlerin arasında çizgi yoktur; seçenek ve kalem notu varsa adın altında kalır. Bisikletin üstündeki boş şerit ve telefonun üstündeki kesik çizgi kalkar; telefon ortada değil, "Müşteri" ile aynı hizadan başlar. Amd16 K2'nin noktalı çizgisinin ve alttaki porsiyon satırının yerine geçer.
 - **K5. Mutfak fişi eski hâline döner.** İnceltilmiş bir taslak kasa yazıcısından basıldı, ürün sahibi beğenmedi: *"mutfak fişleri eski versiyona geri dönsün, kasa fişlerinde son tasarım devam edebilir"*. Amd16'nın mutfak fişine getirdiği **her şey geri alınır**; fiş 29 Aralık'tan önceki sürümle (`e1d7c56`) bayt bayt aynıdır. Bu yüzden Amd16 K3 ve K1/K2'nin mutfak kısmı artık geçersizdir. K1–K4 yalnız kasadan çıkan kurye fişini anlatır.
 - **Neden:** aynı siparişte kurye fişindeki siyah nokta sayısı Amd16 ile eski fişin iki katına çıkmıştı (ölçüm: 75.292 → 156.786). Yazıcılar ısıyla basar, kartuş yoktur; ama dolu siyah kafayı yorar ve kasa yazıcısında şeridin üstünde beyaz çizgiler görünüyordu.
+
+**ADR-004 Amendment 18 (2026-12-30) — Kurye fişinde büyük numara kalkar, "PAKET" ortaya gelir**
+
+**Durum:** Accepted (ürün sahibi, 30 Aralık 2026: *"fişlerdeki büyük olan sipariş numarası kalkıp paket yazısı ortaya alınacak"*). Amd17 K1'in ikinci cümlesinin yerine geçer; gerisi sürer.
+
+- **K1.** İki çizgi arasında yalnız "PAKET" ya da platformun adı yazar, ortadadır; punto değişmez.
+- **K2. Numara kaybolmaz:** adisyon numarası altındaki "Adisyon No" satırındadır. Platform siparişinin kısa numarası (müşterinin ve platform ekranının söylediği) "Sipariş kodu: 42 (n0s1-w0k1)" satırına iner; uzun kod telefonun altında zaten yazıyorsa (Trendyol Go) yalnız kısa numara yazılır.
+- Mutfak, masa ve iptal fişleri değişmez: onlarda bu başlık yoktur.
+

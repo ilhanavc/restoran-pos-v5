@@ -144,7 +144,7 @@ describe('ReceiptCanvas.build', () => {
 
     it('platform adı ile numara bir satıra sığmazsa alt alta yazılır, taşmaz', () => {
       const name = { text: 'YEMEKSEPETİ', size: SIZES.source };
-      const height = (number: string): number => new ReceiptCanvas({ padX: PAD_X_PACKAGE }).edges(name, { text: number, size: SIZES.bagNumber }).build().height;
+      const height = (number: string): number => new ReceiptCanvas({ padX: PAD_X_PACKAGE }).edges(name, { text: number, size: 84 }).build().height;
       expect(height('1015')).toBe(height('7'));
       expect(height('101534')).toBeGreaterThan(height('7'));
       // Wider than the paper: more lines, nothing drawn outside it.

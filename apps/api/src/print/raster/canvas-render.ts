@@ -74,9 +74,7 @@ export const SIZES = {
   /** Tarih-saat + modifiye/not alt-satırları. S99: 20→24 (parantez-içi
    * özellikler "biraz daha büyük"). */
   small: 24,
-  /** ADR-004 Amd16 — the number the bag is found by, on the package slips. */
-  bagNumber: 84,
-  /** Amd17 — platform name (or "PAKET"), beside the number. */
+  /** ADR-004 Amd18 — platform name (or "PAKET"), in the middle of the package slip. */
   source: 38,
   /** Amd17 — what the courier takes at the door, in the frame. */
   doorAmount: 46,

@@ -23,15 +23,12 @@
     ]
   },
   {
-    "method": "edges",
+    "method": "centered",
     "args": [
+      "YEMEKSEPETİ",
       {
-        "text": "YEMEKSEPETİ",
-        "size": 38
-      },
-      {
-        "text": "42",
-        "size": 84
+        "size": 38,
+        "bold": true
       }
     ]
   },
@@ -75,7 +72,7 @@
   {
     "method": "left",
     "args": [
-      "Sipariş kodu: n0s1-w0k1",
+      "Sipariş kodu: 42 (n0s1-w0k1)",
       {
         "size": 24,
         "bold": true
