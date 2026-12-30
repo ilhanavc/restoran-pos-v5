@@ -37,7 +37,7 @@ Sırayla yürür; dışarıyı ya da bir tarihi bekleyen satır paketini durdurm
 | Paket | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | **1 — ✅ canlıda 30 Ara** (köprü anahtarı ve posta hariç) | Yemeksepeti'ye yedek bilgisinin düzeltmesi + anket taslağı | P1 ekran kilidi | P4 tek ürün iptali uyarısı | P9 tek indirim satırı | Eski ortak köprü anahtarının kaldırılması (ADR-052 PR-5; #1053 taslak, canlı sayaç ölçülecek) |
-| **2 — sürüyor, platform** | ✅ P2 teslim penceresi (#1061, yayın bekler) | ✅ P3 "platform hesabımdan düştü" iadesi (#1061, yayın bekler) | P6 bağlantı kopunca dükkânı kapatma | P7 tükenen ürün / dükkânı kapatma | K6.2 IP sınırının yerine geçecek karar |
+| **2 — sürüyor, platform** | ✅ P2 teslim penceresi (#1061, canlıda 30 Ara 21:10) | ✅ P3 "platform hesabımdan düştü" iadesi (#1061, canlıda 30 Ara 21:10) | P6 bağlantı kopunca dükkânı kapatma | P7 tükenen ürün / dükkânı kapatma | K6.2 IP sınırının yerine geçecek karar |
 | **3 — ürün** | P8 platforma göre rapor | Kayıtta robot koruması (ADR-055 PR-3) | Denetimin satışa bağlı kod işleri | Mutfak fişi kuyruğa girmeden çökme boşluğu | xlsx, kysely, zod güncellemeleri |
 | **4 — birlikte, tarihli** | ✅ Telefon OTA'sı (30 Ara, `48455502`) | İnternetten ödenmiş sipariş | Yeni fişin kâğıtta kontrolü | Canlı yedek denemesi + deneme e-postası (1 Oca) | Trendyol'da Cumartesi (3–8 Oca) |
 | **5 — sunucu, dükkân kapalıyken** | Bekleyen yeniden başlatma | Sır yenileme (4 Oca) | Node 24 (ADR-058 kademe 2) | Parolalı yeni root anahtarı | Yeni sunucuya dönüş tatbikatı (ADR-051 PR-1) |
