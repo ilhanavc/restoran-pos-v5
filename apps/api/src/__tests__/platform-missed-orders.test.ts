@@ -8,7 +8,7 @@ import type { Kysely } from 'kysely';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { claimDeliveryPolls, createKysely, updatePlatformConnection, withTenant, type DB } from '@restoran-pos/db';
+import { claimDeliveryPolls, createKysely, noteCancelledItemsTx, updatePlatformConnection, withTenant, type DB } from '@restoran-pos/db';
 import { buildApp } from '../app';
 import { signAccessToken } from '../auth/jwt';
 import type { DeliveryConfig } from '../delivery/config';
@@ -245,6 +245,10 @@ describeDb('orders no webhook told us about (ADR-067 PR-7)', () => {
       cancel(0, 1);
       cancel(1, 0);
       await look();
+      expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: [{ name: 'Pide', quantity: 2 }, { name: 'Ayran', quantity: 1 }] });
+      // Another look that had read the order before all this comes late: the newer count stays.
+      const late = { tenantId: T, id: String(first!['id']), items: [{ name: 'Pide', quantity: 1 }], before: [] };
+      expect(await withTenant(db, T, (trx) => noteCancelledItemsTx(trx, late))).toBe(false);
       expect(await byNumber(pkg.id)).toMatchObject({ cancelled_items: [{ name: 'Pide', quantity: 2 }, { name: 'Ayran', quantity: 1 }] });
       expect((await bill(pkg.id))!['total_cents']).toBe(before!['total_cents']);
       // After "Gördüm" the card still says it: the amount on it is of before.
