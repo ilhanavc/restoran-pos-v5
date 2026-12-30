@@ -9,10 +9,8 @@ namespace RestoranPos.CallerBridge.Http;
 
 /// <summary>
 /// Thin HTTP client for POST /bridge/caller-id/incoming.
-/// Auth: X-Bridge-Token header. Preferred: a tenant-bound `cb1_` key (ADR-052) — the API
+/// Auth: X-Bridge-Token header, a tenant-bound `cb1_` key (ADR-052) — the API
 /// resolves the tenant from the key itself; X-Tenant-Id is optional but must match it.
-/// Transitional: the legacy shared BRIDGE_TOKEN, accepted only with X-Tenant-Id equal to the
-/// API's live TENANT_ID (removed in ADR-052 PR-5).
 /// </summary>
 public sealed class BridgeApiClient : IBridgeApiClient
 {
@@ -38,8 +36,7 @@ public sealed class BridgeApiClient : IBridgeApiClient
 
         _http.BaseAddress = new Uri(_options.ApiBaseUrl.TrimEnd('/') + "/");
         _http.DefaultRequestHeaders.Add("X-Bridge-Token", _options.BridgeToken);
-        // ADR-016 Amd2 (S85): API /incoming `requireTenantHeader` → X-Tenant-Id ZORUNLU;
-        // eksikti → her POST 400 (kontrat kırığı, hiç uçtan-uca koşulmamıştı).
+        // ADR-052 K1.3: optional for the API, but if sent it must be the tenant of the key.
         _http.DefaultRequestHeaders.Add("X-Tenant-Id", _options.TenantId);
         _http.Timeout = TimeSpan.FromSeconds(10);
     }

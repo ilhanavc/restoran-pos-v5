@@ -174,8 +174,7 @@ export function callerIdRouter(deps: CallerIdRouterDeps): ExpressRouter {
 /**
  * /bridge/caller-id — .NET bridge servisinin POST'ladığı endpoint.
  * Auth: `requireCallerBridgeKey` — tenant-bound `cb1_` key (ADR-052 K1; `X-Tenant-Id`
- * optional, must match) or the legacy shared secret + `X-Tenant-Id` locked to
- * the live tenant (ADR-052 K5.1).
+ * optional, must match).
  *
  * Pipeline (ADR-016 §11):
  *   1. normalizePhoneTr → boş ise `accepted=false, reason='invalid'`

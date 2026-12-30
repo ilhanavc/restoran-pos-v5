@@ -12,7 +12,7 @@
 
 - [ ] Cihaz **USB-HID CIDShow C812A** ve restoran PC'sine (aramaların geldiği bilgisayar) **USB ile takılı**. *(Seri-modem ise DUR — kod desteklemiyor, Claude'a söyle.)*
 - [ ] `cid.dll` (x64) elde: `D:\dev\restoran-pos-v3\tools\callerid-sdk-helper\cidshow_x64\cid.dll` (+ `cidshow_x86\cid.dll`). *(v3 kopyası hazır; yeni indirmeye gerek yok.)*
-- [ ] **Bu restoranın Caller ID köprü anahtarı (`cb1_…`)** sunucuda üretildi — `docs/ops/deploy.md` §12.5 (a) (`caller-bridge-key.ts issue`, ADR-052). Anahtar yalnız **dosyadır** (`/root/caller-bridge-key-<slug>.txt`); dükkân PC'sine RustDesk **dosya aktarma** ile gelir, **sohbete/konsola yapıştırılmaz.** Yanına aynı yolla `caller-bridge-key-yaz.ps1` (§12.5 b'deki betik) gelir. ⚠️ Eski ortak `BRIDGE_TOKEN` **yeni restorana verilmez** (yalnız canlı restorana yazabilir → 401).
+- [ ] **Bu restoranın Caller ID köprü anahtarı (`cb1_…`)** sunucuda üretildi — `docs/ops/deploy.md` §12.5 (a) (`caller-bridge-key.ts issue`, ADR-052). Anahtar yalnız **dosyadır** (`/root/caller-bridge-key-<slug>.txt`); dükkân PC'sine RustDesk **dosya aktarma** ile gelir, **sohbete/konsola yapıştırılmaz.** Yanına aynı yolla `caller-bridge-key-yaz.ps1` (§12.5 b'deki betik) gelir.
 - [ ] Restoranın **tenant UUID**'si ayrıca gerekmez — `.ps1` onu anahtarın önekinden yazar.
 
 > **Hangi PC?** Bridge, **C812A'nın takılı olduğu** PC'de çalışmalı. O PC'de .NET SDK + repo varsa orada publish et; yoksa SDK'lı bir makinede publish edip **çıktı klasörünü** o PC'ye kopyala (self-contained exe, hedefte .NET gerekmez).
