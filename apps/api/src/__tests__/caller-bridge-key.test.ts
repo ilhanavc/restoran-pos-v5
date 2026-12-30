@@ -20,7 +20,6 @@ import { logger } from '../logger.js';
 const DB_URL = process.env['DATABASE_URL'];
 const ACCESS_SECRET = 'test-secret-min-32-chars-please-be-long-enough';
 const AGENT_SECRET = 'test-agent-secret-min-32-chars-please-long';
-const LEGACY_TOKEN = 'test-legacy-bridge-token-shared';
 
 const TENANT_A = randomUUID(); // live tenant (API TENANT_ID)
 const TENANT_B = randomUUID();
@@ -50,7 +49,7 @@ interface Ctx {
 }
 const ctx: Partial<Ctx> = {};
 
-function appOptions(appDb: Kysely<DB>, appPool: ReturnType<typeof createAppTenantPool>, bridgeToken: string) {
+function appOptions(appDb: Kysely<DB>, appPool: ReturnType<typeof createAppTenantPool>) {
   return {
     pool: appPool,
     db: appDb,
@@ -58,7 +57,6 @@ function appOptions(appDb: Kysely<DB>, appPool: ReturnType<typeof createAppTenan
     agentSecret: AGENT_SECRET,
     tenantId: TENANT_A,
     webOrigin: 'http://localhost:5173',
-    bridgeToken,
   };
 }
 
@@ -118,7 +116,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       ctx.db = createKysely(pool);
       const appPool = createAppTenantPool(DB_URL ?? '');
       ctx.appDb = createKysely(appPool);
-      ctx.app = buildApp(appOptions(ctx.appDb, appPool, LEGACY_TOKEN));
+      ctx.app = buildApp(appOptions(ctx.appDb, appPool));
 
       await ctx.db
         .insertInto('tenants')
@@ -278,37 +276,14 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       }
     });
 
-    it('a failing cb1_ token NEVER falls through to the legacy branch (even if it equals BRIDGE_TOKEN and the header is the live tenant)', async () => {
-      // The legacy shared secret itself is a cb1_-looking string: without the
-      // prefix dispatcher, the legacy chain would accept it for TENANT_A.
-      const malformedLegacy = 'cb1_not-a-valid-bridge-key';
-      const wellFormedLegacy = makeKey(TENANT_A); // valid shape, not in the table
-      for (const legacy of [malformedLegacy, wellFormedLegacy]) {
-        const appPool = createAppTenantPool(DB_URL ?? '');
-        const appDb = createKysely(appPool);
-        try {
-          const app = buildApp(appOptions(appDb, appPool, legacy));
-          const phone = uniquePhone();
-          const res = await post(app, legacy, TENANT_A, phone);
-          expect(res.status).toBe(401);
-          expect(res.body).toEqual(INVALID_BODY);
-          expect(await callLogCount(TENANT_A, phone)).toBe(0);
-        } finally {
-          await appDb.destroy();
-        }
+    it('the shared secret of before opens nothing, not even for the live tenant (K5.3)', async () => {
+      for (const tenant of [TENANT_A, TENANT_B]) {
+        const phone = uniquePhone();
+        const res = await post(ctx.app!, 'test-legacy-bridge-token-shared', tenant, phone);
+        expect(res.status).toBe(401);
+        expect(res.body).toEqual(INVALID_BODY);
+        expect(await callLogCount(tenant, phone)).toBe(0);
       }
-    });
-
-    it('legacy shared token + live tenant header → 200 (regression); + B header → 401', async () => {
-      const phone = uniquePhone();
-      const ok = await post(ctx.app!, LEGACY_TOKEN, TENANT_A, phone);
-      expect(ok.status).toBe(200);
-      expect(await callLogCount(TENANT_A, phone)).toBe(1);
-      const phoneB = uniquePhone();
-      const bad = await post(ctx.app!, LEGACY_TOKEN, TENANT_B, phoneB);
-      expect(bad.status).toBe(401);
-      expect(bad.body).toEqual(INVALID_BODY);
-      expect(await callLogCount(TENANT_B, phoneB)).toBe(0);
     });
 
     it('last_used_at: written only on success, then throttled to once per 5 minutes', async () => {
@@ -347,7 +322,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       const appPool = createAppTenantPool(DB_URL ?? '');
       const appDb = createKysely(appPool);
       try {
-        const app = buildApp(appOptions(appDb, appPool, LEGACY_TOKEN));
+        const app = buildApp(appOptions(appDb, appPool));
         const a = await seedKey(TENANT_A);
         const b = await seedKey(TENANT_B);
         // 0850 → masked_bypass: no call_log row, cheap. Distinct X-Forwarded-For

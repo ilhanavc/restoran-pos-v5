@@ -67,12 +67,6 @@ export interface BuildAppOptions {
   tenantId: string;
   webOrigin: string;
   /**
-   * ADR-016 §11 — Caller bridge shared secret. `undefined` ise bridge
-   * endpoint'i fail-closed çalışır (her istek 401). Test'ler stub değer
-   * geçer, prod `index.ts` env üzerinden okur.
-   */
-  bridgeToken?: string;
-  /**
    * ADR-010 + ADR-020 K12 — Socket.IO server. `undefined` ise emit no-op
    * (test default). Prod `index.ts` createRealtimeServer().io geçer; tests
    * stub geçerek emit assert edebilir (kitchen.orderSent, orders.created vs.).
@@ -318,10 +312,9 @@ export function buildApp(opts: BuildAppOptions): Express {
     callerIdRouter({
       db: opts.db,
       accessSecret: opts.accessSecret,
-      bridgeToken: opts.bridgeToken,
     }),
   );
-  // Bridge endpoint X-Bridge-Token + X-Tenant-Id header'ları ile auth olur;
+  // Bridge endpoint X-Bridge-Token'daki `cb1_` anahtarıyla auth olur (ADR-052);
   // JWT akışından ayrı path prefix.
   mount(
     app,
@@ -329,9 +322,6 @@ export function buildApp(opts: BuildAppOptions): Express {
     bridgeCallerIdRouter({
       db: opts.db,
       accessSecret: opts.accessSecret,
-      bridgeToken: opts.bridgeToken,
-      // ADR-052 K5.1 — legacy shared token may write only to the live tenant.
-      bridgeLegacyTenantId: opts.tenantId,
       // io ŞART — yoksa `deps.io === undefined` → popup emit'i her zaman atlanır
       // (istasyon atanmış olsa bile). S86 canlı Caller ID testinde yakalandı.
       ...(opts.io !== undefined ? { io: opts.io } : {}),

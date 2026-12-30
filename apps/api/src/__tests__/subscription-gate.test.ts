@@ -25,6 +25,7 @@ import { buildApp } from '../app';
 import { signAccessToken } from '../auth/jwt';
 import { hashPassword } from '../auth/password';
 import { SubscriptionCache, subscriptionCache } from '../subscriptions/cache';
+import { generateCallerBridgeKey, hashCallerBridgeKey } from '../caller-bridge/keys';
 import {
   SUBSCRIPTION_CACHE_ERROR_LOG_INTERVAL_MS,
   startSubscriptionCacheRefresher,
@@ -34,7 +35,6 @@ import { createAppTenantPool } from './helpers/appTenantPool';
 
 const DB_URL = process.env['DATABASE_URL'];
 const ACCESS_SECRET = 'test-secret-min-32-chars-please-be-long-enough';
-const BRIDGE_TOKEN = 'test-bridge-token-subscription-gate-0123456789';
 const HOUR_MS = 60 * 60 * 1000;
 
 const T_LOCKED = randomUUID();
@@ -394,9 +394,8 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
       db: appDb,
       accessSecret: ACCESS_SECRET,
       agentSecret: 'test-agent-secret-min-32-chars-please-long',
-      tenantId: T_LOCKED, // legacy bridge tenant (K3.7 test); NOT the gate's live tenant
+      tenantId: T_LOCKED, // NOT the gate's live tenant
       webOrigin: 'http://localhost:5173',
-      bridgeToken: BRIDGE_TOKEN,
       // The routes of the delivery platforms exist only while that door is open (ADR-067 K12.1).
       delivery: { config: { yemeksepeti: null, trendyolGo: null } },
     });
@@ -676,10 +675,13 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('ADR-053 PR-2 subsc
   // ── K3.7 caller bridge ───────────────────────────────────────────────────
 
   it('caller bridge: locked tenant → 200 { accepted: false, reason: subscription_locked }, no call log', async () => {
+    const key = generateCallerBridgeKey(T_LOCKED);
+    // Used just now: the stamp of its use is written once in five minutes and would be a change.
+    await must('db').insertInto('caller_bridge_keys').values({ id: randomUUID(), tenant_id: T_LOCKED, key_hash: hashCallerBridgeKey(key), last_used_at: new Date() }).execute();
     const before = await tenantFingerprint(T_LOCKED);
     const res = await request(must('app'))
       .post('/bridge/caller-id/incoming')
-      .set('X-Bridge-Token', BRIDGE_TOKEN)
+      .set('X-Bridge-Token', key)
       .set('X-Tenant-Id', T_LOCKED)
       .send({ rawPhone: '05329998877', receivedAt: new Date().toISOString() });
     expect(res.status).toBe(200);

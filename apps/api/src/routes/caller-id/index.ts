@@ -32,7 +32,7 @@ import {
 import { authenticate } from '../../middleware/authenticate';
 import { authorize } from '../../middleware/authorize';
 import { validateBody, validateQuery } from '../../middleware/validate.js';
-import { requireBridgeAuth } from '../../middleware/bridge-token.js';
+import { requireCallerBridgeKey } from '../../middleware/bridge-token.js';
 import { isMaskedNumber } from '../../utils/caller-id.js';
 import { domainError, AUTH_MESSAGE_KEYS } from '../../errors.js';
 import { logger } from '../../logger.js';
@@ -41,13 +41,6 @@ import { subscriptionCache } from '../../subscriptions/cache.js';
 export interface CallerIdRouterDeps {
   db: Kysely<DB>;
   accessSecret: string;
-  bridgeToken: string | undefined;
-  /**
-   * ADR-052 K5.1 — the only tenant the legacy shared `BRIDGE_TOKEN` may write
-   * to (platform `TENANT_ID`). Only the bridge router reads it; undefined →
-   * the bridge endpoint rejects everything (fail-closed).
-   */
-  bridgeLegacyTenantId?: string;
   /**
    * ADR-016 §11 — Socket.IO server. Optional çünkü test'lerde stub geçilebilir;
    * undefined ise emit atlanır (call_log yine yazılır, sadece broadcast olmaz).
@@ -180,7 +173,7 @@ export function callerIdRouter(deps: CallerIdRouterDeps): ExpressRouter {
 
 /**
  * /bridge/caller-id — .NET bridge servisinin POST'ladığı endpoint.
- * Auth: `requireBridgeAuth` — tenant-bound `cb1_` key (ADR-052 K1; `X-Tenant-Id`
+ * Auth: `requireCallerBridgeKey` — tenant-bound `cb1_` key (ADR-052 K1; `X-Tenant-Id`
  * optional, must match) or the legacy shared secret + `X-Tenant-Id` locked to
  * the live tenant (ADR-052 K5.1).
  *
@@ -229,8 +222,8 @@ export function bridgeCallerIdRouter(deps: CallerIdRouterDeps): ExpressRouter {
   });
 
   // ADR-052 K6 — second bucket keyed by the AUTHENTICATED tenant (runs after
-  // `requireBridgeAuth`, so `req.tenantId` comes from the key / the legacy
-  // lock, never from an unverified header). A leaked key used from many IPs
+  // `requireCallerBridgeKey`, so `req.tenantId` comes from the key, never from
+  // an unverified header). A leaked key used from many IPs
   // still caps fake calls into that restaurant at 60/min, and one tenant's
   // flood never drains another tenant's bucket. Same hardened bypass guard.
   const bridgeTenantLimiter = rateLimit({
@@ -253,11 +246,7 @@ export function bridgeCallerIdRouter(deps: CallerIdRouterDeps): ExpressRouter {
   router.post(
     '/incoming',
     bridgeIncomingLimiter,
-    requireBridgeAuth({
-      db: deps.db,
-      legacyToken: deps.bridgeToken,
-      legacyTenantId: deps.bridgeLegacyTenantId,
-    }),
+    requireCallerBridgeKey(deps.db),
     bridgeTenantLimiter,
     validateBody(BridgeIncomingCallSchema),
     async (req: Request, res: Response, _next: NextFunction) => {

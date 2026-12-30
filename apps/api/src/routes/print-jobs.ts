@@ -323,8 +323,6 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
    *     callback ile sonucu bildirir).
    *   - 204 No Content              → Kuyrukta queued job yok, wait süresi
    *     doldu. Agent hemen yeniden poll'a girer.
-   *   - 400 TENANT_HEADER_INVALID  → `X-Tenant-Id` header eksik veya
-   *     UUID formatında değil (bridge-token middleware tarafından).
    */
   router.get(
     '/jobs/next',
@@ -546,7 +544,6 @@ export function printJobsRouter(deps: PrintJobsRouterDeps): ExpressRouter {
    *   - 200 + { job: PrintJob }                    state geçiş veya idempotent no-op
    *   - 400 VALIDATION_ERROR                       body schema mismatch
    *   - 400 PRINT_JOB_NOT_IN_PRINTING_STATE        job mevcut ama printing değil ve idempotent koşula uymuyor
-   *   - 400 TENANT_HEADER_INVALID                  middleware (header eksik/format)
    *   - 404 PRINT_JOB_NOT_FOUND                    job bu tenant'a ait değil veya yok
    */
   router.post(
