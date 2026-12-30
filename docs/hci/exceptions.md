@@ -23,7 +23,7 @@
 ## 8. Telefonda bağlantı göstergesi — yazısız dönen yuvarlak
 
 - **Kural:** pos-checklist "İkon + metin kombinasyonu — yalnız ikon yasak" ve "bağlantı kopunca uyarı bandı".
-- **Sapma:** `apps/mobile` bağlantı yokken yalnız sağ altta dönen bir yuvarlak gösterir (`ConnectionSpinner`): kopukken kırmızı, denerken mor. Ekranda yazı yoktur; neden yalnız ekran okuyucuya söylenir.
+- **Sapma:** `apps/mobile` bağlantı yokken yalnız sağ altta, ortasında ağ işareti olan dönen bir yuvarlak gösterir (`ConnectionSpinner`): kopukken kırmızı, denerken mor. Ekranda yazı yoktur; neden yalnız ekran okuyucuya söylenir.
 - **Gerekçe:** Ürün sahibi kararı (30 Ara 2026). Yazılı şerit ve simge + yazılı üç taslak gösterildi, istenmedi. Bağlantı yüzünden kaydedilemeyen işte yazılı mesaj çıkmaya devam eder, yani garson sessizce veri kaybetmez.
 - **Kaynak:** ADR-026 Amendment 8.
 - **Gözden geçirme koşulu:** Garsonlar yuvarlağın ne demek olduğunu anlamazsa ya da kopukken sipariş almaya çalışırsa kısa bir yazı eklenir.
