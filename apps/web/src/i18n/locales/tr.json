@@ -1326,6 +1326,11 @@
     }
   },
   "order": {
+    "platformLock": {
+      "title": "Platform siparişinin ürünleri değiştirilemez",
+      "body": "Müşteri ek ürün isterse yeni bir paket siparişi açın.",
+      "loading": "Sipariş yükleniyor"
+    },
     "a11y": {
       "remove": "Kaldır",
       "decrement": "Azalt",

@@ -30,6 +30,22 @@ Her satır: kendi ADR'si → kod → testler → incelemeler → birleştirme �
 | 7 | **Kartla otomatik tahsilat** (S5) | ödeme kuruluşu sözleşmesi [USER] | |
 | 8 | **Yemek platformları** (Katman 4, ADR-067) | Yemeksepeti belgeleri | **kod bitti 28 Ara** (PR-1…8: #1027–#1035, canlıda). **Trendyol Go 28 Ara'da gerçek hesapla bağlandı**, **29 Ara'da açıldı** (yayın `e1d7c56`), kapıda nakit ilk sipariş kabulden teslime doğru çalıştı; kalan: internetten ödenmiş sipariş, telefon OTA'sı, aşağıdaki P1–P9. **Yemeksepeti başvuruyu 29 Ara'da onayladı**, kullanıcı adı bildirildi; Direct izni, test restoranı ve belgeler bekleniyor |
 
+## İş paketleri (ürün sahibi, 30 Ara: "hepsini 5'li paketlere ayır ve 5 5 hallet")
+
+Sırayla yürür; dışarıyı ya da bir tarihi bekleyen satır paketini durdurmaz. "Başla" P1–P9 için de verildi; davranışı değiştiren satırdan önce ADR-067'ye ek yazılır. Canlı yayın, posta ve OTA her seferinde ayrıca onay ister.
+
+| Paket | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| **1 — şimdi** | Yemeksepeti'ye yedek bilgisinin düzeltmesi + anket taslağı | P1 ekran kilidi | P4 tek ürün iptali uyarısı | P9 tek indirim satırı | Eski ortak köprü anahtarının kaldırılması (ADR-052 PR-5) |
+| **2 — platform** | P2 teslim penceresi | P3 "platform hesabımdan düştü" iadesi | P6 bağlantı kopunca dükkânı kapatma | P7 tükenen ürün / dükkânı kapatma | K6.2 IP sınırının yerine geçecek karar |
+| **3 — ürün** | P8 platforma göre rapor | Kayıtta robot koruması (ADR-055 PR-3) | Denetimin satışa bağlı kod işleri | Mutfak fişi kuyruğa girmeden çökme boşluğu | xlsx, kysely, zod güncellemeleri |
+| **4 — birlikte, tarihli** | Telefon OTA'sı | İnternetten ödenmiş sipariş | Yeni fişin kâğıtta kontrolü | Canlı yedek denemesi + deneme e-postası (1 Oca) | Trendyol'da Cumartesi (3–8 Oca) |
+| **5 — sunucu, dükkân kapalıyken** | Bekleyen yeniden başlatma | Sır yenileme (4 Oca) | Node 24 (ADR-058 kademe 2) | Parolalı yeni root anahtarı | Yeni sunucuya dönüş tatbikatı (ADR-051 PR-1) |
+| **6 — izleme ve kararlar** | UptimeRobot [USER] | Hetzner dışı ikinci yedek kararı [USER] | Sentry geçmiş taraması | DMARC sıkılaştırma (en erken 31 Ara) | GitHub deposu gizli mi [USER] |
+| **7 — dükkânda** | Yazıcı programı 0.0.8 | Arayan numara programı | Kasa yazıcısının kafası | Ürünleri Eşle | İki adımlı giriş denemesi |
+| **8 — [USER], dışarıda** | Avukat | Mali müşavir + firma | İmza sertifikası | Ödeme kuruluşu | Trendyol paneli + Migros |
+| **9 — cevap gelince** | Kaydın açılması | S7 PR-8 (silme) | İmzalı yayın + kendini güncelleme | S5 kartla tahsilat | Yemeksepeti denemesi ve açılışı |
+
 ## Önümüzdeki günler (ürün sahibi onayladı 28 Ara; dükkân 31 Ara – 2 Oca kapalı)
 
 | Gün | İş | Kim |

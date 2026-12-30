@@ -49,8 +49,9 @@ interface AdisyonSheetProps {
   onRemove: (rowId: string) => void;
   /** Tap a pending row body → open the line-detail modal (ADR-026 Amd3 K1). */
   onEditLine: (line: CartLine) => void;
-  /** ADR-013 Amd3 — kayıtlı satıra dokun → kalem detay sheet'i. */
-  onEditSavedItem: (item: ApiOrderItem) => void;
+  /** ADR-013 Amd3 — kayıtlı satıra dokun → kalem detay sheet'i. Without it the rows are
+   *  only read (ADR-067 Amd8: an order of a delivery platform). */
+  onEditSavedItem?: (item: ApiOrderItem) => void;
   /**
    * Kaydet — Order ekranının alt barındaki AYNI eylemi çağırır (tek akış).
    * Yalnız bekleyen kalem varken buton render edilir.
@@ -187,6 +188,7 @@ export function AdisyonSheet({
                     const staged = stagedItemIds?.get(item.id);
                     const stagedVoid = staged?.status === 'cancelled';
                     const hasStaged = staged !== undefined;
+                    const isReadOnly = onEditSavedItem === undefined;
                     return (
                     <Pressable
                       key={item.id}
@@ -203,9 +205,10 @@ export function AdisyonSheet({
                       ]}
                       onPress={() => {
                         if (stagedVoid) return;
-                        onEditSavedItem(item);
+                        onEditSavedItem?.(item);
                       }}
-                      accessibilityRole="button"
+                      disabled={isReadOnly}
+                      accessibilityRole={isReadOnly ? 'text' : 'button'}
                       accessibilityState={{ disabled: stagedVoid }}
                     >
                       <View style={styles.savedQty}>

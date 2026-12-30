@@ -261,6 +261,8 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
   }, [products, searchQuery, selectedCategoryId]);
 
   const activeOrder = activeOrderQuery.data ?? null;
+  // ADR-067 Amd8 — an order of a delivery platform is only read here; the server refuses the rest.
+  const isPlatformOrder = activeOrder?.is_platform === true;
 
   // Denetim N-39 — bayat mutfak kartı: masada artık başka adisyon var (ya da
   // hiç yok). Karar ilk TAZE yanıtta bir kez verilir; sonrası ekranın kendi işi.
@@ -861,6 +863,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
         </View>
       </View>
 
+      {isPlatformOrder ? null : (
       <View style={styles.controls}>
         <View style={styles.searchBox}>
           <Ionicons name="search" size={18} color={colors.textSecondary} />
@@ -882,8 +885,23 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
           />
         ) : null}
       </View>
+      )}
 
-      {isError ? (
+      {isPlatformOrder ? (
+        <View style={styles.centerBox}>
+          <Ionicons name="lock-closed-outline" size={40} color={colors.textSecondary} />
+          <Text style={styles.lockTitle}>{t('order.platformLock.title')}</Text>
+          <Text style={styles.lockBody}>{t('order.platformLock.body')}</Text>
+          <Pressable
+            style={styles.retryBtn}
+            onPress={() => setSheetVisible(true)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="receipt-outline" size={18} color={colors.slateText} />
+            <Text style={styles.retryText}>{t('order.save.openAdisyon')}</Text>
+          </Pressable>
+        </View>
+      ) : isError ? (
         <View style={styles.centerBox}>
           <Text style={styles.centerText}>{t('order.catalog.error')}</Text>
           <Pressable
@@ -899,7 +917,7 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
             <Text style={styles.retryText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
-      ) : isLoading ? (
+      ) : isLoading || (isTakeaway && orderByIdQuery.isPending) ? (
         <View style={styles.centerBox}>
           <Text style={styles.centerText}>{t('common.loading')}</Text>
         </View>
@@ -1035,10 +1053,14 @@ export function OrderScreen({ route, navigation }: Props): React.JSX.Element {
           setSheetVisible(false);
           setEditingLine(line);
         }}
-        onEditSavedItem={(item) => {
-          setSheetVisible(false);
-          setEditingSavedItemId(item.id);
-        }}
+        {...(isPlatformOrder
+          ? {}
+          : {
+              onEditSavedItem: (item: ApiOrderItem) => {
+                setSheetVisible(false);
+                setEditingSavedItemId(item.id);
+              },
+            })}
       />
 
       {/* ADR-013 Amendment 3 — kayıtlı kalem detay (adet/porsiyon/fiyat/not/
@@ -1293,6 +1315,20 @@ const styles = StyleSheet.create({
   centerText: {
     fontSize: 15,
     color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  lockTitle: {
+    marginTop: spacing.md,
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  lockBody: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
+    fontSize: 16,
+    color: colors.textPrimary,
     textAlign: 'center',
   },
   retryBtn: {

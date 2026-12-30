@@ -22,6 +22,7 @@ import {
   type OrderRow,
   type OrderWithItems,
   type DeliveryPlatform,
+  readPlatformSlipDetails,
 } from '@restoran-pos/db';
 import { allowedReasons } from '../delivery/reasons.js';
 import { platformOrderLabel } from '../delivery/texts.js';
@@ -3400,9 +3401,11 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
         const repo = createOrdersRepository(deps.db);
 
         // ADR-041 F3a — orders RLS'li → withTenant context.
-        const result = await withTenant(deps.db, tenantId, (trx) =>
-          createOrdersRepository(trx).findByIdWithItems(tenantId, orderId),
-        );
+        const { result, platform } = await withTenant(deps.db, tenantId, async (trx) => {
+          const found = await createOrdersRepository(trx).findByIdWithItems(tenantId, orderId);
+          // ADR-067 Amd8 — the screen says which order of the platform this is.
+          return { result: found, platform: await readPlatformSlipDetails(trx, tenantId, found?.order.platform_order_id ?? null) };
+        });
         if (result === null) {
           return next(domainError('ORDER_NOT_FOUND', 404));
         }
@@ -3419,7 +3422,10 @@ export function ordersRouter(deps: OrdersRouterDeps): ExpressRouter {
 
         res.status(200).json({
           data: {
-            order: maskOrderRow(result.order, req.user!.role),
+            order: {
+              ...maskOrderRow(result.order, req.user!.role),
+              platform_label: platform === null ? null : platformOrderLabel(platform),
+            },
             items: result.items,
           },
         });

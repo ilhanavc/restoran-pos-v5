@@ -102,6 +102,7 @@ vi.mock('./api', () => ({
   useAssignCustomer: () => h.assignCustomer,
   useOrderById: (id: string | null) => ({
     data: id === null ? undefined : h.ordersById.get(id),
+    isPending: id !== null && !h.ordersById.has(id),
     isError: false,
     refetch: vi.fn(),
   }),
@@ -133,8 +134,8 @@ vi.mock('./components/AdisyonPanel', () => ({
     actionsSlot: ReactNode;
     pendingItems: Array<{ rowId: string; productId: string }>;
     persistedItems: Array<{ id: string }>;
-    onPersistedVoid: (item: { id: string }) => void;
-    onPersistedEdit: (item: { id: string }) => void;
+    onPersistedVoid?: (item: { id: string }) => void;
+    onPersistedEdit?: (item: { id: string }) => void;
     onPendingIncrement: (rowId: string) => void;
     onPendingRemove: (rowId: string) => void;
     onTransferTable?: () => void;
@@ -151,8 +152,12 @@ vi.mock('./components/AdisyonPanel', () => ({
       <button type="button" data-testid="merge" onClick={p.onMergeTable} />
       {p.persistedItems.map((it) => (
         <div key={it.id}>
-          <button type="button" data-testid={`void-${it.id}`} onClick={() => p.onPersistedVoid(it)} />
-          <button type="button" data-testid={`edit-${it.id}`} onClick={() => p.onPersistedEdit(it)} />
+          {p.onPersistedVoid && (
+            <button type="button" data-testid={`void-${it.id}`} onClick={() => p.onPersistedVoid?.(it)} />
+          )}
+          {p.onPersistedEdit && (
+            <button type="button" data-testid={`edit-${it.id}`} onClick={() => p.onPersistedEdit?.(it)} />
+          )}
         </div>
       ))}
       <ul data-testid="pending">
@@ -186,8 +191,10 @@ vi.mock('./components/PaymentMethodModal', () => ({
 }));
 const Null = () => null;
 vi.mock('./components/OrderScreenHeader', () => ({
-  OrderScreenHeader: (p: { onBack: () => void }) => (
-    <button type="button" data-testid="back" onClick={p.onBack} />
+  OrderScreenHeader: (p: { onBack: () => void; locked?: boolean; subtitleOverride?: string | null }) => (
+    <button type="button" data-testid="back" data-locked={String(p.locked === true)} onClick={p.onBack}>
+      {p.subtitleOverride}
+    </button>
   ),
 }));
 vi.mock('./components/VoidItemConfirmDialog', () => ({
@@ -505,6 +512,51 @@ describe('Caller ID "open order" prefill (audit N-131)', () => {
   it('a phone in the URL is ignored', async () => {
     await mount('/orders/new?type=takeaway&phone=05551112233');
     expect(byTestId('customer-picker')).toBeNull();
+  });
+});
+
+describe('an order of a delivery platform (ADR-067 Amd8)', () => {
+  const open = async (channel: string | null): Promise<void> => {
+    const base = persistedOrder('tk-p', 'takeaway');
+    h.ordersById.set('tk-p', {
+      ...base,
+      order: { ...base.order, channel, discount_type: null, discount_value: null, discount_cents: 0 },
+    });
+    await mount('/orders/new?type=takeaway&orderId=tk-p');
+  };
+
+  it('says from the start that it cannot be changed, and offers no way to try', async () => {
+    await open('trendyol_go');
+    expect(byTestId('add-prod-p')).toBeNull();
+    expect(byTestId('void-tk-p-item-1')).toBeNull();
+    expect(byTestId('edit-tk-p-item-1')).toBeNull();
+    expect(byTestId('discount-action')?.textContent).toBe('');
+    expect(container.textContent).toContain('order.platformLock.title');
+    expect(container.textContent).toContain('order.platformLock.body');
+    expect(byTestId('back')?.getAttribute('data-locked')).toBe('true');
+    expect(byTestId('back')?.textContent).toBe('platformOrders.platform.trendyol_go');
+  });
+
+  it('offers no products before it knows whose package it is', async () => {
+    await mount('/orders/new?type=takeaway&orderId=tk-late');
+    expect(byTestId('add-prod-p')).toBeNull();
+  });
+
+  it('names the very order', async () => {
+    const base = persistedOrder('tk-p', 'takeaway');
+    h.ordersById.set('tk-p', { ...base, order: { ...base.order, channel: 'trendyol_go', platform_label: 'Trendyol Go 101' } });
+    await mount('/orders/new?type=takeaway&orderId=tk-p');
+    expect(byTestId('back')?.textContent).toBe('Trendyol Go 101');
+  });
+
+  it('our own package stays as it was', async () => {
+    await open(null);
+    expect(byTestId('add-prod-p')).not.toBeNull();
+    expect(byTestId('void-tk-p-item-1')).not.toBeNull();
+    expect(byTestId('edit-tk-p-item-1')).not.toBeNull();
+    expect(byTestId('discount-action')?.textContent).not.toBe('');
+    expect(container.textContent).not.toContain('order.platformLock.title');
+    expect(byTestId('back')?.getAttribute('data-locked')).toBe('false');
   });
 });
 

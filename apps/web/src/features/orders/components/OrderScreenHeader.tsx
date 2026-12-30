@@ -10,6 +10,8 @@ interface OrderScreenHeaderProps {
   /** Arama input controlled value. PR-2: ProductCatalog filter'ına bağlı. */
   searchTerm: string;
   onSearchChange: (value: string) => void;
+  /** ADR-067 Amd8 — a platform order: nothing to search for, no customer to change. */
+  locked?: boolean;
   onBack: () => void;
   onCustomer: () => void;
   onPrint: () => void;
@@ -47,6 +49,7 @@ export function OrderScreenHeader({
   hasPersistedOrder,
   searchTerm,
   onSearchChange,
+  locked = false,
   onBack,
   onCustomer,
   onPrint,
@@ -104,33 +107,39 @@ export function OrderScreenHeader({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={onCustomer}
-        aria-label={t('order.header.customer')}
-        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
-        style={{ borderColor: 'var(--v3-border-subtle)' }}
-      >
-        <User className="h-4 w-4" />
-      </button>
+      {locked ? (
+        <div className="flex-1" />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={onCustomer}
+            aria-label={t('order.header.customer')}
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-white text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
+            style={{ borderColor: 'var(--v3-border-subtle)' }}
+          >
+            <User className="h-4 w-4" />
+          </button>
 
-      {/* Arama — flex-1 ile orta alanı kapsar (v3 paritesi: header'ın orta-sağı). */}
-      <div className="relative flex-1">
-        <Search
-          size={16}
-          className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-          style={{ color: 'var(--v3-text-muted)' }}
-          aria-hidden="true"
-        />
-        <Input
-          type="search"
-          value={searchTerm}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={t('order.header.searchPlaceholder')}
-          aria-label={t('order.header.searchPlaceholder')}
-          className="h-10 pl-9"
-        />
-      </div>
+          {/* Arama — flex-1 ile orta alanı kapsar (v3 paritesi: header'ın orta-sağı). */}
+          <div className="relative flex-1">
+            <Search
+              size={16}
+              className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--v3-text-muted)' }}
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={t('order.header.searchPlaceholder')}
+              aria-label={t('order.header.searchPlaceholder')}
+              className="h-10 pl-9"
+            />
+          </div>
+        </>
+      )}
 
       {hasPersistedOrder && (
         <button

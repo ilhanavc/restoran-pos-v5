@@ -24,6 +24,7 @@ import { useCategoriesAdmin } from '../admin/menu-categories/api';
 import { useProductsAdmin, type ApiProduct } from '../admin/menu-products/api';
 import { OrderScreenHeader } from './components/OrderScreenHeader';
 import { AdisyonPanel } from './components/AdisyonPanel';
+import { PlatformLockNotice } from './components/PlatformLockNotice';
 import { ProductCatalog } from './components/ProductCatalog';
 import { VoidItemConfirmDialog } from './components/VoidItemConfirmDialog';
 import { LeaveStagedConfirmDialog } from './components/LeaveStagedConfirmDialog';
@@ -212,6 +213,8 @@ export default function OrderScreenPage() {
     : table?.active_order_id ?? null;
   const persistedQuery = useOrderById(persistedOrderId);
   const persistedItems = persistedQuery.data?.items ?? [];
+  // ADR-067 Amd8 — an order of a delivery platform is only read here; the server refuses the rest.
+  const platformChannel = persistedQuery.data?.order.channel ?? null;
   // ADR-064 Amd 1 — indirim de "Kaydet"i bekler (ürün düzenlemesiyle aynı düzen).
   const stagedDiscount = useStagedDiscount(persistedQuery.data?.order);
   const pendingDiscount = stagedDiscount.pending;
@@ -1239,7 +1242,7 @@ export default function OrderScreenPage() {
   // ADR-064 K9 — indirim yönetici ve kasiyerde (canComp ile aynı roller); kaydedilmemiş
   // ürün varken kapalı: indirim kayıtlı hesaba verilir.
   const discountAction =
-    canComp && (activePersistedCount > 0 || cart.items.length > 0) ? (
+    platformChannel === null && canComp && (activePersistedCount > 0 || cart.items.length > 0) ? (
       <DiscountControls
         order={persistedQuery.data?.order}
         pending={pendingDiscount}
@@ -1356,8 +1359,12 @@ export default function OrderScreenPage() {
       onPendingDecrement={cart.decrementItem}
       onPendingRemove={cart.removeItem}
       onPendingEdit={handlePendingEdit}
-      onPersistedVoid={(item) => setVoidTargetId(item.id)}
-      onPersistedEdit={(item) => setDetailTargetId(item.id)}
+      {...(platformChannel === null
+        ? {
+            onPersistedVoid: (item: ApiOrderItem) => setVoidTargetId(item.id),
+            onPersistedEdit: (item: ApiOrderItem) => setDetailTargetId(item.id),
+          }
+        : {})}
       onPersistedUnstage={stagedEdits.unstage}
       {...(!isTakeaway ? { onTransferTable: handleTransferTable } : {})}
       {...(!isTakeaway ? { onMergeTable: handleMergeTable } : {})}
@@ -1399,6 +1406,7 @@ export default function OrderScreenPage() {
           hasPersistedOrder={activePersistedCount > 0}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
+          locked={platformChannel !== null}
           onBack={handleBack}
           onCustomer={handleCustomer}
           onPrint={handlePrint}
@@ -1410,23 +1418,34 @@ export default function OrderScreenPage() {
                 // Düzenleme modunda müşteri siparişten gelir; yeni akışta
                 // picker sonrası state'ten gelir.
                 subtitleOverride:
-                  (isTakeawayEdit
-                    ? persistedCustomerName
-                    : selectedCustomer?.fullName) ?? null,
+                  platformChannel !== null
+                    ? (persistedQuery.data?.order.platform_label ?? t(`platformOrders.platform.${platformChannel}`))
+                    : ((isTakeawayEdit
+                        ? persistedCustomerName
+                        : selectedCustomer?.fullName) ?? null),
               }
             : {})}
         />
 
-        <ProductCatalog
-          searchTerm={searchTerm}
-          activeCategoryId={activeCategoryId}
-          onChangeCategory={handleChangeCategory}
-          onAddProduct={handleAddProduct}
-          onIncrementProduct={handleIncrementProduct}
-          onDecrementProduct={handleDecrementProduct}
-          pendingQtyByProductId={cart.pendingQtyByProductId}
-          savedQtyByProductId={savedQtyByProductId}
-        />
+        {platformChannel !== null ? (
+          <PlatformLockNotice />
+        ) : isTakeawayEdit && persistedQuery.isPending ? (
+          // Whose package it is decides whether products may be offered at all.
+          <div className="flex h-full items-center justify-center" role="status" aria-label={t('order.platformLock.loading')}>
+            <Loader2 className="h-8 w-8 animate-spin" style={{ color: 'var(--v3-text-muted)' }} />
+          </div>
+        ) : (
+          <ProductCatalog
+            searchTerm={searchTerm}
+            activeCategoryId={activeCategoryId}
+            onChangeCategory={handleChangeCategory}
+            onAddProduct={handleAddProduct}
+            onIncrementProduct={handleIncrementProduct}
+            onDecrementProduct={handleDecrementProduct}
+            pendingQtyByProductId={cart.pendingQtyByProductId}
+            savedQtyByProductId={savedQtyByProductId}
+          />
+        )}
       </div>
 
       {/* Sağ sütun (md+): AdisyonPanel inline — 3fr sütun, v3 paritesi. */}

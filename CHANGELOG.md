@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — platform siparişi ekranda baştan kilitli (2026-12-30)
+
+- Web ve garson uygulamasında platform siparişi açılınca ürün listesinin yerine değiştirilemediği yazar; ürün, indirim ve müşteri düğmeleri görünmez. Not ve Yazdır açık kalır (ADR-067 Amd8).
+
 ### Eklendi — Trendyol Go siparişinde kalan süre (2026-12-29)
 
 - Elle cevap bekleyen Trendyol Go siparişinde 7 dakikalık kabul süresi geri sayar; süre dolunca sipariş "süresinde cevaplanmadı" uyarısıyla kapanır ve programdan kabul edilemez (ADR-067 Amd7).
