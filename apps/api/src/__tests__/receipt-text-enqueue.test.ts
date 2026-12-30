@@ -249,12 +249,16 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(texts).not.toContain('AFİYET OLSUN');
     });
 
-    it('teslim edilip ödenmiş paketin yeniden basılan fişi "KAPIDA NAKİT" demez, ÖDENDİ der (ADR-004 Amd16)', async () => {
-      const bands: string[] = [];
-      const band = ReceiptCanvas.prototype.band;
-      vi.spyOn(ReceiptCanvas.prototype, 'band').mockImplementation(function (this: ReceiptCanvas, lines) {
-        bands.push(lines.map((l) => l.text).join(' | '));
-        return band.call(this, lines);
+    it('teslim edilip ödenmiş paketin yeniden basılan fişi "KAPIDA NAKİT" demez, ÖDENDİ der (ADR-004 Amd16, Amd17)', async () => {
+      const framed: string[] = [];
+      const { boxedCentered, edges } = ReceiptCanvas.prototype;
+      vi.spyOn(ReceiptCanvas.prototype, 'boxedCentered').mockImplementation(function (this: ReceiptCanvas, lines) {
+        framed.push(lines.map((l) => l.text).join(' | '));
+        return boxedCentered.call(this, lines);
+      });
+      vi.spyOn(ReceiptCanvas.prototype, 'edges').mockImplementation(function (this: ReceiptCanvas, l, r, frame) {
+        if (frame === true) framed.push(`${l.text} | ${r.text}`);
+        return edges.call(this, l, r, frame);
       });
       const print = (orderId: string): Promise<boolean> =>
         withTenant(ctx.appDb!, TENANT_ID, (trx) =>
@@ -264,12 +268,12 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       await ctx.db!.updateTable('orders').set({ planned_payment_type: 'cash' }).where('id', '=', orderId).execute();
 
       await print(orderId);
-      expect(bands).toEqual(['PAKET', 'KAPIDA NAKİT | 200,00 ₺']);
+      expect(framed).toEqual(['KAPIDA NAKİT | 200,00 ₺']);
 
-      bands.length = 0;
+      framed.length = 0;
       await ctx.db!.updateTable('orders').set({ status: 'paid', takeaway_stage: 'delivered' }).where('id', '=', orderId).execute();
       await print(orderId);
-      expect(bands).toEqual(['PAKET', 'ÖDENDİ']);
+      expect(framed).toEqual(['ÖDENDİ']);
     });
 
     it('🔴 FAIL-OPEN (paket): bozuk alt bilgi → paket fişi YİNE basılır, gömülü kapanışla + logger.error', async () => {

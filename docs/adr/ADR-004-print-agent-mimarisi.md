@@ -1817,3 +1817,13 @@ Ajan sonucu bildirirken işi aldığı andaki `updatedAt`'i `claimedAt` olarak g
 - **K6. Eski fişin hiçbir bilgisi kaybolmaz** (ürün sahibi, aynı gün, ilk fişi kâğıtta gördükten sonra: "eski fişteki bilgiler değerliydi"). İlk sürüm bazılarını kaldırmıştı; büyük numaranın altına tek blok olarak döndüler: adisyon no, tarih ve saniyesiyle saat, personel, sipariş kanalı. Müşteri, adres ve telefon başlıklarıyla yazılır; mutfak fişinde işletme adı ve "AFİYET OLSUN" yine vardır. Kendiliğinden kabul edilen siparişte personel yerine "Otomatik kabul" yazar. Ödeme türü siyah şerittedir.
 - **K6.1.** Telefon "0539 000 00 00" biçiminde yazılır; uzunluğu tutmayan numara düzeltilmez, yazıldığı gibi basılır.
 - **K7.** `ReceiptCanvas`'a iki çizim eklendi: `band` ve `boxed`. Altın kayıt ikisini de yazar. Şema, yazıcı programı ve ayar değişmez; geri dönüş önceki sürümdür.
+
+**ADR-004 Amendment 17 (2026-12-30) — Paket fişlerinde siyah şerit yok, kenar dar**
+
+**Durum:** Accepted (ürün sahibi, 30 Aralık 2026: *"yanlardan çok boşluk var … siyah kısım çok fazla olmuş"*; taslağı gördü, *"bisiklet ve restoran ismi bugünkü hâli ile kalsın, diğer kısımlar iyi"*). Amd16'nın K1 ve K5'indeki siyah şeritlerin yerine geçer; Amd16'nın gerisi (K2–K4, K6: hiçbir bilgi kaybolmaz) aynen sürer. Masa, kasa ve iptal fişleri değişmez.
+
+- **K1.** Bisiklet ve restoranın adı bugünkü yerinde, ortadadır. Altında iki çizgi arasında **tek satır**: solda platformun adı ya da "PAKET", sağda çok büyük numara. Sığmazsa alt alta yazılır.
+- **K2.** Alınacak para siyah şeritte değil **çerçevede** ve tek satırdadır: "KAPIDA NAKİT" solda, tutar büyük ve sağda. "ÖDENDİ" ve "ÖDEME PLATFORMDA" da çerçevededir.
+- **K3.** Çizimin yan boşluğu bu iki fişte 20 noktadan (2,5 mm) 4 noktaya (0,5 mm) iner. Yazıcı 80 mm kâğıdın 72 mm'sine basar; kenardaki ~4 mm donanımındır, değişmez.
+- **K4. Fiş kısalır** (ürün sahibi iki fişi kâğıtta yan yana koyup karşılaştırdı: *"fişler çok uzun çıkıyor çünkü ürünlerin arasında eskiye göre çok fazla boşluk var"*). Porsiyon Amd16'dan önceki gibi adedin yanındadır ("1 Tam Kıymalı Pide"); ürünlerin arasında çizgi yoktur; seçenek ve kalem notu varsa adın altında kalır. Bisikletin üstündeki boş şerit ve telefonun üstündeki kesik çizgi kalkar; telefon ortada değil, "Müşteri" ile aynı hizadan başlar; mutfak fişinde ürün adı 38 yerine 34 puntodur (Amd16'dan önce 30'du). Amd16 K2'nin noktalı çizgisinin ve alttaki porsiyon satırının yerine geçer.
+- **Neden:** aynı siparişte kurye fişindeki siyah nokta sayısı Amd16 ile eski fişin iki katına çıkmıştı (ölçüm: 75.292 → 156.786). Yazıcılar ısıyla basar, kartuş yoktur; ama dolu siyah kafayı yorar ve kasa yazıcısında şeridin üstünde beyaz çizgiler görünüyordu.

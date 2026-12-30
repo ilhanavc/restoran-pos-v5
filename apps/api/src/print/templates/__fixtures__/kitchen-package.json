@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      90
+      68
     ]
   },
   {
@@ -17,24 +17,28 @@
     ]
   },
   {
-    "method": "band",
+    "method": "rule",
     "args": [
-      [
-        {
-          "text": "PAKET",
-          "size": 44
-        }
-      ]
+      "solid"
     ]
   },
   {
-    "method": "centered",
+    "method": "edges",
     "args": [
-      "42",
       {
-        "size": 84,
-        "bold": true
+        "text": "PAKET",
+        "size": 38
+      },
+      {
+        "text": "42",
+        "size": 84
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {
@@ -104,11 +108,11 @@
     "method": "qtyColumnWidth",
     "args": [
       [
-        "2",
+        "2 Bir buçuk",
         "3"
       ],
       {
-        "size": 38,
+        "size": 34,
         "bold": true
       }
     ]
@@ -116,11 +120,11 @@
   {
     "method": "itemRow",
     "args": [
-      "2",
+      "2 Bir buçuk",
       "Kıymalı Pide",
       "",
       {
-        "size": 38,
+        "size": 34,
         "bold": true
       },
       "<qtyColumnWidth>"
@@ -129,7 +133,7 @@
   {
     "method": "left",
     "args": [
-      "BİR BUÇUK, ACILI, BOL SOĞAN",
+      "ACILI, BOL SOĞAN",
       {
         "size": 30,
         "bold": true,
@@ -149,19 +153,13 @@
     ]
   },
   {
-    "method": "rule",
-    "args": [
-      "dotted"
-    ]
-  },
-  {
     "method": "itemRow",
     "args": [
       "3",
       "Lahmacun",
       "",
       {
-        "size": 38,
+        "size": 34,
         "bold": true
       },
       "<qtyColumnWidth>"

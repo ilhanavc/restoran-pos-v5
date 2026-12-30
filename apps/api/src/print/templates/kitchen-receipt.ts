@@ -18,8 +18,8 @@
  *   bold çalışan → çizgi → per item BÜYÜK "<ad> ...... <adet porsiyon>" +
  *   modifiye/not alt-satır → çizgi → ortalı büyük "- N -".
  *
- * Layout B (paket; ADR-004 Amd16): bisiklet → işletme adı → siyah şeritte platform
- *   adı ya da "PAKET" → çok büyük sipariş numarası → adisyon no, tarih-saat, personel,
+ * Layout B (paket; ADR-004 Amd16): bisiklet → işletme adı → aynı satırda platform
+ *   adı ya da "PAKET" ve çok büyük sipariş numarası → adisyon no, tarih-saat, personel,
  *   sipariş kanalı → (yalnız kendi paketimizde) müşteri adı → çerçeveli sipariş notu → per item adet · ad + altında porsiyon/
  *   seçenek/not. Fiyat, telefon, adres ve ödeme YOK (ADR-032 Amd3 K3/K14).
  *
@@ -44,8 +44,9 @@ import {
 import {
   pushBoxedNote,
   pushPackageHead,
+  pushPackageIcon,
   pushPackageInfo,
-  pushPackageTitle,
+  qtyWithPortion,
   type ReceiptPlatform,
 } from './receipt-layout.js';
 
@@ -199,7 +200,8 @@ function buildLayoutA(params: KitchenReceiptParams): ReceiptCanvas {
 function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
   const rc = new ReceiptCanvas({ padX: PAD_X_PACKAGE });
 
-  pushPackageTitle(rc, params.tenant_header);
+  pushPackageIcon(rc);
+  rc.centered(params.tenant_header, { size: SIZES.title, bold: true });
   pushPackageHead(rc, params.platform, params.order_no);
   pushPackageInfo(rc, {
     orderNo: params.order_no,
@@ -217,16 +219,14 @@ function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
   if (params.order_note === null || params.order_note.length === 0) rc.rule('solid');
   pushBoxedNote(rc, params.order_note);
 
-  // Kalemler — fiyatsız (ADR-032 Amd3 K3: mutfak fişi NE PİŞECEĞİNİ söyler). Porsiyon ve
-  // seçenekler adın altında, kalın ve büyük harf: pişirmeyi değiştiren bilgi odur.
+  // Kalemler — fiyatsız (ADR-032 Amd3 K3: mutfak fişi NE PİŞECEĞİNİ söyler). Porsiyon adedin
+  // yanında, seçenekler altında, kalın ve büyük harf: pişirmeyi değiştiren bilgi odur.
   const opts = { size: SIZES.itemKitchen, bold: true };
-  const qtyCol = rc.qtyColumnWidth(params.items.map((i) => String(i.qty)), opts);
-  params.items.forEach((item, index) => {
-    if (index > 0) rc.rule('dotted');
-    rc.itemRow(String(item.qty), item.name, '', opts, qtyCol);
-    const details = [item.variantName, ...item.modifiers].filter((d): d is string => d !== null && d.length > 0);
-    if (details.length > 0) {
-      rc.left(details.join(', ').toLocaleUpperCase('tr-TR'), { size: SIZES.itemBig, bold: true, indentPx: 40 });
+  const qtyCol = rc.qtyColumnWidth(params.items.map(qtyWithPortion), opts);
+  params.items.forEach((item) => {
+    rc.itemRow(qtyWithPortion(item), item.name, '', opts, qtyCol);
+    if (item.modifiers.length > 0) {
+      rc.left(item.modifiers.join(', ').toLocaleUpperCase('tr-TR'), { size: SIZES.itemBig, bold: true, indentPx: 40 });
     }
     if (item.note !== null && item.note.length > 0) {
       rc.left(`(${item.note.toLocaleUpperCase('tr-TR')})`, { size: SIZES.itemBig, bold: true, indentPx: 40 });

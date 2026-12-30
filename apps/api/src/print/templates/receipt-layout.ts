@@ -61,9 +61,10 @@ export function readablePhone(raw: string): string {
   return /^0\d{10}$/.test(digits) ? digits.replace(/^(\d{4})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4') : raw;
 }
 
-/** ADR-004 Amd17 — the bicycle (a package is told from a table slip at a glance) beside the restaurant's name. */
-export function pushPackageTitle(rc: ReceiptCanvas, tenantName: string): void {
-  rc.iconText(drawTakeawayIcon, 104, 84, tenantName, SIZES.title);
+/** ADR-004 Amd16 — the bicycle: a package is told from a table slip at a glance. */
+export function pushPackageIcon(rc: ReceiptCanvas): void {
+  // The wheels reach lower than the handlebar: moved up, no empty strip above it.
+  rc.icon((ctx, cx, cy) => drawTakeawayIcon(ctx, cx, cy - 11), 68);
 }
 
 /** ADR-004 Amd17 — whose order it is and, on the same line, the number the bag is found by. */
@@ -97,6 +98,11 @@ export function pushBoxedNote(rc: ReceiptCanvas, note: string | null): void {
   rc.gap(6);
   rc.boxed(`NOT: ${note.toLocaleUpperCase('tr-TR')}`, { size: SIZES.meta, bold: true });
   rc.gap(6);
+}
+
+/** ADR-004 Amd17 K4 — "1 Tam", as before Amd16: the portion costs no line of its own. */
+export function qtyWithPortion(item: { qty: number; variantName: string | null }): string {
+  return item.variantName !== null && item.variantName.length > 0 ? `${item.qty} ${item.variantName}` : String(item.qty);
 }
 
 const DOOR_LABELS: Readonly<Record<string, string>> = { cash: 'NAKİT', card: 'KART', transfer: 'HAVALE/EFT' };

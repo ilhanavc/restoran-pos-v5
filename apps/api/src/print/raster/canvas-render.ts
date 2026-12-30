@@ -81,7 +81,7 @@ export const SIZES = {
   /** Amd17 — what the courier takes at the door, in the frame. */
   doorAmount: 46,
   /** Amd16 — products on the package slip of the kitchen. */
-  itemKitchen: 38,
+  itemKitchen: 34,
 } as const;
 
 const FONT_REGULAR = 'ReceiptSans';
@@ -371,25 +371,6 @@ export class ReceiptCanvas {
     return this;
   }
 
-  /** ADR-004 Amd17 — an icon at the left edge, a bold text beside it, both centered on one line. */
-  iconText(draw: (ctx: SKRSContext2D, cx: number, cy: number) => void, iconW: number, iconH: number, text: string, size: number): this {
-    const font = fontString(size, true);
-    const lh = computeLineHeight(size);
-    const left = this.padX + iconW + GAP;
-    const lines = this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - this.padX - left);
-    const height = Math.max(iconH, lines.length * lh);
-    this.commands.push({
-      height,
-      draw: (ctx, top) => {
-        draw(ctx, this.padX + iconW / 2, top + height / 2);
-        ctx.font = font;
-        const y = top + (height - lines.length * lh) / 2 + (lh - size) / 2;
-        lines.forEach((ln, i) => ctx.fillText(ln, left, y + i * lh));
-      },
-    });
-    return this;
-  }
-
   /**
    * ADR-004 Amd17 — two bold texts of different sizes on one line, one at each edge; on two
    * lines when they do not fit. With `frame` a line is drawn around them.
@@ -405,7 +386,8 @@ export class ReceiptCanvas {
     });
     const [l, r] = items as [(typeof items)[number], (typeof items)[number]];
     const isOneLine = l.w + r.w + GAP <= width - inset * 2;
-    const inner = isOneLine ? Math.max(l.lh, r.lh) : l.lh + r.lh;
+    // One line needs no room for a next one: 1.35 of the big size would be mostly white.
+    const inner = isOneLine ? Math.round(Math.max(l.size, r.size) * 1.15) : l.lh + r.lh;
     const height = inner + (frame ? border * 2 : 0);
     this.commands.push({
       height,
@@ -432,17 +414,19 @@ export class ReceiptCanvas {
   /** ADR-004 Amd17 — centered bold lines in a frame. */
   boxedCentered(texts: ReadonlyArray<{ text: string; size: number }>): this {
     const border = 4;
+    // Room above the first line: the dots of Ö and İ stay clear of the frame.
+    const pad = border + 5;
     const rows = texts.flatMap(({ text, size }) => {
       const font = fontString(size, true);
       const lh = computeLineHeight(size);
       return this.wrap(sanitizeText(text), font, RECEIPT_WIDTH - this.padX * 2 - 32).map((ln) => ({ ln, font, lh, lead: (lh - size) / 2 }));
     });
-    const height = rows.reduce((h, r) => h + r.lh, 0) + border * 2;
+    const height = rows.reduce((h, r) => h + r.lh, 0) + pad * 2;
     this.commands.push({
       height,
       draw: (ctx, top) => {
         this.frame(ctx, top, height, border);
-        let y = top + border;
+        let y = top + pad;
         for (const { ln, font, lh, lead } of rows) {
           ctx.font = font;
           ctx.fillText(ln, (RECEIPT_WIDTH - ctx.measureText(ln).width) / 2, y + lead);

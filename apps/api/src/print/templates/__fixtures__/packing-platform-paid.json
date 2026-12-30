@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      90
+      68
     ]
   },
   {
@@ -17,24 +17,28 @@
     ]
   },
   {
-    "method": "band",
+    "method": "rule",
     "args": [
-      [
-        {
-          "text": "TRENDYOL GO",
-          "size": 44
-        }
-      ]
+      "solid"
     ]
   },
   {
-    "method": "centered",
+    "method": "edges",
     "args": [
-      "047",
       {
-        "size": 84,
-        "bold": true
+        "text": "TRENDYOL GO",
+        "size": 38
+      },
+      {
+        "text": "047",
+        "size": 84
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {
@@ -95,13 +99,7 @@
     ]
   },
   {
-    "method": "rule",
-    "args": [
-      "dashed"
-    ]
-  },
-  {
-    "method": "centered",
+    "method": "left",
     "args": [
       "Telefon: 0212 000 00 00",
       {
@@ -111,7 +109,7 @@
     ]
   },
   {
-    "method": "centered",
+    "method": "left",
     "args": [
       "Arama kodu: 11999999999",
       {
@@ -175,7 +173,7 @@
     ]
   },
   {
-    "method": "band",
+    "method": "boxedCentered",
     "args": [
       [
         {

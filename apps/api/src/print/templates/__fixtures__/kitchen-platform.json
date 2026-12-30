@@ -3,7 +3,7 @@
     "method": "icon",
     "args": [
       "<fn>",
-      90
+      68
     ]
   },
   {
@@ -17,24 +17,28 @@
     ]
   },
   {
-    "method": "band",
+    "method": "rule",
     "args": [
-      [
-        {
-          "text": "TRENDYOL GO",
-          "size": 44
-        }
-      ]
+      "solid"
     ]
   },
   {
-    "method": "centered",
+    "method": "edges",
     "args": [
-      "047",
       {
-        "size": 84,
-        "bold": true
+        "text": "TRENDYOL GO",
+        "size": 38
+      },
+      {
+        "text": "047",
+        "size": 84
       }
+    ]
+  },
+  {
+    "method": "rule",
+    "args": [
+      "solid"
     ]
   },
   {
@@ -81,7 +85,7 @@
         "1"
       ],
       {
-        "size": 38,
+        "size": 34,
         "bold": true
       }
     ]
@@ -93,7 +97,7 @@
       "Kaşarlı Pide",
       "",
       {
-        "size": 38,
+        "size": 34,
         "bold": true
       },
       "<qtyColumnWidth>"

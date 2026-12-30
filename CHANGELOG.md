@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — paket fişlerinde siyah şerit yok, kenar boşluğu dar (2026-12-30)
+
+- Kurye ve mutfak fişinde platform adı ile büyük numara aynı satırda, alınacak para çerçeve içinde. Siyah dolgu kalktı, yazı kâğıdın kenarına yaklaştı, porsiyon yeniden adedin yanında ("1 Tam"); yedi ürünlü kurye fişi 18,1 cm yerine 11,9 cm. Hiçbir bilgi eksilmedi (ADR-004 Amendment 17).
+
 ### Değişti — telefonda bağlantı şeridi yerine dönen yuvarlak (2026-12-30)
 
 - Garson uygulamasında internet ya da sunucu bağlantısı yokken üstteki yazılı şerit çıkmaz; sağ altta ortasında ağ işareti olan bir yuvarlak döner, bağlantı gelince bir saniye yeşil durup kaybolur. Sipariş ve paket ekranında da görünür (ADR-026 Amendment 8). Telefon güncellemesi gerekir.

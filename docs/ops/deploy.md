@@ -2400,6 +2400,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-29 | Yayın `20261229T190556Z-8c3c884` (#1049 Trendyol Go siparişinde 7 dakikalık süre, ADR-067 Amd7; migration yok; dükkân kapandıktan sonra **22:06**, kilitli saatte; 0 açık sipariş, 42 dk hareketsiz; geçiş + kontrol 13 sn; Trendyol listesi okunuyor, üç yazıcı bağlı, M6 temiz) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-30 | OTA `48455502` (`f3e8bc39`: #1032, #1052, #1055; önce garsonun Android telefonunda denendi, manifest iki platformda yeni kimliği verdi). Canlı sunucuya dokunulmadı | ürün sahibi, sohbette | `mobile-release.md` §9.2 |
 | 2026-12-30 | OTA `204cafd0` (`76d1b782`: #1058, bağlantı göstergesi; manifest iki platformda yeni kimliği verdi). Canlı sunucuya dokunulmadı | ürün sahibi, sohbette | `mobile-release.md` §9.2 |
+| 2026-12-30 | Bir paket siparişinin fişi, karşılaştırma için eski sürümün (`e1d7c56`) koduyla kasa yazıcısına **bir kez** basıldı (`print_jobs`'a tek satır; sipariş değişmedi, geçici betik silindi) | ürün sahibi, sohbette | `enqueuePackingJob`, `trigger: manual` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
