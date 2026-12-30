@@ -394,6 +394,17 @@ describe('warnings', () => {
     expect(text()).toContain(t('alerts.seen'));
   });
 
+  it('another product cancelled before "Gördüm": heard again', async () => {
+    const gone = (quantity: number): PlatformOrderAlert => warning(1, 'items_cancelled', { cancelledItems: [{ name: 'Ayran', quantity }] });
+    board.alerts = [gone(1)];
+    await render('cashier', <PlatformOrderWatcher />);
+    expect(h.warning).toHaveBeenCalledTimes(1);
+    await show({ alerts: [gone(1)] });
+    expect(h.warning).toHaveBeenCalledTimes(1);
+    await show({ alerts: [gone(2)] });
+    expect(h.warning).toHaveBeenCalledTimes(2);
+  });
+
   it('two things about one order: both are said, one "Gördüm" closes both', async () => {
     board.alerts = [warning(1, 'cancel_refused', { also: ['stage_failed'] })];
     await render();
