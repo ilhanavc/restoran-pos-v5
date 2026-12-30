@@ -1419,7 +1419,7 @@ export default function OrderScreenPage() {
                 // picker sonrası state'ten gelir.
                 subtitleOverride:
                   platformChannel !== null
-                    ? t(`platformOrders.platform.${platformChannel}`)
+                    ? (persistedQuery.data?.order.platform_label ?? t(`platformOrders.platform.${platformChannel}`))
                     : ((isTakeawayEdit
                         ? persistedCustomerName
                         : selectedCustomer?.fullName) ?? null),
@@ -1429,6 +1429,11 @@ export default function OrderScreenPage() {
 
         {platformChannel !== null ? (
           <PlatformLockNotice />
+        ) : isTakeawayEdit && persistedQuery.isPending ? (
+          // Whose package it is decides whether products may be offered at all.
+          <div className="flex h-full items-center justify-center" role="status" aria-label={t('order.platformLock.loading')}>
+            <Loader2 className="h-8 w-8 animate-spin" style={{ color: 'var(--v3-text-muted)' }} />
+          </div>
         ) : (
           <ProductCatalog
             searchTerm={searchTerm}
