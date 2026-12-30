@@ -315,7 +315,7 @@ Taslak ürün sahibine gösterildi ve kabul edildi. Başka programların çözü
 - Yalnız Yemeksepeti siparişinde: fişte, adisyon ekranında ve gelen sipariş penceresinde indirim = restoranın payı + platformun payı, tek satır; altındaki tutar müşterinin ödediği toplamdır. "Kalan (platformdan)" satırı basılmaz.
 - İndirme dosyasında iki pay sütunu Yemeksepeti satırında boş kalır, yanında bütün platformlar için "Toplam indirim" sütunu vardır.
 - Kapanmış adisyon, raporlar ve dosyanın "Siparişler" sayfası satışı gösterir: bunlar muhasebe kaydıdır (taahhütname md. 13). Bu yorum avukata sorulacak; bağlantı açılmadan önce kesinleşir.
-- Avukata aynı anda: indirme dosyasının "Yemek platformu siparişleri" sayfasında "Satış tutarı", "Teslimde alınacak" ve "Platform alacağı" yan yana durur; kapıda ödenen siparişte son sütun platformun indirim payına eşittir (güvenlik incelemesi, 30 Ara). Pay sütunları boşaltılmış olsa da pay buradan hesaplanabilir.
+- Avukata aynı anda: indirme dosyasının "Platform siparişleri" sayfasında "Satış tutarı", "Teslimde alınacak" ve "Platform alacağı" yan yana durur; kapıda ödenen siparişte son sütun platformun indirim payına eşittir (güvenlik incelemesi, 30 Ara). Pay sütunları boşaltılmış olsa da pay buradan hesaplanabilir.
 - Veritabanı payları ayrı tutmayı sürdürür: ciro ve platform alacağı onlarsız hesaplanamaz. Trendyol Go'da bugünkü gösterim değişmez.
 
 **Kapsam:** ADR-046'nın "yemek platformu entegrasyonları" kalemi; yeni özellik değil, K2, K3 ve K8'in tamamlanması.
