@@ -3,7 +3,7 @@
 > Üzerinde çalışılan işin tek kaynağı. Faz değişince **tamamen yenilenir**; önceki içerik git geçmişindedir.
 > Oturum durumu: `docs/context-anchor.md` §2 · Yol haritası: `docs/roadmap-v51-coklu-sube.md` (PUSULA) · Kararlar: `.claude/memory/decisions.md`.
 
-**Son güncelleme:** 2026-12-29 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
+**Son güncelleme:** 2026-12-30 · **Ürün sahibi talebi:** PUSULA hızlı ve kaliteli tamamlansın, açık iş kalmasın.
 
 ## Ürün sahibi kararları (2026-12-25)
 
@@ -36,8 +36,8 @@ Sırayla yürür; dışarıyı ya da bir tarihi bekleyen satır paketini durdurm
 
 | Paket | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
-| **1 — şimdi** | Yemeksepeti'ye yedek bilgisinin düzeltmesi + anket taslağı | P1 ekran kilidi | P4 tek ürün iptali uyarısı | P9 tek indirim satırı | Eski ortak köprü anahtarının kaldırılması (ADR-052 PR-5) |
-| **2 — platform** | P2 teslim penceresi | P3 "platform hesabımdan düştü" iadesi | P6 bağlantı kopunca dükkânı kapatma | P7 tükenen ürün / dükkânı kapatma | K6.2 IP sınırının yerine geçecek karar |
+| **1 — kod bitti 30 Ara, yayın bekliyor** | Yemeksepeti'ye yedek bilgisinin düzeltmesi + anket taslağı | P1 ekran kilidi | P4 tek ürün iptali uyarısı | P9 tek indirim satırı | Eski ortak köprü anahtarının kaldırılması (ADR-052 PR-5; #1053 taslak, canlı sayaç ölçülecek) |
+| **2 — sıradaki, platform** | P2 teslim penceresi | P3 "platform hesabımdan düştü" iadesi | P6 bağlantı kopunca dükkânı kapatma | P7 tükenen ürün / dükkânı kapatma | K6.2 IP sınırının yerine geçecek karar |
 | **3 — ürün** | P8 platforma göre rapor | Kayıtta robot koruması (ADR-055 PR-3) | Denetimin satışa bağlı kod işleri | Mutfak fişi kuyruğa girmeden çökme boşluğu | xlsx, kysely, zod güncellemeleri |
 | **4 — birlikte, tarihli** | Telefon OTA'sı | İnternetten ödenmiş sipariş | Yeni fişin kâğıtta kontrolü | Canlı yedek denemesi + deneme e-postası (1 Oca) | Trendyol'da Cumartesi (3–8 Oca) |
 | **5 — sunucu, dükkân kapalıyken** | Bekleyen yeniden başlatma | Sır yenileme (4 Oca) | Node 24 (ADR-058 kademe 2) | Parolalı yeni root anahtarı | Yeni sunucuya dönüş tatbikatı (ADR-051 PR-1) |
@@ -61,7 +61,7 @@ Ardından 4 Oca: sır rotasyonu.
 
 ## Platform siparişi iyileştirmeleri (ürün sahibi, 29 Ara: "plana yaz")
 
-İlk gerçek siparişten ve başka bir programı kullanan bir restoranın cevaplarından çıktı. **Kod başlamadı**, ürün sahibi "başla" deyince sırayla; davranışı değiştiren her satırdan önce ADR-067'ye ek yazılır.
+İlk gerçek siparişten ve başka bir programı kullanan bir restoranın cevaplarından çıktı. P1 (#1052), P4 (#1054) ve P9'un indirim satırı (#1055) kodlandı, yayın bekliyor. Kalanı paket 2 ve 3'te; davranışı değiştiren her satırdan önce ADR-067'ye ek yazılır.
 
 | # | İş | Neden | Ön koşul |
 |---|---|---|---|
