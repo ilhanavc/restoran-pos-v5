@@ -23,15 +23,12 @@
     ]
   },
   {
-    "method": "edges",
+    "method": "centered",
     "args": [
+      "PAKET",
       {
-        "text": "PAKET",
-        "size": 38
-      },
-      {
-        "text": "16",
-        "size": 84
+        "size": 38,
+        "bold": true
       }
     ]
   },

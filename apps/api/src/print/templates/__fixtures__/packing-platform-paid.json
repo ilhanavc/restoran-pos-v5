@@ -23,15 +23,12 @@
     ]
   },
   {
-    "method": "edges",
+    "method": "centered",
     "args": [
+      "TRENDYOL GO",
       {
-        "text": "TRENDYOL GO",
-        "size": 38
-      },
-      {
-        "text": "047",
-        "size": 84
+        "size": 38,
+        "bold": true
       }
     ]
   },
@@ -66,6 +63,16 @@
     "method": "left",
     "args": [
       "Sipariş Kanalı: Trendyol Go",
+      {
+        "size": 24,
+        "bold": true
+      }
+    ]
+  },
+  {
+    "method": "left",
+    "args": [
+      "Sipariş kodu: 047",
       {
         "size": 24,
         "bold": true
