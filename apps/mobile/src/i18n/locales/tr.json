@@ -347,7 +347,8 @@
     },
     "discount": {
       "label": "İndirim",
-      "labelPercent": "İndirim (%{{percent}})"
+      "labelPercent": "İndirim (%{{percent}})",
+      "labelCombined": "Toplam İndirim Bedeli"
     },
     "adisyon": {
       "title": "Adisyon: {{table}}",

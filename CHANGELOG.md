@@ -32,6 +32,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 - Müşteriyi arama numarası "90 0212 …" gibi iki başlangıçla yazılıyordu ve aranamıyordu; artık numara Trendyol'un verdiği gibi görünür. İlk gerçek deneme siparişinde bulundu.
 
+### Değişti — Yemeksepeti siparişinde indirim tek satır (2026-12-30)
+
+- Fişte, sipariş ekranında ve gelen sipariş penceresinde indirimin kimden geldiği yazmaz: tek "Toplam İndirim Bedeli" ve müşterinin ödediği tutar. İndirme dosyasında pay sütunları Yemeksepeti için boş, "Toplam indirim" sütunu yeni. Ciro ve platform alacağı değişmez (ADR-067 Amd8).
+
 ### Eklendi — yemek platformu siparişleri (ADR-067, 2026-12-27)
 
 - Yemeksepeti ve Uber Eats Trendyol Go siparişlerinin programa nasıl düşeceği, kabul akışı, platform alacağının kasadan ayrı tutulması ve isteğe bağlı otomatik kabul ve güvenlik kuralları yazıldı.

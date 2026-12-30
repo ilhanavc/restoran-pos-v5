@@ -153,6 +153,8 @@ export interface ReceiptDiscount {
   /** What came off the bill (`orders.discount_cents`), kuruş, above zero. */
   cents: number;
   percent: number | null;
+  /** Instead of "İndirim" (ADR-067 Amd8). */
+  label?: string;
 }
 
 /** The discount of an order row; `null` when nothing came off — no lines then. */
@@ -181,7 +183,7 @@ export function pushDiscountLines(
   const opts = { size: SIZES.meta, bold: true };
   rc.leftRight('Ara Toplam', `${moneyDigits(totalCents + discount.cents)} ₺`, opts);
   rc.leftRight(
-    discount.percent === null ? 'İndirim' : `İndirim (%${discount.percent})`,
+    discount.label ?? (discount.percent === null ? 'İndirim' : `İndirim (%${discount.percent})`),
     `${moneyDigits(-discount.cents)} ₺`,
     opts,
   );

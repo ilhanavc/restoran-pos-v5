@@ -103,6 +103,8 @@ const PLANS: Readonly<Record<ExportedTable, TablePlan>> = {
   tenant_settings: { keys: [['m.tenant_id', 'uuid']] },
 };
 
+const IS_YEMEKSEPETI = `(${lookup('platform_connections', 'platform', 'm.connection_id')} = 'yemeksepeti')`;
+
 /** Columns whose value is not simply "the column" or "the name behind the id". */
 const VALUES: Readonly<Record<string, string>> = {
   // Stored name of whoever did it; older rows have only the user.
@@ -110,6 +112,9 @@ const VALUES: Readonly<Record<string, string>> = {
   'order_items.created_by_name': `coalesce(m.created_by_name, ${lookup('users', 'username', 'm.created_by_user_id')})`,
   // Rows older than the `raw_phone` column have it empty.
   'customer_phones.raw_phone': `coalesce(nullif(m.raw_phone, ''), m.normalized_phone)`,
+  // ADR-067 Amd8: Yemeksepeti forbids showing who gives how much of a discount.
+  'platform_orders.vendor_discount_cents': `(CASE WHEN ${IS_YEMEKSEPETI} THEN NULL ELSE m.vendor_discount_cents END)`,
+  'platform_orders.platform_discount_cents': `(CASE WHEN ${IS_YEMEKSEPETI} THEN NULL ELSE m.platform_discount_cents END)`,
   // Percent, or kuruş when the discount is an amount.
   'orders.discount_value': `(CASE m.discount_type WHEN 'amount' THEN m.discount_value::float8 / 100 ELSE m.discount_value END)`,
 };
@@ -220,6 +225,12 @@ function sourceColumns(
   if (labels !== undefined) return [{ heading, kind: 'text', value: sql.raw(`${stored}::text`), labels }];
   // An amount discount may have kuruş; a whole-number format would show 20,50 as 21.
   if (name === 'orders.discount_value') return [{ heading, kind: 'money', value: sql.raw(stored) }];
+  if (name === 'platform_orders.platform_discount_cents') {
+    return [
+      { heading, kind: 'money', value: sql.raw(`${stored}::float8 / 100`) },
+      { heading: 'Toplam indirim (TL)', kind: 'money', value: sql.raw('(m.vendor_discount_cents + m.platform_discount_cents)::float8 / 100') },
+    ];
+  }
   if (column.includes('_cents')) return [{ heading, kind: 'money', value: sql.raw(`${stored}::float8 / 100`) }];
   switch (type) {
     case 'boolean':

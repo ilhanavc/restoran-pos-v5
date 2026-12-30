@@ -1469,6 +1469,7 @@
     "discount": {
       "label": "İndirim",
       "labelPercent": "İndirim (%{{percent}})",
+      "labelCombined": "Toplam İndirim Bedeli",
       "give": "İndirim yap",
       "change": "Değiştir",
       "giveTitle": "İndirim yap",
@@ -2624,6 +2625,7 @@
     },
     "itemNote": "Not: {{note}}",
     "discount": "Restoran indirimi",
+    "discountTotal": "Toplam İndirim Bedeli",
     "guestNote": "Müşteri notu:",
     "amountsUnclear": "Tutar ya da indirim bilgisi net değil. Kabul etmeden önce tutarı kontrol edin.",
     "waitsBecause": {

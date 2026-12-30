@@ -12,6 +12,12 @@ describe('ADR-067 Amd8 — an order of a delivery platform is only read on the p
     expect(read({ channel }).is_platform).toBe(true);
   });
 
+  it('the discount of Yemeksepeti has its own name, that of the others has not', () => {
+    expect(read({ channel: 'yemeksepeti' }).combined_discount).toBe(true);
+    expect(read({ channel: 'trendyol_go' }).combined_discount).toBe(false);
+    expect(read({}).combined_discount).toBe(false);
+  });
+
   it('our own order is not, and neither is one of a server that does not say', () => {
     expect(read({ channel: null }).is_platform).toBe(false);
     expect(read({}).is_platform).toBe(false);

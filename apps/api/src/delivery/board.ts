@@ -1,5 +1,5 @@
 import type { DeliveryPlatform, PlatformBoardRow } from '@restoran-pos/db';
-import type { DeliveryOrderLine } from '@restoran-pos/shared-domain';
+import { shownMoney, type DeliveryOrderLine, type ShownMoney } from '@restoran-pos/shared-domain';
 import {
   PlatformOrderReasonSchema,
   type PlatformOrderAlert,
@@ -11,8 +11,13 @@ import { allowedReasons } from './reasons.js';
 /** ADR-067 K8, Amd2 — from a row to what the counter reads. No database, no clock but `now`. */
 const AUTO_ACCEPTED_SHOWN_MS = 10 * 60_000;
 
+/** Amd8 item 3 — the same numbers as on the slip. */
+const moneyOf = (row: PlatformBoardRow): ShownMoney =>
+  shownMoney(row.platform, { totalCents: row.saleTotalCents, discountCents: row.vendorDiscountCents, platformDiscountCents: row.platformDiscountCents });
+
 export function toWaiting(row: PlatformBoardRow, waitsBecause: string | null): WaitingPlatformOrder {
   const platform = row.platform as DeliveryPlatform;
+  const money = moneyOf(row);
   return {
     id: row.id,
     platform,
@@ -22,7 +27,7 @@ export function toWaiting(row: PlatformBoardRow, waitsBecause: string | null): W
     deliveryMode: row.deliveryMode as WaitingPlatformOrder['deliveryMode'],
     receivedAt: row.receivedAt.toISOString(),
     expiresAt: row.expiresAt?.toISOString() ?? null,
-    saleTotalCents: row.saleTotalCents,
+    saleTotalCents: money.totalCents,
     collectCents: row.collectCents,
     collectType: row.collectType as WaitingPlatformOrder['collectType'],
     needsCollectType: row.collectCents > row.collectExtraCents && row.collectType === null,
@@ -34,7 +39,7 @@ export function toWaiting(row: PlatformBoardRow, waitsBecause: string | null): W
       note: l.note,
       options: l.options.map(({ kind, name, quantity }) => ({ kind, name, quantity })),
     })),
-    discountCents: row.vendorDiscountCents,
+    discountCents: money.discountCents,
     flags: [...row.flags],
     customerName: row.customerName,
     customerPhone: row.customerPhone,
@@ -93,7 +98,7 @@ export function toAlert(row: PlatformBoardRow, [kind, ...also]: readonly [Platfo
     platform: row.platform as DeliveryPlatform,
     code: row.externalCode,
     at: row.changedAt.toISOString(),
-    saleTotalCents: row.saleTotalCents,
+    saleTotalCents: moneyOf(row).totalCents,
     collectType: row.collectType as PlatformOrderAlert['collectType'],
     prepMinutes: row.prepMinutes,
     connectionId: row.connectionId,

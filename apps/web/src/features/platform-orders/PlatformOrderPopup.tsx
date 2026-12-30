@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatMoney } from '@restoran-pos/shared-domain';
+import { formatMoney, isOneDiscount } from '@restoran-pos/shared-domain';
 import type { PlatformOrderReason, WaitingPlatformOrder } from '@restoran-pos/shared-types';
 import { Choices } from './Choices';
 import { ABOVE_DIALOGS, usePressGuard } from './press';
@@ -150,7 +150,7 @@ export function PlatformOrderPopup({ order, next, skewMs, isSending, onAccept, o
               ))}
               {order.discountCents > 0 && (
                 <li className="flex justify-between gap-3 border-b border-stone-200 py-2 text-[15px] font-semibold">
-                  <span>{t('platformOrders.discount')}</span>
+                  <span>{t(isOneDiscount(order.platform) ? 'platformOrders.discountTotal' : 'platformOrders.discount')}</span>
                   <span className="shrink-0 tabular-nums">{money(-order.discountCents)}</span>
                 </li>
               )}

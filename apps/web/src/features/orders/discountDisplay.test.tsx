@@ -100,6 +100,11 @@ describe('order screen total', () => {
       `${BLOCK}Toplam${formatMoney(21000)}`,
     );
   });
+  it('the shares of a platform and the restaurant together have the name the platform wants', async () => {
+    expect(await show(<BottomActionBar {...totals} discount={{ cents: 2333, percent: null, combined: true }} />)).toContain(
+      `Toplam İndirim Bedeli${formatMoney(-2333)}`,
+    );
+  });
   it('one given in TL has no rate; none → no line', async () => {
     expect(await show(<BottomActionBar {...totals} discount={{ cents: 2333, percent: null }} />)).toContain(
       `İndirim${formatMoney(-2333)}`,

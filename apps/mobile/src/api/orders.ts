@@ -83,6 +83,8 @@ export interface ApiActiveOrder extends BillRow {
   table_id: string | null;
   /** ADR-067 Amd8 — it came from a delivery platform: read here, never changed. */
   is_platform?: boolean;
+  /** ADR-067 Amd8 — its discount is the sum of two shares and has the name the platform wants. */
+  combined_discount?: boolean;
   items: ApiOrderItem[];
 }
 

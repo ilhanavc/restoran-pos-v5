@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import {
   type DiscountRule,
+  isOneDiscount,
   previewTotals,
   savedTotals,
   type BillRow,
@@ -13,15 +14,24 @@ import { previewPersistedTotalCents } from './useStagedItemEdits';
 export { savedTotals, type ShownDiscount };
 
 /** The totals of the order screen; the rule itself is shared with the phone. */
-export function adisyonTotals(input: {
-  order: BillRow | undefined;
+export function adisyonTotals(input: AdisyonInput): BillTotals {
+  const totals = billTotals(input);
+  return totals.discount !== null && isOneDiscount(input.order?.channel)
+    ? { ...totals, discount: { ...totals.discount, combined: true } }
+    : totals;
+}
+
+interface AdisyonInput {
+  order: (BillRow & { channel?: string | null }) | undefined;
   /** Saved items with the unsaved edits applied. */
   mergedItems: readonly ApiOrderItem[];
   hasStagedEdits: boolean;
   cartSubtotalCents: number;
   /** ADR-064 Amd 1 — a discount waiting for "Kaydet"; `rule: null` = to be removed. */
   pendingDiscount?: { rule: DiscountRule | null } | null;
-}): BillTotals {
+}
+
+function billTotals(input: AdisyonInput): BillTotals {
   const { order, pendingDiscount } = input;
   const editedItemsCents = input.hasStagedEdits
     ? previewPersistedTotalCents(input.mergedItems)
@@ -53,6 +63,7 @@ export function sameRule(a: DiscountRule | null, b: DiscountRule | null): boolea
 
 /** "İndirim (%10)", or "İndirim" for one given in TL. */
 export function discountLabel(t: TFunction, discount: ShownDiscount): string {
+  if (discount.combined === true) return t('order.discount.labelCombined');
   return discount.percent === null
     ? t('order.discount.label')
     : t('order.discount.labelPercent', { percent: discount.percent });

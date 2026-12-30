@@ -163,6 +163,8 @@ export interface PlatformSlipDetails {
   collectExtraCents: number;
   collectType: string | null;
   platformDueCents: number;
+  /** The part of the discount the platform pays. */
+  platformDiscountCents: number;
   /** Bill row → what the customer wrote beside that product. */
   itemNotes: ReadonlyMap<string, string>;
 }
@@ -180,7 +182,7 @@ export async function readPlatformSlipDetails(
     .select([
       'c.platform', 'po.external_code', 'po.customer_name', 'po.customer_phone', 'po.delivery_address',
       'po.delivery_directions', 'po.customer_note', 'po.items', 'po.delivery_mode', 'po.collect_cents', 'po.collect_extra_cents',
-      'po.collect_type', 'po.platform_due_cents',
+      'po.collect_type', 'po.platform_due_cents', 'po.platform_discount_cents',
     ])
     .where('po.tenant_id', '=', tenantId)
     .where('po.id', '=', platformOrderId)
@@ -199,6 +201,7 @@ export async function readPlatformSlipDetails(
     collectExtraCents: row.collect_extra_cents,
     collectType: row.collect_type,
     platformDueCents: row.platform_due_cents,
+    platformDiscountCents: row.platform_discount_cents,
     itemNotes: new Map(
       (row.items as unknown as StoredLine[]).flatMap((l) => (l.orderItemId !== undefined && l.note !== null ? [[l.orderItemId, l.note] as const] : [])),
     ),

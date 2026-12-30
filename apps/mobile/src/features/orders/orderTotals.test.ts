@@ -63,6 +63,16 @@ describe('order screen totals (ADR-064 K9)', () => {
     expect(read({ ...TEN, discount_type: 'coupon' }).total_cents).toBe(21000);
   });
 
+  it('Yemeksepeti: one discount for both shares, under its own name (ADR-067 Amd8)', () => {
+    const of = (channel: string) => orderTotals({
+      order: read({ total_cents: 40000, discount_type: 'amount', discount_value: 8000, discount_cents: 8000, channel }),
+      mergedItems: [], hasStagedEdits: false, cartSubtotalCents: 0,
+    }).discount;
+    expect(of('yemeksepeti')).toEqual({ cents: 8000, percent: null, combined: true });
+    expect(of('trendyol_go')).toEqual({ cents: 8000, percent: null });
+    expect(tr.order.discount.labelCombined).toBe('Toplam İndirim Bedeli');
+  });
+
   it('a new order: only the cart', () => {
     expect(
       orderTotals({ order: null, mergedItems: [], hasStagedEdits: false, cartSubtotalCents: 700 }).totalCents,

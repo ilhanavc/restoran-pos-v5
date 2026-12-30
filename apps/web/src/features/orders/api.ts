@@ -344,11 +344,16 @@ export function useUpdateOrderNote() {
       return res.data.data;
     },
     onSuccess: (data) => {
+      // Only the note is taken: this answer has the amounts of the sale, the screen of a
+      // platform order shows them as the platform does (ADR-067 Amd8).
+      qc.setQueryData<{ order: ApiOrder; items: ApiOrderItem[] }>(
+        [...ORDERS_KEY, data.order.id],
+        (shown) =>
+          shown === undefined
+            ? undefined
+            : { ...shown, order: { ...shown.order, note: data.order.note } },
+      );
       void qc.invalidateQueries({ queryKey: ORDERS_KEY });
-      qc.setQueryData([...ORDERS_KEY, data.order.id], {
-        order: data.order,
-        items: data.items,
-      });
     },
   });
 }

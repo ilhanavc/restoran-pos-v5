@@ -5,6 +5,8 @@ export interface ShownDiscount {
   cents: number;
   /** `null` for a discount given in TL. */
   percent: number | null;
+  /** Two shares shown as one, under the name the platform wants (ADR-067 Amd8). */
+  combined?: boolean;
 }
 
 export interface BillTotals {
