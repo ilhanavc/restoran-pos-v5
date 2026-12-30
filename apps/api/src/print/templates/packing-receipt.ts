@@ -28,7 +28,7 @@
 
 import type { ResolvedReceiptText } from '@restoran-pos/shared-domain';
 import type { OrderType, PaymentType } from '@restoran-pos/shared-types';
-import { ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
+import { PAD_X_PACKAGE, ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
 import { encodeRaster, wrapPrintJob } from '../raster/raster-encode.js';
 import {
   moneyDigits,
@@ -36,8 +36,8 @@ import {
   pushDiscountLines,
   pushDoorPayment,
   pushPackageHead,
-  pushPackageIcon,
   pushPackageInfo,
+  pushPackageTitle,
   pushPaid,
   pushPlatformPayment,
   readablePhone,
@@ -106,12 +106,11 @@ export interface PackingReceiptParams {
  * Pure function: no IO, no clock, no randomness.
  */
 export function renderPackingReceipt(params: PackingReceiptParams): Uint8Array {
-  const rc = new ReceiptCanvas();
+  const rc = new ReceiptCanvas({ padX: PAD_X_PACKAGE });
   const { platform } = params;
   const phone = splitTrailingCode(params.customer_phone ?? '');
 
-  pushPackageIcon(rc);
-  rc.centered(params.tenant_header, { size: SIZES.header, bold: true });
+  pushPackageTitle(rc, params.tenant_header);
   // ADR-045 K2 — işletmenin üst bilgisi adın hemen altında (kasa fişiyle aynı
   // yer); tek punto, kalın değil. Boş dizi → çizim yok.
   for (const line of params.receipt_text.header) {

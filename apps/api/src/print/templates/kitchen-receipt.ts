@@ -35,7 +35,7 @@
  */
 
 import type { OrderType, PaymentType } from '@restoran-pos/shared-types';
-import { ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
+import { PAD_X_PACKAGE, ReceiptCanvas, SIZES } from '../raster/canvas-render.js';
 import {
   encodeRaster,
   wrapPrintJob,
@@ -44,8 +44,8 @@ import {
 import {
   pushBoxedNote,
   pushPackageHead,
-  pushPackageIcon,
   pushPackageInfo,
+  pushPackageTitle,
   type ReceiptPlatform,
 } from './receipt-layout.js';
 
@@ -197,10 +197,9 @@ function buildLayoutA(params: KitchenReceiptParams): ReceiptCanvas {
 
 /** Layout B — paket (takeaway/delivery) mutfak fişi; düzen: ADR-004 Amd16. */
 function buildLayoutB(params: KitchenReceiptParams): ReceiptCanvas {
-  const rc = new ReceiptCanvas();
+  const rc = new ReceiptCanvas({ padX: PAD_X_PACKAGE });
 
-  pushPackageIcon(rc);
-  rc.centered(params.tenant_header, { size: SIZES.title, bold: true });
+  pushPackageTitle(rc, params.tenant_header);
   pushPackageHead(rc, params.platform, params.order_no);
   pushPackageInfo(rc, {
     orderNo: params.order_no,

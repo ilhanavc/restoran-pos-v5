@@ -61,18 +61,22 @@ export function readablePhone(raw: string): string {
   return /^0\d{10}$/.test(digits) ? digits.replace(/^(\d{4})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4') : raw;
 }
 
-/** ADR-004 Amd16 — the bicycle: a package is told from a table slip at a glance. */
-export function pushPackageIcon(rc: ReceiptCanvas): void {
-  rc.icon(drawTakeawayIcon, 90);
+/** ADR-004 Amd17 — the bicycle (a package is told from a table slip at a glance) beside the restaurant's name. */
+export function pushPackageTitle(rc: ReceiptCanvas, tenantName: string): void {
+  rc.iconText(drawTakeawayIcon, 104, 84, tenantName, SIZES.title);
 }
 
-/** ADR-004 Amd16 — whose order it is, and the number the bag is found by. */
+/** ADR-004 Amd17 — whose order it is and, on the same line, the number the bag is found by. */
 export function pushPackageHead(rc: ReceiptCanvas, platform: ReceiptPlatform | null | undefined, orderNo: number): void {
-  rc.band([{ text: platform ? platform.name.toLocaleUpperCase('tr-TR') : 'PAKET', size: SIZES.band }]);
   const parts = splitTrailingCode(platform?.code ?? String(orderNo));
   const number = parts.main || (parts.code ?? '');
   // A platform that sent no short number: the long one in one line.
-  rc.centered(number, { size: number.length > 6 ? SIZES.header : SIZES.bagNumber, bold: true });
+  rc.rule('solid');
+  rc.edges(
+    { text: platform ? platform.name.toLocaleUpperCase('tr-TR') : 'PAKET', size: SIZES.source },
+    { text: number, size: number.length > 6 ? SIZES.header : SIZES.bagNumber },
+  );
+  rc.rule('solid');
 }
 
 /** ADR-004 Amd16 K6 — what the slips always said about the order, in one block under the number. */
@@ -97,25 +101,26 @@ export function pushBoxedNote(rc: ReceiptCanvas, note: string | null): void {
 
 const DOOR_LABELS: Readonly<Record<string, string>> = { cash: 'NAKİT', card: 'KART', transfer: 'HAVALE/EFT' };
 
-/** ADR-004 Amd16 — what the courier has to know about the money, in a black band. */
-function pushMoneyBand(rc: ReceiptCanvas, where: string, type: string | null, cents: number): void {
+/** ADR-004 Amd17 — what the courier has to know about the money, in a frame: black wears the print head. */
+function pushMoneyFrame(rc: ReceiptCanvas, where: string, type: string | null, cents: number): void {
   rc.gap(8);
-  rc.band([
-    { text: `${where} ${DOOR_LABELS[type ?? ''] ?? 'ÖDEME'}`, size: SIZES.title },
-    { text: `${moneyDigits(cents)} ₺`, size: SIZES.bandAmount },
-  ]);
+  rc.edges(
+    { text: `${where} ${DOOR_LABELS[type ?? ''] ?? 'ÖDEME'}`, size: SIZES.itemBig },
+    { text: `${moneyDigits(cents)} ₺`, size: SIZES.doorAmount },
+    true,
+  );
   rc.gap(8);
 }
 
 /** Our own package: the whole bill is paid at the door, as it was agreed on the phone. */
 export function pushDoorPayment(rc: ReceiptCanvas, type: PaymentType, totalCents: number): void {
-  pushMoneyBand(rc, 'KAPIDA', type, totalCents);
+  pushMoneyFrame(rc, 'KAPIDA', type, totalCents);
 }
 
 /** A slip printed again after the delivery: the money is in, nobody asks for it twice. */
 export function pushPaid(rc: ReceiptCanvas): void {
   rc.gap(8);
-  rc.band([{ text: 'ÖDENDİ', size: SIZES.callout }]);
+  rc.boxedCentered([{ text: 'ÖDENDİ', size: SIZES.callout }]);
   rc.gap(8);
 }
 
@@ -124,7 +129,7 @@ export function pushPlatformPayment(rc: ReceiptCanvas, payment: ReceiptPlatformP
   const small = { size: SIZES.meta, bold: true };
   const nothingToTake = (title: string, detail: string): void => {
     rc.gap(8);
-    rc.band([
+    rc.boxedCentered([
       { text: title, size: SIZES.callout },
       { text: detail, size: SIZES.meta },
     ]);
@@ -136,7 +141,7 @@ export function pushPlatformPayment(rc: ReceiptCanvas, payment: ReceiptPlatformP
     nothingToTake('ÖDENDİ', 'Müşteriden para alınmaz');
   } else {
     const where = payment.delivery_mode === 'pickup' ? 'KASADA' : payment.delivery_mode === 'platform' ? 'KURYEDEN' : 'KAPIDA';
-    pushMoneyBand(rc, where, payment.collect_type, payment.collect_cents);
+    pushMoneyFrame(rc, where, payment.collect_type, payment.collect_cents);
     if (payment.collect_extra_cents > 0) rc.leftRight('Bahşiş (içinde)', `${moneyDigits(payment.collect_extra_cents)} ₺`, small);
     if (payment.platform_due_cents > 0) rc.leftRight('Kalan (platformdan)', `${moneyDigits(payment.platform_due_cents)} ₺`, small);
   }
