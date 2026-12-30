@@ -13,7 +13,7 @@ import { MainTabs } from './src/navigation/MainTabs';
 import type { RootStackParamList } from './src/navigation/types';
 import { connectSocket, disconnectSocket } from './src/realtime/socket';
 import { setupNetworkManagers } from './src/realtime/network';
-import { OfflineBanner } from './src/components/OfflineBanner';
+import { ConnectionSpinner } from './src/components/ConnectionSpinner';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { OrderScreen } from './src/screens/OrderScreen';
 import { TakeawayOrderScreen } from './src/screens/TakeawayOrderScreen';
@@ -137,16 +137,13 @@ export default function App(): React.JSX.Element {
         <StatusBar style="dark" />
         <QueryClientProvider client={queryClient}>
           <RealtimeBridge />
-          {/* Amd5 hci-fix — üst inset'in TEK tüketicisi bu kabuk: banner'lar
-              (Offline/Connection) ve ekranlar kendi 'top' edge'lerini TAŞIMAZ.
-              Aksi halde banner görünürken inset üç kez üst üste biniyordu
-              (banner + banner + ekran ≈ 3× notch boşluğu). Zemin `surface`:
+          {/* Amd5 hci-fix — üst inset'in TEK tüketicisi bu kabuk: ekranlar
+              kendi 'top' edge'lerini TAŞIMAZ. Zemin `surface`:
               status-bar şeridi tüm ekranlarda tek tonda okunur. */}
           <SafeAreaView
             edges={['top']}
             style={{ flex: 1, backgroundColor: colors.surface }}
           >
-            <OfflineBanner />
             {hydrated ? (
               <NavigationContainer>
                 <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -174,6 +171,8 @@ export default function App(): React.JSX.Element {
             ) : (
               <View style={{ flex: 1, backgroundColor: colors.background }} />
             )}
+            {/* Last, so it is drawn over the screens (ADR-026 Amd8). */}
+            <ConnectionSpinner />
           </SafeAreaView>
         </QueryClientProvider>
       </GestureHandlerRootView>

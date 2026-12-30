@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Değişti — telefonda bağlantı şeridi yerine dönen yuvarlak (2026-12-30)
+
+- Garson uygulamasında internet ya da sunucu bağlantısı yokken üstteki yazılı şerit çıkmaz; sağ altta küçük bir yuvarlak döner, bağlantı gelince kaybolur. Sipariş ve paket ekranında da görünür (ADR-026 Amendment 8). Telefon güncellemesi gerekir.
+
 ### Değişti — platform siparişi ekranda baştan kilitli (2026-12-30)
 
 - Web ve garson uygulamasında platform siparişi açılınca ürün listesinin yerine değiştirilemediği yazar; ürün, indirim ve müşteri düğmeleri görünmez. Not ve Yazdır açık kalır (ADR-067 Amd8).

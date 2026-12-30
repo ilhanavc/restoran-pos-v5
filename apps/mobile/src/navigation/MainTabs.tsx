@@ -6,7 +6,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getMe } from '../api/client';
-import { ConnectionBanner } from '../components/ConnectionBanner';
 import { KitchenScreen } from '../screens/KitchenScreen';
 import { SalesScreen } from '../screens/SalesScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
@@ -124,8 +123,6 @@ export function MainTabs(): React.JSX.Element {
 
   return (
     <View style={styles.shell}>
-      {/* K4 — bağlantı bandı TEK yerde: dört sekmede de geçerli. */}
-      <ConnectionBanner />
       <Tab.Navigator
         initialRouteName="Tables"
         screenOptions={{

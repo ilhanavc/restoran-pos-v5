@@ -4,10 +4,7 @@ import { useEffect, useState } from 'react';
 /**
  * Cihazın ağ erişilebilirliği — `true` ise internet YOK (M10-A-02).
  *
- * Mantık `OfflineBanner` içinden buraya çıkarıldı (hci-gate bulgusu): iki
- * banner aynı anda "İnternet yok" + "Sunucu bağlantısı yok" diye konuşmasın
- * diye `ConnectionBanner` de aynı kaynağı okumak zorunda. Yeni bağımlılık
- * yok — zaten kurulu `@react-native-community/netinfo`.
+ * `ConnectionSpinner` okur (ADR-026 Amd8).
  *
  * Uçtan-uca erişilebilirlik (`isInternetReachable`) önceliklidir; `null`
  * (henüz bilinmiyor) iken link-layer `isConnected`'e düşülür. Bu, restoranda
