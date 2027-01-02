@@ -412,7 +412,9 @@ export function deliveryConnectionsRouter(deps: DeliveryConnectionsRouterDeps): 
         if (pause === 'none' && pausedUntil(before) === null) return;
         const until = pause === 'none' ? now : pause === 'until_morning' ? nextMorning(now) : new Date(now.getTime() + (pause === 'hour' ? 60 : 30) * 60_000);
         // We had closed it, and somebody opened it there: the old mark would say that it is closed.
-        if (view?.state === 'open' && (await moveShopClosingTx(trx, connection, 'closed', null, now))) {
+        // Only the mark that was there before we looked; a newer one belongs to somebody's break.
+        const isOldMark = row.shop_closing === 'closed' && before.shop_closing_since?.getTime() === row.shop_closing_since?.getTime();
+        if (view?.state === 'open' && isOldMark && (await moveShopClosingTx(trx, connection, 'closed', null, now))) {
           await audit(trx, ctx, 'platform_connection.shop_opened', before, { reason: 'already_open' });
         }
         await setShopPauseTx(trx, connection, until);

@@ -349,6 +349,19 @@ describeDb('on sale or not on the platform (ADR-067 Amd11)', () => {
       expect([body.data.shop.state, store.workingStatus]).toEqual(['closed', 'CLOSED']);
     });
 
+    it('two people ask at once: the second, with an old look at the shop, does not wipe out the mark of the first', async () => {
+      platforms.before = async () => {
+        platforms.before = null;
+        expect((await pause('half_hour')).body.data.shop.state).toBe('closed');
+        store.workingStatus = 'OPEN'; // what the platform had said before that
+        setTimeout(() => { store.workingStatus = 'CLOSED'; }, 0);
+      };
+      expect((await pause('half_hour')).status).toBe(200);
+      expect([store.workingStatus, await mark()]).toEqual(['CLOSED', 'closed']);
+      await pass(31 * MINUTE);
+      expect([store.workingStatus, await mark()]).toEqual(['OPEN', null]);
+    });
+
     it('ended by hand: open at once', async () => {
       await pause('until_morning');
       const { body } = await pause('none');
