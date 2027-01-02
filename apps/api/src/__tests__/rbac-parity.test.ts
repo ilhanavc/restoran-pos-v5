@@ -120,6 +120,11 @@ const ENUMERATED: readonly EnumeratedFamily[] = [
       { method: 'GET', path: '/:id/products', roles: ['admin'], action: null },
       { method: 'PUT', path: '/:id/product-link', roles: ['admin'], action: null },
       { method: 'POST', path: '/:id/stop-auto-accept', roles: ['admin', 'cashier'], action: null },
+      // Amd11 — whoever may accept an order may also stop the next one.
+      { method: 'GET', path: '/shops', roles: ['admin', 'cashier'], action: null },
+      { method: 'GET', path: '/:id/menu', roles: ['admin', 'cashier'], action: null },
+      { method: 'PUT', path: '/:id/sale', roles: ['admin', 'cashier'], action: null },
+      { method: 'PUT', path: '/:id/pause', roles: ['admin', 'cashier'], action: null },
     ],
   },
   {

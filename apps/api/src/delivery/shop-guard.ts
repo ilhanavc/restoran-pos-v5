@@ -15,7 +15,7 @@ import { writeAudit } from '../audit/writeAudit.js';
 import { logger } from '../logger.js';
 import { describeError } from './describe-error.js';
 import type { DeliveryDesk } from './desk.js';
-import { DeliveryPlatformError } from './http.js';
+import { DeliveryPlatformError, mayHaveArrived } from './http.js';
 
 /** What the platform says about one shop, and the way to change exactly that. */
 export interface ShopView {
@@ -39,11 +39,11 @@ const GAP_MS = MINUTE;
 const ASK_AGAIN_MS = 5 * MINUTE;
 const RETRY_MS = MINUTE;
 const STILL_CLOSED_MS = 10 * MINUTE;
-/** No answer, or one that says nothing: the request may have done its work all the same. */
-const MAY_HAVE_ARRIVED = /^(TIMEOUT|NETWORK|ANSWER_TOO_LARGE|[A-Z]+_5\d\d)$/;
 
 export interface ShopGuard {
   look(): Promise<void>;
+  /** The same for one shop, at once: somebody has just asked for a break, or ended it. */
+  lookNow(connectionId: string): Promise<void>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -52,6 +52,9 @@ export interface ShopGuard {
  * ADR-067 Amd10 — nobody would see an order of a restaurant whose printers cannot be reached, so
  * its shop is closed on the platform until they are back. How long is counted HERE, in memory:
  * after an outage of our own every count starts again, or it would close every shop.
+ *
+ * Amd11 — a break somebody asked for closes it as well, at once. Whatever closed it, the shop is
+ * opened only when NEITHER reason is left.
  */
 export function createShopGuard(deps: {
   db: Kysely<DB>;
@@ -64,12 +67,12 @@ export function createShopGuard(deps: {
 }): ShopGuard {
   const { db, desk, alarm } = deps;
   const clock = deps.now ?? Date.now;
-  const seen = new Map<string, { online: boolean; since: number; at: number; askAfter: number }>();
+  const seen = new Map<string, { online: boolean; since: number; at: number; askAfter: number; wants: 'closed' | 'open' | null }>();
 
   /** Our mark moves together with its audit row. `false` = somebody else had moved it. */
   const move = (c: DeliveryConnection, from: ShopClosing | null, to: ShopClosing | null, event?: { type: 'shop_closed' | 'shop_opened'; reason: string }): Promise<boolean> =>
     withTenant(db, c.tenantId, async (trx) => {
-      if (!(await moveShopClosingTx(trx, c, from, to))) return false;
+      if (!(await moveShopClosingTx(trx, c, from, to, new Date(clock())))) return false;
       if (event !== undefined) {
         await writeAudit(trx, {
           tenantId: c.tenantId, eventType: `platform_connection.${event.type}`, actorUserId: null, entityType: 'platform_connection', entityId: c.connectionId,
@@ -79,7 +82,7 @@ export function createShopGuard(deps: {
       return true;
     });
 
-  async function close(c: DeliveryConnection, view: ShopView, closing: 'closing' | null): Promise<boolean> {
+  async function close(c: DeliveryConnection, view: ShopView, closing: 'closing' | null, reason: string): Promise<boolean> {
     // Not open: closed by the restaurant or by the platform, and not ours to open later. With
     // our mark on it, our own request had arrived after all.
     if (closing === null && view.state !== 'open') return false;
@@ -92,13 +95,13 @@ export function createShopGuard(deps: {
         await view.change('closed');
       } catch (err) {
         // A plain no: the shop is open, and if somebody closes it now, that is not ours to undo.
-        if (err instanceof DeliveryPlatformError && !MAY_HAVE_ARRIVED.test(err.code)) await move(c, 'closing', null);
+        if (!mayHaveArrived(err)) await move(c, 'closing', null);
         throw err;
       }
     }
     // Without our mark nobody would open it again.
-    if (!(await move(c, 'closing', 'closed', { type: 'shop_closed', reason: 'printers_offline' }))) throw new DeliveryPlatformError('MARK_LOST');
-    logger.warn({ platform: c.platform, connectionId: c.connectionId }, '[delivery] yazıcı bağlantısı koptu, dükkân platformda kapatıldı');
+    if (!(await move(c, 'closing', 'closed', { type: 'shop_closed', reason }))) throw new DeliveryPlatformError('MARK_LOST');
+    logger.warn({ platform: c.platform, connectionId: c.connectionId, reason }, '[delivery] dükkân platformda kapatıldı');
     desk.changed(c.tenantId);
     return true;
   }
@@ -127,7 +130,7 @@ export function createShopGuard(deps: {
     const now = clock();
     let state = seen.get(ref.connectionId);
     if (state === undefined || state.online !== shop.printersOnline || now - state.at > GAP_MS) {
-      state = { online: shop.printersOnline, since: now, at: now, askAfter: 0 };
+      state = { online: shop.printersOnline, since: now, at: now, askAfter: 0, wants: null };
       seen.set(ref.connectionId, state);
     }
     state.at = now;
@@ -135,18 +138,24 @@ export function createShopGuard(deps: {
     if (deps.isLocked(ref.tenantId)) return;
     const { closing } = shop;
     const lasted = now - state.since;
-    const wantsClosed = shop.isGuarded && !state.online && lasted >= OFFLINE_FOR_MS && closing !== 'closed';
+    const isPaused = shop.pausedUntil !== null && shop.pausedUntil.getTime() > now;
+    const wantsClosed = closing !== 'closed' && (isPaused || (shop.isGuarded && !state.online && lasted >= OFFLINE_FOR_MS));
     // Switched off meanwhile: opened at once, or it would stay closed for good.
-    const wantsOpen = closing !== null && (!shop.isGuarded || (state.online && lasted >= ONLINE_FOR_MS));
+    const wantsOpen = closing !== null && !isPaused && (!shop.isGuarded || (state.online && lasted >= ONLINE_FOR_MS));
+    const wants = wantsClosed ? 'closed' : wantsOpen ? 'open' : null;
+    // The waiting below was for the other wish.
+    if (wants !== state.wants) Object.assign(state, { wants, askAfter: 0 });
     if ((!wantsClosed && !wantsOpen) || now < state.askAfter) return;
+    // It was closed before that break ended.
+    const isPauseOver = shop.pausedUntil !== null && shop.closingSince !== null && shop.pausedUntil >= shop.closingSince;
     try {
       const lookAtShop = deps.shops[connection.platform as DeliveryPlatform];
       if (lookAtShop === null) throw new DeliveryPlatformError('PLATFORM_OFF');
       const view = await lookAtShop(connection, new Date(now));
       const isDone =
         closing !== null && wantsOpen
-          ? await open(connection, view, closing, shop.isGuarded ? 'printers_back' : 'switched_off')
-          : await close(connection, view, closing === 'closing' ? closing : null);
+          ? await open(connection, view, closing, isPauseOver ? 'pause_over' : shop.isGuarded ? 'printers_back' : 'switched_off')
+          : await close(connection, view, closing === 'closing' ? closing : null, isPaused ? 'paused' : 'printers_offline');
       state.askAfter = now + (isDone ? 0 : wantsOpen ? RETRY_MS : ASK_AGAIN_MS);
     } catch (err) {
       state.askAfter = now + RETRY_MS;
@@ -162,7 +171,7 @@ export function createShopGuard(deps: {
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
 
-  const look = async (): Promise<void> => {
+  const look = async (only?: string): Promise<void> => {
     if (stopped) return;
     try {
       const refs = await listShopsToWatch(db);
@@ -170,7 +179,7 @@ export function createShopGuard(deps: {
       for (const id of seen.keys()) if (!listed.has(id)) seen.delete(id);
       // A platform that hangs for one shop must not hold up the others.
       await Promise.all(
-        refs.filter((ref) => !running.has(ref.connectionId)).map((ref) => {
+        refs.filter((ref) => !running.has(ref.connectionId) && (only === undefined || ref.connectionId === only)).map((ref) => {
           const round = lookAt(ref)
             .catch((err: unknown) => {
               logger.error({ err: describeError(err), connectionId: ref.connectionId }, '[delivery] dükkânın yazıcı bağlantısına bakılamadı');
@@ -188,7 +197,8 @@ export function createShopGuard(deps: {
   };
 
   return {
-    look,
+    look: () => look(),
+    lookNow: look,
     start() {
       timer = setInterval(() => void look(), LOOK_EVERY_MS);
       timer.unref();

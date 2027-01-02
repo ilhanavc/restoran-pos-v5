@@ -36,6 +36,7 @@ import {
   webhooksRouter,
   deliveryOrdersRouter,
   deliveryConnectionsRouter,
+  type DeliveryConnectionsRouterDeps,
   type WebhooksRouterDeps,
   accountRouter,
   type AccountLinkLimits,
@@ -108,7 +109,7 @@ export interface BuildAppOptions {
   /** ADR-066 K1.2 — absent or `null`: no deletion date is ever shown. */
   retentionDays?: number | null;
   /** ADR-067 — absent or `config: null`: `/webhooks` and `/platform-orders` answer the ordinary 404. */
-  delivery?: Omit<WebhooksRouterDeps, 'db'>;
+  delivery?: Omit<WebhooksRouterDeps, 'db'> & Pick<DeliveryConnectionsRouterDeps, 'guardShop'>;
 }
 
 /**
@@ -263,6 +264,7 @@ export function buildApp(opts: BuildAppOptions): Express {
     '/platform-connections',
     deliveryConnectionsRouter({
       ...deliveryDeps, config: deliveryConfig, ...(opts.delivery?.fetch !== undefined ? { fetch: opts.delivery.fetch } : {}),
+      ...(opts.delivery?.guardShop !== undefined ? { guardShop: opts.delivery.guardShop } : {}),
     }),
   );
   // ADR-020 — KDS endpoints (Phase 3 Sprint 12 PR-2b).

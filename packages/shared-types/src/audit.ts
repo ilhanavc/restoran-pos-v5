@@ -25,6 +25,8 @@ export const AuditEventTypeSchema = z.enum([
   'platform_connection.credentials_changed', 'platform_connection.auto_accept_changed',
   // ADR-067 Amd10 — the shop closed and opened again on the platform by the program itself.
   'platform_connection.close_when_offline_changed', 'platform_connection.shop_closed', 'platform_connection.shop_opened',
+  // ADR-067 Amd11 — a break of the shop, and products that ran out.
+  'platform_connection.pause_changed', 'platform_connection.product_closed', 'platform_connection.product_opened',
   // Session 53 — PATCH /orders/:id/customer (persisted siparişe müşteri ata/kaldır).
   // dine_in opsiyonel; takeaway için unassign yasak (Migration 028 CHECK constraint).
   // PII yazmıyoruz: payload yalnız order_id + customer_id_before + customer_id_after.

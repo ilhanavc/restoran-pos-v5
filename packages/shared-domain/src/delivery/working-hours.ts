@@ -43,3 +43,13 @@ export function isWorkingTime(hours: readonly WorkingHour[], at: Date): boolean 
     return (day === on && minute >= from) || (day === (on + 1) % 7 && minute < until);
   });
 }
+
+/** ADR-067 Amd11 — "only for today" ends then: after the last guest, before the first. */
+const MORNING = 5 * 60;
+
+/** The next 05:00 in Istanbul after `at`. The clocks there are not changed in summer. */
+export function nextMorning(at: Date): Date {
+  const { minute } = istanbul(at);
+  const left = minute < MORNING ? MORNING - minute : DAY - minute + MORNING;
+  return new Date((Math.floor(at.getTime() / 60_000) + left) * 60_000);
+}

@@ -23,6 +23,8 @@ export class FakeDeliveryPlatforms {
   readonly tgo = new Map<string, Record<string, unknown> & { packageStatus: string }>();
   /** Trendyol Go: seller → its shops; the key of a seller is `key-<seller>`. */
   readonly stores = new Map<string, Array<{ id: number; name: string; workingStatus?: string; workingHours?: unknown }>>();
+  /** Trendyol Go: shop → its menu, in the words of `getRestaurantProducts`. */
+  readonly menus = new Map<string, { products: Array<{ id: number; name: string; status: string }>; sections: unknown[] }>();
   /** Yemeksepeti: our id of a shop → what its availability endpoint answers; `null` = 204, not ready. */
   readonly availability = new Map<string, Record<string, unknown> | null>();
   readonly sent: Sent[] = [];
@@ -61,7 +63,8 @@ export class FakeDeliveryPlatforms {
     if (typeof how === 'object') return this.json(how.body, how.status);
     const answer = url.startsWith(YS_API)
       ? this.yemeksepeti(url, body, headers)
-      : url.includes('/store/meal/') ? this.shops(url, headers, body) : this.trendyolGo(url, body);
+      : url.includes('/store/meal/') ? this.shops(url, headers, body)
+      : url.includes('/product/meal/') ? this.menu(url, headers, body) : this.trendyolGo(url, body);
     if (how === 'answer-lost') throw new DOMException('t', 'TimeoutError');
     return answer;
   };
@@ -140,6 +143,18 @@ export class FakeDeliveryPlatforms {
       restaurants: all.slice(page * size, (page + 1) * size).map((s) => ({ ...s, supplierId: Number(seller), email: 'gizli@example.com' })),
       totalPages: Math.ceil(all.length / size), totalElements: all.length,
     });
+  }
+
+  private menu(url: string, headers: Record<string, string>, body: Record<string, unknown>): Response {
+    const [, seller = '', shop = '', changed] = /\/suppliers\/(\d+)\/stores\/(\d+)\/products(?:\/(\d+)\/status)?$/.exec(new URL(url).pathname) ?? [];
+    const key = Buffer.from((headers['authorization'] ?? '').slice(6), 'base64').toString().split(':')[0];
+    const menu = this.menus.get(shop);
+    if (key !== `key-${seller}` || menu === undefined) return this.json({}, 401);
+    if (changed === undefined) return this.json({ ingredients: [], modifierGroups: [], ...menu });
+    const product = menu.products.find((p) => String(p.id) === changed);
+    if (product === undefined || !['ACTIVE', 'PASSIVE'].includes(String(body['status']))) return this.json({}, 400);
+    product.status = String(body['status']);
+    return this.json({});
   }
 
   /** The list of changes: by shop and time, at most 50 a page. */

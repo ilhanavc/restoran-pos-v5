@@ -58,6 +58,7 @@ export async function createFullTenant(c: PoolClient, stage: Stage | 'open'): Pr
     VALUES ($2, $1, $3, 'tok', 'kod', 'accepted', 'vendor', now(), 9000, 0, 9000, '[]', 'Müşteri', $4)`, [t, platformOrder, shop, admin]);
   await q(`INSERT INTO platform_outbox (tenant_id, platform_order_id, kind) VALUES ($1, $2, 'accept')`, [t, platformOrder]);
   await q(`INSERT INTO platform_product_links (tenant_id, connection_id, external_product_id, product_id) VALUES ($1, $2, 'p1', $3)`, [t, shop, product]);
+  await q(`INSERT INTO platform_closed_products (tenant_id, connection_id, external_product_id, closed_by_user_id) VALUES ($1, $2, 'p1', $3)`, [t, shop, admin]);
   await q(`INSERT INTO orders (id, tenant_id, order_no, store_date, status, order_type, takeaway_stage, channel, platform_order_id, created_at)
     VALUES (gen_random_uuid(), $1, 5, '2026-01-01', 'cancelled', 'takeaway', 'preparing', 'yemeksepeti', $2, $3)`, [t, platformOrder, daysAgo(210)]);
   await q(`INSERT INTO order_no_counters (tenant_id, business_date) VALUES ($1, '2026-01-01')`, [t]);

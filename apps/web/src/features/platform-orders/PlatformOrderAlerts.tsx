@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import type { PlatformOrderAlert } from '@restoran-pos/shared-types';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { getErrorMessage } from '../../lib/error';
 import { useAuthStore } from '../../store/auth';
-import { formatTimeHm } from '../dashboard/lib/format';
+import { formatDateTimeShort, formatTimeHm } from '../dashboard/lib/format';
 import { money } from './PlatformOrderPopup';
 import { usePressGuard } from './press';
 import { usePlatformOrdersStore } from './store';
@@ -36,6 +37,10 @@ export function PlatformOrderAlerts(): JSX.Element | null {
   return <Alerts board={board} />;
 }
 
+/** "14:30", and with the day when it is another one. */
+export const whenText = (iso: string): string =>
+  new Date(iso).toDateString() === new Date().toDateString() ? formatTimeHm(iso) : formatDateTimeShort(iso);
+
 function Alerts({ board }: { board: Board }): JSX.Element {
   const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -51,8 +56,16 @@ function Alerts({ board }: { board: Board }): JSX.Element {
     <section aria-label={t('platformOrders.alerts.title')} className="max-h-[45vh] overflow-y-auto border-b border-stone-200 bg-stone-50 py-2 pl-16 pr-4 text-sm">
       <div role="alert">
         <ul className="space-y-2">
-          {/* No button: it goes when the shop is open again, and nothing here opens it. */}
-          {board.closedShops.map((shop) => (
+          {/* No "Gördüm": it goes when the shop is open again. */}
+          {board.closedShops.map((shop) => shop.pausedUntil ? (
+            <li key={shop.connectionId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-l-[5px] border-amber-300 border-l-amber-500 bg-white px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-stone-900">{t('platformOrders.pause.alertTitle', { platform: t(`platformOrders.platform.${shop.platform}`) })}</p>
+                <p className="text-[13px] text-stone-700">{t('platformOrders.pause.alertBody', { when: whenText(shop.pausedUntil) })}</p>
+              </div>
+              <Link to="/platformda-satis" className={BUTTON}>{t('platformOrders.pause.manage')}</Link>
+            </li>
+          ) : (
             <li key={shop.connectionId} className="rounded-lg border border-l-[5px] border-red-300 border-l-red-700 bg-white px-3 py-2">
               <p className="font-bold text-stone-900">
                 {t('platformOrders.shopClosed.title', { platform: t(`platformOrders.platform.${shop.platform}`) })}{' '}

@@ -9,6 +9,10 @@ export class DeliveryPlatformError extends Error {
   }
 }
 
+/** No answer, or one that says nothing: the request may have done its work all the same. */
+export const mayHaveArrived = (err: unknown): boolean =>
+  !(err instanceof DeliveryPlatformError) || /^(TIMEOUT|NETWORK|ANSWER_TOO_LARGE|[A-Z]+_5\d\d)$/.test(err.code);
+
 export interface PlatformResponse {
   status: number;
   text: string;

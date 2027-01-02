@@ -7,6 +7,7 @@ import { CREDENTIALS_KEY_VERSION, type TrendyolGoConfig } from './config.js';
 import { DeliveryPlatformError, callPlatform, parseJson, type PlatformResponse } from './http.js';
 import { platformReason } from './reasons.js';
 import { TrendyolGoPackageSchema, parseBody, type TrendyolGoPackageBody } from './schemas.js';
+import type { MenuOnPlatform } from './product-sales.js';
 import type { LookAtShop } from './shop-guard.js';
 
 export { DeliveryPlatformError } from './http.js';
@@ -46,7 +47,7 @@ async function callSupplier(
   deps: Deps,
   supplierId: string,
   { apiKey, apiSecret }: TrendyolGoCredentials,
-  area: 'order' | 'store',
+  area: 'order' | 'store' | 'product',
   path: string,
   o: CallOptions,
 ): Promise<PlatformResponse> {
@@ -163,6 +164,63 @@ export function createTrendyolGoShops(deps: Deps): LookAtShop {
         if (status !== 200) throw new DeliveryPlatformError(`HTTP_${String(status)}`);
       },
     };
+  };
+}
+
+const MenuSchema = z.object({
+  products: z.array(z.object({ id: z.number().int().positive(), name: z.string().nullish(), status: z.enum(['ACTIVE', 'PASSIVE']) })),
+  sections: z.array(
+    z.object({
+      name: z.string().nullish(), position: z.number().nullish(), status: z.string().nullish(),
+      products: z.array(z.object({ id: z.number().int(), position: z.number().nullish() })),
+    }),
+  ),
+});
+const CONFLICT_WAIT_MS = 500;
+
+/** Amd11 — the menu as guests see it there, and one product of it on sale or not. */
+export function createTrendyolGoMenu(deps: Deps): MenuOnPlatform {
+  const ask = (connection: DeliveryConnection, path: string, o: CallOptions): Promise<PlatformResponse> => {
+    if (!/^\d{1,20}$/.test(connection.externalVendorId)) throw new DeliveryPlatformError('SHOP_NOT_LISTED');
+    return callSupplier(
+      deps, connection.externalSupplierId ?? '', openCredentials(deps.config.credentialsKey, connection), 'product',
+      `stores/${connection.externalVendorId}/products${path}`, o,
+    );
+  };
+  return {
+    async read(connection) {
+      const { status, text } = await ask(connection, '', { timeoutMs: 10_000, maxBytes: 4 * 1024 * 1024 });
+      if (status !== 200) throw new DeliveryPlatformError(`HTTP_${String(status)}`);
+      const parsed = MenuSchema.safeParse(parseJson(text));
+      if (!parsed.success) throw new DeliveryPlatformError('ANSWER_UNREADABLE');
+      const products = new Map(parsed.data.products.map((p) => [p.id, p]));
+      const byPosition = <T extends { position?: number | null | undefined }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+      const item = (p: { id: number; name?: string | null | undefined; status: string }, section: string | null) =>
+        ({ id: String(p.id), name: p.name ?? String(p.id), section, isOnSale: p.status === 'ACTIVE' });
+      const listed = byPosition(parsed.data.sections)
+        .filter((section) => section.status !== 'PASSIVE')
+        .flatMap((section) =>
+          byPosition(section.products).flatMap(({ id }) => {
+            const product = products.get(id);
+            products.delete(id); // in two sections: listed once
+            return product === undefined ? [] : [item(product, section.name ?? '')];
+          }),
+        );
+      // The rest is in no section (a choice inside another product), or in one that is closed as a whole.
+      return [...listed, ...[...products.values()].map((p) => item(p, null))];
+    },
+    async change(connection, productId, isOnSale) {
+      if (!/^\d{1,20}$/.test(productId)) throw new DeliveryPlatformError('PRODUCT_ID_INVALID');
+      const put = (): Promise<PlatformResponse> =>
+        ask(connection, `/${productId}/status`, { timeoutMs: 10_000, maxBytes: 64 * 1024, put: { status: isOnSale ? 'ACTIVE' : 'PASSIVE' } });
+      let { status } = await put();
+      // "Something else is being changed in this shop, try again."
+      if (status === 409) {
+        await new Promise((resolve) => setTimeout(resolve, CONFLICT_WAIT_MS));
+        ({ status } = await put());
+      }
+      if (status !== 200) throw new DeliveryPlatformError(`HTTP_${String(status)}`);
+    },
   };
 }
 

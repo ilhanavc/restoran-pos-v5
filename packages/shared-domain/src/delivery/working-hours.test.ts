@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWorkingTime, type WorkingHour } from './working-hours.js';
+import { isWorkingTime, nextMorning, type WorkingHour } from './working-hours.js';
 
 const hour = (dayOfWeek: string, openingTime: string, closingTime: string): WorkingHour => ({ dayOfWeek, openingTime, closingTime });
 /** 2026-12-30 is a Wednesday; Turkey is three hours ahead of UTC. */
@@ -38,5 +38,16 @@ describe('isWorkingTime (ADR-067 Amd10)', () => {
   it('hours it cannot read are an error, not "closed"', () => {
     expect(() => isWorkingTime([hour('ÇARŞAMBA', '11:00:00', '12:00:00')], at(30, '12:00'))).toThrow(RangeError);
     expect(() => isWorkingTime([hour('WEDNESDAY', '11.00', '12:00:00')], at(30, '12:00'))).toThrow(RangeError);
+  });
+});
+
+describe('nextMorning (ADR-067 Amd11)', () => {
+  it.each([
+    ['in the evening', '2027-01-02T19:30:15+03:00', '2027-01-03T05:00:00+03:00'],
+    ['after midnight it is the same day', '2027-01-03T02:10:00+03:00', '2027-01-03T05:00:00+03:00'],
+    ['at five sharp it is the day after', '2027-01-03T05:00:00+03:00', '2027-01-04T05:00:00+03:00'],
+    ['over the end of a year', '2026-12-31T22:00:00+03:00', '2027-01-01T05:00:00+03:00'],
+  ])('%s', (_name, at, morning) => {
+    expect(nextMorning(new Date(at)).toISOString()).toBe(new Date(morning).toISOString());
   });
 });

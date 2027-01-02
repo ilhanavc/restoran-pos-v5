@@ -143,8 +143,10 @@ export const PlatformOrderBoardResponseSchema = z.object({
     asOf: z.string(),
     waiting: z.array(WaitingPlatformOrderSchema),
     alerts: z.array(PlatformOrderAlertSchema),
-    /** Closed on the platform by us because the printers cannot be reached (Amd10). */
-    closedShops: z.array(z.object({ connectionId: z.string().uuid(), platform: DeliveryPlatformSchema, since: z.string() })),
+    /** Closed on the platform by us: a break (Amd11, `pausedUntil`), or the printers cannot be reached (Amd10, `null`). */
+    closedShops: z.array(
+      z.object({ connectionId: z.string().uuid(), platform: DeliveryPlatformSchema, since: z.string(), pausedUntil: z.string().nullable() }),
+    ),
   }),
 });
 export type PlatformOrderBoardResponse = z.infer<typeof PlatformOrderBoardResponseSchema>;
@@ -243,6 +245,46 @@ export const PlatformProductLinkRequestSchema = z
   })
   .strict();
 export type PlatformProductLinkRequest = z.infer<typeof PlatformProductLinkRequestSchema>;
+
+// === On sale or not (ADR-067 Amd11) ===
+
+/** A shop as the counter may close it. */
+export const PlatformShopSchema = z.object({
+  connectionId: z.string().uuid(),
+  platform: DeliveryPlatformSchema,
+  /** `open`: not closed by us. `closing`: a break was asked for, the platform has not said yes. */
+  state: z.enum(['open', 'closing', 'closed']),
+  /** The break ends by itself then; `null` = no break. */
+  pausedUntil: z.string().nullable(),
+});
+export type PlatformShop = z.infer<typeof PlatformShopSchema>;
+export const PlatformShopsResponseSchema = z.object({ data: z.object({ shops: z.array(PlatformShopSchema) }) });
+export type PlatformShopsResponse = z.infer<typeof PlatformShopsResponseSchema>;
+
+export const PlatformPauseSchema = z.enum(['half_hour', 'hour', 'until_morning', 'none']);
+export type PlatformPause = z.infer<typeof PlatformPauseSchema>;
+export const PlatformPauseRequestSchema = z.object({ pause: PlatformPauseSchema }).strict();
+export type PlatformPauseRequest = z.infer<typeof PlatformPauseRequestSchema>;
+
+/** One product of the menu the platform keeps for the shop. */
+export const PlatformMenuProductSchema = z.object({
+  externalProductId: z.string(),
+  name: z.string(),
+  section: z.string(),
+  isOnSale: z.boolean(),
+  /** Closed from here; `false` while closed = on the platform's own screen. */
+  isClosedByUs: z.boolean(),
+  /** Goes on sale again by itself then. */
+  reopenAt: z.string().nullable(),
+});
+export type PlatformMenuProduct = z.infer<typeof PlatformMenuProductSchema>;
+export const PlatformMenuResponseSchema = z.object({ data: z.object({ products: z.array(PlatformMenuProductSchema) }) });
+export type PlatformMenuResponse = z.infer<typeof PlatformMenuResponseSchema>;
+
+export const PlatformSaleSchema = z.enum(['on', 'off_until_morning', 'off']);
+export type PlatformSale = z.infer<typeof PlatformSaleSchema>;
+export const PlatformSaleRequestSchema = z.object({ externalProductId: z.string().regex(/^\d{1,20}$/), sale: PlatformSaleSchema }).strict();
+export type PlatformSaleRequest = z.infer<typeof PlatformSaleRequestSchema>;
 
 // === Personal data of one order (ADR-067 K9, PR-8) ===
 

@@ -530,6 +530,20 @@ export interface Pgmigrations {
   run_on: Timestamp;
 }
 
+export interface PlatformClosedProducts {
+  closed_by_user_id: string | null;
+  connection_id: string;
+  created_at: Generated<Timestamp>;
+  external_product_id: string;
+  id: Generated<string>;
+  /**
+   * ADR-067 Amd11: kendiliğinden satışa açılacağı an. NULL = biri açana kadar kapalı.
+   */
+  reopen_at: Timestamp | null;
+  tenant_id: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface PlatformConnections {
   auto_accept: Generated<boolean>;
   auto_accept_prep_minutes: Generated<number>;
@@ -560,6 +574,10 @@ export interface PlatformConnections {
    * ADR-067 Amd10: kapatma kararının anı; kasadaki uyarı gösterir.
    */
   shop_closing_since: Timestamp | null;
+  /**
+   * ADR-067 Amd11: dükkâna bu ana kadar ara verildi. Geçmişte kalan değer = ara bitti.
+   */
+  shop_paused_until: Timestamp | null;
   status: Generated<string>;
   /**
    * ADR-067 K7: platformun listesi en son hangi ana kadar okunabildi.
@@ -998,6 +1016,7 @@ export interface DB {
   payment_items: PaymentItems;
   payments: Payments;
   pgmigrations: Pgmigrations;
+  platform_closed_products: PlatformClosedProducts;
   platform_connections: PlatformConnections;
   platform_events: PlatformEvents;
   platform_operators: PlatformOperators;

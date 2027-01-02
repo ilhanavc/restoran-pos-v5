@@ -281,6 +281,8 @@ export const CATALOG_GUARD_POLICY: CatalogGuardPolicy = {
     'public.delivery_poll_claim(text[])': ['app_tenant'],
     // ADR-067 Amd10 (mig 101): shops whose printers are watched; two ids.
     'public.delivery_shops_to_watch()': ['app_tenant'],
+    // Amd11 (mig 102): shops with a product to open again; two ids.
+    'public.delivery_products_to_reopen()': ['app_tenant'],
   },
   noTableAccessRoles: ['app_platform'],
   requiredInsertChecks: {

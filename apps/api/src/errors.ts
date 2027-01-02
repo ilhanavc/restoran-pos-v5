@@ -148,6 +148,8 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   DELIVERY_RATE_LIMITED: 'error.delivery.rateLimited',
   DELIVERY_SHOP_FIXED: 'error.delivery.shopFixed',
   DELIVERY_PRODUCT_NOT_FOUND: 'error.delivery.productNotFound',
+  DELIVERY_PRODUCT_CHANGED: 'error.delivery.productChanged',
+  DELIVERY_SHOP_NOT_OPEN: 'error.delivery.shopNotOpen',
   PLATFORM_ORDER_STILL_OPEN: 'error.platformOrder.stillOpen',
   PLATFORM_SLIP_PRINTING: 'error.platformOrder.slipPrinting',
   DELIVERY_SHOP_UNAVAILABLE: 'error.delivery.shopUnavailable',

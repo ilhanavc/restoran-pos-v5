@@ -11,16 +11,22 @@ import {
   listPlatformProducts,
   lockPlatformConnection,
   provePlatformConnection,
+  readDeliveryConnection,
   setPlatformProductLinkTx,
+  setShopPauseTx,
   updatePlatformConnection,
   withTenant,
   type DB,
+  type DeliveryConnection,
   type PlatformConnectionRow,
 } from '@restoran-pos/db';
+import { nextMorning } from '@restoran-pos/shared-domain';
 import {
   PlatformConnectionUpdateRequestSchema,
   PlatformCredentialsRequestSchema,
+  PlatformPauseRequestSchema,
   PlatformProductLinkRequestSchema,
+  PlatformSaleRequestSchema,
   TrendyolGoConnectRequestSchema,
   YemeksepetiConnectRequestSchema,
   type AuditEventType,
@@ -28,8 +34,13 @@ import {
   type PlatformConnectionUpdateRequest,
   type PlatformConnectionsResponse,
   type PlatformCredentialsRequest,
+  type PlatformMenuResponse,
+  type PlatformPauseRequest,
   type PlatformProductLinkRequest,
   type PlatformProductsResponse,
+  type PlatformSaleRequest,
+  type PlatformShop,
+  type PlatformShopsResponse,
   type TrendyolGoConnectRequest,
   type TrendyolGoConnectResponse,
   type YemeksepetiConnectRequest,
@@ -37,8 +48,11 @@ import {
 import { writeAudit } from '../audit/writeAudit.js';
 import { CREDENTIALS_KEY_VERSION, type DeliveryConfig } from '../delivery/config.js';
 import type { DeliveryDesk } from '../delivery/desk.js';
+import { readMenu, setSale } from '../delivery/product-sales.js';
 import {
   DeliveryPlatformError,
+  createTrendyolGoMenu,
+  createTrendyolGoShops,
   fetchTrendyolGoStores,
   sealTrendyolGoCredentials,
   type TrendyolGoCredentials,
@@ -62,6 +76,8 @@ export interface DeliveryConnectionsRouterDeps {
   desk: DeliveryDesk | null;
   fetch?: typeof fetch;
   kick?: (tenantId: string) => void;
+  /** Amd11 — of the worker: closes or opens the shop now, not at its next round. */
+  guardShop?: (connectionId: string) => Promise<void>;
 }
 
 const idParamSchema = z.object({ id: z.string().uuid() });
@@ -76,6 +92,18 @@ const toDto = (r: PlatformConnectionRow): PlatformConnection => ({
   autoAccept: r.auto_accept,
   autoAcceptPrepMinutes: r.auto_accept_prep_minutes,
   closeWhenOffline: r.close_when_offline,
+});
+
+/** Amd11 — the break of a shop that takes orders here, while it lasts. */
+export const pausedUntil = (r: Pick<PlatformConnectionRow, 'status' | 'shop_paused_until'>): string | null =>
+  r.status === 'active' && r.shop_paused_until !== null && r.shop_paused_until.getTime() > Date.now() ? r.shop_paused_until.toISOString() : null;
+/** Only Trendyol Go lets us close a product; the other platform has to allow it first. */
+const isSold = (r: PlatformConnectionRow): boolean => r.platform === 'trendyol_go' && r.status === 'active' && r.verified_at !== null;
+const toShop = (r: PlatformConnectionRow): PlatformShop => ({
+  connectionId: r.id,
+  platform: r.platform as PlatformShop['platform'],
+  state: r.shop_closing === 'closed' ? 'closed' : pausedUntil(r) === null ? 'open' : 'closing',
+  pausedUntil: pausedUntil(r),
 });
 
 /** A shop is taken, here or elsewhere: which of the two is not said (K6.3). */
@@ -291,6 +319,104 @@ export function deliveryConnectionsRouter(deps: DeliveryConnectionsRouterDeps): 
         });
       });
       res.status(204).end();
+    }),
+  );
+
+  // Amd11 — a dish has run out, or the kitchen needs a break. Whoever may accept an order may
+  // also stop the next one.
+  const salesLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => req.user!.tenantId,
+    handler: (_req, _res, next) => next(domainError('DELIVERY_RATE_LIMITED', 429)),
+  });
+  const platformDeps = config.trendyolGo && { config: config.trendyolGo, fetch: deps.fetch ?? fetch };
+  const menu = platformDeps && createTrendyolGoMenu(platformDeps);
+  const lookAtShop = platformDeps && createTrendyolGoShops(platformDeps);
+
+  const readShop = async (tenantId: string, id: string): Promise<{ row: PlatformConnectionRow; connection: DeliveryConnection }> => {
+    const found = await withTenant(db, tenantId, async (trx) => ({
+      row: await lockPlatformConnection(trx, tenantId, id), connection: await readDeliveryConnection(trx, { tenantId, connectionId: id }),
+    }));
+    if (found.row === null || found.connection === null || !isSold(found.row)) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+    return { row: found.row, connection: found.connection };
+  };
+
+  router.get(
+    '/shops',
+    authenticate(deps.accessSecret),
+    authorize(['admin', 'cashier']),
+    handled(async (_req, res, { tenantId }) => {
+      const rows = await withTenant(db, tenantId, (trx) => listPlatformConnections(trx, tenantId));
+      const body: PlatformShopsResponse = { data: { shops: menu === null ? [] : rows.filter(isSold).map(toShop) } };
+      res.status(200).json(body);
+    }),
+  );
+
+  router.get(
+    '/:id/menu',
+    authenticate(deps.accessSecret),
+    authorize(['admin', 'cashier']),
+    salesLimiter,
+    validateParams(idParamSchema),
+    handled(async (req, res, { tenantId }) => {
+      if (menu === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+      const { connection } = await readShop(tenantId, req.params['id'] as string);
+      const body: PlatformMenuResponse = { data: { products: await readMenu(db, menu, connection) } };
+      res.status(200).json(body);
+    }),
+  );
+
+  router.put(
+    '/:id/sale',
+    authenticate(deps.accessSecret),
+    authorize(['admin', 'cashier']),
+    salesLimiter,
+    validateParams(idParamSchema),
+    validateBody(PlatformSaleRequestSchema),
+    handled(async (req, res, ctx) => {
+      if (menu === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+      const { connection } = await readShop(ctx.tenantId, req.params['id'] as string);
+      const { externalProductId, sale } = req.body as PlatformSaleRequest;
+      await setSale(db, menu, connection, { productId: externalProductId, sale, actorUserId: ctx.userId, now: new Date() });
+      res.status(204).end();
+    }),
+  );
+
+  router.put(
+    '/:id/pause',
+    authenticate(deps.accessSecret),
+    authorize(['admin', 'cashier']),
+    salesLimiter,
+    validateParams(idParamSchema),
+    validateBody(PlatformPauseRequestSchema),
+    handled(async (req, res, ctx) => {
+      const id = req.params['id'] as string;
+      const { pause } = req.body as PlatformPauseRequest;
+      const { row, connection } = await readShop(ctx.tenantId, id);
+      if (lookAtShop === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+      const now = new Date();
+      // Closed by the restaurant on the platform's screen, or outside its hours: there is nothing
+      // to close, and "the break is over" must not open it.
+      if (pause !== 'none' && row.shop_closing === null) {
+        const view = await lookAtShop(connection, now);
+        if (view.state !== 'open' || !view.isWorkingTime) throw domainError('DELIVERY_SHOP_NOT_OPEN', 409);
+      }
+      await withTenant(db, ctx.tenantId, async (trx) => {
+        const before = await lockPlatformConnection(trx, ctx.tenantId, id);
+        if (before === null || !isSold(before)) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+        if (pause === 'none' && pausedUntil(before) === null) return;
+        const until = pause === 'none' ? now : pause === 'until_morning' ? nextMorning(now) : new Date(now.getTime() + (pause === 'hour' ? 60 : 30) * 60_000);
+        await setShopPauseTx(trx, connection, until);
+        await audit(trx, ctx, 'platform_connection.pause_changed', before, { paused_until: pause === 'none' ? null : until.toISOString() });
+      });
+      desk.changed(ctx.tenantId);
+      await deps.guardShop?.(id);
+      const after = await withTenant(db, ctx.tenantId, (trx) => lockPlatformConnection(trx, ctx.tenantId, id));
+      if (after === null) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
+      res.status(200).json({ data: { shop: toShop(after) } });
     }),
   );
 

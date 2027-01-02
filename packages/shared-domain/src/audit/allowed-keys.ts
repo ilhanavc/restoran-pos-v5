@@ -60,9 +60,14 @@ export const ALLOWED_KEYS: Record<AuditEventType, ReadonlyArray<string>> = {
   'platform_connection.credentials_changed': ['connection_id', 'platform'],
   'platform_connection.auto_accept_changed': ['connection_id', 'platform', 'auto_accept', 'prep_minutes'],
   'platform_connection.close_when_offline_changed': ['connection_id', 'platform', 'close_when_offline'],
-  // `reason`: `printers_offline`; for the opening `printers_back` or `switched_off`.
+  // `reason`: `printers_offline` or `paused`; for the opening `printers_back`, `switched_off` or `pause_over`.
   'platform_connection.shop_closed': ['connection_id', 'platform', 'reason'],
   'platform_connection.shop_opened': ['connection_id', 'platform', 'reason'],
+  // `paused_until: null` = the break was ended by hand.
+  'platform_connection.pause_changed': ['connection_id', 'platform', 'paused_until'],
+  // The names are those of the menu. `reopen_at: null` = until somebody opens it; `reason`: `staff` or `time`.
+  'platform_connection.product_closed': ['connection_id', 'platform', 'external_product_id', 'product_name', 'reopen_at'],
+  'platform_connection.product_opened': ['connection_id', 'platform', 'external_product_id', 'product_name', 'reason'],
   // ADR-014 Amd1 K4 — auto: son-canlı-kalem iptalinde otomatik sipariş iptali
   // işareti (boolean); trigger_item_id: tetikleyen kalem UUID'si. PII değil.
   // `reason`: ADR-027 Amd2 K12 — iptal sebebi ENUM kodu (customer_left |

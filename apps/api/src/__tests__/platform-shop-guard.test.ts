@@ -144,7 +144,7 @@ describeDb('a shop whose printers cannot be reached (ADR-067 Amd10)', () => {
       await pass(20_000);
       expect(platforms.news).toMatchObject([{ method: 'PUT', url: `${TGO_API}/store/meal/suppliers/${SUPPLIER}/stores/${String(STORE)}/status`, body: { status: 'CLOSED' } }]);
       expect([await mark(), store.workingStatus, await audits()]).toEqual(['closed', 'CLOSED', [['shop_closed', 'printers_offline']]]);
-      expect(await closedShops()).toEqual([{ connectionId: TGO, platform: 'trendyol_go', since: expect.any(String) }]);
+      expect(await closedShops()).toEqual([{ connectionId: TGO, platform: 'trendyol_go', since: expect.any(String), pausedUntil: null }]);
       const before = platforms.sent.length;
       await pass(30 * MINUTE);
       expect(platforms.sent).toHaveLength(before); // nothing more to ask while it lasts
