@@ -8,6 +8,10 @@ Sürüm şeması: Phase 0 → 0.0.x, Phase 1 → 0.1.x, pilot → 0.9.x, prod �
 
 ## [Unreleased]
 
+### Geri alındı — *Platformda Satış* ekranı (2027-01-02)
+
+- Ürün sahibinin isteğiyle sol menüden kaldırıldı: ilk denemede kapatılan ürün Trendyol listesinde satışta kaldı ve ekran anlaşılır bulunmadı. Biten ürün Trendyol panelinden kapatılır (ADR-067 Amd11 notu).
+
 ### Eklendi — tükenen ürün ve dükkâna ara verme (2027-01-02)
 
 - Sol menüde *Platformda Satış* (yönetici ve kasiyer): biten ürün Trendyol Go'da bugünlük ya da elle açılana kadar satışa kapatılır; bugünlük kapatılan ertesi sabah kendiliğinden açılır. "Ara Ver" dükkânı 30 dakika, 1 saat ya da bugünlük kapatır, süre dolunca açar. Yalnız bizim kapattığımız kendiliğinden açılır (migration `102`, additive; ADR-067 Amd11).

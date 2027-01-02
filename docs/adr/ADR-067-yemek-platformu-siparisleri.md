@@ -382,6 +382,8 @@ Planın P2 ve P3 satırları (ürün sahibinin 30 Aralık'taki "başla"sı).
 
 ### Amendment 11 (2027-01-02) — Tükenen ürün ve dükkâna ara verme
 
+> 🔴 **Ekran 2 Ocak'ta geri alındı (ürün sahibi).** İlk canlı denemede Trendyol Go kapatma isteğine 200 döndü, ama menü ucu ürünü hemen ardından hâlâ satışta gösterdi; nedeni ölçülmedi. "Tükendi" yazısı da düğme değil durum gibi okundu. Sunucu tarafı (uçlar, mig 102, kendiliğinden açma) yerinde durur, hiçbir ekran çağırmaz. Yeniden açmadan önce: Trendyol'un gerçek cevabı okunur, kapatmanın işlediği kanıtlanır, `on` isteği eski listeye bakıp atlanmaz, ekran yeniden onaylanır.
+
 **Kapsam:** planın P7 satırı ("tükenen ürün / dükkânı kapatma"); ürün sahibi 30 Aralık'ta P1–P9'a "başla" dedi, ekran taslağını 2 Ocak'ta onayladı.
 
 **Neden:** lahmacun bitince bugün tek yol Trendyol panelidir. Panelin varsayılanı ertesi güne kadar kapatmaktır; kasadaki kişinin panele girmesi gerekir ve o arada gelen sipariş reddedilir. Mutfak yetişemediğinde de yalnız otomatik kabul durdurulabiliyor (K14), sipariş gelmeye devam ediyor.

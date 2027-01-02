@@ -87,7 +87,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **GitHub deposu herkese açık.** Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı.
 
 ### TEK sonraki adım
-- Ürün sahibiyle *Platformda Satış*'ı dene (`deploy.md` §22.10, adım 1–3).
+- P7 (*Platformda Satış*) ekranı geri alındı; yeniden ele alınmadan önce ADR-067 Amd11 notu okunur.
 - 30 Ara 14:40'tan sonraki **ilk paket siparişinin iki fişini** doğrula (kurye: yeni düzen, mutfak: eski düzen). Sonra ürün sahibine sor: Yemeksepeti'ne düzeltme postası gitsin mi.
 
 ### [USER] işleri

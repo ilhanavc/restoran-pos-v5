@@ -14,7 +14,6 @@ import {
   Settings,
   FolderTree,
   ScrollText,
-  Store,
   ChevronDown,
   LogOut,
 } from 'lucide-react';
@@ -60,8 +59,7 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
   const liveClock = useLiveClock();
 
   // ADR-067 K12.1 — `null`: this server has no delivery platforms, so there is nothing to set.
-  const platformBoard = usePlatformBoard().data;
-  const hasDeliveryPlatforms = Boolean(platformBoard);
+  const hasDeliveryPlatforms = Boolean(usePlatformBoard().data);
 
   const primaryNav: NavItem[] = [
     // Ana sayfa raporlardan oluşur; garson ve mutfak göremez (denetim N-128).
@@ -69,10 +67,6 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
       ? [{ to: '/dashboard', label: t('sidebar.home'), icon: Home }]
       : []),
     { to: '/tables', label: t('sidebar.tables'), icon: LayoutGrid },
-    // ADR-067 Amd11 — the board is read for admin and cashier only, like the page itself.
-    ...(platformBoard?.connected === true && (user?.role === 'admin' || user?.role === 'cashier')
-      ? [{ to: '/platformda-satis', label: t('sidebar.platformSales'), icon: Store }]
-      : []),
   ];
 
   // Mutfak (KDS) — Sprint 12 PR-3 (ADR-020 K7): yalnız kitchen + admin görür.
