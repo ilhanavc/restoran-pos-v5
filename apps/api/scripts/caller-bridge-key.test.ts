@@ -161,7 +161,6 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)('caller bridge key 
       agentSecret: 'test-agent-secret-min-32-chars-please-long',
       tenantId: TENANT_A,
       webOrigin: 'http://localhost:5173',
-      bridgeToken: 'test-legacy-bridge-token-shared',
     });
     dir = await mkdtemp(join(tmpdir(), 'cbk-'));
 

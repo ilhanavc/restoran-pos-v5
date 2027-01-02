@@ -38,7 +38,6 @@
 | `PORT=3001` | Nginx proxy hedefi |
 | `DATABASE_URL` | `postgresql://app_tenant:<PG_APP_PASSWORD>@127.0.0.1:5432/pos_prod` — API **app_tenant** ile bağlanır |
 | `JWT_ACCESS_SECRET` / `JWT_AGENT_SECRET` | `openssl rand -hex 48` |
-| `BRIDGE_TOKEN` | Caller Bridge eşleşmesi (`openssl rand -hex 32`) |
 | `WEB_ORIGIN=https://restoranpos.org` | CORS + Socket.IO origin |
 | `TENANT_ID` | **Bootstrap sonrası** eklenir — bootstrap'in ürettiği gerçek tenant UUID ile EŞLEŞMELİ (ADR-031 K4). **ADR-042'den beri anlamı: varsayılan (legacy) tenant** — işletme kodu göndermeyen istemciler ve öneksiz refresh token'lar buraya düşer. Env adı bilerek değişmedi |
 | `E2E_BYPASS_LOGIN_LIMIT` | Prod'da **ASLA set edilmez** (`/auth/*` üç kovasının tamamını bypass eder; ADR-002 Amd8'den beri kodda `NODE_ENV=production` guard'ı var ve bu değişkeni yok sayar — bu satır defense-in-depth) |
@@ -67,7 +66,7 @@ Sırların tamamı, rotasyon sıklığı ve reçeteleri: **§12**.
 Migration için ayrıca: `MIGRATOR_DATABASE_URL` = `postgresql://migrator:<PG_MIGRATOR_PASSWORD>@127.0.0.1:5432/pos_prod` (kalıcı env'e yazılmaz; deploy anında `/root/pos-secrets.env`'den türetilir).
 
 ⚠️ **Secrets dosyası tuzağı:** dosya üretimi `if [ ! -f ]` guard'lıysa eski/yarım dosya korunur → değişkenler boş gider. Kullanmadan önce doğrula:
-`awk -F= '{print NR": "$1" len="length($2)}' /root/pos-secrets.env` (**7 satır**, len>0 olmalı — 2026-11-25 sunucudan okundu: `JWT_ACCESS_SECRET` · `JWT_AGENT_SECRET` · `BRIDGE_TOKEN` · `PG_MIGRATOR_PASSWORD` · `PG_APP_PASSWORD` · `PRINT_AGENT_API_KEY` · `PG_CRON_PURGER_PASSWORD`). **ADR-056 §14.3 ilk açılışından sonra 9 satır:** + `SIGNUP_HMAC_PEPPER` · `EMAIL_PROVIDER_API_KEY`. **ADR-055 §16.1'den sonra 10 satır:** + `PG_APP_SIGNUP_PASSWORD`.
+`awk -F= '{print NR": "$1" len="length($2)}' /root/pos-secrets.env` (**6 satır**, len>0 olmalı — `BRIDGE_TOKEN` ADR-052 PR-5 ile çıktı: `JWT_ACCESS_SECRET` · `JWT_AGENT_SECRET` · `PG_MIGRATOR_PASSWORD` · `PG_APP_PASSWORD` · `PRINT_AGENT_API_KEY` · `PG_CRON_PURGER_PASSWORD`). **ADR-056 §14.3 ilk açılışından sonra 8 satır:** + `SIGNUP_HMAC_PEPPER` · `EMAIL_PROVIDER_API_KEY`. **ADR-055 §16.1'den sonra 9 satır:** + `PG_APP_SIGNUP_PASSWORD`.
 
 ℹ️ API bu dosyayı **okumaz** — çalışan değerler `api.env`'dedir (`run-api.sh` → `set -a; source`). `pos-secrets.env` üretim değerlerinin kaydı ve migrator şifresinin kaynağıdır; bir sır değişince **ikisi birlikte** güncellenir (§12).
 
@@ -227,7 +226,7 @@ Migration'lı deploy notları: forward-only (ADR-003 — down yok); `pgmigration
 | Kod | GitHub + dizüstündeki depo | yeni sunucuya dizüstünden `git push` |
 | SSH anahtarı | dizüstü `~/.ssh/restoran_pos_ed25519` | |
 | Sentry DSN'leri, healthchecks.io ping URL'i | ilgili panoların ayarları | §3.2 · yoksa sonra eklenir (no-op) |
-| Dükkân PC'sine uzaktan erişim (RustDesk) | | yalnız Caller ID (`BRIDGE_TOKEN`) için |
+| Dükkân PC'sine uzaktan erişim (RustDesk) | | yalnız arıza hâlinde; Caller ID anahtarı yedekle birlikte döner |
 
 **1) Sunucu + taban** — Hetzner Console → proje `restoran-pos` → **CX23**, Ubuntu 24.04, Almanya, SSH anahtarıyla. Sonra sunucuda:
 
@@ -342,14 +341,13 @@ APP=$(openssl rand -hex 24); CRON=$(openssl rand -hex 24); MIG=$(openssl rand -h
 printf "ALTER ROLE app_tenant PASSWORD '%s';\nALTER ROLE cron_purger PASSWORD '%s';\nALTER ROLE migrator PASSWORD '%s';\n" "$APP" "$CRON" "$MIG" \
   | sudo -u postgres psql -d pos_prod -v ON_ERROR_STOP=1 -q
 TENANT=$(sudo -u postgres psql -d pos_prod -At -c "SELECT id FROM tenants WHERE slug='dilan-pide'")
-JA=$(openssl rand -hex 48); JG=$(openssl rand -hex 48); BT=$(openssl rand -hex 32)
+JA=$(openssl rand -hex 48); JG=$(openssl rand -hex 48)
 cat > /etc/restoran-pos/api.env <<EOF
 NODE_ENV=production
 PORT=3001
 DATABASE_URL=postgresql://app_tenant:${APP}@127.0.0.1:5432/pos_prod
 JWT_ACCESS_SECRET=${JA}
 JWT_AGENT_SECRET=${JG}
-BRIDGE_TOKEN=${BT}
 WEB_ORIGIN=https://restoranpos.org
 TENANT_ID=${TENANT}
 SENTRY_DSN=
@@ -359,12 +357,11 @@ EOF
 cat > /root/pos-secrets.env <<EOF
 JWT_ACCESS_SECRET=${JA}
 JWT_AGENT_SECRET=${JG}
-BRIDGE_TOKEN=${BT}
 PG_MIGRATOR_PASSWORD=${MIG}
 PG_APP_PASSWORD=${APP}
 PG_CRON_PURGER_PASSWORD=${CRON}
 EOF
-unset APP CRON MIG JA JG BT
+unset APP CRON MIG JA JG
 )
 ```
 **`app_signup` eki (yalnız 3a'daki `app_signup` sorgusu `t|…` verdiyse — kayıt eski sunucuda açılmıştı):** yedekteki eski parola özeti geçersiz sayılır, yeni parola §16.1'in sır-güvenli yoluyla verilir (ortamdan `\getenv`, log kapalı); `SIGNUP_ENABLED` bu adımda **yazılmaz** (kayıt kapalı açılır, §16.3 ayrı karar):
@@ -428,7 +425,7 @@ systemctl list-timers | grep certbot
 
 **9) Doğrulama** — §4 doğrulaması (health · `/` · socket.io · token'sız 5 uç **401**) + §6.1'in üç `curl`'ü (no-cache · immutable · 404) + `pos-release status` + 3a yetki sorgusu (deploy koşulduysa yeniden) + `out.log`'da `M6 OK` (§4) + ajanlar `last_seen_at` taze (aynı `agents` satırları) + kasada bir giriş + **kâğıtta** bir mutfak ve bir kasa fişi.
 
-**10) Caller ID** — `BRIDGE_TOKEN` yeni → §12.5 ile dükkân PC'sinde güncellenir (o ana dek arayan numara açılır penceresi çalışmaz; sipariş alınabilir).
+**10) Caller ID** — yapılacak iş yok: restoranların `cb1_` anahtarları (özet olarak) veritabanında durur ve yedekle geri gelir. Kanıt: bir test araması → açılır pencere.
 
 **11) Kapanış** — `shred -u /root/age-key.txt /root/restore/*` · eski sunucu (erişilebiliyorsa) **hemen silinmez**: kapatılır, 7 gün sonra silinir · ADR-051 durumuna ve `backup-strategy.md` §8'e süre + kayıp aralığı yazılır · `deploy.md` §2 envanterindeki IP güncellenir.
 
@@ -1416,7 +1413,7 @@ Kabul kanıtı (o gece): `pm2 restart pos-api` → `pos-api-out.log`'da `Kapanı
 
 ### 12.1 Kurallar (K5)
 
-1. Yeni değer **sunucuda** `openssl rand` ile üretilir ve **hiçbir ekrana basılmaz.** Sohbet, pano ya da RustDesk ile **asla yapıştırılmaz** (ADR-044 dersi: yapıştırma karakter bozar, sır geçmişte kalır). Sunucu dışına çıkması gereken tek sır türü (Caller ID köprü anahtarı: `cb1_`, geçiş döneminde eski `BRIDGE_TOKEN`) **dosya** olarak taşınır (§12.5).
+1. Yeni değer **sunucuda** `openssl rand` ile üretilir ve **hiçbir ekrana basılmaz.** Sohbet, pano ya da RustDesk ile **asla yapıştırılmaz** (ADR-044 dersi: yapıştırma karakter bozar, sır geçmişte kalır). Sunucu dışına çıkması gereken tek sır türü (Caller ID köprü anahtarı: `cb1_`) **dosya** olarak taşınır (§12.5).
 2. Sıra her zaman: **`.bak` → değişim → tek restart → §12.4 doğrulama**. Doğrulama geçmezse §12.6 ile `.bak`'a dön.
 3. Bir sır değişince **iki dosya birlikte** güncellenir: `/etc/restoran-pos/api.env` (API'nin gerçekten okuduğu) ve `/root/pos-secrets.env` (kayıt). Biri unutulursa bir sonraki rotasyon ya da migrator adımı eski değerle çalışır.
 4. Değerler komut satırına (`argv`) konmaz — `ps` çıktısında görünür. Aşağıdaki yardımcılar değeri ortam değişkeninden ve stdin'den taşır.
@@ -1433,7 +1430,6 @@ Kabul kanıtı (o gece): `pm2 restart pos-api` → `pos-api-out.log`'da `Kapanı
 | `PG_APP_PASSWORD` | Platform | `pos-secrets.env` + `api.env` `DATABASE_URL` içinde | Yılda 1 | Yok (değişim + restart aynı dakikada) | §12.3 A |
 | `PG_CRON_PURGER_PASSWORD` | Platform | `pos-secrets.env` + `api.env` `CRON_DATABASE_URL` içinde | Yılda 1 | Yok. Yanlışsa **API açılmaz** (açılışta doğrulanır) — hata hemen görünür | §12.3 A |
 | `PG_MIGRATOR_PASSWORD` | Platform | yalnız `pos-secrets.env` | Yılda 1 | Yok (yalnız migration anında kullanılır) | §12.3 A (eski tek başına reçete: §7) |
-| `BRIDGE_TOKEN` (eski ortak değer — **geçiş dönemi**) | Platform değeri, **fiziksel olarak dükkân PC'sinde de** · ADR-052 PR-1'den beri yalnız `X-Tenant-Id` = `TENANT_ID` (canlı restoran) ile kabul edilir | `api.env` + `pos-secrets.env` + caller-bridge `appsettings.json` | Canlı restoran `cb1_`'e geçince (§12.5 b) **döndürmeye gerek kalmaz** (köprü artık kullanmaz) · geçişten önce şüphede: §12.5 "Geçiş dönemi" · PR-5'te (§12.5 f) satır silinir | Sunucu değiştiği andan köprü güncellenene dek **Caller ID açılır penceresi çalışmaz** | §12.5 (eski hâl: "Geçiş dönemi" notu) |
 | Caller ID köprü anahtarı (`cb1_`) | **Müşteri (tenant)** — ADR-052 | DB (`caller_bridge_keys`, yalnız SHA-256 hash) + o restoranın dükkân PC'sinde `appsettings.json` `Bridge.BridgeToken` | Şüphede / PC el değiştirince — yıllık toplu geceye **dahil değil** | Yalnız o restoranın Caller ID'si (sipariş etkilenmez) | §12.5 (`caller-bridge-key.ts`) |
 | Ajan kayıt anahtarı (`pk2_`) | **Müşteri (tenant)** | DB (hash) + ajan PC'si servis ortamı | Şüphede / cihaz el değiştirince — yıllık toplu geceye **dahil değil** | O müşterinin ajanları | §10.4 Dalga D yordamı (`rotate-agent-key.ts`) |
 | `PRINT_AGENT_API_KEY` | Müşteri (tek, eski) | yalnız `pos-secrets.env` | **Döndürülmez** | — | ADR-044 öncesi eski `pk_` anahtarının kaydı. Ajanlar 2026-11-17'den beri `pk2_` kullanıyor; eski dal kodda durdukça bu değer geçerlidir (§10.4 son not). Eski dal kaldırılınca satır silinir |
@@ -1452,7 +1448,7 @@ Kabul kanıtı (o gece): `pm2 restart pos-api` → `pos-api-out.log`'da `Kapanı
 | SSH anahtarları, Hetzner/GitHub/Expo/Apple/Google/Sentry/healthchecks hesapları | Platform | ürün sahibinde | Yılda 1 **gözden geçirme** | — | §12.3 D |
 | TLS sertifikası | Platform | certbot | Otomatik | — | §12.3 D (yalnız kontrol) |
 
-ℹ️ Eski `BRIDGE_TOKEN` **tüm müşterilerde tek değerdi** (ADR-050 K6) → çözüm **ADR-052**: her restoranın kendi `cb1_` köprü anahtarı, tenant anahtarın kendisinden çözülür. Geçiş süresince eski değer yalnız canlı restorana (`TENANT_ID`) yazabilir; yeni müşteriye **asla verilmez** (§12.5 a).
+ℹ️ Eski ortak `BRIDGE_TOKEN` **ADR-052 PR-5 ile kaldırıldı**: her restoranın kendi `cb1_` köprü anahtarı var, restoran anahtarın kendisinden çözülür.
 
 ### 12.3 Yıllık gece — sırayla
 
@@ -1485,18 +1481,18 @@ set_role_pw() {  # set_role_pw <rol>
 
 ```bash
 # 1) Döndürülecek her anahtar iki dosyada da var mı
-for k in JWT_ACCESS_SECRET JWT_AGENT_SECRET BRIDGE_TOKEN; do
+for k in JWT_ACCESS_SECRET JWT_AGENT_SECRET; do
   grep -q "^$k=" /root/pos-secrets.env && grep -q "^$k=" /etc/restoran-pos/api.env || echo "YOK: $k"; done
 for k in PG_APP_PASSWORD PG_CRON_PURGER_PASSWORD PG_MIGRATOR_PASSWORD; do grep -q "^$k=" /root/pos-secrets.env || echo "YOK: $k"; done
 grep -q '^DATABASE_URL=postgresql://app_tenant:' /etc/restoran-pos/api.env || echo "YOK: DATABASE_URL"
 grep -q '^CRON_DATABASE_URL=postgresql://cron_purger:' /etc/restoran-pos/api.env || echo "YOK: CRON_DATABASE_URL"
 
 # 2) Kayıt (pos-secrets) ile çalışan değer (api.env) AYNI mı — değer basılmaz, yalnız sonuç
-( set -a; . /root/pos-secrets.env; S_APP=$PG_APP_PASSWORD; S_CRON=$PG_CRON_PURGER_PASSWORD; S_JA=$JWT_ACCESS_SECRET; S_JG=$JWT_AGENT_SECRET; S_BT=$BRIDGE_TOKEN
+( set -a; . /root/pos-secrets.env; S_APP=$PG_APP_PASSWORD; S_CRON=$PG_CRON_PURGER_PASSWORD; S_JA=$JWT_ACCESS_SECRET; S_JG=$JWT_AGENT_SECRET
   . /etc/restoran-pos/api.env
   [ "$DATABASE_URL" = "postgresql://app_tenant:${S_APP}@${DATABASE_URL#*@}" ] && echo "app: AYNI" || echo "app: FARKLI"
   [ "$CRON_DATABASE_URL" = "postgresql://cron_purger:${S_CRON}@${CRON_DATABASE_URL#*@}" ] && echo "cron: AYNI" || echo "cron: FARKLI"
-  for p in "JWT_ACCESS:$S_JA:$JWT_ACCESS_SECRET" "JWT_AGENT:$S_JG:$JWT_AGENT_SECRET" "BRIDGE:$S_BT:$BRIDGE_TOKEN"; do
+  for p in "JWT_ACCESS:$S_JA:$JWT_ACCESS_SECRET" "JWT_AGENT:$S_JG:$JWT_AGENT_SECRET"; do
     IFS=: read -r n a b <<<"$p"; [ "$a" = "$b" ] && echo "$n: AYNI" || echo "$n: FARKLI"; done )
 
 # 3) Üç rol pos-secrets'taki parolayla bağlanabiliyor mu (§7 elle rotasyonu kayda geçmemiş olabilir)
@@ -1573,7 +1569,7 @@ certbot certificates | grep -E 'Expiry|Domains'
 ```
 Hesaplar (Hetzner, GitHub, Expo, Apple, Google Play, Sentry, healthchecks.io, Namecheap): **2FA açık mı**, tanımadığın oturum/anahtar/erişim jetonu var mı — ürün sahibi kendi tarayıcısından bakar.
 
-**E — Storage Box anahtarı:** `backup-strategy.md` §5.2. **F — `BRIDGE_TOKEN`:** canlı restoran `cb1_` anahtarına geçtiyse (§12.5 b) **atla**; geçmediyse §12.5 "Geçiş dönemi" (dükkân PC'si açıkken). `cb1_` anahtarları yıllık geceye dahil değildir.
+**E — Storage Box anahtarı:** `backup-strategy.md` §5.2. `cb1_` köprü anahtarları yıllık geceye dahil değildir (§12.5).
 
 ### 12.4 Doğrulama (her rotasyondan sonra)
 
@@ -1588,7 +1584,7 @@ Hesaplar (Hetzner, GitHub, Expo, Apple, Google Play, Sentry, healthchecks.io, Na
 
 Hepsi geçince `.bak-$TS` ve `agents-before-$TS.txt` dosyaları **ertesi gün** `shred -u` ile silinir (`.bak`'larda artık geçersiz ama eski sırlar var).
 
-### 12.5 Caller ID köprü anahtarı — restoran başına `cb1_` (ADR-052) + geçiş dönemi `BRIDGE_TOKEN`
+### 12.5 Caller ID köprü anahtarı — restoran başına `cb1_` (ADR-052)
 
 **Ne değişti (sade):** eskiden tüm restoranların Caller ID köprüsü aynı gizli anahtarı taşıyordu. Artık her restoranın **kendi** anahtarı var (`cb1_…`); bir restoranın anahtarı **yalnız o restorana** arama yazabilir. Anahtar sunucuda bir betikle üretilir, **yalnız dosyaya** yazılır (ekrana basılmaz), dükkân PC'sine **dosya olarak** taşınır.
 
@@ -1596,7 +1592,7 @@ Hepsi geçince `.bak-$TS` ve `agents-before-$TS.txt` dosyaları **ertesi gün** 
 - Betik: `apps/api/scripts/caller-bridge-key.ts` — kipler `issue` (ilk anahtar) · `rotate` (yeni anahtar, eskisi `--grace-days` gün daha geçerli; varsayılan 7, 1–30) · `revoke --after-grace` (süresi dolan eskileri iptal) · `revoke --now` (sızıntı: o restoranın **tüm** anahtarları hemen iptal).
 - Betiğin kuralları: hedef restoran `--tenant-id` ile açıkça verilir · `--actor` **o restoranın admin** kullanıcısı (kullanıcı adı ya da e-posta) olmalı, değilse reddeder · anahtar `/root/caller-bridge-key-<slug>.txt` dosyasına (izin `600`) yazılır; **dosya zaten varsa üzerine yazmaz, reddeder** (`--out <yol>` ile başka yol verilebilir) · ekrana yalnız dosya yolu ve `anahtar id=…` çıkar · `issue` o restoranın kullanılabilir anahtarı varsa reddeder (→ `rotate`), `rotate` hiç yoksa reddeder (→ `issue`) · her işlem denetim kaydına düşer (`caller_bridge.key_issued` / `key_rotated` / `key_revoked`).
 - API tarafı: `cb1_` anahtarında restoran **anahtarın kendisinden** çözülür; köprünün gönderdiği `X-Tenant-Id` isteğe bağlıdır ama gelirse anahtarın restoranına **eşit olmalı**. Her hata aynı cevaptır: **401 `BRIDGE_TOKEN_INVALID`** (sebebini söylemez). Restoran başına dakikada 60 istek sınırı → aşılırsa 429 `BRIDGE_RATE_LIMITED`.
-- Log'lar (`/root/.pm2/logs/pos-api-out*.log` — `error.log` DEĞİL, §9.1): `caller_id.bridge.legacy_token` (info — eski ortak anahtarla her başarılı arama; **kaldırma sayacı**) · `caller_id.bridge.legacy_tenant_rejected` (warn — eski anahtar başka restoran için denendi) · `caller_id.bridge.key_rejected` (warn — `cb1_` reddedildi). Bu satırlarda telefon numarası ve anahtar **yoktur**.
+- Log'lar (`/root/.pm2/logs/pos-api-out*.log` — `error.log` DEĞİL, §9.1): `caller_id.bridge.key_rejected` (warn — anahtar reddedildi). Bu satırda telefon numarası ve anahtar **yoktur**.
 - Sır taşıma kuralı (§12.1, ADR-044 dersi): `scp` ile dizüstüne → **RustDesk dosya aktarma** ile dükkân PC'sinde yönetici kullanıcının profil klasörüne (`$env:USERPROFILE`). Anahtar ve `.ps1` **asla yapıştırılmaz.** İş bitince sunucuda `shred -u /root/caller-bridge-key-<slug>.txt`, dizüstündeki kopya silinir.
 
 🔴 **Ön koşul:** canlı sürüm ADR-052 PR-2 + PR-3'ü içermeli (mig `073` + betik) — yani K7 **A** adımı (gece yayını) inmiş olmalı. Aşağıdaki hazırlığın iki kontrolü bunu ölçer.
@@ -1627,7 +1623,7 @@ calls() {  # calls — son 15 dakikada restoran başına arama kaydı sayısı (
 
 #### (a) Yeni müşteri — ilk anahtar
 
-Kurulum günü, ürün sahibi uzaktan bağlıyken (ADR-052 S3; müdür ekranında anahtar **yok**). Köprünün kendisi `docs/ops/caller-bridge-kurulum-smoke.md` ile kurulur; `BridgeToken` ve `TenantId` alanları **elle doldurulmaz** (dosyadaki `REPLACE_ME` kalır), aşağıdaki `.ps1` ikisini de yazar. **Yeni müşteriye eski ortak `BRIDGE_TOKEN` asla verilmez** (zaten yalnız canlı restorana yazabilir → 401).
+Kurulum günü, ürün sahibi uzaktan bağlıyken (ADR-052 S3; müdür ekranında anahtar **yok**). Köprünün kendisi `docs/ops/caller-bridge-kurulum-smoke.md` ile kurulur; `BridgeToken` ve `TenantId` alanları **elle doldurulmaz** (dosyadaki `REPLACE_ME` kalır), aşağıdaki `.ps1` ikisini de yazar.
 
 ```bash
 T=$(tid <müşterinin-slug>); echo "$T"     # boşsa: slug yanlış ya da restoran silinmiş
@@ -1640,6 +1636,8 @@ keys "$T"                                 # 1 satır, kullanılabilir, last_used
 Sonra dosya + `.ps1` (aşağıda, (b) C adımındakiyle **aynı dosya**) dükkân PC'sine taşınır ve çalıştırılır. Kabul: test araması → o restoranın ekranında açılır pencere · `keys "$T"` → `last_used_at` dolu · `calls` → o restoranda yeni satır. Sonra `shred -u /root/caller-bridge-key-<slug>.txt`.
 
 #### (b) Canlı restoranın geçişi — ADR-052 K7 B + C
+
+ℹ️ Canlı restoranda **2026-11-28'de bitti**; reçete başka bir köprünün anahtarını değiştirirken örnek olarak durur. Eski ortak anahtar artık tanınmaz: ona geri dönüş yoktur.
 
 **B — Demo kanıtı** (canlıya dokunmaz, gündüz olabilir). Anahtar yalnız kabuk değişkeninde durur; `curl`'e başlık **dosyadan** (`-H @dosya`) ve gövde **stdin**'den verilir → süreç listesinde ve ekranda görünmez. Numaralar **kurgu**dur.
 
@@ -1659,13 +1657,12 @@ post "$K" ""      05550000002                                  # 200 — başlı
 post "$K" "$LIVE" 05550000003                                  # 401 — demo anahtarı + canlı restoran başlığı
 K2="cb1_$(printf %s "$LIVE" | tr -d -)_${K#cb1_*_}"            # aynı sır, öneki canlı restorana çevrilmiş
 post "$K2" ""     05550000004                                  # 401 — önek güven vermez
-post "$BRIDGE_TOKEN" "$DEMO" 05550000005                       # 401 — eski ortak anahtar demo'ya yazamaz (PR-1 kilidi)
 calls                                                          # SONRA: demo +2 · dilan-pide +0
 keys "$DEMO"                                                   # last_used_at dolu
 shred -u "$H"; unset K K2
 ```
 
-Kabul: kodlar sırayla **200 · 200 · 401 · 401 · 401** · `calls` demo'da **+2**, dilan-pide'de **+0** · `grep -h 'caller_id.bridge.key_rejected' /root/.pm2/logs/pos-api-out*.log | tail -3` → son iki 401'in satırları. Geri dönüş: `cbk revoke --tenant-id "$DEMO" --actor <demo admin> --now` (canlıya hiç dokunulmadı). Bitince `shred -u /root/caller-bridge-key-demo.txt` (demo anahtarı bir sonraki demo kurulumu için gerekmez; gerekirse `rotate`).
+Kabul: kodlar sırayla **200 · 200 · 401 · 401** · `calls` demo'da **+2**, dilan-pide'de **+0** · `grep -h 'caller_id.bridge.key_rejected' /root/.pm2/logs/pos-api-out*.log | tail -3` → son iki 401'in satırları. Geri dönüş: `cbk revoke --tenant-id "$DEMO" --actor <demo admin> --now` (canlıya hiç dokunulmadı). Bitince `shred -u /root/caller-bridge-key-demo.txt` (demo anahtarı bir sonraki demo kurulumu için gerekmez; gerekirse `rotate`).
 
 **C — Canlı restoran** (ADR-052 S2: **restoran kapalıyken**, gece yayınının ertesi sabahı açılıştan önce; dükkân PC'si açık). Yeniden başlatma birkaç saniye sürer, o anda gelen arama kaybolabilir — bu yüzden kapalıyken.
 
@@ -1673,7 +1670,6 @@ Kabul: kodlar sırayla **200 · 200 · 401 · 401 · 401** · `calls` demo'da **
 LIVE=$(tid dilan-pide); echo "$LIVE"
 cbk issue --tenant-id "$LIVE" --actor <canlı restoranın admin kullanıcı adı veya e-postası>
 keys "$LIVE"                                                   # 1 satır, kullanılabilir, last_used_at boş
-grep -h 'caller_id.bridge.legacy_token' /root/.pm2/logs/pos-api-out*.log | tail -1   # eski anahtarın son kullanımı (not al)
 ```
 
 Dosya `/root/caller-bridge-key-dilan-pide.txt` + aşağıdaki `.ps1` → `scp` → **RustDesk dosya aktarma** → dükkân PC'sinde `$env:USERPROFILE`. ⚠️ **Hedef klasörü doğrula (2026-11-28 canlı geçişte yaşandı):** RustDesk dosyaları sağ bölmede o an açık olan klasöre koyar — ilk koşumda klasör olarak gitti ve `C:\caller-bridge-gecis\` altına düştü, `-File` "does not exist" dedi. `.ps1`'den önce dükkân PC'sinde `Get-ChildItem $env:USERPROFILE -Filter 'caller-bridge-key-*' | Select-Object Name` → **iki satır** (`…-<slug>.txt` + `…-yaz.ps1`) görünmeli; görünmezse `Get-ChildItem C:\ -Recurse -Filter 'caller-bridge-key-*' -ErrorAction SilentlyContinue | Select-Object FullName` ile bul ve `Move-Item <bulunan klasör>\caller-bridge-key-* $env:USERPROFILE`. Sonra **yönetici PowerShell** ile `.ps1` (yapıştırılmaz; dosya olarak çalıştırılır): `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\caller-bridge-key-yaz.ps1"` — dosya Windows PowerShell 5.1'de Türkçe mesajların bozulmaması için **UTF-8 BOM'lu** kaydedilir.
@@ -1707,11 +1703,10 @@ Write-Output "Tamam: anahtar yazıldı, servis yeniden başlatıldı (TenantId $
 Kabul kanıtı (**200 tek başına kanıt değildir**):
 1. Test araması (kendi cep telefonundan dükkânı ara) → Caller ID istasyonunun ekranında açılır pencere.
 2. DB: `keys "$LIVE"` → yeni anahtarın `last_used_at`'i test aramasının dakikasında.
-3. Eski sayaç durdu: `grep -h 'caller_id.bridge.legacy_token' /root/.pm2/logs/pos-api-out*.log | tail -1` → zamanı geçişten **önce** (test aramasından sonra yeni satır yok).
-4. Çapraz negatif, ters yön (ADR-052 PR tablosu "iki yön"): dosya sunucuda henüz silinmeden, aynı kabukta `DEMO=$(tid demo); H=$(mktemp)` + B'deki `post()` tanımı (kabuk yeniyse o satırları yeniden koş) → `K=$(cat /root/caller-bridge-key-dilan-pide.txt)` → `calls` → `post "$K" "$DEMO" 05550000006` → **401** → `calls` demo'da **+0** → `shred -u "$H"; unset K`.
-5. Bitince sunucuda `shred -u /root/caller-bridge-key-dilan-pide.txt`.
+3. Çapraz negatif, ters yön (ADR-052 PR tablosu "iki yön"): dosya sunucuda henüz silinmeden, aynı kabukta `DEMO=$(tid demo); H=$(mktemp)` + B'deki `post()` tanımı (kabuk yeniyse o satırları yeniden koş) → `K=$(cat /root/caller-bridge-key-dilan-pide.txt)` → `calls` → `post "$K" "$DEMO" 05550000006` → **401** → `calls` demo'da **+0** → `shred -u "$H"; unset K`.
+4. Bitince sunucuda `shred -u /root/caller-bridge-key-dilan-pide.txt`.
 
-Geri dönüş: dükkân PC'sinde `appsettings.json.bak-*` (en yenisi) `appsettings.json` üzerine geri kopyalanır → `Restart-Service restoran-pos-caller-bridge`. Eski ortak anahtar PR-5'e kadar **hâlâ geçerli** olduğu için Caller ID hemen eski hâline döner. *Doğrulanmamış:* servis adı ve `PathName`'in tırnaklı tek yol olduğu — ilk koşumda `$svc.PathName` önce **okunur** (aşağıdaki (g)'deki not aynen geçerli).
+Geri dönüş: dükkân PC'sinde `appsettings.json.bak-*` (en yenisi) `appsettings.json` üzerine geri kopyalanır → `Restart-Service restoran-pos-caller-bridge`. Yedekteki anahtar hâlâ geçerli bir `cb1_` anahtarıysa (iptal edilmemiş, grace'i dolmamış) Caller ID hemen döner; **eski ortak anahtar taşıyan bir yedek geri konmaz**, 401 alır. *Doğrulanmamış:* servis adı ve `PathName`'in tırnaklı tek yol olduğu — ilk koşumda `$svc.PathName` önce **okunur**.
 
 #### (c) Rotasyon (PC el değiştirdi / şüphe var ama kanıt yok)
 
@@ -1741,58 +1736,28 @@ cbk revoke --tenant-id "$T" --actor <admin> --after-grace
 
 Yalnız **grace'i dolmuş** eski anahtarları iptal eder. En yeni anahtarın `last_used_at`'i boşsa (köprü yeni anahtara hiç geçmemiş) **reddeder** — bu bir güvenliktir: önce köprüyü (c)'ye göre güncelle. Grace'i henüz dolmamış anahtar varsa 0 satır iptal eder (zararsız); süre dolunca tekrar koş.
 
-#### (f) Eski ortak `BRIDGE_TOKEN`'ın kaldırılması — ADR-052 K5.3 → PR-5
+#### (f) Eski ortak `BRIDGE_TOKEN`'ın kaldırılması — ADR-052 PR-5 yayını (bir kez)
 
-Üç ölçüt **birlikte** sağlanınca ayrı PR (PR-5) açılır; kanıtlar PR açıklamasına yazılır:
-1. Canlı restoranın `cb1_` anahtarının `last_used_at`'i taze (`keys "$LIVE"`).
-2. Eski sayaç **art arda 7 gün sıfır**. Döndürülmüş günlük dosyalar dahil (`*` şart — §9.1); her gün için toplam satır sayısı da basılır ki "log yok" ile "sıfır" karışmasın:
-   ```bash
-   for d in 1 2 3 4 5 6 7; do D=$(date -d "-$d day" +%F)
-     printf '%s  toplam=%s  legacy=%s\n' "$D" "$(grep -h "^$D" /root/.pm2/logs/pos-api-out*.log | wc -l)" \
-       "$(grep -h "^$D" /root/.pm2/logs/pos-api-out*.log | grep -c 'caller_id.bridge.legacy_token')"; done
-   ```
-   → yedi satırda da `toplam` > 0 ve `legacy=0`.
-3. Prod'da başka hiçbir köprü eski anahtarla kurulmamış (yeni müşteriler (a) ile `cb1_` aldı).
-
-PR-5 sonrası: eski dal + `requireTenantHeader` koddan silinir, `BRIDGE_TOKEN` `api.env` ve `pos-secrets.env`'den çıkar, §12.2 / §12.3 / §3 satırları ve aşağıdaki (g) bölümü düşer.
-
-#### (g) Geçiş dönemi — eski ortak `BRIDGE_TOKEN` rotasyonu
-
-Yalnız canlı restoran (b) C ile `cb1_`'e **geçmeden önce** ve bu değerden şüphe edilirse. Geçtikten sonra bu değeri döndürmek gereksizdir (köprü kullanmaz) — PR-5'i bekle.
-
-Kesinti penceresini kısa tutmak için sıra: **önce dosyayı taşı, sonra sunucu değişimi ve köprü güncellemesi art arda.**
+Kod eski anahtarı artık tanımaz. **Yayından önce**, root oturumunda, kaldırma ölçütü (K5.3) ölçülür; geçmezse yayın durur:
 
 ```bash
-# 1) Sunucuda — yalnız üret (henüz hiçbir yer değişmedi)
-umask 077; openssl rand -hex 32 > /root/bridge-token.txt
+for d in 0 1 2 3 4 5 6 7; do D=$(date -d "-$d day" +%F)
+  printf '%s  toplam=%s  legacy=%s\n' "$D" "$(grep -h "^$D" /root/.pm2/logs/pos-api-out*.log | wc -l)" \
+    "$(grep -h "^$D" /root/.pm2/logs/pos-api-out*.log | grep -c 'caller_id.bridge.legacy_token')"; done
 ```
 
-2) `scp` ile dizüstüne → **RustDesk dosya aktarma** ile dükkân PC'sinde **yönetici kullanıcının profil klasörüne** (`$env:USERPROFILE`; `C:\Temp` gibi kökten izin alan klasör **değil** — orayı `Users` grubu okuyabilir). Aşağıdaki PowerShell de **`.ps1` dosyası olarak** aynı yolla taşınır; RustDesk konsoluna **yapıştırılmaz** (ADR-044 dersi: karakter bozar).
+→ sekiz satırda da (bugün dâhil) `toplam` > 0 ve `legacy=0`; ayrıca yukarıdaki hazırlıktan sonra `LIVE=$(tid dilan-pide); keys "$LIVE"` → `last_used_at` son aramayla aynı.
+
+**Yayından sonra**, bir test araması açılır pencereyi gösterince satır iki dosyadan da silinir (değer ekrana basılmaz):
 
 ```bash
-# 3) Sunucuda — değiştir + restart (bu andan köprü güncellenene dek Caller ID çalışmaz)
-NEW=$(cat /root/bridge-token.txt); set_secret /root/pos-secrets.env BRIDGE_TOKEN \
-  && set_secret /etc/restoran-pos/api.env BRIDGE_TOKEN; unset NEW
-pm2 restart pos-api --time
+TS=$(date -u +%Y%m%dT%H%M%SZ); umask 077
+for f in /etc/restoran-pos/api.env /root/pos-secrets.env; do cp -p "$f" "$f.bak-$TS" && sed -i '/^BRIDGE_TOKEN=/d' "$f"; grep -c '^BRIDGE_TOKEN=' "$f"; done   # iki kez 0
+# Ertesi gün: yedekler bütün canlı sırları taşır
+shred -u /etc/restoran-pos/api.env.bak-$TS /root/pos-secrets.env.bak-$TS
 ```
 
-4) Hemen ardından dükkân PC'sinde **yönetici PowerShell** ile `.ps1`:
-
-```powershell
-$tokFile = Join-Path $env:USERPROFILE 'bridge-token.txt'
-$svc = Get-CimInstance Win32_Service -Filter "Name='restoran-pos-caller-bridge'"
-$cfg = Join-Path (Split-Path $svc.PathName.Trim('"')) 'appsettings.json'
-Copy-Item $cfg "$cfg.bak-$(Get-Date -f yyyyMMdd-HHmmss)"
-$tok = (Get-Content -Raw $tokFile).Trim()
-if ($tok -notmatch '^[0-9a-f]{64}$') { throw 'Anahtar biçimi hatalı' }
-$j = Get-Content -Raw $cfg | ConvertFrom-Json
-$j.Bridge.BridgeToken = $tok
-$j | ConvertTo-Json -Depth 10 | Set-Content -Encoding UTF8 $cfg
-Restart-Service restoran-pos-caller-bridge
-Remove-Item $tokFile
-```
-
-*Doğrulanmamış:* servis adı ve `PathName`'in tırnaklı tek yol olduğu (README'deki ad `restoran-pos-caller-bridge`) — ilk koşumda `$svc.PathName` önce **okunur**. `Remove-Item` güvenli silme değildir; dosya profil klasöründe ve sır zaten yalnız bu PC'de kullanıldığı için kabul. Kanıt: bir test araması → açılır pencere görünür; API log'unda `/bridge/caller-id/incoming` için 401 yok. Bitince sunucuda `shred -u /root/bridge-token.txt` ve dizüstündeki kopya silinir.
+Geri dönüş: `pos-release rollback` yeter, köprü `cb1_` kullandığı için eski sürüm de tanır; silinen satır gerekmez.
 
 ### 12.6 Geri dönüş
 
@@ -1808,7 +1773,7 @@ cp -p /etc/restoran-pos/api.env.bak-$TS /etc/restoran-pos/api.env
 pm2 restart pos-api --time
 ```
 
-Sonra §12.4 yeniden. JWT dönüşü kimseyi çıkarmaz (aynı sessiz yenileme). `BRIDGE_TOKEN` döndüyse köprüde de `appsettings.json.bak-*` geri konur.
+Sonra §12.4 yeniden. JWT dönüşü kimseyi çıkarmaz (aynı sessiz yenileme).
 
 ### 12.7 Sızıntı şüphesinde
 
@@ -1826,7 +1791,6 @@ Sonra §12.4 yeniden. JWT dönüşü kimseyi çıkarmaz (aynı sessiz yenileme).
 | `PG_CRON_PURGER_PASSWORD` | *Doğrulanmamış* — §6.1.1 aktivasyonundan beri | |
 | `PG_MIGRATOR_PASSWORD` | *Doğrulanmamış* — §7 elle rotasyonu kayda geçmemiş | |
 | `PG_APP_SIGNUP_PASSWORD` | Henüz üretilmedi (§16.1) | İlk üretim tarihi buraya |
-| `BRIDGE_TOKEN` | *Doğrulanmamış* — ilk kurulumdan beri | |
 | Ajan kayıt anahtarı (`pk2_`, canlı tenant) | **2026-11-17** (ADR-044 Dalga D) | |
 | Caller ID köprü anahtarı (`cb1_`, canlı tenant) | **2026-11-28** (ADR-052 K7 C, `issue`, id `cf65cfea`) | Servis saatinde, ürün sahibi riski kabul etti (emsal değil). Kanıt: test araması → açılır pencere · `last_used_at` 15:49:09 TR = arama saniyesi · `legacy_token` sayacı geçişten önceki 3'te durdu · ters çapraz (canlı anahtar + demo başlığı) → 401, demo +0 · sunucu ve dizüstü kopyası silindi. Eski ortak `BRIDGE_TOKEN` kaldırma (PR-5) en erken **2026-12-05** (§12.5 f) |
 | Storage Box SSH anahtarı | *Doğrulanmamış* — kurulumdan (2026-08-11) beri | |
@@ -2169,7 +2133,7 @@ SQL
 | `SIGNUP_HMAC_PEPPER` | (§14.3'te kuruldu) | **Sır**, **döndürülmez** — kayıt tekrar tespitinin (24 ay) anahtarı (§12.2) |
 | `SUPPORT_EMAIL` | (ADR-053'ten beri var) | Ürün sahibine "yeni kayıt" postasının (`owner.newSignup`) alıcısı; yoksa posta atlanır + açılış alarmı. Değer depoya yazılmaz |
 
-Sır envanteri (§12.2) bu bölümle **iki satır** aldı: `PG_APP_SIGNUP_PASSWORD` ve davet kodu; `SIGNUP_HMAC_PEPPER` satırı kayıt için yeniden değerlendirildi. `pos-secrets.env` 16.1'den sonra **10 satır** (§3 awk kontrolü).
+Sır envanteri (§12.2) bu bölümle **iki satır** aldı: `PG_APP_SIGNUP_PASSWORD` ve davet kodu; `SIGNUP_HMAC_PEPPER` satırı kayıt için yeniden değerlendirildi. `pos-secrets.env` 16.1'den sonra **9 satır** (§3 awk kontrolü).
 
 ### 16.3 Bayrağı aç / kapat — **[USER]**
 

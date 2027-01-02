@@ -10,12 +10,12 @@ public sealed class BridgeOptions
     /// <summary>API base URL, e.g. https://api.restoran.example. No trailing slash.</summary>
     public string ApiBaseUrl { get; set; } = string.Empty;
 
-    /// <summary>Shared bridge token sent as X-Bridge-Token; must match API tenant config.</summary>
+    /// <summary>The `cb1_` key of this restaurant, sent as X-Bridge-Token (ADR-052).</summary>
     public string BridgeToken { get; set; } = string.Empty;
 
     /// <summary>
-    /// Tenant UUID sent as X-Tenant-Id (API `requireTenantHeader` — ADR-016 Amd2, S85).
-    /// REQUIRED: eksikse API POST /incoming 400 döner. Prod = bootstrap tenant UUID.
+    /// Tenant UUID sent as X-Tenant-Id; must be the tenant of the key, else 401 (ADR-052 K1.3).
+    /// REQUIRED by this service: it does not start without it.
     /// </summary>
     public string TenantId { get; set; } = string.Empty;
 

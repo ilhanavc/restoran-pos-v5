@@ -10,10 +10,9 @@ namespace RestoranPos.CallerBridge.Tests;
 
 /// <summary>
 /// Contract-regression guard for the HTTP layer (ADR-016 §12 Amendment 2, Session 85).
-/// The API <c>bridgeCallerIdRouter</c> chains <c>requireBridgeToken</c> +
-/// <c>requireTenantHeader</c>, so every POST MUST carry BOTH <c>X-Bridge-Token</c> AND
-/// <c>X-Tenant-Id</c> or it returns 400. The shipped client originally sent only the token
-/// — this fixture fails if that silent contract break ever returns.
+/// Every POST carries BOTH <c>X-Bridge-Token</c> and <c>X-Tenant-Id</c>: the API resolves the
+/// tenant from the key and refuses a header that says another one (ADR-052 K1.3). The shipped
+/// client originally sent only the token — this fixture fails if the header is lost again.
 /// </summary>
 public class BridgeApiClientTests
 {

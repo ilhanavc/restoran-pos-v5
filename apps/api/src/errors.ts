@@ -278,7 +278,6 @@ export const AUTH_MESSAGE_KEYS: Record<string, string> = {
   CUSTOMER_ADDRESS_NOT_FOUND: 'error.customer.addressNotFound',
   INVALID_PHONE: 'error.customer.phoneInvalid',
   BRIDGE_TOKEN_INVALID: 'error.bridge.tokenInvalid',
-  TENANT_HEADER_INVALID: 'error.bridge.tenantHeaderInvalid',
   // GUV-3 (DD triyajı A) — bridge /incoming rate-limit (KVKK/DoS). Token
   // sızarsa sınırsız call_logs PII enjeksiyonu/DoS'u yavaşlatır.
   BRIDGE_RATE_LIMITED: 'error.bridge.rateLimited',

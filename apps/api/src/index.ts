@@ -343,10 +343,6 @@ if (process.env['NODE_ENV'] === 'production') {
 // besler (ADR-042'nin kabul edilen 2× bütçe artığının kapanışı).
 await assertTenantResolution(db, tenantId);
 
-// ADR-016 §11 — Caller bridge shared secret. `undefined` ise bridge endpoint'i
-// fail-closed (401). Prod kurulumda set edilir; dev/CI'da opsiyonel.
-const bridgeToken = process.env['BRIDGE_TOKEN'];
-
 process.on('unhandledRejection', (reason) => {
   // Normalize reason to avoid leaking DB connection strings or tokens from
   // raw Error messages (e.g. pg driver errors contain DATABASE_URL).
@@ -438,7 +434,6 @@ const app = buildApp({
   tenantId,
   webOrigin: process.env['WEB_ORIGIN'] ?? 'http://localhost:5173',
   io: realtime.io,
-  ...(bridgeToken !== undefined ? { bridgeToken } : {}),
   emailSender,
   legalRegister,
   signup: { db: signupDb, config: signupConfig },

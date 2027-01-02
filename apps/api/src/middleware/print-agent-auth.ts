@@ -20,8 +20,7 @@ import { reportIfNoRowsUpdated } from '../observability/reportZeroRowUpdate.js';
  *      `logger.error` + `captureError` (istek yine başarılı olur)
  *   5. `req.tenantId` + `req.agentId` set; `next()`
  *
- * `requireTenantHeader` (mock auth, bridge-token.ts) ile chain'lenmez; tek
- * katman. Var olan handler kodu `req.tenantId` üzerinden çalışmaya devam
+ * Tek katman. Var olan handler kodu `req.tenantId` üzerinden çalışmaya devam
  * eder — sadece auth kaynağı değişti.
  *
  * Secret: `JWT_AGENT_SECRET` env var (user `JWT_ACCESS_SECRET`'ten ayrı —

@@ -14,12 +14,12 @@ import type { Pool } from 'pg';
 import type { Express } from 'express';
 import { buildApp } from '../app';
 import { hashPassword } from '../auth/password';
+import { generateCallerBridgeKey, hashCallerBridgeKey } from '../caller-bridge/keys.js';
 
 const DB_URL = process.env['DATABASE_URL'];
 const ACCESS_SECRET = 'test-secret-min-32-chars-please-be-long-enough';
-const BRIDGE_TOKEN = 'test-bridge-token-shared-secret';
-
 const TENANT_ID = randomUUID();
+const BRIDGE_TOKEN = generateCallerBridgeKey(TENANT_ID);
 const TENANT_B_ID = randomUUID();
 
 const ADMIN_ID = randomUUID();
@@ -79,7 +79,6 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
         agentSecret: 'test-agent-secret-min-32-chars-please-long',
         tenantId: TENANT_ID,
         webOrigin: 'http://localhost:5173',
-        bridgeToken: BRIDGE_TOKEN,
       });
 
       await db
@@ -97,6 +96,11 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
           },
         ])
         .onConflict((oc) => oc.doNothing())
+        .execute();
+
+      await db
+        .insertInto('caller_bridge_keys')
+        .values({ id: randomUUID(), tenant_id: TENANT_ID, key_hash: hashCallerBridgeKey(BRIDGE_TOKEN) })
         .execute();
 
       // Tenant A: bypass pattern (0850 prefix maskeleme).
@@ -390,7 +394,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(res.body.error.code).toBe('BRIDGE_TOKEN_INVALID');
     });
 
-    it('ADR-052 K5.1: ortak köprü sırrı + BAŞKA tenant başlığı → 401 ve o tenant\'ta call_logs satırı YOK', async () => {
+    it('ADR-052 K1.3: köprü anahtarı + BAŞKA tenant başlığı → 401 ve o tenant\'ta call_logs satırı YOK', async () => {
       const phone = uniquePhone();
       const res = await request(ctx.app!)
         .post('/bridge/caller-id/incoming')
@@ -410,7 +414,7 @@ describe.skipIf(DB_URL === undefined || DB_URL.length === 0)(
       expect(rows).toHaveLength(0);
     });
 
-    it('ADR-052 K5.1: canlı tenant başlığı BÜYÜK harfle gelse de kabul edilir (normalize)', async () => {
+    it('ADR-052 K1.6: tenant başlığı BÜYÜK harfle gelse de kabul edilir (normalize)', async () => {
       const res = await request(ctx.app!)
         .post('/bridge/caller-id/incoming')
         .set('X-Bridge-Token', BRIDGE_TOKEN)
