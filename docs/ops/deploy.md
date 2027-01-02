@@ -2939,7 +2939,7 @@ SELECT platform, status, close_when_offline, shop_closing, shop_closing_since FR
 
 ### 22.10 Tükenen ürün ve dükkâna ara verme (ADR-067 Amd11)
 
-Ekran: sol menü → *Platformda Satış* (yönetici ve kasiyer; yalnız Trendyol Go, bağlantı "Açık" iken). Ayrı bir ayarı yoktur; kimse basmazsa hiçbir şey yapmaz.
+🔴 **Ekran 2 Ocak 2027'de geri alındı** (ADR-067 Amd11 notu); aşağıdakiler sunucu tarafı ve yeniden açılış içindir.
 
 **Bizim kapattıklarımız** (`ops`, işletme seçilerek):
 

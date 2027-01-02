@@ -6,21 +6,15 @@ import type {
   PlatformConnectionsResponse,
   PlatformContact,
   PlatformContactsResponse,
-  PlatformMenuProduct,
-  PlatformMenuResponse,
   PlatformCredentialsRequest,
   PlatformOrderAcceptRequest,
   PlatformOrderAcknowledgeRequest,
   PlatformOrderBoard,
   PlatformOrderBoardResponse,
   PlatformOrderReason,
-  PlatformPause,
   PlatformProduct,
   PlatformProductLinkRequest,
   PlatformProductsResponse,
-  PlatformSaleRequest,
-  PlatformShop,
-  PlatformShopsResponse,
   TrendyolGoConnectRequest,
   TrendyolGoConnectResponse,
 } from '@restoran-pos/shared-types';
@@ -163,45 +157,3 @@ export const useFindPlatformContacts = (): UseMutationResult<PlatformContact[], 
     gcTime: 0,
   });
 export const useErasePlatformContact = () => useBoardMutation((id: string) => api.post(path(id, 'erase-contact')));
-
-// === On sale or not (Amd11; admin and cashier) ===
-const PLATFORM_SHOPS_KEY = [...PLATFORM_ORDERS_KEY, 'shops'] as const;
-const menuKey = (connectionId: string) => ['platformMenu', connectionId] as const;
-
-/** Read again with the board, whose key it shares: both change when a shop closes or opens. */
-export function usePlatformShops() {
-  return useQuery({
-    queryKey: PLATFORM_SHOPS_KEY,
-    queryFn: async (): Promise<PlatformShop[]> => (await api.get<PlatformShopsResponse>('/platform-connections/shops')).data.data.shops,
-    refetchInterval: PLATFORM_ORDERS_POLL_MS,
-  });
-}
-
-export function usePlatformMenu(connectionId: string) {
-  return useQuery({
-    queryKey: menuKey(connectionId),
-    queryFn: async (): Promise<PlatformMenuProduct[]> =>
-      (await api.get<PlatformMenuResponse>(`/platform-connections/${encodeURIComponent(connectionId)}/menu`)).data.data.products,
-    // Somebody may have changed it on the platform's own screen.
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-  });
-}
-
-/** Settles when the list has been read again: until then nobody knows what is on sale. */
-export function useSetPlatformSale(connectionId: string): UseMutationResult<unknown, unknown, PlatformSaleRequest> {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (body: PlatformSaleRequest) => api.put(`/platform-connections/${encodeURIComponent(connectionId)}/sale`, body),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: menuKey(connectionId) }),
-  });
-}
-
-export function usePausePlatformShop(connectionId: string): UseMutationResult<PlatformShop, unknown, PlatformPause> {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (pause: PlatformPause) =>
-      (await api.put<{ data: { shop: PlatformShop } }>(`/platform-connections/${encodeURIComponent(connectionId)}/pause`, { pause })).data.data.shop,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: PLATFORM_ORDERS_KEY }),
-  });
-}

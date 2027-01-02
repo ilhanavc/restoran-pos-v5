@@ -7,7 +7,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AxiosError, type AxiosResponse } from 'axios';
 import type { PlatformOrderAlert, PlatformOrderBoard, WaitingPlatformOrder } from '@restoran-pos/shared-types';
@@ -75,7 +74,7 @@ const flush = async (): Promise<void> => {
 const render = async (role: 'admin' | 'cashier' | 'waiter' = 'cashier', what = <><PlatformOrderAlerts /><PlatformOrderWatcher /></>): Promise<void> => {
   useAuthStore.getState().setAuth('token', { id: 'u', email: 'k@example.test', tenantId: 't', role });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter>{what}</MemoryRouter></QueryClientProvider>));
+  await act(async () => root.render(<QueryClientProvider client={client}>{what}</QueryClientProvider>));
   await flush();
 };
 /** The server has news. */
@@ -167,13 +166,12 @@ describe('a shop closed because its printers cannot be reached (Amd10)', () => {
     expect(h.success).toHaveBeenCalledWith(said('opened'));
   });
 
-  it('a break somebody asked for (Amd11): no sound, its end and the way to end it', async () => {
+  it('a break somebody asked for (Amd11): no sound, and its end is said', async () => {
     await render();
     const before = audio.beeps;
     await show({ closedShops: [{ ...closed, pausedUntil: '2026-12-28T12:30:00.000Z' }] });
     expect(text()).toContain(t('pause.alertTitle', { platform: 'Trendyol Go' }));
     expect(text()).not.toContain(said('body'));
-    expect(container.querySelector('a')?.getAttribute('href')).toBe('/platformda-satis');
     expect(audio.beeps).toBe(before);
     await show({ closedShops: [{ ...closed, isPauseOver: true }] });
     expect(text()).toContain(t('pause.opening'));
