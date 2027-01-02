@@ -380,6 +380,42 @@ Planın P2 ve P3 satırları (ürün sahibinin 30 Aralık'taki "başla"sı).
 
 **Doğrulanmamış:** `workingStatus`'un `OPEN` dışındaki değerleri ve saat dışında ne yazdığı · çalışma saati dışında gönderilen `OPEN`'ın etkisi (bu yüzden göndermiyoruz) · platformun kendi kapattığı dükkânı bu ucun açıp açmadığı · Yemeksepeti'nin bu ucu bize açıp açmadığı ve `platformRestaurantId`'nin dükkân koduyla aynı olup olmadığı (birden çok kayıt gelirse eşitlik aranıyor, tek kayıt gelirse aranmıyor; test restoranında bakılır). Ayar canlıda açılmadan önce gerçek dükkânda ürün sahibiyle bir kez denenir.
 
+### Amendment 11 (2027-01-02, **Proposed**) — Tükenen ürün ve dükkâna ara verme
+
+**Kapsam:** planın P7 satırı ("tükenen ürün / dükkânı kapatma"); ürün sahibi 30 Aralık'ta P1–P9'a "başla" dedi. Ekran taslağı onaylanınca Accepted olur, ondan önce kod yazılmaz.
+
+**Neden:** lahmacun bitince bugün tek yol Trendyol panelidir. Panelin varsayılanı ertesi güne kadar kapatmaktır; kasadaki kişinin panele girmesi gerekir ve o arada gelen sipariş reddedilir. Mutfak yetişemediğinde de yalnız otomatik kabul durdurulabiliyor (K14), sipariş gelmeye devam ediyor.
+
+**Belgeler (2 Ocak 2027'de Trendyol Go belgesinden okundu):**
+
+| | Uç | Not |
+|---|---|---|
+| Menüyü okuma | `GET …/product/meal/suppliers/{s}/stores/{m}/products` | ürün, bölüm ve `status` (`ACTIVE` / `PASSIVE`); sayfalama yazmıyor |
+| Ürünü kapatma / açma | `PUT …/products/{id}/status` | tek ürün, sonuç hemen 200; **süre yok: biz açmazsak kapalı kalır**; 409 = şubede başka değişiklik var, tekrar dene; 429 = dakikalık sınır |
+| Dükkân | Amd10'daki uçlar | |
+
+**Kararlar**
+
+1. **Liste platformun kendi menüsüdür**, ekran açılınca okunur. Ürün eşlemesi (K10) gerekmez; canlıda eşleme sayısı 0.
+2. **Kapatırken süre seçilir:** *Bugünlük* (varsayılan, ertesi sabah 05:00'te kendiliğinden açılır) ya da *Ben açana kadar*.
+3. **Yönetici ve kasiyer** kullanır: siparişi kabul edebilen kapatabilir de. Garson kullanamaz. Her kapatma ve açma kişinin adıyla denetim kaydına yazılır.
+4. **Yalnız bizim kapattığımız ürün kendiliğinden açılır.** Satır istekten önce yazılır (Amd10 md. 5 ile aynı sebep). Panelden kapatılmış ürün ekranda "Panelden kapatılmış" görünür; elle açılabilir, kendiliğinden açılmaz. Açma sırası gelince ürün zaten açıksa yalnız bizim satırımız silinir.
+5. **Ara ver:** dükkân 30 dakika, 1 saat ya da bugünlük kapatılır. Süre dolunca açılır, istenirse erken açılır. Kapalıyken kasada bitiş saatiyle uyarı durur.
+6. **Ara verme Amd10'un bekçisini kullanır**, ikinci bir açma-kapama yolu yazılmaz: bekçi, yazıcı kopuksa (ayar açıksa) **ya da** ara verilmişse kapatır; **iki sebep de bitince** açar. Yazıcı geri geldi diye ara verilmiş dükkân açılmaz, ara bitti diye yazıcısı kopuk dükkân açılmaz.
+7. **Ekran basışı hemen uygulanır**, "Kaydet" beklemez: sipariş taslağının parçası değildir. Platform reddederse ürün eski hâlinde görünür ve sebep yazılır; başarı, platform "evet" demeden gösterilmez.
+8. Kendiliğinden açma başarısız olursa dakikada bir denenir; 10 dakika açılamazsa alarm düşer. Aboneliği kilitli işletmede kendiliğinden açma yapılmaz (Amd10 md. 7).
+9. Gelmiş siparişlere dokunulmaz.
+
+**Dışında:** kategori kapatma · fiyat ve menü gönderme (K10) · seçenek kapatma · kendi menümüzde "tükendi" işareti ve garson ekranına yansıması (ayrı karar) · telefon · Yemeksepeti (ürün ucu ayrıca açtırılır; orada ekran görünmez, dükkân kapatma Amd10'un koşullarına bağlıdır).
+
+**Şema (mig 102, additive):** `platform_closed_products` (`tenant_id`, `connection_id`, `external_product_id`, `reopen_at` NULL = elle, `closed_by_user_id`, FORCE RLS, komut bazında politika); `platform_connections.shop_paused_until`; `delivery_shops_to_watch()` ara verilmiş dükkânı da döndürür; açılma zamanı gelen ürünleri söyleyen, yalnız kimlik döndüren bir `SECURITY DEFINER` fonksiyon (EXECUTE yalnız `app_tenant`).
+
+🔴 **Eski sürüme dönüş:** eski sürüm bu satırları okumaz, kapattıklarımızı açmaz. Dönmeden önce açık satırlar aranır, ürünler ve dükkân panelden açılır (`deploy.md` §22'ye yazılacak).
+
+**PR sırası:** (1) mig 102, istemci ve kendiliğinden açma; (2) uçlar ve ekran. Canlı açılmadan önce ürün sahibiyle bir ürün kapatılıp açılarak denenir.
+
+**Doğrulanmamış:** canlı anahtarın menü uçlarına yetkisi olup olmadığı · menü cevabının gerçek boyutu ve sayfalanıp sayfalanmadığı · `PASSIVE` ile panelin "Süresiz kapat"ının aynı şey olup olmadığı · dakikalık sınırın sayısı · onay bekleyen ürünün nasıl göründüğü.
+
 ### Reddedilenler
 
 - **A — Gelen siparişi doğrudan `orders`'a "onay bekliyor" durumuyla yazmak:** sipariş durumunu okuyan her sorgu, rapor ve eski telefon yeni durumu öğrenmek zorunda kalırdı.
