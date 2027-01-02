@@ -11,18 +11,20 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 ## 2. Şimdi
 
 > **Kural (ADR-059 K4):** Bu bölüm her oturum kapanışında **değiştirilir**; önceki hâli olduğu gibi [arşivin](archive/context-anchor-oturumlar.md) başına eklenir. Üstüne yeni yazı eklenmez. Hedef ≤ 80 satır.
-> **Son güncelleme:** 2026-12-30 öğle · Session 176 KAPANIŞI (kalan işler 9 beşli pakete ayrıldı; birinci paket, yeni kurye fişi ve bağlantı işareti canlıda) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
+> **Son güncelleme:** 2027-01-02 · Session 178 (canlı yedek tatbikatı, *Platformda Satış* canlıda) · Önceki hâl → [arşiv](archive/context-anchor-oturumlar.md)
 
 ### Aktif görev ve kapsam
 - **Hedef (ürün sahibi):** PUSULA hızlı ve kaliteli tamamlansın; birbirine dokunmayan işler aynı anda yürür. 30 Ara talebi: kalan işler **5'li paketlerle** biter (paket 1–9), sırası ve önümüzdeki günler: [active-plan.md](../.claude/plans/active-plan.md).
-- Canlı **`20261230T180924Z-5b4cec6`** (30 Ara 21:10, DB head `100`). Geri dönüş: `20261230T114027Z-da3e8e7` (`deploy.md` §11.3). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku.
+- Canlı **`20270102T102606Z-9e8df66`** (2 Oca 13:26, DB head `102`). Geri dönüş: `20261230T180924Z-5b4cec6` (`deploy.md` §11.3; önce §22.9 ve §22.10'daki sorgular). 🔴 `070143e`'den eskisine dönmeden §11 indirim notunu oku.
 - Telefonlarda OTA **`204cafd0`** (30 Ara 13:07, `76d1b782`; telefonda görünen kimlik `01a2c66a`): platform siparişinde ekran kilidi (`48455502`, 12:37) + bağlantı şeridi yerine sağ altta kırmızı/yeşil ağ işareti (#1058). Garsonun Android telefonunda denendi; mavinin kaldırılması denemeden sonra yapıldı. Geri alma: önceki grup `48455502`.
 - **Canlıda açık:** "Verilerimi indir" · platform yönetim ekranı · **Trendyol Go** (satıcı 858753, mağaza 295927): bağlantı **29 Ara 13:27'den beri Açık**, otomatik kabul açık (30 dk). Yemeksepeti yolu 404.
 - 🗓️ **Dükkân 31 Ara, 1 Oca ve 2 Oca KAPALI.** Trendyol panelinde haftalık **Cumartesi 3–8 Ocak arasında yeniden açılmalı** (11:30–19:00).
 - **Kapalı:** silme süreci. `TENANT_DATA_RETENTION_DAYS` avukatın cevabı (S7 PR-8) gelmeden **yazılmaz**.
 
 ### Aktif dal / PR
-- **Canlıda (30 Ara 21:10):** #1061 (teslimde alınan para sorulur, platform alacağından iade; mig 100, ADR-067 Amd9) · #1062 (kurye fişinde büyük numara yok, ADR-004 Amd18). Kâğıtta ve kasada henüz denenmedi. **#1063 (P6, bağlantı kopunca dükkânı kapatma, mig 101, ADR-067 Amd10) `main`'de, yayın bekler;** ayar kapalı başlar, ekranları tarayıcıda görülmedi, gerçek platformda denenmedi.
+- **Canlıda (30 Ara 21:10):** #1061 (teslimde alınan para sorulur, platform alacağından iade; mig 100, ADR-067 Amd9) · #1062 (kurye fişinde büyük numara yok, ADR-004 Amd18). Kâğıtta ve kasada henüz denenmedi. 
+- **Canlıda (2 Oca 13:26):** #1063 (P6, bağlantı kopunca dükkânı kapatma, mig 101; ayar **kapalı**, ilk deneme `deploy.md` §22.9) · #1066 (P7, *Platformda Satış*: tükenen ürün + ara verme, mig 102; ilk deneme §22.10). **İkisi de gerçek Trendyol'la denenmedi.**
+- **Canlı yedek tatbikatı 2 Oca'da geçti** (#1065). IONOS'taki ikinci dış kopya (ADR-051 K3) **kurulu değil** [USER].
 - 🔴 **Mutfak yazıcısı 30 Ara akşamı 18:27–19:43 arasında beş fişi basmadı (`TCP timeout`);** kablo 21 Ara'da değişmişti, nedeni bilinmiyor.
 - **Canlıda (30 Ara 14:40):** #1052 (platform siparişinde ekran kilidi) · #1054 (tek ürün iptali uyarısı, mig 099) · #1055 (Yemeksepeti'nde tek indirim satırı) · #1059 (kısa ve az siyahlı **kurye fişi**; paketin **mutfak fişi 29 Ara öncesi hâline döndü**, ADR-004 Amd17).
 - **#1053 TASLAK** (eski ortak köprü anahtarının kaldırılması, ADR-052 PR-5): kod ve inceleme tamam. ⛔ Birleştirilmeden önce canlıda root ile 7 günlük `legacy_token` sayacı ölçülür (`deploy.md` §12.5 f, PR'daki hâli); sıfır değilse beklenir. `main`'e girerse sıradaki yayınla iner.
@@ -85,6 +87,7 @@ Restoran POS v5, İlhan'ın kendi restoranı (25 masalı, paket servisli pide/lo
 - **GitHub deposu herkese açık.** Satılan ürün için gizli yapılmalı mı: ürün sahibi kararı.
 
 ### TEK sonraki adım
+- Ürün sahibiyle *Platformda Satış*'ı dene (`deploy.md` §22.10, adım 1–3).
 - 30 Ara 14:40'tan sonraki **ilk paket siparişinin iki fişini** doğrula (kurye: yeni düzen, mutfak: eski düzen). Sonra ürün sahibine sor: Yemeksepeti'ne düzeltme postası gitsin mi.
 
 ### [USER] işleri
