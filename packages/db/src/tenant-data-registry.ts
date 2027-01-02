@@ -280,6 +280,7 @@ export const TENANT_DATA_REGISTRY = {
     },
   },
   platform_product_links: { purge: 'delete', export: { skip: 'platform ürün eşlemesi (ayar)' } },
+  platform_closed_products: { purge: 'delete', export: { skip: 'platformda satışa kapatılmış ürün (ayar)' } },
   platform_connections: { purge: 'delete', export: SECRET },
 
   payments: {
@@ -676,6 +677,7 @@ export const TENANT_PURGE_ORDER = [
   'platform_outbox',
   'platform_orders',
   'platform_product_links',
+  'platform_closed_products',
   'platform_connections',
 
   'customer_phones',

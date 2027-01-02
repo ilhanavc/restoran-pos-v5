@@ -1307,6 +1307,8 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **096'yı aşan geri alma:** `delivery_connection_prove` ve `delivery_connection_confirm` için de `security-definer-not-allowlisted` alarmı gelir. Kesinti değildir, kolon ve fonksiyonlar kalır.
 
+**102'yi aşan geri alma:** `delivery_products_to_reopen` için `security-definer-not-allowlisted`, `ops_readonly` için yeni kolon ve tablo alarmı gelir; kesinti değildir. 🔴 Eski sürüm **"Tükendi" ile kapattığımız ürünleri açmaz**. Ara verilmiş dükkânı 101'li sürüm arayı beklemeden açar, daha eski sürüm hiç açmaz. Dönmeden önce §22.10'daki iki sorgu çalıştırılır; çıkan ürünler ve dükkân platformun panelinden açılır.
+
 **101'i aşan geri alma:** `delivery_shops_to_watch` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir; kesinti değildir. 🔴 Eski sürüm, bağlantı koptuğu için **bizim kapattığımız dükkânı açmaz**. Dönmeden önce §22.9'daki sorgu çalıştırılır; satır varsa dükkân platformun panelinden açılır. Yeniden ileri geçmeden önce de bakılır: kalan işaret, restoranın o arada kendisi kapattığı dükkânı açtırabilir. O zaman root ile `UPDATE platform_connections SET shop_closing = NULL, shop_closing_since = NULL WHERE id = '<bağlantı>';` çalıştırılır.
 
 **097'yi aşan geri alma:** `delivery_poll_claim` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir. Kesinti değildir. 🔴 Eski sürümde 30 günlük temizlik **yoktur**: tabloda platform siparişi varsa ve geri dönüş bir günden uzun sürecekse `backup-strategy.md` 5c adımındaki komut her gün elle koşulur.
@@ -2933,3 +2935,24 @@ SELECT platform, status, close_when_offline, shop_closing, shop_closing_since FR
 2. Yazıcı programı durdurulur. 3–4 dakika içinde panelde "Kapalı", kasada uyarı görünmelidir.
 3. Program başlatılır. 1–2 dakika içinde panel "Açık" olmalı, uyarı gitmelidir.
 4. Olmazsa dükkân panelden açılır, ayar kapatılır.
+
+### 22.10 Tükenen ürün ve dükkâna ara verme (ADR-067 Amd11)
+
+Ekran: sol menü → *Platformda Satış* (yönetici ve kasiyer; yalnız Trendyol Go, bağlantı "Açık" iken). Ayrı bir ayarı yoktur; kimse basmazsa hiçbir şey yapmaz.
+
+**Bizim kapattıklarımız** (`ops`, işletme seçilerek):
+
+```sql
+SELECT external_product_id, reopen_at FROM platform_closed_products;
+SELECT platform, shop_closing, shop_paused_until FROM platform_connections;
+```
+
+- `reopen_at` boş → biri açana kadar kapalı. Dolu → o saatte kendiliğinden açılır, olmazsa dakikada bir yeniden denenir.
+- `shop_paused_until` ileride → ara sürüyor. Geçmişte → ara bitti, değer zararsızdır.
+- **"tükendi diye kapatılan ürün yeniden açılamıyor" alarmı** (10 dakikadır açılamadıysa): ürün platformun panelinden açılır. Program açık olduğunu görünce satırı kendisi siler.
+
+**Canlıda ilk deneme (ürün sahibiyle, dükkân açıkken):**
+1. *Platformda Satış* açılır: ürünler Trendyol panelindekiyle aynı mı? Liste gelmezse anahtarın menüye yetkisi yoktur, ekran kullanılmaz; siparişler etkilenmez.
+2. Az satılan bir ürün "Tükendi → Ben açana kadar" ile kapatılır, panelde kapalı görünmelidir. "Satışa Aç" ile geri açılır.
+3. "Ara Ver → 30 dakika", panelde dükkân kapalı; "Şimdi Aç", panelde açık.
+4. Ertesi sabah: bir ürün "Bugünlük" kapatılıp 05:00'ten sonra açıldığına bakılır.

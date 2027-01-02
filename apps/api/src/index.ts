@@ -451,7 +451,7 @@ const app = buildApp({
   delivery: {
     config: delivery,
     desk: deliveryDesk,
-    ...(deliveryWorker !== null ? { kick: (id: string) => deliveryWorker.kick(id) } : {}),
+    ...(deliveryWorker !== null ? { kick: (id: string) => deliveryWorker.kick(id), guardShop: (id: string) => deliveryWorker.guardShop(id) } : {}),
   },
 });
 

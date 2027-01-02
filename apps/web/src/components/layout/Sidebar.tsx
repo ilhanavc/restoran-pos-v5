@@ -14,6 +14,7 @@ import {
   Settings,
   FolderTree,
   ScrollText,
+  Store,
   ChevronDown,
   LogOut,
 } from 'lucide-react';
@@ -58,12 +59,20 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
   const user = useAuthStore((s) => s.user);
   const liveClock = useLiveClock();
 
+  // ADR-067 K12.1 — `null`: this server has no delivery platforms, so there is nothing to set.
+  const platformBoard = usePlatformBoard().data;
+  const hasDeliveryPlatforms = Boolean(platformBoard);
+
   const primaryNav: NavItem[] = [
     // Ana sayfa raporlardan oluşur; garson ve mutfak göremez (denetim N-128).
     ...(user?.role === 'admin' || user?.role === 'cashier'
       ? [{ to: '/dashboard', label: t('sidebar.home'), icon: Home }]
       : []),
     { to: '/tables', label: t('sidebar.tables'), icon: LayoutGrid },
+    // ADR-067 Amd11 — the board is read for admin and cashier only, like the page itself.
+    ...(platformBoard?.connected === true && (user?.role === 'admin' || user?.role === 'cashier')
+      ? [{ to: '/platformda-satis', label: t('sidebar.platformSales'), icon: Store }]
+      : []),
   ];
 
   // Mutfak (KDS) — Sprint 12 PR-3 (ADR-020 K7): yalnız kitchen + admin görür.
@@ -110,8 +119,6 @@ export function Sidebar({ onLogout, isOpen, onClose }: SidebarProps) {
   // ADR-032 Amd2 — yazıcı yönetim ekranı yalnız admin (printer.settings).
   // Route gardı + sidebar görünürlüğü birlikte (defense-in-depth, KDS paritesi).
   const isAdmin = user?.role === 'admin';
-  // ADR-067 K12.1 — `null`: this server has no delivery platforms, so there is nothing to set.
-  const hasDeliveryPlatforms = Boolean(usePlatformBoard().data);
 
   const tanimlamalarGroup: NavCollapsibleGroup = {
     label: t('sidebar.tanimlamalar'),

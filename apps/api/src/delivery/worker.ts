@@ -25,8 +25,9 @@ import type { DeliveryDesk } from './desk.js';
 import { describeError } from './describe-error.js';
 import { DeliveryPlatformError, resolveHost, type ResolveHost } from './http.js';
 import { createDeliveryPoller } from './poller.js';
+import { reopenProducts } from './product-sales.js';
 import { createShopGuard } from './shop-guard.js';
-import { createTrendyolGoClient, createTrendyolGoShops } from './trendyol-go-client.js';
+import { createTrendyolGoClient, createTrendyolGoMenu, createTrendyolGoShops } from './trendyol-go-client.js';
 import { createYemeksepetiClient } from './yemeksepeti-client.js';
 
 /**
@@ -51,6 +52,7 @@ const MAX_ATTEMPTS = 30;
 const ALIVE_ANSWERS = 3;
 const MAX_STAGE_ATTEMPTS = 12;
 const AUTO_ACCEPT_FRESH_SECONDS = 120;
+const REOPEN_EVERY_MS = MINUTE;
 
 export interface DeliveryWorker {
   /** Something changed for this business. Never throws, never waits. */
@@ -63,6 +65,10 @@ export interface DeliveryWorker {
   poll(): Promise<void>;
   /** Closes and opens the shops whose printers are watched (Amd10). */
   guardShops(): Promise<void>;
+  /** One of them at once, after a break was asked for or ended (Amd11). */
+  guardShop(connectionId: string): Promise<void>;
+  /** Puts the products back on sale that were closed for the day (Amd11). */
+  reopenProducts(): Promise<void>;
   start(): void;
   stop(): Promise<void>;
 }
@@ -335,24 +341,39 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
     ...(deps.now === undefined ? {} : { now: deps.now }),
   });
 
+  const menu = config.trendyolGo && createTrendyolGoMenu({ config: config.trendyolGo, fetch: send });
+  const reopening = new Set<Promise<void>>();
+  let reopenTimer: NodeJS.Timeout | null = null;
+  // A round passes over a shop the last one is still waiting for; the others are not held up.
+  const reopen = async (): Promise<void> => {
+    const round = reopenProducts({ db, menu, isLocked: deps.isLocked, alarm, now: new Date((deps.now ?? Date.now)()) });
+    reopening.add(round);
+    await round.finally(() => reopening.delete(round));
+  };
   return {
     kick: (tenantId) => void run(tenantId),
     workFor: run,
     tick,
     poll: poller.poll,
     guardShops: guard.look,
+    guardShop: guard.lookNow,
+    reopenProducts: reopen,
     start() {
       timer = setInterval(() => void tick(), TICK_MS);
       timer.unref();
       poller.start();
       guard.start();
+      reopenTimer = setInterval(() => void reopen(), REOPEN_EVERY_MS);
+      reopenTimer.unref();
     },
     async stop() {
       stopped = true;
       if (timer !== null) clearInterval(timer);
+      if (reopenTimer !== null) clearInterval(reopenTimer);
       // First: what it finds may still start a round.
       await poller.stop();
       await guard.stop();
+      await Promise.all(reopening);
       await Promise.all([...running.values()].map((r) => r.round));
     },
   };

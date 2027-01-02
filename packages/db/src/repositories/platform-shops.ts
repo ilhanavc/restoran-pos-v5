@@ -29,13 +29,16 @@ export interface WatchedShop {
   /** The switch is on and the shop takes orders here: it may be closed. */
   isGuarded: boolean;
   closing: ShopClosing | null;
+  closingSince: Date | null;
+  /** Amd11 — a break until then; in the past = it is over. `null` as well while the shop takes no orders here. */
+  pausedUntil: Date | null;
   printersOnline: boolean;
 }
 
 export async function readWatchedShop(trx: Transaction<DB>, ref: DeliveryConnectionRef): Promise<WatchedShop | null> {
   const row = await trx
     .selectFrom('platform_connections')
-    .select(['status', 'close_when_offline', 'shop_closing'])
+    .select(['status', 'close_when_offline', 'shop_closing', 'shop_closing_since', 'shop_paused_until'])
     .where('tenant_id', '=', ref.tenantId)
     .where('id', '=', ref.connectionId)
     .executeTakeFirst();
@@ -43,20 +46,23 @@ export async function readWatchedShop(trx: Transaction<DB>, ref: DeliveryConnect
   return {
     isGuarded: row.close_when_offline && row.status === 'active',
     closing: row.shop_closing as ShopClosing | null,
+    closingSince: row.shop_closing_since,
+    pausedUntil: row.status === 'active' ? row.shop_paused_until : null,
     printersOnline: await arePrintersOnline(trx, ref.tenantId),
   };
 }
 
 /**
  * One step of our own mark, and only from where the caller saw it. `false` = it was not there any
- * more, so the caller writes no audit row either. The switch is looked at again for the first
- * step: an admin may just have turned it off.
+ * more, so the caller writes no audit row either. The reason is looked at again for the first
+ * step: the switch may just have been turned off, or the break ended.
  */
 export async function moveShopClosingTx(
   trx: Transaction<DB>,
   ref: DeliveryConnectionRef,
   from: ShopClosing | null,
   to: ShopClosing | null,
+  now: Date,
 ): Promise<boolean> {
   let query = trx
     .updateTable('platform_connections')
@@ -67,7 +73,9 @@ export async function moveShopClosingTx(
     .where('tenant_id', '=', ref.tenantId)
     .where('id', '=', ref.connectionId)
     .where(sql<boolean>`shop_closing IS NOT DISTINCT FROM ${from}`);
-  if (from === null) query = query.where('close_when_offline', '=', true).where('status', '=', 'active');
+  if (from === null) {
+    query = query.where('status', '=', 'active').where((eb) => eb.or([eb('close_when_offline', '=', true), eb('shop_paused_until', '>', now)]));
+  }
   const { numUpdatedRows } = await query.executeTakeFirst();
   return numUpdatedRows > 0n;
 }

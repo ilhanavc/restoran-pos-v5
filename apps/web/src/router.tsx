@@ -24,6 +24,7 @@ const PrintersPage = lazy(() => import('./features/admin/PrintersPage'));
 const ReceiptSettingsPage = lazy(
   () => import('./features/admin/receipt-settings/ReceiptSettingsPage'),
 );
+const PlatformSalesPage = lazy(() => import('./features/platform-orders/PlatformSalesPage'));
 const DeliveryPlatformsPage = lazy(() => import('./features/admin/delivery-platforms/DeliveryPlatformsPage'));
 const UsersPage = lazy(() => import('./features/admin/UsersPage'));
 const AuditLogPage = lazy(() => import('./features/admin/AuditLogPage'));
@@ -243,6 +244,17 @@ export const routes: RouteObject[] = [
       <ProtectedRoute requiredRoles={['admin']}>
         <Suspense fallback={<LoadingSkeleton />}>
           <PrintersPage />
+        </Suspense>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    // ADR-067 Amd11 — whoever may accept an order may also stop the next one.
+    path: '/platformda-satis',
+    element: (
+      <ProtectedRoute requiredRoles={['admin', 'cashier']}>
+        <Suspense fallback={<LoadingSkeleton />}>
+          <PlatformSalesPage />
         </Suspense>
       </ProtectedRoute>
     ),

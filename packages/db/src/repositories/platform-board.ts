@@ -157,11 +157,11 @@ export async function acknowledgePlatformOrderTx(trx: Transaction<DB>, tenantId:
 export type PlatformConnectionRow = Pick<
   Selectable<PlatformConnections>,
   | 'id' | 'platform' | 'external_supplier_id' | 'external_vendor_id' | 'status' | 'verified_at' | 'auto_accept' | 'auto_accept_prep_minutes'
-  | 'close_when_offline' | 'shop_closing' | 'shop_closing_since'
+  | 'close_when_offline' | 'shop_closing' | 'shop_closing_since' | 'shop_paused_until'
 >;
 const CONNECTION_COLUMNS = [
   'id', 'platform', 'external_supplier_id', 'external_vendor_id', 'status', 'verified_at', 'auto_accept', 'auto_accept_prep_minutes',
-  'close_when_offline', 'shop_closing', 'shop_closing_since',
+  'close_when_offline', 'shop_closing', 'shop_closing_since', 'shop_paused_until',
 ] as const;
 
 export function listPlatformConnections(trx: Transaction<DB>, tenantId: string): Promise<PlatformConnectionRow[]> {

@@ -35,6 +35,7 @@ import { writeAudit } from '../audit/writeAudit.js';
 import { domainError } from '../errors.js';
 import { alertKinds, toAlert, toWaiting } from '../delivery/board.js';
 import type { DeliveryDesk } from '../delivery/desk.js';
+import { isPauseOver, pausedUntil } from './delivery-connections.js';
 
 /**
  * ADR-067 K5, K8 — admin and cashier decide on the orders of the delivery platforms. The
@@ -101,7 +102,7 @@ export function deliveryOrdersRouter(deps: DeliveryOrdersRouterDeps): Router {
         // Amd10 — stays on the screen until the shop is open again; "Gördüm" does not open it.
         const closedShops = connections.flatMap((c) =>
           c.shop_closing === 'closed' && c.shop_closing_since !== null
-            ? [{ connectionId: c.id, platform: c.platform as DeliveryPlatform, since: c.shop_closing_since.toISOString() }]
+            ? [{ connectionId: c.id, platform: c.platform as DeliveryPlatform, since: c.shop_closing_since.toISOString(), pausedUntil: pausedUntil(c), isPauseOver: isPauseOver(c) }]
             : [],
         );
         return { connected: connections.some((c) => c.status !== 'off'), asOf: board.asOf, waiting, alerts: alerts.slice(-100), closedShops };
