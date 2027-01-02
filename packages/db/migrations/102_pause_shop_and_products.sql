@@ -13,8 +13,9 @@
 --                                           BEFORE row security can be set up: two ids, nothing else
 --
 -- ADDITIVE (ADR-049 K3): one new table, one nullable column, one new function, one function that
--- returns more rows. An older release reads none of it: what is closed by us at that moment has to
--- be opened by hand (deploy.md §22.10).
+-- returns more rows. An older release reads none of it: products closed by us at that moment have
+-- to be opened by hand, and a break ends early if its guard (101) is there, or not at all without
+-- it (deploy.md §22.10).
 -- LOCKS: ACCESS EXCLUSIVE on platform_connections for a change of the catalogue only; the table
 -- has one row per shop. The foreign keys take SHARE ROW EXCLUSIVE on tenants, users and
 -- platform_connections for a moment; the new table is empty.

@@ -408,11 +408,11 @@ Planın P2 ve P3 satırları (ürün sahibinin 30 Aralık'taki "başla"sı).
 
 **Dışında:** kategori kapatma · fiyat ve menü gönderme (K10) · seçenek kapatma · kendi menümüzde "tükendi" işareti ve garson ekranına yansıması (ayrı karar) · telefon · Yemeksepeti (ürün ucu ayrıca açtırılır; dükkânı bu ekranda görünmez).
 
-**Sınırlar (bilinerek kabul edildi):** bugünlük kapattığımız ürünü biri panelden açıp aynı gün yeniden kapatırsa sabah açarız; ayırt edecek bilgi platformda yok · kapalı bir bölümün (kategori) ürünü listede görünmez, ama bizim kapattığımızsa sabah yine açılır.
+**Sınırlar (bilinerek kabul edildi):** bugünlük kapattığımız ürünü biri panelden açıp aynı gün yeniden kapatırsa sabah açarız; ayırt edecek bilgi platformda yok; cevabı kaybolmuş kapatma isteği de böyle sayılır · sabah menüde bulunmayan ürün bir gün beklenir (10. dakikada alarm), sonra unutulur · kapalı bir bölümün (kategori) ürünü listede görünmez, ama bizim kapattığımızsa sabah yine açılır.
 
 **Şema (mig 102, additive):** `platform_closed_products` (`tenant_id`, `connection_id`, `external_product_id`, `reopen_at` NULL = elle, `closed_by_user_id`, FORCE RLS, komut bazında politika); `platform_connections.shop_paused_until`; `delivery_shops_to_watch()` ara verilmiş dükkânı da döndürür; açılma zamanı gelen ürünleri söyleyen, yalnız kimlik döndüren bir `SECURITY DEFINER` fonksiyon (EXECUTE yalnız `app_tenant`).
 
-🔴 **Eski sürüme dönüş:** eski sürüm bu satırları okumaz, kapattıklarımızı açmaz. Dönmeden önce açık satırlar aranır, ürünler ve dükkân panelden açılır (`deploy.md` §22.10). Canlı açılmadan önce ürün sahibiyle bir ürün kapatılıp açılarak denenir.
+🔴 **Eski sürüme dönüş:** eski sürüm bu satırları okumaz: ürünleri açmaz, ara verilmiş dükkânı 101'li sürüm erken açar, daha eskisi hiç açmaz. Dönmeden önce açık satırlar aranır, ürünler ve dükkân panelden açılır (`deploy.md` §22.10). Canlı açılmadan önce ürün sahibiyle bir ürün kapatılıp açılarak denenir.
 
 **Doğrulanmamış:** canlı anahtarın menü uçlarına yetkisi olup olmadığı · menü cevabının gerçek boyutu ve sayfalanıp sayfalanmadığı · `PASSIVE` ile panelin "Süresiz kapat"ının aynı şey olup olmadığı · dakikalık sınırın sayısı · onay bekleyen ürünün nasıl göründüğü.
 

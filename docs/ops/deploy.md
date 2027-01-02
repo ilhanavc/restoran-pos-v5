@@ -1307,7 +1307,7 @@ HAVING o.total_cents + o.discount_cents <> COALESCE(SUM(i.total_cents), 0);
 
 **096'yı aşan geri alma:** `delivery_connection_prove` ve `delivery_connection_confirm` için de `security-definer-not-allowlisted` alarmı gelir. Kesinti değildir, kolon ve fonksiyonlar kalır.
 
-**102'yi aşan geri alma:** `delivery_products_to_reopen` için `security-definer-not-allowlisted`, `ops_readonly` için yeni kolon ve tablo alarmı gelir; kesinti değildir. 🔴 Eski sürüm, **"Tükendi" ile kapattığımız ürünleri ve ara verdiğimiz dükkânı açmaz**. Dönmeden önce §22.10'daki iki sorgu çalıştırılır; çıkan ürünler ve dükkân platformun panelinden açılır.
+**102'yi aşan geri alma:** `delivery_products_to_reopen` için `security-definer-not-allowlisted`, `ops_readonly` için yeni kolon ve tablo alarmı gelir; kesinti değildir. 🔴 Eski sürüm **"Tükendi" ile kapattığımız ürünleri açmaz**. Ara verilmiş dükkânı 101'li sürüm arayı beklemeden açar, daha eski sürüm hiç açmaz. Dönmeden önce §22.10'daki iki sorgu çalıştırılır; çıkan ürünler ve dükkân platformun panelinden açılır.
 
 **101'i aşan geri alma:** `delivery_shops_to_watch` için `security-definer-not-allowlisted`, `ops_readonly` için üç yeni kolon alarmı gelir; kesinti değildir. 🔴 Eski sürüm, bağlantı koptuğu için **bizim kapattığımız dükkânı açmaz**. Dönmeden önce §22.9'daki sorgu çalıştırılır; satır varsa dükkân platformun panelinden açılır. Yeniden ileri geçmeden önce de bakılır: kalan işaret, restoranın o arada kendisi kapattığı dükkânı açtırabilir. O zaman root ile `UPDATE platform_connections SET shop_closing = NULL, shop_closing_since = NULL WHERE id = '<bağlantı>';` çalıştırılır.
 
