@@ -1852,7 +1852,7 @@
     "DELIVERY_CONNECTION_NOT_FOUND": "Bağlantı bulunamadı",
     "DELIVERY_KEY_REFUSED": "Trendyol Go bu bilgileri kabul etmedi. Satıcı numarasını ve anahtarları kontrol edin",
     "DELIVERY_PRODUCT_CHANGED": "Ürün bu arada değişmiş. Listeyi kontrol edip yeniden deneyin",
-    "DELIVERY_SHOP_NOT_OPEN": "Dükkân platformda zaten kapalı ya da çalışma saati dışında",
+    "DELIVERY_SHOP_NOT_OPEN": "Ara verilemedi: dükkân platformda zaten kapalı ya da çalışma saati dışında",
     "DELIVERY_PRINTER_OFFLINE": "Yazıcı programı bağlı değil. Mutfak ve kasa yazıcısını yöneten program bağlanınca açabilirsiniz.",
     "DELIVERY_NOT_VERIFIED": "Dükkân henüz doğrulanmadı, doğrulanınca açabilirsiniz",
     "DELIVERY_PLATFORM_UNREACHABLE": "Platforma ulaşılamadı. Biraz sonra yeniden deneyin",
@@ -2724,7 +2724,8 @@
       "help": "Biten ürünü {{platform}} üzerinde satışa kapatın. Değişiklik hemen uygulanır, kendi menünüz değişmez.",
       "loadFailed": "Bilgiler alınamadı.",
       "menuFailed": "Ürünler {{platform}} üzerinden alınamadı.",
-      "noShop": "Satışa açık bir Trendyol Go dükkânı bağlı değil.",
+      "stale": "Bilgiler güncellenemedi, ekrandakiler eski olabilir.",
+      "noShop": "Açık durumda bir Trendyol Go bağlantısı yok.",
       "empty": "{{platform}} menüsünde ürün yok.",
       "search": "Ürün ara",
       "noneFound": "Bu adla ürün bulunamadı.",
@@ -2741,7 +2742,7 @@
         "on": "Satışta",
         "today": "Bugünlük kapalı. Kendiliğinden açılır: {{when}}",
         "off": "Kapalı. Siz açana kadar satılmaz",
-        "elsewhere": "{{platform}} panelinden kapatılmış"
+        "elsewhere": "{{platform}} ekranından kapatılmış"
       },
       "closed": "{{name}} satışa kapatıldı.",
       "opened": "{{name}} yeniden satışta."
@@ -2756,6 +2757,8 @@
       "open": "Dükkân siparişe açık",
       "closing": "Kapatma isteği gönderildi, {{platform}} henüz onaylamadı. Sipariş gelebilir, yeniden deneniyor.",
       "paused": "Ara verildi, sipariş gelmiyor. Ara bitişi: {{when}}",
+      "opening": "Ara bitti ama dükkân henüz açılmadı. Çalışma saatinde, yazıcı programı bağlıyken kendiliğinden açılır.",
+      "openingTitle": "{{platform}} dükkânı henüz açılmadı",
       "offline": "Yazıcı programına ulaşılamadığı için kapalı. Bağlantı gelince açılır.",
       "ended": "Ara bitti.",
       "alertTitle": "{{platform}} siparişlerine ara verildi",

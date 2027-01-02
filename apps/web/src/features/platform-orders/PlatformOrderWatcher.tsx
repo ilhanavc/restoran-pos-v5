@@ -92,7 +92,7 @@ function Watching({ board }: { board: Board }): JSX.Element {
   // opening is said everywhere, there the warning only disappears.
   useEffect(() => {
     // A break (Amd11) was asked for by somebody here: no news, and its end is said as well.
-    const isBreak = new Set(board.closedShops.filter((s) => s.pausedUntil).map((s) => s.connectionId));
+    const isBreak = new Set(board.closedShops.filter((s) => s.pausedUntil || s.isPauseOver).map((s) => s.connectionId));
     const now = new Map(board.closedShops.map((s) => [s.connectionId, s.platform]));
     const fresh = [...now].filter(([id]) => !closedShops.has(id) && !isBreak.has(id));
     const gone = [...closedShops].filter(([id]) => !now.has(id));

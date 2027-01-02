@@ -168,7 +168,7 @@ export function createTrendyolGoShops(deps: Deps): LookAtShop {
 }
 
 const MenuSchema = z.object({
-  products: z.array(z.object({ id: z.number().int().positive(), name: z.string().nullish(), status: z.enum(['ACTIVE', 'PASSIVE']) })),
+  products: z.array(z.object({ id: z.number().int().positive(), name: z.string().nullish(), status: z.string().nullish() })),
   sections: z.array(
     z.object({
       name: z.string().nullish(), position: z.number().nullish(), status: z.string().nullish(),
@@ -195,7 +195,7 @@ export function createTrendyolGoMenu(deps: Deps): MenuOnPlatform {
       if (!parsed.success) throw new DeliveryPlatformError('ANSWER_UNREADABLE');
       const products = new Map(parsed.data.products.map((p) => [p.id, p]));
       const byPosition = <T extends { position?: number | null | undefined }>(list: readonly T[]): T[] => [...list].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-      const item = (p: { id: number; name?: string | null | undefined; status: string }, section: string | null) =>
+      const item = (p: { id: number; name?: string | null | undefined; status?: string | null | undefined }, section: string | null) =>
         ({ id: String(p.id), name: p.name ?? String(p.id), section, isOnSale: p.status === 'ACTIVE' });
       const listed = byPosition(parsed.data.sections)
         .filter((section) => section.status !== 'PASSIVE')

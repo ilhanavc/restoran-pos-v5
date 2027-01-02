@@ -121,7 +121,13 @@ describe('PlatformSalesPage', () => {
     await press(t('pause.hour'));
     expect(h.put.mock.calls[0]).toEqual(['/platform-connections/c-1/pause', { pause: 'hour' }]);
     expect(text()).toContain(t('pause.closing'));
+    h.put.mockImplementationOnce(() => {
+      shop = { ...shop, state: 'opening', pausedUntil: null };
+      return Promise.resolve({ data: { data: { shop } } });
+    });
     await press(t('pause.end'));
+    expect(text()).toContain(t('pause.opening'));
+    expect(h.success).not.toHaveBeenCalled();
     expect(h.put.mock.calls[1]?.[1]).toEqual({ pause: 'none' });
   });
 

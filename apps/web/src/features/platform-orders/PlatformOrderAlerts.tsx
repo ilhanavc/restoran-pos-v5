@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import type { PlatformOrderAlert } from '@restoran-pos/shared-types';
 import { Button } from '../../components/ui/button';
@@ -43,6 +43,7 @@ export const whenText = (iso: string): string =>
 
 function Alerts({ board }: { board: Board }): JSX.Element {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const [isExpanded, setIsExpanded] = useState(false);
   const autoAccepted = board.alerts.filter((a) => a.kind === 'auto_accepted');
   const others = board.alerts.filter((a) => a.kind !== 'auto_accepted').reverse();
@@ -57,13 +58,13 @@ function Alerts({ board }: { board: Board }): JSX.Element {
       <div role="alert">
         <ul className="space-y-2">
           {/* No "Gördüm": it goes when the shop is open again. */}
-          {board.closedShops.map((shop) => shop.pausedUntil ? (
+          {board.closedShops.map((shop) => shop.pausedUntil || shop.isPauseOver ? (
             <li key={shop.connectionId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-l-[5px] border-amber-300 border-l-amber-500 bg-white px-3 py-2">
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-stone-900">{t('platformOrders.pause.alertTitle', { platform: t(`platformOrders.platform.${shop.platform}`) })}</p>
-                <p className="text-[13px] text-stone-700">{t('platformOrders.pause.alertBody', { when: whenText(shop.pausedUntil) })}</p>
+                <p className="font-bold text-stone-900">{t(shop.pausedUntil ? 'platformOrders.pause.alertTitle' : 'platformOrders.pause.openingTitle', { platform: t(`platformOrders.platform.${shop.platform}`) })}</p>
+                <p className="text-[13px] text-stone-700">{shop.pausedUntil ? t('platformOrders.pause.alertBody', { when: whenText(shop.pausedUntil) }) : t('platformOrders.pause.opening')}</p>
               </div>
-              <Link to="/platformda-satis" className={BUTTON}>{t('platformOrders.pause.manage')}</Link>
+              {pathname !== '/platformda-satis' && <Link to="/platformda-satis" className={BUTTON}>{t('platformOrders.pause.manage')}</Link>}
             </li>
           ) : (
             <li key={shop.connectionId} className="rounded-lg border border-l-[5px] border-red-300 border-l-red-700 bg-white px-3 py-2">

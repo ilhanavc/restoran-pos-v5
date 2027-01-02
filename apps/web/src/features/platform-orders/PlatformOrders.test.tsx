@@ -127,7 +127,7 @@ afterEach(() => {
 });
 
 describe('a shop closed because its printers cannot be reached (Amd10)', () => {
-  const closed = { connectionId: ID(900), platform: 'trendyol_go' as const, since: '2026-12-28T11:30:00.000Z', pausedUntil: null };
+  const closed = { connectionId: ID(900), platform: 'trendyol_go' as const, since: '2026-12-28T11:30:00.000Z', pausedUntil: null, isPauseOver: false };
   const said = (key: string): string => t(`shopClosed.${key}`, { platform: 'Trendyol Go' });
 
   it('stays on the page without a button, is heard once, and its opening is said', async () => {
@@ -174,6 +174,9 @@ describe('a shop closed because its printers cannot be reached (Amd10)', () => {
     expect(text()).toContain(t('pause.alertTitle', { platform: 'Trendyol Go' }));
     expect(text()).not.toContain(said('body'));
     expect(container.querySelector('a')?.getAttribute('href')).toBe('/platformda-satis');
+    expect(audio.beeps).toBe(before);
+    await show({ closedShops: [{ ...closed, isPauseOver: true }] });
+    expect(text()).toContain(t('pause.opening'));
     expect(audio.beeps).toBe(before);
     await show({ closedShops: [] });
     expect(h.success.mock.calls).toEqual([[said('opened')]]);

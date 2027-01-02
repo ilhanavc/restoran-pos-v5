@@ -10,6 +10,7 @@ import {
   listPlatformConnections,
   listPlatformProducts,
   lockPlatformConnection,
+  moveShopClosingTx,
   provePlatformConnection,
   readDeliveryConnection,
   setPlatformProductLinkTx,
@@ -97,12 +98,15 @@ const toDto = (r: PlatformConnectionRow): PlatformConnection => ({
 /** Amd11 — the break of a shop that takes orders here, while it lasts. */
 export const pausedUntil = (r: Pick<PlatformConnectionRow, 'status' | 'shop_paused_until'>): string | null =>
   r.status === 'active' && r.shop_paused_until !== null && r.shop_paused_until.getTime() > Date.now() ? r.shop_paused_until.toISOString() : null;
+/** Closed during a break that has ended: not opened yet (an error there, its hours, the printers). */
+export const isPauseOver = (r: PlatformConnectionRow): boolean =>
+  r.shop_closing_since !== null && r.shop_paused_until !== null && pausedUntil(r) === null && r.shop_paused_until >= r.shop_closing_since;
 /** Only Trendyol Go lets us close a product; the other platform has to allow it first. */
 const isSold = (r: PlatformConnectionRow): boolean => r.platform === 'trendyol_go' && r.status === 'active' && r.verified_at !== null;
 const toShop = (r: PlatformConnectionRow): PlatformShop => ({
   connectionId: r.id,
   platform: r.platform as PlatformShop['platform'],
-  state: r.shop_closing === 'closed' ? 'closed' : pausedUntil(r) === null ? 'open' : 'closing',
+  state: r.shop_closing === 'closed' ? (isPauseOver(r) ? 'opening' : 'closed') : pausedUntil(r) === null ? 'open' : 'closing',
   pausedUntil: pausedUntil(r),
 });
 
@@ -400,15 +404,17 @@ export function deliveryConnectionsRouter(deps: DeliveryConnectionsRouterDeps): 
       const now = new Date();
       // Closed by the restaurant on the platform's screen, or outside its hours: there is nothing
       // to close, and "the break is over" must not open it.
-      if (pause !== 'none' && row.shop_closing === null) {
-        const view = await lookAtShop(connection, now);
-        if (view.state !== 'open' || !view.isWorkingTime) throw domainError('DELIVERY_SHOP_NOT_OPEN', 409);
-      }
+      const view = pause === 'none' ? null : await lookAtShop(connection, now);
+      if (view !== null && row.shop_closing === null && (view.state !== 'open' || !view.isWorkingTime)) throw domainError('DELIVERY_SHOP_NOT_OPEN', 409);
       await withTenant(db, ctx.tenantId, async (trx) => {
         const before = await lockPlatformConnection(trx, ctx.tenantId, id);
         if (before === null || !isSold(before)) throw domainError('DELIVERY_CONNECTION_NOT_FOUND', 404);
         if (pause === 'none' && pausedUntil(before) === null) return;
         const until = pause === 'none' ? now : pause === 'until_morning' ? nextMorning(now) : new Date(now.getTime() + (pause === 'hour' ? 60 : 30) * 60_000);
+        // We had closed it, and somebody opened it there: the old mark would say that it is closed.
+        if (view?.state === 'open' && (await moveShopClosingTx(trx, connection, 'closed', null, now))) {
+          await audit(trx, ctx, 'platform_connection.shop_opened', before, { reason: 'already_open' });
+        }
         await setShopPauseTx(trx, connection, until);
         await audit(trx, ctx, 'platform_connection.pause_changed', before, { paused_until: pause === 'none' ? null : until.toISOString() });
       });

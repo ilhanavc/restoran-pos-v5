@@ -31,36 +31,37 @@ export interface MenuOnPlatform {
 }
 
 const LATE_MS = 10 * 60_000;
+/** A product that has not been on the menu for so long was deleted there. */
+const GONE_MS = 24 * 60 * 60_000;
 
 /**
  * One change at a time in a shop: the platform refuses two at once, and the row and the request
  * of one press must not mix with those of another, or of the morning.
  */
-const lines = new Map<string, Promise<unknown>>();
+const lines = new Map<string, { last: Promise<unknown>; waiting: number }>();
+/** A platform that hangs must not collect presses without end. */
+const MAX_WAITING = 10;
 function inLine<T>(connectionId: string, run: () => Promise<T>): Promise<T> {
-  const mine = (lines.get(connectionId) ?? Promise.resolve()).then(run, run);
-  const settled = mine.catch(() => undefined).finally(() => {
-    if (lines.get(connectionId) === settled) lines.delete(connectionId);
+  const line = lines.get(connectionId) ?? { last: Promise.resolve(), waiting: 0 };
+  if (line.waiting >= MAX_WAITING) return Promise.reject(domainError('DELIVERY_RATE_LIMITED', 429));
+  line.waiting += 1;
+  const mine = line.last.then(run);
+  line.last = mine.catch(() => undefined).then(() => {
+    line.waiting -= 1;
+    if (line.waiting === 0) lines.delete(connectionId);
   });
-  lines.set(connectionId, settled);
+  lines.set(connectionId, line);
   return mine;
 }
 
-/** The platform said no, or the product was read again and had not changed. */
-class NotChanged extends Error {
-  constructor(readonly reason: unknown) {
-    super('not changed');
-  }
-}
-
+/** An answer that was lost is looked up in the menu. */
 async function change(menu: MenuOnPlatform, connection: DeliveryConnection, productId: string, isOnSale: boolean): Promise<void> {
   try {
     await menu.change(connection, productId, isOnSale);
   } catch (err) {
-    if (!mayHaveArrived(err)) throw new NotChanged(err);
+    if (!mayHaveArrived(err)) throw err;
     const now = await menu.read(connection).catch(() => null);
-    if (now === null) throw err;
-    if (now.find((p) => p.id === productId)?.isOnSale !== isOnSale) throw new NotChanged(err);
+    if (now?.find((p) => p.id === productId)?.isOnSale !== isOnSale) throw err;
   }
 }
 
@@ -111,10 +112,10 @@ export function setSale(
       if (product.isOnSale) await change(menu, c, product.id, false);
       await inTenant((trx) => audit(trx, c, 'platform_connection.product_closed', o.actorUserId, product, { reopen_at: reopenAt?.toISOString() ?? null }));
     } catch (err) {
-      if (!(err instanceof NotChanged)) throw err;
-      // Still on sale: a row left behind would one day open what the restaurant closes itself.
-      if (o.sale !== 'on') await inTenant((trx) => dropClosedProductTx(trx, c, product.id));
-      throw err.reason;
+      // Only after a plain no. A request without an answer may still arrive, and without the row
+      // the product would stay closed for good; the morning forgets what it finds on sale.
+      if (o.sale !== 'on' && !mayHaveArrived(err)) await inTenant((trx) => dropClosedProductTx(trx, c, product.id));
+      throw err;
     }
   });
 }
@@ -130,22 +131,28 @@ export async function reopenProducts(deps: {
     }));
     const due = closed.filter((p) => p.reopenAt !== null && p.reopenAt <= now);
     if (connection === null || due.length === 0) return;
+    const lateBy = (p: { reopenAt: Date | null }): number => now.getTime() - p.reopenAt!.getTime();
     const failed = (code: string): void => {
       const message = `[delivery] ${connection.platform}: tükendi diye kapatılan ürün yeniden açılamıyor (${code})`;
       logger.warn({ platform: connection.platform, connectionId: ref.connectionId, code }, message);
-      if (due.some((p) => now.getTime() - p.reopenAt!.getTime() >= LATE_MS)) alarm(ref.connectionId, message);
+      if (due.some((p) => lateBy(p) >= LATE_MS)) alarm(ref.connectionId, message);
     };
     try {
       if (menu === null) throw new DeliveryPlatformError('PLATFORM_OFF');
       const products = new Map((await menu.read(connection)).map((p) => [p.id, p]));
-      for (const { externalProductId: id } of due) {
+      for (const row of due) {
+        const id = row.externalProductId;
         const product = products.get(id);
+        // Half an answer, or waiting for the platform's approval: it may come back closed.
+        if (product === undefined && lateBy(row) < GONE_MS) {
+          if (lateBy(row) < 2 * LATE_MS) failed('PRODUCT_MISSING');
+          continue;
+        }
         try {
           if (product !== undefined && !product.isOnSale) await change(menu, connection, id, true);
         } catch (err) {
-          const cause = err instanceof NotChanged ? err.reason : err;
-          if (!(cause instanceof DeliveryPlatformError)) throw cause;
-          failed(cause.code);
+          if (!(err instanceof DeliveryPlatformError)) throw err;
+          failed(err.code);
           continue;
         }
         await withTenant(db, ref.tenantId, async (trx) => {
@@ -161,7 +168,7 @@ export async function reopenProducts(deps: {
     }
   };
   try {
-    const refs = (await listShopsWithProductsToReopen(db)).filter((ref) => !deps.isLocked(ref.tenantId));
+    const refs = (await listShopsWithProductsToReopen(db)).filter((ref) => !deps.isLocked(ref.tenantId) && !lines.has(ref.connectionId)); // busy: in a minute
     await Promise.all(
       refs.map((ref) =>
         inLine(ref.connectionId, () => reopenIn(ref)).catch((err: unknown) => {

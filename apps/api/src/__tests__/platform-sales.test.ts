@@ -215,12 +215,43 @@ describeDb('on sale or not on the platform (ADR-067 Amd11)', () => {
 
     it.each([
       ['a plain no', 400, 503],
-      ['a request that never arrived', 'lost', 503],
       ['a key that is refused', 401, 409],
     ] as const)('%s: still on sale, and no row is left that would open it one day', async (_name, how, status) => {
       platforms.fail = [{ at: '/products/11/status', how }];
       expect((await sell(LAHMACUN, 'off_until_morning')).status).toBe(status);
       expect([product(LAHMACUN).status, await rows(), await audits()]).toEqual(['ACTIVE', [], []]);
+    });
+
+    it('no answer and still on sale: the request may yet arrive, so the morning looks after it', async () => {
+      platforms.fail = [{ at: '/products/11/status', how: 'lost' }];
+      expect((await sell(LAHMACUN, 'off_until_morning')).status).toBe(503);
+      product(LAHMACUN).status = 'PASSIVE'; // it did
+      await dueNow();
+      await worker.reopenProducts();
+      expect([product(LAHMACUN).status, await rows()]).toEqual(['ACTIVE', []]);
+    });
+
+    it('missing in the answer of the morning: not forgotten until a day has passed', async () => {
+      await sell(LAHMACUN, 'off_until_morning');
+      const menu = platforms.menus.get(String(STORE))!;
+      const all = menu.products;
+      menu.products = all.slice(1);
+      await dueNow('11 minutes');
+      await worker.reopenProducts();
+      expect([(await rows()).length, alarm.mock.calls.length]).toEqual([1, 1]);
+      menu.products = all;
+      await worker.reopenProducts();
+      expect([product(LAHMACUN).status, await rows()]).toEqual(['ACTIVE', []]);
+      await sell(PIDE, 'off_until_morning');
+      menu.products = all.filter((p) => p.id !== 12);
+      await dueNow('25 hours');
+      await worker.reopenProducts();
+      expect(await rows()).toEqual([]);
+    });
+
+    it('a status nobody knows does not spoil the rest of the menu', async () => {
+      product('13').status = 'WAITING';
+      expect((await get(`/${TGO}/menu`)).body.data.products.map((p: Row) => p['isOnSale'])).toEqual([true, true, false]);
     });
 
     it('the answer was lost, the work was done: it counts', async () => {
@@ -299,7 +330,7 @@ describeDb('on sale or not on the platform (ADR-067 Amd11)', () => {
       const until = new Date(body.data.shop.pausedUntil as string).getTime();
       expect(Math.abs(until - Date.now() - 30 * MINUTE)).toBeLessThan(MINUTE);
       const board = (await request(app).get('/platform-orders').set('authorization', as('cashier'))).body as { data: { closedShops: unknown } };
-      expect(board.data.closedShops).toEqual([{ connectionId: TGO, platform: 'trendyol_go', since: expect.any(String), pausedUntil: body.data.shop.pausedUntil }]);
+      expect(board.data.closedShops).toEqual([{ connectionId: TGO, platform: 'trendyol_go', since: expect.any(String), pausedUntil: body.data.shop.pausedUntil, isPauseOver: false }]);
       await pass(29 * MINUTE);
       expect(store.workingStatus).toBe('CLOSED');
       await pass(2 * MINUTE);
@@ -311,11 +342,28 @@ describeDb('on sale or not on the platform (ADR-067 Amd11)', () => {
       ]);
     });
 
+    it('opened on the platform during a break: the next press closes it again', async () => {
+      await pause('hour');
+      store.workingStatus = 'OPEN';
+      const { body } = await pause('until_morning');
+      expect([body.data.shop.state, store.workingStatus]).toEqual(['closed', 'CLOSED']);
+    });
+
     it('ended by hand: open at once', async () => {
       await pause('until_morning');
       const { body } = await pause('none');
       expect([body.data.shop, store.workingStatus]).toEqual([{ connectionId: TGO, platform: 'trendyol_go', state: 'open', pausedUntil: null }, 'OPEN']);
       expect((await audits()).map((a) => (a as unknown[])[0])).toEqual(['pause_changed', 'shop_closed', 'pause_changed', 'shop_opened']);
+    });
+
+    it('ended by hand, but the platform does not open it: said as such, not blamed on the printers', async () => {
+      await pause('hour');
+      platforms.fail = [{ at: '/status', how: 400 }];
+      expect((await pause('none')).body.data.shop).toMatchObject({ state: 'opening', pausedUntil: null });
+      const board = (await request(app).get('/platform-orders').set('authorization', as('cashier'))).body as { data: { closedShops: unknown[] } };
+      expect(board.data.closedShops).toMatchObject([{ pausedUntil: null, isPauseOver: true }]);
+      await pass(80_000);
+      expect(store.workingStatus).toBe('OPEN');
     });
 
     it.each([

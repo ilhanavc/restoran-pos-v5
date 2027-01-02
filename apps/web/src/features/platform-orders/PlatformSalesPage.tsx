@@ -34,6 +34,7 @@ export default function PlatformSalesPage(): JSX.Element {
           <p className="text-sm text-stone-700">{t('platformOrders.sales.noShop')}</p>
         ) : (
           <div className="flex max-w-2xl flex-col gap-6">
+            {shops.isError && <p role="status" className="text-sm font-semibold text-red-800">{t('platformOrders.sales.stale')}</p>}
             {shops.data.map((shop) => (
               <Shop key={shop.connectionId} shop={shop} />
             ))}
@@ -93,6 +94,7 @@ function Shop({ shop }: { shop: PlatformShop }): JSX.Element {
         <>
           <Label htmlFor={ids.search} className="mb-1.5 mt-3 block">{t('platformOrders.sales.search')}</Label>
           <Input id={ids.search} value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" className="h-11" />
+          {menu.isError && <p role="status" className="mt-2 font-semibold text-red-800">{t('platformOrders.sales.stale')}</p>}
           <ul className="mt-2 divide-y" style={{ borderColor: 'var(--v3-border-subtle)' }}>
             {found.map((product) => (
               <Product key={product.externalProductId} product={product} connectionId={shop.connectionId} platform={platform} />
@@ -113,14 +115,16 @@ function Break({ shop, platform }: { shop: PlatformShop; platform: string }): JS
   const send = (length: PlatformPause): void =>
     pause.mutate(length, {
       onError: failed,
-      onSuccess: () => {
-        if (length === 'none') toast.success(t('platformOrders.pause.ended'));
+      // Not open yet: the line above the buttons says why.
+      onSuccess: (now) => {
+        if (length === 'none' && now.state === 'open') toast.success(t('platformOrders.pause.ended'));
       },
       onSettled: () => setIsChoosing(false),
     });
   const state =
     shop.state === 'closing' ? t('platformOrders.pause.closing', { platform })
     : shop.pausedUntil !== null ? t('platformOrders.pause.paused', { when: whenText(shop.pausedUntil) })
+    : shop.state === 'opening' ? t('platformOrders.pause.opening')
     : t(shop.state === 'closed' ? 'platformOrders.pause.offline' : 'platformOrders.pause.open');
   return (
     <div className="mt-1 flex flex-wrap items-center justify-between gap-3">

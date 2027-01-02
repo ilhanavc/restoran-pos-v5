@@ -342,13 +342,14 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
   });
 
   const menu = config.trendyolGo && createTrendyolGoMenu({ config: config.trendyolGo, fetch: send });
-  let reopening: Promise<void> | null = null;
+  const reopening = new Set<Promise<void>>();
   let reopenTimer: NodeJS.Timeout | null = null;
-  // A round that is still waiting for the platform is not joined by a second one.
-  const reopen = (): Promise<void> =>
-    (reopening ??= reopenProducts({ db, menu, isLocked: deps.isLocked, alarm, now: new Date((deps.now ?? Date.now)()) }).finally(() => {
-      reopening = null;
-    }));
+  // A round passes over a shop the last one is still waiting for; the others are not held up.
+  const reopen = async (): Promise<void> => {
+    const round = reopenProducts({ db, menu, isLocked: deps.isLocked, alarm, now: new Date((deps.now ?? Date.now)()) });
+    reopening.add(round);
+    await round.finally(() => reopening.delete(round));
+  };
   return {
     kick: (tenantId) => void run(tenantId),
     workFor: run,
@@ -372,7 +373,7 @@ export function createDeliveryWorker(deps: DeliveryWorkerDeps): DeliveryWorker {
       // First: what it finds may still start a round.
       await poller.stop();
       await guard.stop();
-      await reopening;
+      await Promise.all(reopening);
       await Promise.all([...running.values()].map((r) => r.round));
     },
   };

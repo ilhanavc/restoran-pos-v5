@@ -143,9 +143,9 @@ export const PlatformOrderBoardResponseSchema = z.object({
     asOf: z.string(),
     waiting: z.array(WaitingPlatformOrderSchema),
     alerts: z.array(PlatformOrderAlertSchema),
-    /** Closed on the platform by us: a break (Amd11, `pausedUntil`), or the printers cannot be reached (Amd10, `null`). */
+    /** Closed on the platform by us: a break (Amd11, `pausedUntil`; `isPauseOver` while it waits to be opened), or the printers cannot be reached (Amd10, `null`). */
     closedShops: z.array(
-      z.object({ connectionId: z.string().uuid(), platform: DeliveryPlatformSchema, since: z.string(), pausedUntil: z.string().nullable() }),
+      z.object({ connectionId: z.string().uuid(), platform: DeliveryPlatformSchema, since: z.string(), pausedUntil: z.string().nullable(), isPauseOver: z.boolean() }),
     ),
   }),
 });
@@ -252,8 +252,11 @@ export type PlatformProductLinkRequest = z.infer<typeof PlatformProductLinkReque
 export const PlatformShopSchema = z.object({
   connectionId: z.string().uuid(),
   platform: DeliveryPlatformSchema,
-  /** `open`: not closed by us. `closing`: a break was asked for, the platform has not said yes. */
-  state: z.enum(['open', 'closing', 'closed']),
+  /**
+   * `open`: not closed by us. `closing`: a break was asked for, the platform has not said yes.
+   * `opening`: the break is over, the shop is still closed. `closed` without a break: the printers.
+   */
+  state: z.enum(['open', 'closing', 'closed', 'opening']),
   /** The break ends by itself then; `null` = no break. */
   pausedUntil: z.string().nullable(),
 });
