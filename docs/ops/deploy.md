@@ -2408,6 +2408,7 @@ Yalnız yayın, migration, şema geri alma, sır rotasyonu, rol değişikliği v
 | 2026-12-30 | Yayın `20261230T114027Z-da3e8e7` (#1052, #1054 mig 099 additive, #1055, #1059 kurye fişi + eski mutfak fişi; **servis içinde 14:40**, 0 açık sipariş; geçiş 13 sn) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2026-12-30 | Yayın `20261230T180924Z-5b4cec6` (#1061 mig 100 additive, #1062 kurye fişi; **21:10, son siparişten 87 dk sonra, kilitli saatte**, 1 açık paket, bilerek; geçiş + kontrol 13 sn; üç yazıcı programı taze, Trendyol listesi okunuyor, M4–M6 temiz) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 | 2027-01-02 | Aylık geri yükleme tatbikatı: off-site yedek geçici `pos_restore_drill` veritabanına açıldı, canlıyla karşılaştırıldı, silindi; `pos_prod`'da yalnız okuma, API yeniden başlatılmadı | ürün sahibi, sohbette | `backup-strategy.md` §8 |
+| 2027-01-02 | Yayın `20270102T102606Z-9e8df66` (#1063 mig 101, #1066 mig 102, ikisi additive; **servis saatinde 13:26**, 1 açık paket, bilerek; geçiş + kontrol 15 sn; üç yazıcı programı 18 sn'de taze, M4–M6 ve M8 temiz, Trendyol listesi okunuyor) | ürün sahibi, sohbette | §11.2, `--servis-icinde` |
 
 ## 19. İki adımlı girişi destekle kapatma (ADR-062 K3)
 
